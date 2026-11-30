@@ -22,6 +22,7 @@ use slint::{
 };
 
 use crate::brand;
+use crate::colors::{self, CUSTOM, Row};
 use crate::ipc::{self, Msg};
 use crate::lines::{MAX_NAME, MAX_YOU};
 use crate::store::{self, DataDir, FormLock, PetSave, Pets, ROTATE_CHOICES, Room, Settings};
@@ -77,43 +78,122 @@ fn hair_label(hair: &str) -> &'static str {
     }
 }
 
-/// Her hair colours as dots: the hair, and its tips under it. First
-/// 「跟毛色」 (id empty, the default: PLAN §8, Roger's twenty-eighth pass,
-/// item 2), in the colours of her coat `coat` now; then each one of its own.
-fn hair_rows(model: &Model, coat: &str) -> ModelRc<CoatRow> {
-    let slot = |name: &str| model.slots.iter().position(|s| s == name);
-    let (hair, tip) = (slot("hair"), slot("hairtip"));
-    let own = model
-        .coat(coat)
-        .or(Some(0))
-        .and_then(|i| model.coats.get(i))
-        .map(|c| {
-            let pick = |s: Option<usize>| s.map_or([0xE6, 0xEB, 0xF3, 0xFF], |i| c.colors[i]);
-            CoatRow {
-                label: tr("跟毛色").into(),
-                id: SharedString::new(),
-                main: color(pick(hair)),
-                light: color(pick(tip)),
-            }
-        });
-    let rows: Vec<CoatRow> = own
-        .into_iter()
-        .chain(model.hairs.iter().map(|d| {
-            let pick = |s: Option<usize>| {
-                d.colors
-                    .iter()
-                    .find(|(i, _)| Some(*i) == s)
-                    .map_or([0xE6, 0xEB, 0xF3, 0xFF], |c| c.1)
-            };
-            CoatRow {
-                label: hair_label(&d.name).into(),
-                id: d.name.clone().into(),
-                main: color(pick(hair)),
-                light: color(pick(tip)),
-            }
-        }))
+/// A colour row's name.
+fn row_label(row: Row) -> &'static str {
+    match row {
+        Row::Hair => tr("髮色"),
+        Row::Tails => tr("尾巴"),
+        Row::Seal => tr("咒印"),
+        Row::Spell => tr("法術"),
+        Row::Aura => tr("護體魔力"),
+    }
+}
+
+/// The fox's colour rows for `p` (PLAN §8, Roger's twenty-eighth pass, item
+/// 5): her hair where she has a human form here, then her tails, seal,
+/// magic and light while casting; none for the other pets.
+fn paint_rows(st: &State, p: &PetSave) -> Vec<Row> {
+    match p.species() {
+        Some(s) if s == Species::Fox => Row::ALL
+            .into_iter()
+            .filter(|&r| r != Row::Hair || has_human(s))
+            .collect(),
+        _ => Vec::new(),
+    }
+    .into_iter()
+    .filter(|&r| paint_model(st, p, r).is_some())
+    .collect()
+}
+
+/// The model a colour row's dots are read off: her human form's for her
+/// hair, her four-legged one's (or her only one) for the rest.
+fn paint_model(st: &State, p: &PetSave, row: Row) -> Option<Arc<Model>> {
+    let species = p.species()?;
+    if row == Row::Hair {
+        return chonkgene_render::skin::human_model(species.id())
+            .ok()
+            .map(Arc::new);
+    }
+    let kind = st.kinds.get(&species)?;
+    Some(kind.quad.clone().unwrap_or_else(|| Arc::clone(&kind.model)))
+}
+
+/// Show the selected pet's colour rows, and the picker's state.
+fn show_paint(ui: &SettingsWindow, st: &mut State) {
+    let Some(p) = st.pet().cloned() else {
+        st.paint = Vec::new();
+        ui.set_paint_rows(ModelRc::default());
+        return;
+    };
+    let rows = paint_rows(st, &p);
+    if st.paint_open.is_some_and(|r| !rows.contains(&r)) {
+        st.paint_open = None;
+    }
+    let shown: Vec<PaintRow> = rows
+        .iter()
+        .filter_map(|&row| {
+            let model = paint_model(st, &p, row)?;
+            let dots: Vec<CoatRow> = colors::dots(row, &model, &p.coat)
+                .into_iter()
+                .map(|d| CoatRow {
+                    label: match (d.id.as_str(), row) {
+                        ("", _) => tr("跟毛色"),
+                        (id, Row::Hair) => hair_label(id),
+                        (id, _) => coat_label(id),
+                    }
+                    .into(),
+                    main: color(d.colors[0]),
+                    light: color(d.colors[1]),
+                    id: d.id.into(),
+                })
+                .collect();
+            // A pick no longer offered is 「跟毛色」.
+            let picked = row.picked(&p);
+            let known = picked == CUSTOM || dots.iter().any(|d| d.id.as_str() == picked);
+            let own = row.own(&p).map(|c| row.worked_out(c));
+            Some(PaintRow {
+                label: row_label(row).into(),
+                dots: ModelRc::new(VecModel::from(dots)),
+                picked: if known { picked } else { "" }.into(),
+                own: color(own.map_or([0; 4], |c| c[0])),
+                own_light: color(own.map_or([0; 4], |c| c[1])),
+                has_own: own.is_some(),
+            })
+        })
         .collect();
-    ModelRc::new(VecModel::from(rows))
+    ui.set_paint_rows(ModelRc::new(VecModel::from(shown)));
+    ui.set_paint_open(
+        st.paint_open
+            .and_then(|r| rows.iter().position(|&x| x == r))
+            .map_or(-1, |i| i as i32),
+    );
+    let (h, l) = st.pick;
+    ui.set_pick_hue(h);
+    ui.set_pick_light(l);
+    ui.set_pick_dark(color(colors::hue_light(h, 0.0)));
+    ui.set_pick_mid(color(colors::hue_light(h, 0.5)));
+    ui.set_pick_pale(color(colors::hue_light(h, 1.0)));
+    st.paint = rows;
+}
+
+/// A colour row changed on the selected pet: shown, and the preview in its
+/// new colours (as fast as its bake allows, as on the desktop).
+fn repaint(ui: &SettingsWindow, st: &mut State, f: impl FnOnce(&mut PetSave)) {
+    edit(ui, st, f);
+    show_paint(ui, st);
+    let Some(p) = st.pet().cloned() else {
+        return;
+    };
+    let mesh = pet_mesh(st, &p).map(|(m, _)| m);
+    let painted = st
+        .preview
+        .as_mut()
+        .filter(|pv| pv.pet == p.id)
+        .zip(mesh)
+        .is_some_and(|(pv, mesh)| pv.renderer.repaint(mesh));
+    if !painted {
+        make_preview(st, &p);
+    }
 }
 
 /// Whether the fox can take her human form in this window's preview (and
@@ -214,6 +294,63 @@ fn image(pm: &tiny_skia::Pixmap) -> Image {
     Image::from_rgba8_premultiplied(buf)
 }
 
+/// The 「自訂」 dot before a colour is made: a round soft rainbow, `px`
+/// across (drawn here: the software renderer draws a gradient's corners
+/// square).
+fn rainbow(px: u32) -> Option<Image> {
+    use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
+    const STOPS: [[f32; 3]; 6] = [
+        [255.0, 154.0, 174.0],
+        [255.0, 211.0, 110.0],
+        [181.0, 227.0, 161.0],
+        [169.0, 218.0, 248.0],
+        [201.0, 164.0, 232.0],
+        [255.0, 154.0, 174.0],
+    ];
+    let mut pm = Pixmap::new(px, px)?;
+    let r = px as f32 / 2.0;
+    let mut circle = PathBuilder::new();
+    circle.push_circle(r, r, r - 0.5);
+    let clip = {
+        let mut mask = tiny_skia::Mask::new(px, px)?;
+        mask.fill_path(
+            &circle.finish()?,
+            FillRule::Winding,
+            true,
+            Transform::identity(),
+        );
+        mask
+    };
+    const WEDGES: usize = 90;
+    for k in 0..WEDGES {
+        let t = k as f32 / WEDGES as f32;
+        let at = t * 5.0;
+        let (i, f) = (at as usize, at.fract());
+        let c: Vec<u8> = (0..3)
+            .map(|j| (STOPS[i][j] + (STOPS[i + 1][j] - STOPS[i][j]) * f) as u8)
+            .collect();
+        let (a0, a1) = (
+            std::f32::consts::TAU * t - std::f32::consts::FRAC_PI_2,
+            std::f32::consts::TAU * (t + 1.5 / WEDGES as f32) - std::f32::consts::FRAC_PI_2,
+        );
+        let mut wedge = PathBuilder::new();
+        wedge.move_to(r, r);
+        wedge.line_to(r + 2.0 * r * a0.cos(), r + 2.0 * r * a0.sin());
+        wedge.line_to(r + 2.0 * r * a1.cos(), r + 2.0 * r * a1.sin());
+        wedge.close();
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(c[0], c[1], c[2], 255);
+        pm.fill_path(
+            &wedge.finish()?,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            Some(&clip),
+        );
+    }
+    Some(image(&pm))
+}
+
 /// A small sitting portrait for the adoption list, in the coat at `coat`,
 /// rendered now: six of them take well under 0.1 s on all cores.
 fn portrait(model: &Model, coat: usize) -> Image {
@@ -278,6 +415,11 @@ struct State {
     /// (by name, coat, 常駐 and scale).
     face: chonkgene_render::text::Face,
     chips: HashMap<String, (Image, i32)>,
+    /// The fox's colour rows shown, in order; the one whose picker is
+    /// open; where the picker stands (hue, lightness, 0 … 1).
+    paint: Vec<Row>,
+    paint_open: Option<Row>,
+    pick: (f32, f32),
 }
 
 impl State {
@@ -316,7 +458,7 @@ impl State {
             }
             Msg::Pet(p) => {
                 if let Some(old) = self.pets.pets.iter_mut().find(|o| o.id == p.id) {
-                    *old = p;
+                    *old = *p;
                 }
                 let _ = store::save(&self.data.pets(), &self.pets);
             }
@@ -611,22 +753,15 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     ui.set_coat(p.coat.clone().into());
     let human = has_human(species);
     ui.set_has_human(human);
-    if human && let Ok(model) = chonkgene_render::skin::human_model(species.id()) {
+    if human {
         ui.set_form_lock(match p.form_lock {
             FormLock::Free => 0,
             FormLock::Beast => 1,
             FormLock::Human => 2,
         });
         ui.set_hairdo(HAIRDOS.iter().position(|h| *h == p.hairdo).unwrap_or(0) as i32);
-        ui.set_hairs(hair_rows(&model, &p.coat));
-        // None chosen (or one gone): 「跟毛色」.
-        let hair = if model.hairs.iter().any(|d| d.name == p.hair) {
-            p.hair.as_str()
-        } else {
-            ""
-        };
-        ui.set_hair(hair.into());
     }
+    show_paint(ui, st);
     ui.set_chonk(p.chonk);
     ui.set_size(p.size);
     ui.set_ticklish(p.ticklish);
@@ -649,6 +784,19 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     make_preview(st, &p);
 }
 
+/// The skinned model `p` is drawn with here, in its colours: the fox's
+/// human form in her hairdo and hair colour if she is in it (and true),
+/// else its four-legged one; none for a pet without either.
+fn pet_mesh(st: &State, p: &PetSave) -> Option<(Arc<Model>, bool)> {
+    let species = p.species()?;
+    let human = (p.human && has_human(species))
+        .then(|| chonkgene_render::skin::human(species.id(), &p.hairdo, &p.hair).ok())
+        .flatten()
+        .map(|(m, _)| (Arc::new(m), true));
+    let (mesh, human) = human.or_else(|| Some((st.kinds[&species].quad.clone()?, false)))?;
+    Some((colors::painted(p, &mesh), human))
+}
+
 /// The pet's preview, made afresh: as it is now (the fox in her human
 /// form, in her hairdo and hair colour, if she is in it).
 fn make_preview(st: &mut State, p: &PetSave) {
@@ -656,17 +804,10 @@ fn make_preview(st: &mut State, p: &PetSave) {
         return;
     };
     let kind = &st.kinds[&species];
-    let human = (p.human && has_human(species))
-        .then(|| chonkgene_render::skin::human(species.id(), &p.hairdo, &p.hair).ok())
-        .flatten()
-        .map(|(m, _)| Arc::new(m));
-    let mesh = human.or_else(|| kind.quad.clone());
-    let coat = mesh
-        .as_deref()
-        .unwrap_or(&kind.model)
-        .coat(&p.coat)
-        .unwrap_or(0);
-    if let Some(mut renderer) = Renderer::new(Arc::clone(&kind.model), mesh, 1.0, p.chonk, coat) {
+    let model = colors::painted(p, &kind.model);
+    let mesh = pet_mesh(st, p).map(|(m, _)| m);
+    let coat = mesh.as_deref().unwrap_or(&model).coat(&p.coat).unwrap_or(0);
+    if let Some(mut renderer) = Renderer::new(model, mesh, 1.0, p.chonk, coat) {
         // Pops hide cuts between sprites; GPU frames blend instead.
         let pops = !renderer.is_gpu();
         // The only pet in this window: each frame shows in the tick that
@@ -858,6 +999,9 @@ fn setup(
         desk_at: Instant::now(),
         face: chonkgene_render::text::Face::ui(),
         chips: HashMap::new(),
+        paint: Vec::new(),
+        paint_open: None,
+        pick: (0.0, 0.5),
         preview: None,
     }));
 
@@ -882,6 +1026,15 @@ fn setup(
         ui.set_desktop_limit(s.on_desktop.min(i32::MAX as u32) as i32);
         ui.set_name_max(MAX_NAME as i32);
         ui.set_you_max(MAX_YOU as i32);
+        let swatches = |range: std::ops::Range<usize>| {
+            let row: Vec<Color> = colors::SWATCHES[range].iter().map(|&c| color(c)).collect();
+            ModelRc::new(VecModel::from(row))
+        };
+        ui.set_swatches_a(swatches(0..10));
+        ui.set_swatches_b(swatches(10..20));
+        if let Some(dot) = rainbow(68) {
+            ui.global::<Art>().set_rainbow(dot);
+        }
         ui.set_everyone_you(s.you.clone().into());
         ui.set_rotate(rotate_index(s.rotate_minutes));
         ui.set_size_all(common_size(&st.pets));
@@ -1017,13 +1170,8 @@ fn setup(
     on!(on_coat_picked, |ui, st, id: SharedString| {
         ui.set_coat(id.clone());
         edit(&ui, st, |p| p.coat = id.to_string());
-        // 「跟毛色」's dot shows the new coat's hair.
-        if ui.get_has_human()
-            && let Some(species) = st.pet_mut().and_then(|p| p.species())
-            && let Ok(model) = chonkgene_render::skin::human_model(species.id())
-        {
-            ui.set_hairs(hair_rows(&model, &id));
-        }
+        // 「跟毛色」's dots show the new coat's colours.
+        show_paint(&ui, st);
     });
     // Her human form: kept in one form (she takes it at once), or free;
     // her hairdo and hair colour (seen in the preview if she is in it).
@@ -1054,12 +1202,65 @@ fn setup(
             make_preview(st, &p);
         }
     });
-    on!(on_hair_picked, |ui, st, id: SharedString| {
-        ui.set_hair(id.clone());
-        edit(&ui, st, |p| p.hair = id.to_string());
-        if let Some(p) = st.pet().cloned().filter(|p| p.human) {
-            make_preview(st, &p);
+    // Her colours: a dot picked (her own colour kept), 「恢復預設」, or
+    // 「自訂」: her own colour picked and the picker opened under the row
+    // (made from what the row shows if she has none yet); tapped again,
+    // the picker closes.
+    on!(on_paint_picked, |ui, st, i: i32, id: SharedString| {
+        let Some(&row) = st.paint.get(i as usize) else {
+            return;
+        };
+        st.paint_open = None;
+        repaint(&ui, st, |p| row.pick(p, &id));
+    });
+    on!(on_paint_reset, |ui, st, i: i32| {
+        let Some(&row) = st.paint.get(i as usize) else {
+            return;
+        };
+        st.paint_open = None;
+        repaint(&ui, st, |p| row.pick(p, ""));
+    });
+    on!(on_paint_own, |ui, st, i: i32| {
+        let Some(&row) = st.paint.get(i as usize) else {
+            return;
+        };
+        let Some(p) = st.pet().cloned() else {
+            return;
+        };
+        if st.paint_open == Some(row) {
+            st.paint_open = None;
+            show_paint(&ui, st);
+            return;
         }
+        let own = row.own(&p).unwrap_or_else(|| {
+            paint_model(st, &p, row).map_or([0xFF, 0x8F, 0xA3, 255], |m| {
+                colors::shown(row, &p, &m)[if row == Row::Tails { 1 } else { 0 }]
+            })
+        });
+        st.paint_open = Some(row);
+        st.pick = colors::to_hue_light(own, st.pick.0);
+        repaint(&ui, st, |p| row.set_own(p, own));
+    });
+    on!(on_paint_swatch, |ui, st, i: i32, k: i32| {
+        let (Some(&row), Some(&c)) = (st.paint.get(i as usize), colors::SWATCHES.get(k as usize))
+        else {
+            return;
+        };
+        st.pick = colors::to_hue_light(c, st.pick.0);
+        repaint(&ui, st, |p| row.set_own(p, c));
+    });
+    on!(on_paint_strip, |ui,
+                         st,
+                         i: i32,
+                         h: f32,
+                         l: f32,
+                         _done: bool| {
+        let Some(&row) = st.paint.get(i as usize) else {
+            return;
+        };
+        st.pick = (h, l);
+        let c = colors::hue_light(h, l);
+        repaint(&ui, st, |p| row.set_own(p, c));
     });
     on!(on_chonk_changed, |ui, st, v: f32| {
         edit(&ui, st, |p| p.chonk = v);
@@ -1277,7 +1478,7 @@ fn setup(
             if st.pet_dirty {
                 st.pet_dirty = false;
                 if let Some(p) = st.pet().cloned() {
-                    st.send(Msg::Pet(p));
+                    st.send(Msg::Pet(Box::new(p)));
                 }
             }
             if !st.reachable {
@@ -1352,7 +1553,7 @@ pub fn run(data: Option<PathBuf>, pet: Option<u64>) -> Result<(), String> {
     if st.pet_dirty
         && let Some(p) = st.pet().cloned()
     {
-        st.send(Msg::Pet(p));
+        st.send(Msg::Pet(Box::new(p)));
     }
     Ok(())
 }

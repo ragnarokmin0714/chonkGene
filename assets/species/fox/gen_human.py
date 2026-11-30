@@ -494,8 +494,8 @@ HEADER = '''// 九尾狐's human form (人型形態). Written by gen_human.py (t
         // 紅髮版's colours: a red border with gold, a red sash and a red and
         // gold rope (`gold` is the braid and the bell), red marks, red eyes;
         // tails as the beast form's: white, a pink blush, red tips. Hair
-        // (跟毛色) white; magic red.
-        (name: "white", magic: Some("#E3354B"), colors: {
+        // (跟毛色) white; magic red, her light round her gold and white.
+        (name: "white", magic: Some("#E3354B"), aura: Some(("#F5B83D", "#FFFDF5")), colors: {
             "skin": "#FFE6DC", "robe": "#FFFDF8", "trim": "#D2232F", "gold": "#F0BC42", "sash": "#D2232F",
             "hair": "#E6EBF3", "hairtip": "#B2BDD1", "ribbon": "#D2232F", "fluff": "#FFFFFF",
             "fur": "#FFF9F3", "tailmid": "#F7A8B8", "tailtip": "#D93050",
@@ -503,8 +503,9 @@ HEADER = '''// 九尾狐's human form (人型形態). Written by gen_human.py (t
         }),
         // 銀白版's: a silver-grey border, a white rope with a silver bell,
         // ice-blue marks and eyes, tails tipped pale blue. Hair white,
-        // tipped pale blue as the tails are; magic pale blue.
-        (name: "snow", magic: Some("#7CC8F4"), colors: {
+        // tipped pale blue as the tails are; magic pale blue, her light
+        // pale blue and white.
+        (name: "snow", magic: Some("#7CC8F4"), aura: Some(("#A9DAF8", "#FFFFFF")), colors: {
             "skin": "#FFE6DC", "robe": "#FFFEFC", "trim": "#AEB9CB", "gold": "#C9D1DD", "sash": "#EEF1F6",
             "hair": "#EEF3FA", "hairtip": "#9CCFF0", "ribbon": "#D2232F", "fluff": "#FFFFFF",
             "fur": "#FBFCFF", "tailmid": "#DCEEFB", "tailtip": "#8CCBF2",
@@ -512,15 +513,16 @@ HEADER = '''// 九尾狐's human form (人型形態). Written by gen_human.py (t
         }),
         // Hair as her tails (the fur to the tail tips); the seal and magic
         // gold (Roger's twenty-eighth pass).
-        (name: "gold", magic: Some("#F5B83D"), colors: {
+        (name: "gold", magic: Some("#F5B83D"), aura: Some(("#F5B83D", "#FFFDF5")), colors: {
             "skin": "#FFE6DC", "robe": "#FFFDF8", "trim": "#D2232F", "gold": "#F0BC42", "sash": "#D2232F",
             "hair": "#F0A050", "hairtip": "#FFFFFF", "ribbon": "#D2232F", "fluff": "#FFF8EE",
             "fur": "#F0A050", "tailmid": "#FBD9B0", "tailtip": "#FFFFFF",
             "ink": "#3A2224", "blush": "#FF8C94", "mark": "#F2B035", "iris": "#B8742A",
         }),
         // Hair as her tails; the seal a bright violet, her magic a dark
-        // purple (drawn as mist round a light core: dark cannot glow).
-        (name: "night", magic: Some("#5B2D91"), colors: {
+        // purple (drawn as mist round a light core: dark cannot glow), her
+        // light round her dark purple with red.
+        (name: "night", magic: Some("#5B2D91"), aura: Some(("#5B2D91", "#E3354B")), colors: {
             "skin": "#FFE6DC", "robe": "#FBFAFF", "trim": "#5E6AB8", "gold": "#C8D0E0", "sash": "#4A4060",
             "hair": "#4A4060", "hairtip": "#9FE3FF", "ribbon": "#D2232F", "fluff": "#EDE7F5",
             "fur": "#4A4060", "tailmid": "#7A88C8", "tailtip": "#9FE3FF",

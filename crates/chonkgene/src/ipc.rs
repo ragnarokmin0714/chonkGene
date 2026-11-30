@@ -21,8 +21,9 @@ pub enum Msg {
     Show,
     /// Replace the settings.
     Settings(Settings),
-    /// Create or update a pet (matched by id).
-    Pet(PetSave),
+    /// Create or update a pet (matched by id). Boxed: a save is big beside
+    /// the other messages.
+    Pet(Box<PetSave>),
     /// Adopt a new pet of this species and coat.
     Adopt {
         species: String,
@@ -138,7 +139,7 @@ mod tests {
         for msg in [
             Msg::Show,
             Msg::Settings(Settings::default()),
-            Msg::Pet(pet),
+            Msg::Pet(Box::new(pet)),
             Msg::Adopt {
                 species: "owl".into(),
                 coat: "brown".into(),

@@ -5,7 +5,8 @@
 //! writes `props.png`: each thing at three moments (its spin and clock
 //! moving on), then each effect part way through, a body swimming in the
 //! pond and the fox's fire (`MAGIC=#rrggbb` in the environment: the fox's
-//! effects in that magic colour).
+//! effects in that magic colour; `AURA=#rrggbb,#rrggbb`: her ring and
+//! fox-fire in that light round her).
 
 use chonkgene_core::play::Thing;
 use chonkgene_render::props::{self, Fx, Look};
@@ -31,14 +32,27 @@ fn main() {
         std::process::exit(2);
     };
     let scale: f32 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1.5);
-    // `MAGIC=#5B2D91`: the fox's effects in that magic colour.
+    // `MAGIC=#5B2D91`: the fox's effects in that magic colour;
+    // `AURA=#5B2D91,#E3354B`: her casting ring and fox-fire in that light
+    // and second colour (none: the magic and white).
+    let hex = |h: &str| {
+        let v = u32::from_str_radix(h.trim().trim_start_matches('#'), 16).ok()?;
+        Some(props::Magic([(v >> 16) as u8, (v >> 8) as u8, v as u8]))
+    };
     let magic = std::env::var("MAGIC")
         .ok()
-        .and_then(|h| {
-            let v = u32::from_str_radix(h.trim_start_matches('#'), 16).ok()?;
-            Some(props::Magic([(v >> 16) as u8, (v >> 8) as u8, v as u8]))
-        })
+        .and_then(|h| hex(&h))
         .unwrap_or_default();
+    let aura = std::env::var("AURA")
+        .ok()
+        .and_then(|a| {
+            let (light, second) = a.split_once(',')?;
+            Some(props::Aura {
+                light: hex(light)?,
+                second: hex(second)?,
+            })
+        })
+        .unwrap_or(props::Aura::of(magic));
     std::fs::create_dir_all(out).expect("out dir");
     let cell = (360.0 * scale) as u32;
     let row = (340.0 * scale) as u32;
@@ -102,6 +116,7 @@ fn main() {
             scale,
             0.35 * fx.secs(),
             magic,
+            aura,
         );
     }
     board.draw_pixmap(
@@ -163,7 +178,7 @@ fn main() {
         (90.0 * scale, 40.0 * scale),
         scale,
         1.0,
-        magic,
+        aura,
     );
     board.draw_pixmap(
         0,

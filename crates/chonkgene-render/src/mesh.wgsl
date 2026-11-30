@@ -35,6 +35,9 @@ struct Uniforms {
     // rows each: xyz where (posed, world), w how deep (negative springing
     // back out); xyz which way it pushes (unit), w the dent's radius.
     press: array<vec4<f32>, 4>,
+    // The fox's light round her while casting, 護體魔力 (packed as
+    // u.style.w): x the light, y its second colour.
+    aura: vec4<f32>,
     // Three rows of [m | t] per bone.
     bones: array<vec4<f32>, 192>,
 }
@@ -173,8 +176,9 @@ fn fs_pet(i: Out) -> @location(0) vec4<f32> {
     col += vec3<f32>(i.shade.y * 0.55 * pow(max(dot(n, hv), 0.0), 40.0));
     col = clamp(col, vec3<f32>(0.0), vec3<f32>(1.0));
     if i.eye.w > 0.5 {
-        col = spell_glow(i.eye.xyz, u.eye_r.xyz, col, px);
+        col = spell_glow(i.eye.xyz, u.eye_r.xyz, col, px, magic_light(aura_light()));
     }
+    col = aura_lit(col, n, fres, pp.y);
     col = flame_tails(i.mouth.w, pp, ao, col);
     return vec4<f32>(col, 1.0);
 }
@@ -208,6 +212,45 @@ fn woven(b: vec2<f32>, half: f32, base: vec3<f32>, gold: vec3<f32>, px: f32) -> 
     d = min(d, length(lq * vec2<f32>(0.75, 1.6)) - 0.07);
     let aa = 1.2 * px / max(half, 1e-4);
     return mix(base, gold, 1.0 - ss(-aa, aa, d));
+}
+
+// Her light round her while casting, 護體魔力 (u.aura.x), and its second
+// colour (u.aura.y); none: the magic and white.
+fn aura_light() -> vec3<f32> {
+    return unpack_rgb(u.aura.x, magic());
+}
+
+fn aura_second() -> vec3<f32> {
+    return unpack_rgb(u.aura.y, vec3<f32>(1.0));
+}
+
+// The fox casting (fwd.w, as her face's glow), lit by her own light round
+// her as a pet in the sunbeam is by the sun (Roger's thirtieth pass, item
+// 5): a wash of the light from the ring at her feet, strongest low down and
+// on what faces down, and a rim of its second colour along her outline
+// (`fres`, how much the surface turns away from you). A dark light (夜色's
+// purple) washes her as a shadow would; its second colour (red) is the rim
+// that glows. `y`: the point's height (rest pose, world). Only a pet with
+// a seal casts (as `spell_glow`): on any other the glow changes nothing.
+fn aura_lit(lit: vec3<f32>, n: vec3<f32>, fres: f32, y: f32) -> vec3<f32> {
+    let g = u.fwd.w;
+    if g <= 0.0 || u.spots.w < 0.0 {
+        return lit;
+    }
+    let a = aura_light();
+    let low = 1.0 - 0.6 * ss(0.0, 2.6, y - FLOOR);
+    let below = 0.35 + 0.65 * clamp01(0.5 - 0.5 * n.y);
+    let w = g * low * below;
+    var tinted: vec3<f32>;
+    if dot(a, vec3<f32>(0.3, 0.59, 0.11)) < 0.4 {
+        tinted = lit * mix(vec3<f32>(1.0), min(a * 1.4, vec3<f32>(1.0)), 0.7);
+    } else {
+        tinted = lit * mix(vec3<f32>(1.0), a, 0.6) + a * 0.25;
+    }
+    var c = mix(lit, clamp(tinted, vec3<f32>(0.0), vec3<f32>(1.0)), 0.6 * w);
+    let rim = magic_light(aura_second());
+    c = mix(c, rim, clamp01(g * (0.45 + 0.35 * low) * ss(0.15, 0.75, fres)));
+    return c;
 }
 
 // The fox casting (fwd.w, as her face's glow): her tails burn from white at

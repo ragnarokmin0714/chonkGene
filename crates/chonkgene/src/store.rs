@@ -202,7 +202,8 @@ pub struct PetSave {
     #[serde(default)]
     pub pinned: bool,
     /// The fox in her human form (人型形態, PLAN §8); her hairdo and hair
-    /// colour in it (unknown ones are the first: 綁單馬尾, white); whether
+    /// colour in it (unknown hairdos are the first, 綁單馬尾; an unknown
+    /// hair colour is 「跟毛色」, `"custom"` her own in `custom`); whether
     /// she changes by herself. Missing from saves before 2026-11-24. Only
     /// the pet process changes `human` (she changes by herself, or from her
     /// menu); the settings window sets the rest.
@@ -212,6 +213,22 @@ pub struct PetSave {
     pub hairdo: String,
     #[serde(default)]
     pub hair: String,
+    /// Her colours apart from the coat's, as `hair` (PLAN §8, Roger's
+    /// twenty-eighth pass, item 5): her tails, seal, magic (法術) and
+    /// light while casting (護體魔力), each `""` her coat's own
+    /// (「跟毛色」), a coat's name for that coat's, or `"custom"` for her
+    /// own in `custom` (see `crate::colors`). Missing from saves before
+    /// 2026-11-30.
+    #[serde(default)]
+    pub tails: String,
+    #[serde(default)]
+    pub seal: String,
+    #[serde(default)]
+    pub spell: String,
+    #[serde(default)]
+    pub aura: String,
+    #[serde(default)]
+    pub custom: Custom,
     #[serde(default)]
     pub form_lock: FormLock,
     /// Its 「牠怎麼叫你」 was typed in by hand even if it reads as its
@@ -248,6 +265,11 @@ impl PetSave {
             human: false,
             hairdo: String::new(),
             hair: String::new(),
+            tails: String::new(),
+            seal: String::new(),
+            spell: String::new(),
+            aura: String::new(),
+            custom: Custom::default(),
             form_lock: FormLock::Free,
             own_you: false,
             level: 1,
@@ -383,7 +405,20 @@ impl PetSave {
         self.name = self.name.chars().take(crate::lines::MAX_NAME).collect();
         self.you = self.you.chars().take(crate::lines::MAX_YOU).collect();
         self.level = self.level.max(1);
+        crate::colors::sanitise(self);
     }
+}
+
+/// The 「自訂」 colour of each of the fox's colour rows (`"#rrggbb"`),
+/// kept while a preset is picked, to go back to; empty until one is made.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Custom {
+    pub hair: String,
+    pub tails: String,
+    pub seal: String,
+    pub spell: String,
+    pub aura: String,
 }
 
 /// `text` is the default `key` (as the code writes it) in some language.

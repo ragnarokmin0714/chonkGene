@@ -276,3 +276,14 @@
 點一下就開始。戳戳和搔癢只在肚子和臉頰。 → One tap starts it. Pokes and tickles stay on the belly and cheeks.
 一下 → Once
 兩下 → Twice
+
+# The fox's own colours (twenty-eighth pass, item 5).
+尾巴 → Tails
+咒印 → Seal
+法術 → Magic
+護體魔力 → Aura
+顏色 → Colour
+深淺 → Shade
+恢復預設 → Reset
+自訂 → Custom
+法術是牠施在大家身上的魔法；護體魔力是牠施法時身上的光。 → Magic is what it casts on the others; Aura is the light around it as it casts.

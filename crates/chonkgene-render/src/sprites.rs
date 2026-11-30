@@ -156,6 +156,11 @@ impl Sprites {
         coat_magic(&self.model, self.variant().coat)
     }
 
+    /// The coat's light while casting (see `chonkgene_rig::Coat::aura`).
+    pub fn aura(&self) -> [[u8; 4]; 2] {
+        coat_aura(&self.model, self.variant().coat)
+    }
+
     pub fn variant(&self) -> Variant {
         self.look
     }
@@ -324,6 +329,16 @@ fn ready(sprite: Sprite) -> Option<Ready> {
         pixmap,
         offset: (x0 as f32, y0 as f32),
     })
+}
+
+/// Coat `coat`'s light while casting on `model` (see
+/// `chonkgene_rig::Coat::aura`; the first coat's past the end).
+pub fn coat_aura(model: &Model, coat: usize) -> [[u8; 4]; 2] {
+    model
+        .coats
+        .get(coat)
+        .or(model.coats.first())
+        .map_or([chonkgene_rig::MAGIC, [255; 4]], |c| c.aura)
 }
 
 /// Coat `coat`'s magic colour on `model` (the first coat's past the end).

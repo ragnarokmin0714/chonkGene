@@ -162,9 +162,8 @@ impl Renderer {
         }
     }
 
-    /// Its coat's magic colour (the fox's casting glow, ring, fox-fire,
-    /// spell bubble and burning tails; PLAN §8, Roger's twenty-eighth
-    /// pass, item 3).
+    /// Its coat's magic colour, 法術 (the fox's spell bubble and burning
+    /// tails; PLAN §8, Roger's twenty-eighth pass, items 3 and 5).
     pub fn magic(&self) -> props::Magic {
         let [r, g, b, _] = match self {
             Self::Sprites(r) => r.magic(),
@@ -175,6 +174,34 @@ impl Renderer {
             }
         };
         props::Magic([r, g, b])
+    }
+
+    /// Its coat's light while casting, 護體魔力 (the fox's glow on her
+    /// face, the light on her body, the ring, the column and the fox-fire;
+    /// Roger's thirtieth pass, item 5).
+    pub fn aura(&self) -> props::Aura {
+        let [light, second] = match self {
+            Self::Sprites(r) => r.aura().map(|c| [c[0], c[1], c[2]]),
+            Self::Gpu(r) => r.aura().map(|c| [c[0], c[1], c[2]]),
+            Self::Mesh(r) => r.aura(),
+        };
+        props::Aura {
+            light: props::Magic(light),
+            second: props::Magic(second),
+        }
+    }
+
+    /// The pet in other colours (`chonkgene_rig::Model::painted`): `mesh`,
+    /// its skinned model in them. Only a skinned mesh takes them where it
+    /// is; false for the others, to be made again.
+    pub fn repaint(&mut self, mesh: Arc<Model>) -> bool {
+        match self {
+            Self::Mesh(r) => {
+                r.repaint(mesh);
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn set_coat(&mut self, coat: usize) {

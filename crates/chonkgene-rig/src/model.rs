@@ -201,6 +201,9 @@ struct CoatFile {
     /// The colour of its magic (see [`Coat::magic`]).
     #[serde(default)]
     magic: Option<String>,
+    /// The two colours of its light while casting (see [`Coat::aura`]).
+    #[serde(default)]
+    aura: Option<(String, String)>,
 }
 
 #[derive(Deserialize)]
@@ -412,11 +415,18 @@ pub struct Coat {
     pub name: String,
     /// One colour per slot, straight RGBA.
     pub colors: Vec<[u8; 4]>,
-    /// The colour of its magic (the fox's: her casting glow, the ring,
-    /// the column of light, the fox-fire, the spell's bubble, her burning
-    /// tails; PLAN §8, Roger's twenty-eighth pass, item 3), straight RGBA;
-    /// its `mark` colour where the coat names none, else [`MAGIC`].
+    /// The colour of its magic, 法術 (the fox's: what her spells put on
+    /// the others, the spell's bubble, and her burning tails; PLAN §8,
+    /// Roger's twenty-eighth pass, items 3 and 5), straight RGBA; its
+    /// `mark` colour where the coat names none, else [`MAGIC`].
     pub magic: [u8; 4],
+    /// Its light while casting, 護體魔力 (the fox's glow on her face, the
+    /// light on her body, the ring, the column, the fox-fire round her;
+    /// Roger's thirtieth pass, item 5: 白色 and 金色 gold and white, 雪狐
+    /// pale blue and white, 夜色 dark purple and red): the light, and the
+    /// second colour its rim, inner ring and every other flame take.
+    /// Where the coat names none: its magic and white.
+    pub aura: [[u8; 4]; 2],
     swatch: (usize, usize),
 }
 
@@ -690,6 +700,32 @@ pub struct MeshRef {
     pub src: Arc<[u8]>,
 }
 
+/// Colours someone picked over a pet's coat (the fox's, PLAN §8, Roger's
+/// twenty-eighth pass, item 5: her hair, tails, seal, magic and light,
+/// each a preset or one of their own), laid over every coat so they stay
+/// when the coat changes; `None` keeps the coat's.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Paint {
+    /// The hair and its tips (slots `hair`, `hairtip`).
+    pub hair: Option<[[u8; 4]; 2]>,
+    /// The tails from the middle and their tips (`tailmid`, `tailtip`); the
+    /// root stays the fur.
+    pub tails: Option<[[u8; 4]; 2]>,
+    /// The seal (the `mark` slot).
+    pub seal: Option<[u8; 4]>,
+    /// Its magic, 法術 (see [`Coat::magic`]).
+    pub spell: Option<[u8; 4]>,
+    /// Its light while casting, 護體魔力 (see [`Coat::aura`]).
+    pub aura: Option<[[u8; 4]; 2]>,
+}
+
+impl Paint {
+    /// Nothing picked: every coat as it is.
+    pub fn is_empty(&self) -> bool {
+        *self == Paint::default()
+    }
+}
+
 /// Colours for a few slots, laid over a coat's (a hair colour).
 #[derive(Clone, Debug)]
 pub struct Dye {
@@ -787,6 +823,43 @@ impl Model {
         out
     }
 
+    /// The model with `paint` laid over every coat (slots it lacks, as the
+    /// four-legged fox's hair, are left out).
+    pub fn painted(&self, paint: &Paint) -> Model {
+        let mut out = self.clone();
+        if paint.is_empty() {
+            return out;
+        }
+        let slot = |name: &str| self.slots.iter().position(|s| s == name);
+        let mut sets: Vec<(usize, [u8; 4])> = Vec::new();
+        let mut pair = |names: [&str; 2], c: Option<[[u8; 4]; 2]>| {
+            if let Some(c) = c {
+                for (name, c) in names.into_iter().zip(c) {
+                    if let Some(i) = slot(name) {
+                        sets.push((i, c));
+                    }
+                }
+            }
+        };
+        pair(["hair", "hairtip"], paint.hair);
+        pair(["tailmid", "tailtip"], paint.tails);
+        if let (Some(c), Some(i)) = (paint.seal, slot("mark")) {
+            sets.push((i, c));
+        }
+        for coat in &mut out.coats {
+            for &(i, c) in &sets {
+                coat.colors[i] = c;
+            }
+            if let Some(c) = paint.spell {
+                coat.magic = c;
+            }
+            if let Some(c) = paint.aura {
+                coat.aura = c;
+            }
+        }
+        out
+    }
+
     /// The model with hair colour `name` laid over every coat; unchanged
     /// if it has no such hair colour.
     pub fn dyed(&self, name: &str) -> Model {
@@ -851,10 +924,20 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
                 .position(|s| s == "mark")
                 .map_or(MAGIC, |m| colors[m]),
         };
+        let aura = match &c.aura {
+            Some((light, second)) => {
+                let hex = |h: &String| {
+                    parse_hex(h).ok_or_else(|| ctx(format!("coat {:?}: bad aura {h:?}", c.name)))
+                };
+                [hex(light)?, hex(second)?]
+            }
+            None => [magic, [255; 4]],
+        };
         coats.push(Coat {
             name: c.name.clone(),
             colors,
             magic,
+            aura,
             swatch,
         });
     }

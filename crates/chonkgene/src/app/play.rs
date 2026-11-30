@@ -1367,7 +1367,7 @@ impl Pet {
                 (0.42 * w, 0.18 * h),
                 s,
                 t as f32,
-                self.renderer.magic(),
+                self.renderer.aura(),
             );
         }
         // Your fingers round its back, behind it (Roger's twenty-first
@@ -1505,12 +1505,14 @@ impl Pet {
                 Fx::Spell => (w / 2.0, floor),
                 Fx::Bubble | Fx::Dream | Fx::Brawl => (w / 2.0, floor - 0.95 * PPU * s),
             };
-            // Her own spell in her magic's colour; a bubble in its caster's.
+            // A bubble in its caster's magic; her casting ring in her
+            // light round her.
             let magic = match fx {
                 Fx::Bubble | Fx::Dream => self.fun.bubble_magic,
                 _ => self.renderer.magic(),
             };
-            props::effect(canvas, fx, at, s, (t - since) as f32, magic);
+            let aura = self.renderer.aura();
+            props::effect(canvas, fx, at, s, (t - since) as f32, magic, aura);
         }
         if let Some((x0, x1)) = hidden_part
             && let Some(r) = tiny_skia::Rect::from_ltrb(x0, 0.0, x1, h)

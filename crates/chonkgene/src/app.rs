@@ -1449,6 +1449,21 @@ impl App {
 
     /// Run `f` on pet `pet` with the playground and a step's context,
     /// then let the pet take its next step straight away.
+    /// Pet `i` in `save`'s colours where it stands (`Renderer::repaint`):
+    /// false if its renderer cannot take them (sprites), to be made again.
+    fn repaint(&mut self, i: usize, save: &PetSave) -> bool {
+        let p = &mut self.pets[i];
+        let (Some(mesh), _) = pet_mesh(&self.kinds[&p.species], save, p.species) else {
+            return false;
+        };
+        if !p.renderer.repaint(mesh) {
+            return false;
+        }
+        p.repaint = true;
+        p.next = Instant::now();
+        true
+    }
+
     fn with_pet(
         &mut self,
         el: &ActiveEventLoop,
@@ -1690,7 +1705,8 @@ impl App {
                 self.sync_autostart();
                 self.sync_desktop(el);
             }
-            Msg::Pet(mut update) => {
+            Msg::Pet(update) => {
+                let mut update = *update;
                 update.sanitise();
                 let update_id = update.id;
                 self.collect_affinity();
@@ -1711,8 +1727,13 @@ impl App {
                 let was_human = save.human;
                 update.human = update.form_lock.keeps().unwrap_or(save.human);
                 let morphed = update.human != was_human;
-                let restyled =
-                    update.human && (update.hairdo != save.hairdo || update.hair != save.hair);
+                let restyled = update.human && update.hairdo != save.hairdo;
+                // Her colours (hair colour too): taken where she stands, her
+                // mesh baked again behind the old (a picker dragged sends
+                // a change every moment).
+                let recoloured = crate::colors::Row::ALL
+                    .into_iter()
+                    .any(|row| crate::colors::differs(row, save, &update));
                 *save = update;
                 save.set_affinity(&affinity);
                 let save = save.clone();
@@ -1726,7 +1747,9 @@ impl App {
                         self.pets.remove(i);
                         self.morphs.retain(|m| m.0 != save.id);
                         self.morphs.push((save.id, x));
-                    } else if resized {
+                    } else if resized || (recoloured && !self.repaint(i, &save)) {
+                        // Made again: at its new size, or in new colours
+                        // where it is not a skinned mesh (sprites).
                         self.pets.remove(i);
                     } else {
                         let p = &mut self.pets[i];
@@ -2946,6 +2969,25 @@ fn morph_wait(rng: &mut fastrand::Rng) -> f64 {
     mean * (0.5 + rng.f64())
 }
 
+/// The skinned model a pet is drawn with, in its colours (PLAN §8, Roger's
+/// twenty-eighth pass, item 5): the fox's human form in her hairdo and
+/// hair colour if she is in it and can take it here (true; her figure is
+/// meshes, so on sprites she stays on all fours), else its four-legged
+/// one; none for a pet without either.
+fn pet_mesh(kind: &Kind, save: &PetSave, species: Species) -> (Option<Arc<Model>>, bool) {
+    let human = (save.human && morphs(species))
+        .then(|| chonkgene_render::skin::human(species.id(), &save.hairdo, &save.hair))
+        .transpose()
+        .unwrap_or_else(|e| {
+            eprintln!("{}: no human form: {e}", save.name);
+            None
+        })
+        .map(|(m, _)| Arc::new(m));
+    let is_human = human.is_some();
+    let mesh = human.or_else(|| kind.quad.clone());
+    (mesh.map(|m| crate::colors::painted(save, &m)), is_human)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn(
     el: &ActiveEventLoop,
@@ -2961,29 +3003,20 @@ fn spawn(
 ) -> Result<Pet, String> {
     let species = save.species().ok_or("unknown species")?;
     let kind = &kinds[&species];
-    // The fox in her human form, where she can take it (her figure is
-    // meshes: on sprites she stays as she is on all fours).
-    let human = (save.human && morphs(species))
-        .then(|| chonkgene_render::skin::human(species.id(), &save.hairdo, &save.hair))
-        .transpose()
-        .unwrap_or_else(|e| {
-            eprintln!("{}: no human form: {e}", save.name);
-            None
-        })
-        .map(|(m, _)| Arc::new(m));
+    let (mesh, human) = pet_mesh(kind, &save, species);
     // In her human form she stands taller than the pets (see
     // `HUMAN_SCALE`): everything of her with it, her window, hops, your
     // hands on her, her effects, as 「大小」 would.
-    let scale = save.size * ui_scale * if human.is_some() { HUMAN_SCALE } else { 1.0 };
-    let mesh = human.or_else(|| kind.quad.clone());
+    let scale = save.size * ui_scale * if human { HUMAN_SCALE } else { 1.0 };
+    let model = crate::colors::painted(&save, &kind.model);
     let coat = mesh
         .as_deref()
-        .unwrap_or(&kind.model)
+        .unwrap_or(&model)
         .coat(&save.coat)
         .unwrap_or(0);
     // The renderer first: a pet on all fours needs a wider window.
-    let mut renderer = Renderer::new(Arc::clone(&kind.model), mesh, scale, save.chonk, coat)
-        .ok_or("cannot allocate a pixmap")?;
+    let mut renderer =
+        Renderer::new(model, mesh, scale, save.chonk, coat).ok_or("cannot allocate a pixmap")?;
     // Its fidgets: as lively as it is, on a clock of its own.
     renderer.set_fidgets(
         save.personality().energy,

@@ -25,12 +25,31 @@ export struct CoatRow {
     light: color,
 }
 
+// One of the fox's colour rows (髮色, 尾巴, 咒印, 法術, 護體魔力): its
+// dots (「跟毛色」 first, then each preset), what is picked ("custom" for
+// her own), and her own colour for the 「自訂」 dot, if one was made.
+export struct PaintRow {
+    label: string,
+    dots: [CoatRow],
+    picked: string,
+    own: color,
+    own-light: color,
+    has-own: bool,
+}
+
 export struct SpeciesRow {
     id: string,
     label: string,
     blurb: string,
     portrait: image,
     tint: color,
+}
+
+// Pictures made in Rust (the software renderer draws a gradient's corners
+// square, so what must be round is drawn there).
+export global Art {
+    // The 「自訂」 dot before a colour is made: a round soft rainbow.
+    in property <image> rainbow;
 }
 
 global Theme {
@@ -543,6 +562,215 @@ component PetCard inherits Section {
     }
 }
 
+/// A colour dot: `main`, a band of `light` across its foot, a ring when
+/// picked, its name under it; `rainbow` (the 「自訂」 dot before a colour
+/// is made) a soft rainbow with a plus.
+component ColourDot inherits VerticalLayout {
+    in property <color> main;
+    in property <color> light;
+    in property <string> label;
+    in property <bool> picked;
+    in property <bool> rainbow;
+    callback clicked;
+    spacing: 4px;
+    Rectangle {
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        border-width: root.picked ? 3px : 0px;
+        border-color: Theme.accent;
+        Rectangle {
+            x: 5px; y: 5px; width: 34px; height: 34px; border-radius: 17px;
+            background: root.main;
+            border-width: 1px; border-color: #00000018;
+            if !root.rainbow: Rectangle { y: 25px; height: 9px; border-radius: 4.5px; background: root.light; }
+        }
+        if root.rainbow: Image {
+            x: 5px; y: 5px; width: 34px; height: 34px;
+            source: Art.rainbow;
+        }
+        if root.rainbow: Text {
+            x: 5px; y: 5px; width: 34px; height: 34px;
+            text: "+"; color: white; font-size: 20px; font-weight: 700;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+    Text { text: root.label; color: root.picked ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
+}
+
+/// A strip to drag along, `value` 0 … 1, over `bg`; its round thumb shows
+/// `now`. `changed(value, done)`, done once let go.
+component ColourStrip inherits Rectangle {
+    in property <brush> bg;
+    in property <float> value;
+    in property <color> now;
+    callback changed(float, bool);
+    height: 28px;
+    min-width: 160px;
+    horizontal-stretch: 1;
+    Rectangle { y: 6px; height: 16px; background: root.bg; }
+    // Its corners rounded by a ring of the picker's colour round it (the
+    // software renderer draws a gradient's own corners square).
+    Rectangle {
+        x: -6px; y: 0px; width: root.width + 12px; height: 28px;
+        border-radius: 14px;
+        border-width: 6px;
+        border-color: Theme.bg;
+    }
+    Rectangle {
+        x: root.value * (root.width - 28px);
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: root.now;
+        border-width: 4px;
+        border-color: white;
+        drop-shadow-blur: 5px;
+        drop-shadow-color: #4B352833;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        function at(x: length) -> float {
+            return max(0, min(1, (x - 14px) / (root.width - 28px)));
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.changed(self.at(self.mouse-x), false); }
+            if (e.kind == PointerEventKind.up) { root.changed(self.at(self.mouse-x), true); }
+        }
+        moved => { if (self.pressed) { root.changed(self.at(self.mouse-x), false); } }
+    }
+}
+
+/// Our own colour picker, opened under a colour row by its 「自訂」 dot (no
+/// stock colour dialog): twenty soft swatches, then a strip round the
+/// colours and a strip from dark to pale (`dark`, `mid`, `pale`: the
+/// colour now at either end and in the middle).
+component ColourPicker inherits Rectangle {
+    in property <[color]> swatches-a;
+    in property <[color]> swatches-b;
+    in property <float> hue;
+    in property <float> light;
+    in property <color> now;
+    in property <color> dark;
+    in property <color> mid;
+    in property <color> pale;
+    callback swatch(int);
+    callback strip(float, float, bool);
+    background: Theme.bg;
+    border-radius: 18px;
+    border-width: 1.5px;
+    border-color: Theme.line;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        for line[r] in [root.swatches-a, root.swatches-b]: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for c[i] in line: Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 13px;
+                background: c;
+                border-width: ta.has-hover ? 3px : 1px;
+                border-color: ta.has-hover ? Theme.peach : #00000018;
+                ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.swatch(r * 10 + i); }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: @tr("顏色"); color: Theme.muted; font-size: 12px; vertical-alignment: center; min-width: 36px; }
+            ColourStrip {
+                bg: @linear-gradient(90deg, #E52A2A 0%, #E5E52A 16.7%, #2AE52A 33.3%, #2AE5E5 50%, #2A2AE5 66.7%, #E52AE5 83.3%, #E52A2A 100%);
+                value: root.hue;
+                now: root.mid;
+                changed(v, done) => { root.strip(v, root.light, done); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: @tr("深淺"); color: Theme.muted; font-size: 12px; vertical-alignment: center; min-width: 36px; }
+            ColourStrip {
+                bg: @linear-gradient(90deg, root.dark 0%, root.mid 50%, root.pale 100%);
+                value: root.light;
+                now: root.now;
+                changed(v, done) => { root.strip(root.hue, v, done); }
+            }
+        }
+    }
+}
+
+/// One of the fox's colour rows: its name and 「恢復預設」 (when not on
+/// 「跟毛色」), its dots and 「自訂」, and the picker under it when open.
+component PaintRowView inherits VerticalLayout {
+    in property <PaintRow> paint;
+    in property <bool> open;
+    in property <[color]> swatches-a;
+    in property <[color]> swatches-b;
+    in property <float> hue;
+    in property <float> light;
+    in property <color> dark;
+    in property <color> mid;
+    in property <color> pale;
+    callback picked(string);
+    callback own();
+    callback reset();
+    callback swatch(int);
+    callback strip(float, float, bool);
+    spacing: 8px;
+    HorizontalLayout {
+        alignment: space-between;
+        Label { text: root.paint.label; }
+        if root.paint.picked != "": Text {
+            text: @tr("恢復預設");
+            color: Theme.accent;
+            font-size: 13px;
+            vertical-alignment: center;
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.reset(); }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        for c in root.paint.dots: ColourDot {
+            main: c.main;
+            light: c.light;
+            label: c.label;
+            picked: c.id == root.paint.picked;
+            clicked => { root.picked(c.id); }
+        }
+        ColourDot {
+            main: root.paint.own;
+            light: root.paint.own-light;
+            label: @tr("自訂");
+            picked: root.paint.picked == "custom";
+            rainbow: !root.paint.has-own;
+            clicked => { root.own(); }
+        }
+    }
+    if root.open: ColourPicker {
+        swatches-a: root.swatches-a;
+        swatches-b: root.swatches-b;
+        hue: root.hue;
+        light: root.light;
+        now: root.paint.own;
+        dark: root.dark;
+        mid: root.mid;
+        pale: root.pale;
+        swatch(k) => { root.swatch(k); }
+        strip(h, l, done) => { root.strip(h, l, done); }
+    }
+}
+
 component SectionTitle inherits Text {
     color: Theme.muted;
     font-size: 13px;
@@ -623,11 +851,24 @@ export component SettingsWindow inherits Window {
     in property <bool> has-human;
     in-out property <int> form-lock;
     in-out property <int> hairdo;
-    in property <[CoatRow]> hairs;
-    in-out property <string> hair;
     callback form-lock-picked(int);
     callback hairdo-picked(int);
-    callback hair-picked(string);
+    // The fox's colour rows (PLAN §8, Roger's twenty-eighth pass, item 5),
+    // the one whose picker is open (-1: none), and the picker's state.
+    in property <[PaintRow]> paint-rows;
+    in property <int> paint-open: -1;
+    in property <[color]> swatches-a;
+    in property <[color]> swatches-b;
+    in property <float> pick-hue;
+    in property <float> pick-light;
+    in property <color> pick-dark;
+    in property <color> pick-mid;
+    in property <color> pick-pale;
+    callback paint-picked(int, string);
+    callback paint-own(int);
+    callback paint-reset(int);
+    callback paint-swatch(int, int);
+    callback paint-strip(int, float, float, bool);
     callback chonk-changed(float);
     callback size-changed(float);
     callback trait-changed(int, float);
@@ -1009,30 +1250,28 @@ export component SettingsWindow inherits Window {
                                         picked(i) => { root.hairdo-picked(i); }
                                     }
                                 }
-                                Label { text: @tr("髮色"); }
-                                HorizontalLayout {
-                                    spacing: 10px;
-                                    alignment: start;
-                                    for c in root.hairs: VerticalLayout {
-                                        spacing: 4px;
-                                        Rectangle {
-                                            width: 44px;
-                                            height: 44px;
-                                            border-radius: 22px;
-                                            border-width: c.id == root.hair ? 3px : 0px;
-                                            border-color: Theme.accent;
-                                            Rectangle {
-                                                x: 5px; y: 5px; width: 34px; height: 34px; border-radius: 17px; background: c.main; border-width: 1px; border-color: #00000018;
-                                                Rectangle { y: 25px; height: 9px; border-radius: 4.5px; background: c.light; }
-                                            }
-                                            TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { root.hair-picked(c.id); }
-                                            }
-                                        }
-                                        Text { text: c.label; color: c.id == root.hair ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
-                                    }
-                                }
+                            }
+
+                            // Her colours: hair (her human form), tails,
+                            // seal, magic and her light while casting.
+                            for r[i] in root.paint-rows: PaintRowView {
+                                paint: r;
+                                open: root.paint-open == i;
+                                swatches-a: root.swatches-a;
+                                swatches-b: root.swatches-b;
+                                hue: root.pick-hue;
+                                light: root.pick-light;
+                                dark: root.pick-dark;
+                                mid: root.pick-mid;
+                                pale: root.pick-pale;
+                                picked(id) => { root.paint-picked(i, id); }
+                                own() => { root.paint-own(i); }
+                                reset() => { root.paint-reset(i); }
+                                swatch(k) => { root.paint-swatch(i, k); }
+                                strip(h, l, done) => { root.paint-strip(i, h, l, done); }
+                            }
+                            if root.paint-rows.length > 0: Hint {
+                                text: @tr("法術是牠施在大家身上的魔法；護體魔力是牠施法時身上的光。");
                             }
 
                             Label { text: @tr("體型"); }

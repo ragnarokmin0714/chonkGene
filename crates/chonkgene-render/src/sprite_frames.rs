@@ -107,6 +107,10 @@ impl SpriteRenderer {
         self.sprites.magic()
     }
 
+    pub fn aura(&self) -> [[u8; 4]; 2] {
+        self.sprites.aura()
+    }
+
     pub fn set_coat(&mut self, coat: usize) {
         let v = self.sprites.variant();
         self.sprites.set_variant(Variant { coat, ..v });

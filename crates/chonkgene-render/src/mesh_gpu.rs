@@ -75,9 +75,12 @@ pub struct MeshCanvas {
     pub rosy: f32,
     /// Seconds, for what flickers (mesh.wgsl `flame_tails`).
     pub clock: f32,
-    /// The coat's magic colour (the fox's casting glow and burning tails,
-    /// paint.wgsl `magic`), RGB.
+    /// The coat's magic colour, 法術 (the fox's burning tails, paint.wgsl
+    /// `magic`), RGB.
     pub magic: [u8; 3],
+    /// Its light while casting, 護體魔力, and the light's second colour
+    /// (her face's glow and the light on her, mesh.wgsl `aura_lit`), RGB.
+    pub aura: [[u8; 3]; 2],
 }
 
 /// `rgb` as one float the shaders unpack (paint.wgsl `magic`): its 24 bits
@@ -290,6 +293,7 @@ impl MeshCanvas {
             rosy: 0.0,
             clock: 0.0,
             magic: [0xA8, 0xD4, 0xFF],
+            aura: [[0xA8, 0xD4, 0xFF], [0xFF; 3]],
         }
     }
 
@@ -387,6 +391,7 @@ impl MeshCanvas {
             u.push(v4(p.at, p.depth));
             u.push(v4(p.dir, p.radius));
         }
+        u.push([pack_rgb(self.aura[0]), pack_rgb(self.aura[1]), 0.0, 0.0]);
         for i in 0..MAX_BONES {
             let rows = bones.get(i).unwrap_or(&Affine::IDENTITY).rows();
             u.extend(rows);
@@ -558,8 +563,8 @@ impl MeshCanvas {
 }
 
 /// pet.wgsl's 13 + palette, then eye and mouth radii, the shadow, two
-/// presses and three rows a bone.
-const UNIFORM_VECS: usize = 14 + 16 + 3 + 4 + 3 * MAX_BONES;
+/// presses, the light round her and three rows a bone.
+const UNIFORM_VECS: usize = 14 + 16 + 3 + 4 + 1 + 3 * MAX_BONES;
 
 /// Something pressing the skin in: a finger, or one of your hands holding
 /// it in a hug.

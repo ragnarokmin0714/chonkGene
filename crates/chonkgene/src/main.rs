@@ -8,6 +8,7 @@
 
 mod app;
 mod brand;
+mod colors;
 mod diag;
 mod ipc;
 mod lines;

@@ -294,16 +294,21 @@ fn seal_edge(mark: vec3<f32>, under: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(rgb, need);
 }
 
-// The coat's magic colour (mesh.wgsl's u.style.w, packed by mesh_gpu.rs
-// `pack_rgb`): the fox's casting glow and burning tails. None (pet.wgsl):
-// the red the glow always was.
-fn magic() -> vec3<f32> {
-    let p = u32(u.style.w + 0.5);
+// A colour packed by mesh_gpu.rs `pack_rgb` (its 24 bits plus one), or
+// `none` for 0.
+fn unpack_rgb(packed: f32, none: vec3<f32>) -> vec3<f32> {
+    let p = u32(packed + 0.5);
     if p == 0u {
-        return vec3<f32>(1.0, 0.42, 0.36);
+        return none;
     }
     let v = p - 1u;
     return vec3<f32>(f32((v >> 16u) & 255u), f32((v >> 8u) & 255u), f32(v & 255u)) / 255.0;
+}
+
+// The coat's magic colour, 法術 (mesh.wgsl's u.style.w): the fox's burning
+// tails. None (pet.wgsl): the red the glow always was.
+fn magic() -> vec3<f32> {
+    return unpack_rgb(u.style.w, vec3<f32>(1.0, 0.42, 0.36));
 }
 
 // What of magic colour `m` glows: itself, or a dark one lightened toward
@@ -357,8 +362,9 @@ fn spell_marks(uv: vec2<f32>, aa: f32, g: f32, grow: f32) -> vec2<f32> {
 
 // Light the casting fox gives off, over the lit colour `lit`: the forehead
 // flame blazing with a halo, the irises lit up round dark pupils, the seal
-// lines shining.
-fn spell_glow(q: vec3<f32>, r: vec3<f32>, lit: vec3<f32>, px: f32) -> vec3<f32> {
+// lines shining; `hot`, the colour it glows (her light round her, 護體魔力:
+// Roger's thirtieth pass, item 5).
+fn spell_glow(q: vec3<f32>, r: vec3<f32>, lit: vec3<f32>, px: f32, hot: vec3<f32>) -> vec3<f32> {
     let g = u.fwd.w;
     let n = normalize(q / r);
     if g <= 0.0 || n.z < 0.15 || u.spots.w < 0.0 {
@@ -368,8 +374,6 @@ fn spell_glow(q: vec3<f32>, r: vec3<f32>, lit: vec3<f32>, px: f32) -> vec3<f32> 
     let aa = px / r.y;
     let white = vec3<f32>(1.0);
     let mark = u.palette[u32(u.spots.w)].rgb;
-    // Her coat's magic (Roger's twenty-eighth pass, item 3), lit.
-    let hot = magic_light(magic());
     var c = lit;
     var eye_c = mix(hot, white, 0.35);
     var pupil = 0.55;

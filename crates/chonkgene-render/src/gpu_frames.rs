@@ -200,6 +200,11 @@ impl GpuRenderer {
         crate::sprites::coat_magic(&self.model, self.variant.coat)
     }
 
+    /// The coat's light while casting (see `chonkgene_rig::Coat::aura`).
+    pub fn aura(&self) -> [[u8; 4]; 2] {
+        crate::sprites::coat_aura(&self.model, self.variant.coat)
+    }
+
     pub fn set_coat(&mut self, coat: usize) {
         if coat != self.variant.coat {
             self.variant.coat = coat;

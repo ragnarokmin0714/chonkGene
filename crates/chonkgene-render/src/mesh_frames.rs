@@ -417,6 +417,28 @@ impl MeshRenderer {
         [m[0], m[1], m[2]]
     }
 
+    /// Its coat's light while casting (see `chonkgene_rig::Coat::aura`).
+    pub fn aura(&self) -> [[u8; 3]; 2] {
+        crate::sprites::coat_aura(&self.model, self.coat).map(|c| [c[0], c[1], c[2]])
+    }
+
+    /// The same model in other colours (`chonkgene_rig::Model::painted`):
+    /// its magic and light at once, its coat's colours with the next bake
+    /// (the old mesh keeps drawing until it lands). `model` must have the
+    /// same parts and bones.
+    pub fn repaint(&mut self, model: Arc<Model>) {
+        let recolour = self
+            .model
+            .coats
+            .iter()
+            .zip(&model.coats)
+            .any(|(a, b)| a.colors != b.colors);
+        self.model = model;
+        if recolour {
+            self.request_bake();
+        }
+    }
+
     pub fn set_coat(&mut self, coat: usize) {
         if coat != self.coat {
             self.coat = coat;
@@ -836,6 +858,7 @@ impl MeshRenderer {
         let starved = how == Ask::Now;
         let fwd = self.canvas_forward();
         let magic = self.magic();
+        let aura = self.aura();
         let Some(live) = self.live.as_mut() else {
             return;
         };
@@ -868,6 +891,7 @@ impl MeshRenderer {
         live.canvas.rosy = self.rosy;
         live.canvas.clock = self.flame_clock;
         live.canvas.magic = magic;
+        live.canvas.aura = aura;
         let sent = live
             .canvas
             .try_submit(self.gpu, &scene, &self.bones, yaw, how);

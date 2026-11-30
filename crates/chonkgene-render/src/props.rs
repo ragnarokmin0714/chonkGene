@@ -87,6 +87,44 @@ impl Magic {
     }
 }
 
+/// The fox's light round her while casting, 護體魔力 (her coat's, see
+/// `chonkgene_rig::Coat::aura`; Roger's thirtieth pass, item 5): the light
+/// the ring, the column and the fox-fire glow in, and a second colour
+/// (white, or 夜色's red) for the inner ring, every third flame and orb,
+/// and the rim it lights on her.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Aura {
+    pub light: Magic,
+    pub second: Magic,
+}
+
+impl Default for Aura {
+    fn default() -> Self {
+        Aura::of(Magic::DEFAULT)
+    }
+}
+
+impl Aura {
+    /// Light `m`, white with it.
+    pub fn of(m: Magic) -> Aura {
+        Aura {
+            light: m,
+            second: Magic([255; 3]),
+        }
+    }
+
+    /// The `k`th of the shades her flames and orbs take in turn: the light
+    /// glowing, then a paler one (a dark light's mist), then the second.
+    fn shade(self, k: usize, a: u8) -> [u8; 4] {
+        match k % 3 {
+            0 => self.light.light(0.0, a),
+            1 if self.light.dark() => self.light.mist(a),
+            1 => self.light.light(0.45, a),
+            _ => self.second.light(0.0, a),
+        }
+    }
+}
+
 fn circle(pm: &mut Pixmap, x: f32, y: f32, r: f32, c: [u8; 4]) {
     if let Some(p) = PathBuilder::from_circle(x, y, r.max(0.1)) {
         pm.fill_path(
@@ -725,8 +763,9 @@ impl Fx {
 }
 
 /// Draw `fx`, `t` seconds in, at `at` (pixels of `pm`: the top of the head
-/// for hearts, the feet for dust, the waterline for a splash).
-pub fn effect(pm: &mut Pixmap, fx: Fx, at: (f32, f32), s: f32, t: f32, magic: Magic) {
+/// for hearts, the feet for dust, the waterline for a splash); a spell's
+/// bubble in `magic`, her casting ring in `aura`.
+pub fn effect(pm: &mut Pixmap, fx: Fx, at: (f32, f32), s: f32, t: f32, magic: Magic, aura: Aura) {
     let u = (t / fx.secs()).clamp(0.0, 1.0);
     let fade = 1.0 - u * u;
     let (x, y) = at;
@@ -805,7 +844,7 @@ pub fn effect(pm: &mut Pixmap, fx: Fx, at: (f32, f32), s: f32, t: f32, magic: Ma
             let size = (74.0 * s, 70.0 * s);
             bubble(pm, at, size, s, t, fade, fx == Fx::Dream, magic);
         }
-        Fx::Spell => spell(pm, at, s, t, u, fade, magic),
+        Fx::Spell => spell(pm, at, s, t, u, fade, aura),
         Fx::Brawl => brawl(pm, at, s, t, 1.0 - ((u - 0.9) / 0.1).max(0.0)),
         Fx::Fright => fright(pm, at, s, t, fade),
         Fx::Notes => notes(pm, at, s, t, fade),
@@ -1008,8 +1047,9 @@ fn bubble(
 }
 
 /// The fox's casting ring (see [`Fx::Spell`]), the column of light and
-/// the fox-fire in her coat's `magic` colour.
-fn spell(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, fade: f32, magic: Magic) {
+/// the fox-fire in her light round her, `aura`.
+fn spell(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, fade: f32, aura: Aura) {
+    let magic = aura.light;
     let (x, y) = at;
     let id = Transform::identity();
     // Wide, and the fire tall and big, so it reads as a spell from across
@@ -1036,9 +1076,9 @@ fn spell(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, fade: f32, mag
         );
     }
     oval(pm, x, y, rx, ry, with_alpha(magic.light(0.2, 90), fade), id);
-    // Two rings, the outer the magic's glow and the inner paler; a dark
-    // magic's mist round each.
-    for (k, c) in [magic.light(0.0, 240), magic.light(0.45, 220)]
+    // Two rings, the outer the light's glow and the inner its second
+    // colour (white, or 夜色's red); a dark light's mist round each.
+    for (k, c) in [magic.light(0.0, 240), aura.second.light(0.0, 220)]
         .iter()
         .enumerate()
     {
@@ -1086,14 +1126,31 @@ fn spell(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, fade: f32, mag
             x + a.cos() * rx * (1.0 - 0.35 * p) + sway * p,
             y - p * rise + a.sin() * ry,
         );
-        // Every other flame paler (a dark magic's: its mist).
-        let c = match (k % 2, magic.dark()) {
-            (0, _) => magic.light(0.0, 255),
-            (_, true) => magic.mist(255),
-            _ => magic.light(0.45, 255),
-        };
+        // The light, a paler one (a dark light's: its mist), the second.
+        let c = aura.shade(k, 255);
         let alpha = fade * (1.0 - p * p) * grow;
         flame(pm, (ox, oy), (2.3 - 1.1 * p) * s, c, t + k as f32, alpha);
+    }
+    // Motes of its second colour rising in the column, twinkling (Roger's
+    // thirtieth pass, item 5: her light rising, as the sunbeam's dust).
+    const MOTES: usize = 16;
+    for k in 0..MOTES {
+        let kf = k as f32 / MOTES as f32;
+        let p = (u * 0.9 + kf * 1.618).fract();
+        let across = ((k * 7) % MOTES) as f32 / MOTES as f32 - 0.5;
+        let tw = 0.5 + 0.5 * (TAU * 2.3 * t + k as f32 * 2.1).sin();
+        let (mx, my) = (
+            x + 1.5 * across * rx * (1.0 - 0.4 * p) + 4.0 * s * (TAU * t + k as f32).sin(),
+            y - p * 0.95 * rise,
+        );
+        let a = fade * grow * (1.0 - p) * (0.45 + 0.55 * tw);
+        circle(
+            pm,
+            mx,
+            my,
+            (1.0 + 0.9 * tw) * s,
+            with_alpha(aura.second.light(0.0, 235), a),
+        );
     }
 }
 
@@ -3363,19 +3420,16 @@ pub fn pond_front(pm: &mut Pixmap, pond: (f32, f32), x: f32, line: f32, s: f32, 
     }
 }
 
-/// The fox's fire: little orbs of fox-fire in her `magic` colour's shades
-/// hanging round the pet's middle `at`, each in its own place, bobbing and
-/// drifting a little (Roger: not going round and round), `t` seconds in.
-pub fn foxfire(pm: &mut Pixmap, at: (f32, f32), reach: (f32, f32), s: f32, t: f32, magic: Magic) {
+/// The fox's fire: little orbs of fox-fire in the shades of her light
+/// round her, `aura`, hanging round the pet's middle `at`, each in its own
+/// place, bobbing and drifting a little (Roger: not going round and
+/// round), `t` seconds in.
+pub fn foxfire(pm: &mut Pixmap, at: (f32, f32), reach: (f32, f32), s: f32, t: f32, aura: Aura) {
     let colours = [
-        magic.light(0.0, 230),
-        if magic.dark() {
-            magic.mist(230)
-        } else {
-            magic.light(0.4, 230)
-        },
-        magic.light(0.2, 230),
-        magic.light(0.6, 230),
+        aura.shade(0, 230),
+        aura.shade(1, 230),
+        aura.shade(2, 230),
+        aura.light.light(0.2, 230),
     ];
     for (k, c) in colours.iter().enumerate() {
         let kf = k as f32;
@@ -3834,6 +3888,7 @@ mod tests {
                 1.0,
                 0.3 * fx.secs(),
                 Magic::DEFAULT,
+                Aura::default(),
             );
             let early = pm
                 .data()
@@ -3844,7 +3899,15 @@ mod tests {
                 .count();
             assert!(early > 20, "{fx:?} shows nothing early on");
             let mut pm = Pixmap::new(160, 160).unwrap();
-            effect(&mut pm, fx, (80.0, 90.0), 1.0, fx.secs(), Magic::DEFAULT);
+            effect(
+                &mut pm,
+                fx,
+                (80.0, 90.0),
+                1.0,
+                fx.secs(),
+                Magic::DEFAULT,
+                Aura::default(),
+            );
             let end = pm
                 .data()
                 .as_chunks::<4>()
@@ -3861,7 +3924,15 @@ mod tests {
     #[test]
     fn a_tussle_cloud_hides_the_pet_behind_it() {
         let mut pm = Pixmap::new(260, 190).unwrap();
-        effect(&mut pm, Fx::Brawl, (130.0, 110.0), 1.0, 1.0, Magic::DEFAULT);
+        effect(
+            &mut pm,
+            Fx::Brawl,
+            (130.0, 110.0),
+            1.0,
+            1.0,
+            Magic::DEFAULT,
+            Aura::default(),
+        );
         for (x, y) in [(130, 110), (70, 110), (190, 110), (130, 70), (130, 150)] {
             let a = pm.pixel(x, y).map_or(0, |p| p.alpha());
             assert_eq!(a, 255, "the pet shows through at ({x}, {y})");
@@ -3897,9 +3968,27 @@ mod magic_colours {
     #[test]
     fn her_spell_is_drawn_in_her_magic_colour() {
         let (red, blue) = (Magic([0xE3, 0x35, 0x4B]), Magic([0x7C, 0xC8, 0xF4]));
-        let spell = |m: Magic| tint(|pm| effect(pm, Fx::Spell, (200.0, 300.0), 1.0, 0.6, m));
-        let fire = |m: Magic| tint(|pm| foxfire(pm, (200.0, 200.0), (120.0, 60.0), 1.0, 0.5, m));
-        let bubble = |m: Magic| tint(|pm| effect(pm, Fx::Bubble, (200.0, 200.0), 1.0, 1.0, m));
+        let other = Aura::default();
+        // The ring and the fox-fire in her light round her, the bubble in
+        // her magic (Roger's twenty-eighth pass, item 5: 護體魔力 and 法術
+        // apart).
+        let spell = |m: Magic| {
+            tint(|pm| {
+                effect(
+                    pm,
+                    Fx::Spell,
+                    (200.0, 300.0),
+                    1.0,
+                    0.6,
+                    Magic::DEFAULT,
+                    Aura::of(m),
+                )
+            })
+        };
+        let fire =
+            |m: Magic| tint(|pm| foxfire(pm, (200.0, 200.0), (120.0, 60.0), 1.0, 0.5, Aura::of(m)));
+        let bubble =
+            |m: Magic| tint(|pm| effect(pm, Fx::Bubble, (200.0, 200.0), 1.0, 1.0, m, other));
         for (what, f) in [
             ("spell", &spell as &dyn Fn(Magic) -> [f32; 3]),
             ("fox-fire", &fire),
@@ -3917,7 +4006,15 @@ mod magic_colours {
         assert!(lum > 0.5 * 255.0 && b > g, "night glows lilac: {r} {g} {b}");
         let darkest = |m: Magic| {
             let mut pm = Pixmap::new(400, 400).unwrap();
-            effect(&mut pm, Fx::Spell, (200.0, 300.0), 1.0, 0.6, m);
+            effect(
+                &mut pm,
+                Fx::Spell,
+                (200.0, 300.0),
+                1.0,
+                0.6,
+                Magic::DEFAULT,
+                Aura::of(m),
+            );
             pm.pixels()
                 .iter()
                 .filter(|p| p.alpha() > 60)
@@ -3932,5 +4029,24 @@ mod magic_colours {
             darkest(night) < darkest(blue),
             "night's mist round the light"
         );
+        // Its second colour shows too (Roger's thirtieth pass, item 5:
+        // 夜色 dark purple and red).
+        let with_red = Aura {
+            light: night,
+            second: red,
+        };
+        let [r, _, b] = tint(|pm| {
+            effect(
+                pm,
+                Fx::Spell,
+                (200.0, 300.0),
+                1.0,
+                0.6,
+                Magic::DEFAULT,
+                with_red,
+            )
+        });
+        let [r0, _, b0] = spell(night);
+        assert!(r - b > r0 - b0 + 0.05, "night's ring with red in it");
     }
 }
