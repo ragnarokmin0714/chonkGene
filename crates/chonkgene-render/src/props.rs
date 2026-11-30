@@ -1046,10 +1046,10 @@ fn bubble(
     );
 }
 
-/// The fox's casting ring (see [`Fx::Spell`]), the column of light and
-/// the fox-fire in her light round her, `aura`.
+/// The fox's spell going off (see [`Fx::Spell`]): a flash going out over
+/// the floor and fox-fire rising either side of her, in her light round
+/// her, `aura` (her magic circles are [`magic_circle`] and [`sigil`]).
 fn spell(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, fade: f32, aura: Aura) {
-    let magic = aura.light;
     let (x, y) = at;
     let id = Transform::identity();
     // Wide, and the fire tall and big, so it reads as a spell from across
@@ -1060,43 +1060,12 @@ fn spell(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, fade: f32, aur
     // Raised a little off the feet, so the window's bottom edge does not
     // cut its near side off.
     let y = y - 8.0 * s;
-    // A column of light going up from the ring.
+    // No column of light over her any more: it washed her out (Roger,
+    // 2026-11-30: more to see); her light is on her (mesh.wgsl
+    // `aura_lit`) and blazing round her ([`aura_flames`]) instead.
     let rise = 175.0 * s;
-    for k in 0..4 {
-        let kf = k as f32 / 4.0;
-        let a = (1.0 - kf) * fade * (0.5 + 0.5 * grow);
-        oval(
-            pm,
-            x,
-            y - kf * 0.75 * rise,
-            rx * (1.0 - 0.45 * kf),
-            ry + kf * 0.3 * rise,
-            with_alpha(magic.light(0.2, 22), a),
-            id,
-        );
-    }
-    oval(pm, x, y, rx, ry, with_alpha(magic.light(0.2, 90), fade), id);
-    // Two rings, the outer the light's glow and the inner its second
-    // colour (white, or 夜色's red); a dark light's mist round each.
-    for (k, c) in [magic.light(0.0, 240), aura.second.light(0.0, 220)]
-        .iter()
-        .enumerate()
-    {
-        let f = 1.0 - 0.18 * k as f32;
-        let oval_at = |pb: &mut PathBuilder| {
-            if let Some(r) = Rect::from_xywh(x - f * rx, y - f * ry, 2.0 * f * rx, 2.0 * f * ry) {
-                pb.push_oval(r);
-            }
-        };
-        if magic.dark() {
-            let mut mist = PathBuilder::new();
-            oval_at(&mut mist);
-            stroke_path(pm, mist, with_alpha(magic.mist(110), fade), 9.0 * s, id);
-        }
-        let mut ring = PathBuilder::new();
-        oval_at(&mut ring);
-        stroke_path(pm, ring, with_alpha(*c, fade), 3.4 * s, id);
-    }
+    // The rings themselves are her magic circle, drawn for as long as
+    // she casts ([`magic_circle`]).
     // A flash going out as it is cast.
     if u < 0.3 {
         let v = u / 0.3;
@@ -1121,6 +1090,10 @@ fn spell(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, fade: f32, aur
         let kf = k as f32 / FLAMES as f32;
         let p = (u * 1.4 + kf).fract();
         let a = TAU * (kf + 0.5 / FLAMES as f32);
+        // Out to her sides only: those in the middle rose across her face.
+        if a.cos().abs() < 0.55 {
+            continue;
+        }
         let sway = 7.0 * s * (TAU * 1.6 * t + k as f32 * 1.9).sin();
         let (ox, oy) = (
             x + a.cos() * rx * (1.0 - 0.35 * p) + sway * p,
@@ -1138,6 +1111,8 @@ fn spell(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, fade: f32, aur
         let kf = k as f32 / MOTES as f32;
         let p = (u * 0.9 + kf * 1.618).fract();
         let across = ((k * 7) % MOTES) as f32 / MOTES as f32 - 0.5;
+        // To her sides, as the flames.
+        let across = across.signum() * (0.3 + 0.4 * across.abs());
         let tw = 0.5 + 0.5 * (TAU * 2.3 * t + k as f32 * 2.1).sin();
         let (mx, my) = (
             x + 1.5 * across * rx * (1.0 - 0.4 * p) + 4.0 * s * (TAU * t + k as f32).sin(),
@@ -1151,6 +1126,427 @@ fn spell(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, fade: f32, aur
             (1.0 + 0.9 * tw) * s,
             with_alpha(aura.second.light(0.0, 235), a),
         );
+    }
+}
+
+/// A value noise, 0 … 1, smooth between whole numbers.
+fn noise2(x: f32, y: f32) -> f32 {
+    let hash = |i: i32, j: i32| {
+        let h = (i.wrapping_mul(374_761_393) ^ j.wrapping_mul(668_265_263)) as u32;
+        let h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+        ((h ^ (h >> 16)) & 0xFFFF) as f32 / 65535.0
+    };
+    let (i, j) = (x.floor() as i32, y.floor() as i32);
+    let (fx, fy) = (x - x.floor(), y - y.floor());
+    let (u, v) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+    let a = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * u;
+    let b = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * u;
+    a + (b - a) * v
+}
+
+/// A line drawn glowing: a wide soft stroke of `glow` under a thin bright
+/// `core` (a dark glow as its mist), so it reads on a light desktop and a
+/// dark one.
+fn glow_line(
+    pm: &mut Pixmap,
+    pts: &[(f32, f32)],
+    closed: bool,
+    glow: Magic,
+    core: [u8; 4],
+    w: f32,
+    a: f32,
+) {
+    let path = || {
+        let mut pb = PathBuilder::new();
+        let (first, rest) = pts.split_first()?;
+        pb.move_to(first.0, first.1);
+        for p in rest {
+            pb.line_to(p.0, p.1);
+        }
+        if closed {
+            pb.close();
+        }
+        Some(pb)
+    };
+    let id = Transform::identity();
+    let under = if glow.dark() {
+        glow.mist(170)
+    } else {
+        glow.light(0.0, 110)
+    };
+    if let Some(pb) = path() {
+        stroke_path(pm, pb, with_alpha(under, a), 4.0 * w, id);
+    }
+    if let Some(pb) = path() {
+        stroke_path(pm, pb, with_alpha(glow.light(0.0, 230), a), 2.0 * w, id);
+    }
+    if let Some(pb) = path() {
+        stroke_path(pm, pb, with_alpha(core, a), w, id);
+    }
+}
+
+/// How flat the floor is seen: a circle on it is this many times as tall
+/// as it is wide (as the casting ring, 17 to 120).
+const FLOOR_SQUASH: f32 = 0.15;
+
+/// The core colour of her light's lines: the second colour lightened (a
+/// white one stays white).
+fn core_of(aura: Aura) -> [u8; 4] {
+    aura.second.light(0.5, 255)
+}
+
+/// The rings, runes and nine-pointed star of the fox's magic circles,
+/// round `c`, `r` across, squashed to `squash` of its height (1: upright
+/// facing you; [`FLOOR_SQUASH`] on the floor): an outer double ring with a
+/// band of runes between turning one way, a nine-pointed star (a point
+/// for each tail) turning the other, and a small ring with nine dots in
+/// the middle.
+#[allow(clippy::too_many_arguments)]
+fn circle_lines(
+    pm: &mut Pixmap,
+    c: (f32, f32),
+    r: f32,
+    squash: f32,
+    line: f32,
+    t: f32,
+    a: f32,
+    aura: Aura,
+) {
+    let on = |k: f32, ang: f32| (c.0 + r * k * ang.cos(), c.1 + r * k * squash * ang.sin());
+    let ring = |k: f32| {
+        (0..96)
+            .map(|i| on(k, TAU * i as f32 / 96.0))
+            .collect::<Vec<_>>()
+    };
+    let core = core_of(aura);
+    glow_line(pm, &ring(1.0), true, aura.light, core, 1.5 * line, a);
+    glow_line(pm, &ring(0.86), true, aura.light, core, line, a);
+    // The runes between, turning: each a few strokes of its own, made up
+    // from its number (so they stay the same as they go round).
+    let turn = 0.3 * t;
+    let runes = 32;
+    for i in 0..runes {
+        let ang = turn + TAU * i as f32 / runes as f32;
+        let mid = 0.93;
+        let h = ((i as u32).wrapping_mul(2_654_435_761) >> 7) % 5;
+        let (r0, r1) = (mid - 0.045, mid + 0.045);
+        let da = 0.045;
+        let strokes: Vec<Vec<(f32, f32)>> = match h {
+            0 => vec![
+                vec![on(r0, ang), on(r1, ang)],
+                vec![on(mid, ang - da), on(mid, ang + da)],
+            ],
+            1 => vec![vec![on(r0, ang - da), on(r1, ang), on(r0, ang + da)]],
+            2 => vec![
+                vec![on(r0, ang - da), on(r1, ang - da)],
+                vec![on(r0, ang + da), on(r1, ang + da)],
+                vec![on(r1, ang - da), on(r0, ang + da)],
+            ],
+            3 => vec![
+                (0..7)
+                    .map(|j| {
+                        let f = j as f32 / 6.0;
+                        on(mid + 0.04 * (TAU * f).sin(), ang - da + 2.0 * da * f)
+                    })
+                    .collect(),
+            ],
+            _ => vec![vec![
+                on(r1, ang - da),
+                on(r0, ang),
+                on(r1, ang + da),
+                on(r0, ang + da),
+            ]],
+        };
+        for st in strokes {
+            glow_line(pm, &st, false, aura.light, core, 0.6 * line, a);
+        }
+    }
+    // The nine-pointed star, turning the other way, its ring, and the
+    // small ring and the nine dots in the middle.
+    let spin = -0.45 * t;
+    let star: Vec<(f32, f32)> = (0..9)
+        .map(|i| on(0.8, spin + TAU * ((i * 4) % 9) as f32 / 9.0 - PI / 2.0))
+        .collect();
+    glow_line(pm, &star, true, aura.light, core, 0.9 * line, a);
+    glow_line(pm, &ring(0.8), true, aura.light, core, 0.6 * line, a);
+    glow_line(pm, &ring(0.26), true, aura.light, core, 0.8 * line, a);
+    for i in 0..9 {
+        let (px, py) = on(0.36, spin + TAU * i as f32 / 9.0 - PI / 2.0);
+        circle(
+            pm,
+            px,
+            py,
+            1.6 * line,
+            with_alpha(aura.light.light(0.0, 230), a),
+        );
+        circle(pm, px, py, 0.9 * line, with_alpha(core, a));
+    }
+}
+
+/// The fox's magic circle (魔法陣) on the floor under her while she casts
+/// (Roger, 2026-11-30: 「護體魔力效果可以再中二一點、再明顯點」): its
+/// rings, runes and star ([`circle_lines`]) flat on the floor, a pool of
+/// her light inside it and sparks flying up off its rim, in her light
+/// round her, `aura`. Its middle is `at` on the floor; `k` 0 … 1 how far
+/// it has come up (it opens out from her feet), `t` seconds.
+pub fn magic_circle(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, k: f32, aura: Aura) {
+    if k <= 0.0 {
+        return;
+    }
+    let (x, y) = (at.0, at.1 - 8.0 * s);
+    let open = smooth(0.0, 0.6, k);
+    let rx = 112.0 * s * (0.35 + 0.65 * open);
+    let a = k.min(1.0) * (0.85 + 0.15 * (TAU * 1.5 * t).sin());
+    oval(
+        pm,
+        x,
+        y,
+        rx,
+        rx * FLOOR_SQUASH,
+        with_alpha(aura.light.light(0.2, 90), a),
+        Transform::identity(),
+    );
+    circle_lines(pm, (x, y), rx, FLOOR_SQUASH, 1.3 * s, t, a, aura);
+    // Sparks flying up off it, each from its own place.
+    const SPARKS: usize = 18;
+    for i in 0..SPARKS {
+        let kf = i as f32 / SPARKS as f32;
+        let p = (t * 0.8 + kf * 2.3).fract();
+        let ang = TAU * (kf * 7.0).fract() + 0.2 * t;
+        let r = 0.45 + 0.55 * (kf * 3.7).fract();
+        let (sx, sy) = (
+            x + rx * r * ang.cos(),
+            y + rx * r * FLOOR_SQUASH * ang.sin(),
+        );
+        let rise = p * 150.0 * s;
+        let sway = 5.0 * s * (TAU * (1.3 * t + kf)).sin();
+        let c = if i % 3 == 0 { aura.second } else { aura.light };
+        let alpha = a * (1.0 - p) * smooth(0.0, 0.1, p);
+        let mut pb = PathBuilder::new();
+        pb.move_to(sx + sway, sy - rise);
+        pb.line_to(sx + 0.8 * sway, sy - rise + 10.0 * s);
+        stroke_path(
+            pm,
+            pb,
+            with_alpha(c.light(0.1, 230), alpha),
+            1.8 * s,
+            Transform::identity(),
+        );
+        circle(
+            pm,
+            sx + sway,
+            sy - rise,
+            1.8 * s,
+            with_alpha(c.light(0.5, 255), alpha),
+        );
+    }
+}
+
+/// The fox's great magic circle standing up behind her while she casts
+/// (Roger, 2026-11-30: more 中二, more to see): its rings, runes and
+/// nine-pointed star ([`circle_lines`]) upright round her middle, as big
+/// as her window allows, short rays flickering out round its rim, in her
+/// light round her, `aura`. `pet` is her picture (where she is in it); `k`
+/// 0 … 1 (it grows out from her as it comes up), `t` seconds.
+pub fn sigil(pm: &mut Pixmap, pet: &Pixmap, s: f32, t: f32, k: f32, aura: Aura) {
+    if k <= 0.0 {
+        return;
+    }
+    let Some((x0, y0, x1, y1)) = opaque_bounds(pet) else {
+        return;
+    };
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    let c = ((x0 + x1) / 2.0, y0 + 0.48 * (y1 - y0));
+    let room = c.0.min(w - c.0).min(c.1).min(h - c.1) - 4.0 * s;
+    let r = (0.62 * (y1 - y0)).min(room) * (0.6 + 0.4 * smooth(0.0, 0.7, k));
+    if r < 10.0 {
+        return;
+    }
+    let a = k.min(1.0) * (0.8 + 0.2 * (TAU * 1.5 * t + 1.0).sin());
+    // A soft disc of her light behind it.
+    if let Some(shader) = RadialGradient::new(
+        Point::from_xy(c.0, c.1),
+        0.0,
+        Point::from_xy(c.0, c.1),
+        r,
+        vec![
+            GradientStop::new(0.0, Color::from_rgba8(0, 0, 0, 0)),
+            GradientStop::new(0.7, {
+                let [cr, cg, cb, ca] = with_alpha(aura.light.light(0.2, 60), a);
+                Color::from_rgba8(cr, cg, cb, ca)
+            }),
+            GradientStop::new(1.0, Color::from_rgba8(0, 0, 0, 0)),
+        ],
+        SpreadMode::Pad,
+        Transform::identity(),
+    ) && let Some(rect) = Rect::from_xywh(c.0 - r, c.1 - r, 2.0 * r, 2.0 * r)
+    {
+        let paint = Paint {
+            shader,
+            anti_alias: true,
+            ..Paint::default()
+        };
+        pm.fill_rect(rect, &paint, Transform::identity(), None);
+    }
+    // Rays flickering out round its rim.
+    let rays = 24;
+    for i in 0..rays {
+        let ang = TAU * i as f32 / rays as f32 + 0.1 * t;
+        let len = r * (0.06 + 0.1 * noise2(i as f32 * 1.7, 3.0 * t));
+        let (ca, sa) = (ang.cos(), ang.sin());
+        let mut pb = PathBuilder::new();
+        pb.move_to(c.0 + ca * r * 1.04, c.1 + sa * r * 1.04);
+        pb.line_to(c.0 + ca * (r * 1.04 + len), c.1 + sa * (r * 1.04 + len));
+        stroke_path(
+            pm,
+            pb,
+            with_alpha(aura.light.light(0.1, 200), a),
+            1.4 * s,
+            Transform::identity(),
+        );
+    }
+    circle_lines(pm, c, r, 1.0, 1.3 * s, t, a, aura);
+}
+
+/// The fox's light round her blazing up off her as flames while she casts
+/// (Roger, 2026-11-30: more 中二, more to see): drawn behind her, round her
+/// picture `pet`'s outline, tongues licking up off it and flickering; hot
+/// close to her (the second colour, white or 夜色's red) and her light
+/// further out (a dark light as its mist). `pm` holds nothing of the pet
+/// yet; `k` 0 … 1, `t` seconds.
+pub fn aura_flames(pm: &mut Pixmap, pet: &Pixmap, s: f32, t: f32, k: f32, aura: Aura) {
+    if k <= 0.0 || pm.width() != pet.width() || pm.height() != pet.height() {
+        return;
+    }
+    // Worked out at half the size (it is soft), then drawn at full.
+    let (w, h) = (pet.width() as usize, pet.height() as usize);
+    let (w2, h2) = (w.div_ceil(2), h.div_ceil(2));
+    let px = pet.pixels();
+    let mut inside = vec![false; w2 * h2];
+    for y in 0..h {
+        for x in 0..w {
+            if px[y * w + x].alpha() > 128 {
+                inside[(y / 2) * w2 + x / 2] = true;
+            }
+        }
+    }
+    // How far each cell is from her (two passes, 1 and 1.4 a step).
+    let far = 1.0e6f32;
+    let mut d: Vec<f32> = inside.iter().map(|&i| if i { 0.0 } else { far }).collect();
+    for y in 0..h2 {
+        for x in 0..w2 {
+            let i = y * w2 + x;
+            let mut v = d[i];
+            if x > 0 {
+                v = v.min(d[i - 1] + 1.0);
+            }
+            if y > 0 {
+                v = v.min(d[i - w2] + 1.0);
+                if x > 0 {
+                    v = v.min(d[i - w2 - 1] + 1.4);
+                }
+                if x + 1 < w2 {
+                    v = v.min(d[i - w2 + 1] + 1.4);
+                }
+            }
+            d[i] = v;
+        }
+    }
+    for y in (0..h2).rev() {
+        for x in (0..w2).rev() {
+            let i = y * w2 + x;
+            let mut v = d[i];
+            if x + 1 < w2 {
+                v = v.min(d[i + 1] + 1.0);
+            }
+            if y + 1 < h2 {
+                v = v.min(d[i + w2] + 1.0);
+                if x + 1 < w2 {
+                    v = v.min(d[i + w2 + 1] + 1.4);
+                }
+                if x > 0 {
+                    v = v.min(d[i + w2 - 1] + 1.4);
+                }
+            }
+            d[i] = v;
+        }
+    }
+    // How far down to her from each cell, along its column: flames lick
+    // up off her, not down.
+    let mut below = vec![far; w2 * h2];
+    for x in 0..w2 {
+        let mut run = far;
+        for y in (0..h2).rev() {
+            let i = y * w2 + x;
+            run = if inside[i] { 0.0 } else { run + 1.0 };
+            below[i] = run;
+        }
+    }
+    let side = 6.0 * s / 2.0;
+    let tall = 26.0 * s / 2.0;
+    let mut field = vec![0.0f32; w2 * h2];
+    for y in 0..h2 {
+        for x in 0..w2 {
+            let i = y * w2 + x;
+            if inside[i] {
+                field[i] = 1.0;
+                continue;
+            }
+            let (fx, fy) = (x as f32 / (6.0 * s), y as f32 / (6.0 * s));
+            let round = 1.0 - smooth(0.0, side, d[i]);
+            // Each column's tongue its own height, swaying.
+            let reach = tall * (0.45 + 1.1 * noise2(fx * 1.7, 1.3 * t));
+            let up = (1.0 - smooth(0.0, reach, below[i])) * (1.0 - smooth(side, 3.0 * side, d[i]));
+            let lick = 0.45 + 0.55 * noise2(fx * 2.3, fy * 2.3 + 4.0 * t);
+            // A hot line right round her outline.
+            let rim = 1.0 - smooth(0.6, 1.8, d[i]);
+            field[i] = (round.max(up) * lick).max(rim);
+        }
+    }
+    let hot = aura.second.light(0.4, 255);
+    let glow = aura.light.light(0.0, 255);
+    let mist = aura.light.mist(255);
+    let dark = aura.light.dark();
+    let data = pm.data_mut();
+    for y in 0..h {
+        for x in 0..w {
+            // Bilinear over the half-size field.
+            let (gx, gy) = ((x as f32 - 0.5) / 2.0, (y as f32 - 0.5) / 2.0);
+            let (x0, y0) = (gx.floor().max(0.0) as usize, gy.floor().max(0.0) as usize);
+            let (x1, y1) = ((x0 + 1).min(w2 - 1), (y0 + 1).min(h2 - 1));
+            let (u, v) = (
+                (gx - x0 as f32).clamp(0.0, 1.0),
+                (gy - y0 as f32).clamp(0.0, 1.0),
+            );
+            let f = |xx: usize, yy: usize| field[yy * w2 + xx];
+            let top = f(x0, y0) + (f(x1, y0) - f(x0, y0)) * u;
+            let bot = f(x0, y1) + (f(x1, y1) - f(x0, y1)) * u;
+            let c = top + (bot - top) * v;
+            if c <= 0.01 {
+                continue;
+            }
+            // Hot by her, her light further out (a dark light's mist out
+            // past its lightened core).
+            let heat = smooth(0.45, 0.95, c);
+            let outer = if dark { mist } else { glow };
+            let col: [f32; 3] = std::array::from_fn(|j| {
+                let o = f32::from(outer[j]);
+                let g = f32::from(glow[j]);
+                let base = if dark {
+                    o + (g - o) * smooth(0.2, 0.6, c)
+                } else {
+                    g
+                };
+                base + (f32::from(hot[j]) - base) * heat
+            });
+            let alpha = (c * k * 0.92).min(1.0);
+            let i = 4 * (y * w + x);
+            let keep = 1.0 - alpha;
+            for j in 0..3 {
+                data[i + j] = (col[j] * alpha + f32::from(data[i + j]) * keep).round() as u8;
+            }
+            data[i + 3] = (255.0 * alpha + f32::from(data[i + 3]) * keep).round() as u8;
+        }
     }
 }
 
@@ -3965,6 +4361,63 @@ mod magic_colours {
         sum.map(|v| v / n.max(1.0))
     }
 
+    /// Roger, 2026-11-30: 「護體魔力效果可以再中二一點、再明顯點」. Casting,
+    /// a great magic circle stands behind her and another lies on the floor,
+    /// in her light round her; her light blazes up off her outline, more
+    /// above her than below; none of it before she casts.
+    #[test]
+    fn her_magic_circles_and_flames_show_while_she_casts() {
+        let mut pet = Pixmap::new(300, 240).unwrap();
+        oval(
+            &mut pet,
+            150.0,
+            140.0,
+            60.0,
+            70.0,
+            [250, 250, 250, 255],
+            Transform::identity(),
+        );
+        let red = Aura::of(Magic([0xE3, 0x35, 0x4B]));
+        let blue = Aura::of(Magic([0x4A, 0x8F, 0xDB]));
+        let drawn = |pm: &Pixmap| pm.pixels().iter().filter(|p| p.alpha() > 40).count();
+        for k in [0.0, 1.0] {
+            let mut pm = Pixmap::new(300, 240).unwrap();
+            sigil(&mut pm, &pet, 1.0, 0.7, k, red);
+            magic_circle(&mut pm, (150.0, 225.0), 1.0, 0.7, k, red);
+            if k == 0.0 {
+                assert_eq!(drawn(&pm), 0, "nothing before she casts");
+            } else {
+                assert!(drawn(&pm) > 4000, "circles: {}", drawn(&pm));
+            }
+        }
+        let circles = |aura: Aura| {
+            tint(|pm| {
+                let mut big = Pixmap::new(300, 240).unwrap();
+                sigil(&mut big, &pet, 1.0, 0.7, 1.0, aura);
+                magic_circle(&mut big, (150.0, 225.0), 1.0, 0.7, 1.0, aura);
+                pm.draw_pixmap(
+                    0,
+                    0,
+                    big.as_ref(),
+                    &PixmapPaint::default(),
+                    Transform::identity(),
+                    None,
+                );
+            })
+        };
+        let (r, b) = (circles(red), circles(blue));
+        assert!(r[0] > r[2] + 0.1 && b[2] > b[0] + 0.1, "{r:?} {b:?}");
+        // Her flames: round her outline, licking up off it.
+        let mut pm = Pixmap::new(300, 240).unwrap();
+        aura_flames(&mut pm, &pet, 1.0, 0.4, 1.0, red);
+        let alpha = |x: u32, y: u32| pm.pixel(x, y).map_or(0, |p| p.alpha());
+        let above: u32 = (60..=69).map(|y| u32::from(alpha(150, y))).sum();
+        let below: u32 = (211..=220).map(|y| u32::from(alpha(150, y))).sum();
+        assert!(above > 2 * below.max(1), "up {above}, down {below}");
+        assert!(alpha(150, 140) > 200, "under her (hidden), solid");
+        assert_eq!(alpha(10, 10), 0, "nothing far from her");
+    }
+
     #[test]
     fn her_spell_is_drawn_in_her_magic_colour() {
         let (red, blue) = (Magic([0xE3, 0x35, 0x4B]), Magic([0x7C, 0xC8, 0xF4]));
@@ -4047,6 +4500,6 @@ mod magic_colours {
             )
         });
         let [r0, _, b0] = spell(night);
-        assert!(r - b > r0 - b0 + 0.05, "night's ring with red in it");
+        assert!(r - b > r0 - b0 + 0.05, "night's fire with red in it");
     }
 }

@@ -15,13 +15,26 @@ use chonkgene_rig::math::{M3, V3, smoothstep, v3};
 use chonkgene_rig::{FLOOR, Model, sdf::Shape};
 
 use super::{CURL_HEAD, CURL_LEGS, CURL_ROLL, DOZE_SLUMP, SEAT_FLARE, SEAT_LEAN, SEAT_LEGS};
-use super::{HAIR_BOB, HAIR_HANG, HAIR_PACE, HAIR_TRAIL, HAIR_TURN};
+use super::{HAIR_BLOW, HAIR_BOB, HAIR_FLUTTER, HAIR_HANG, HAIR_PACE, HAIR_TRAIL, HAIR_TURN};
 use super::{SEAT_CALM, SEAT_FAN_UP, SEAT_SPLAY, SIT_DROP, SIT_LEGS, Shake, Waddle};
 use crate::fidget::{Kind, Out};
 use crate::skin::{
     FLOW_HZ, Gesture, Joint, Levels, SWISH_HZ, SWISH_REST, SWISH_WALK, Skeleton, SleepPose, Wave,
     aim, bite, peck,
 };
+
+/// Her tails, as the beast form's, grew out of her waist straight up her
+/// back, through her long hair and the back of her robe (Roger,
+/// 2026-11-30: 「九尾的尾巴會和頭髮、衣服產生破圖」): set back this far
+/// behind her (world units, her head about 1 across) and leaning back this
+/// many degrees, her hair hangs in front of them, as in her 三視圖 (the
+/// cuts counted by `examples/clips.rs`: under a fiftieth of what they
+/// were for the ponytail and the 公主頭, a seventh for the twin tails).
+const TAIL_BACK: f32 = 0.6;
+const TAIL_LEAN: f32 = -18.0;
+/// Sitting on her heels, her tails set back so are raised this much more
+/// (world units), so the lowest stay over the floor line.
+const TAIL_SEAT_UP: f32 = 0.12;
 
 /// The middle of her palm lies this far past the elbow, in upper arm
 /// lengths along the arm: the hand carries on along the sleeve's slant
@@ -533,6 +546,11 @@ impl Waddle {
                 // on the floor, their fronts hung down out of her picture
                 // under her skirt (Roger, 2026-11-27: 裙子會被切掉).
                 j[root].rot = j[root].rot + quilt[side] * curl + tail.sit_turn * seat;
+                // Set back behind her and leaning back, out of her hair
+                // and robe (see `TAIL_BACK`); sitting, raised a little, or
+                // leaning back the lowest went under her picture.
+                j[root].shift = j[root].shift + v3(0.0, TAIL_SEAT_UP * seat, -TAIL_BACK);
+                j[root].rot.x += TAIL_LEAN;
                 // And the fan drawn in upward a little, so its lowest tails
                 // either side stay off the floor.
                 j[root].rot.z += SEAT_FAN_UP * seat * tail.dir.x.signum();
@@ -555,16 +573,26 @@ impl Waddle {
         let head_turn = j[self.head].rot.y;
         let head_acc = (head_turn - 2.0 * self.head_turn[0] + self.head_turn[1]) / (dt * dt);
         self.head_turn = [head_turn, self.head_turn[0]];
-        for (bone, x, z) in &mut self.hair {
+        // Casting, her power blows her side locks out, fluttering; down her
+        // back it only stirs (blown back, it went into her tails).
+        self.blow = (self.blow + dt * 2.6).fract();
+        let g = self.glow;
+        for (bone, x, z, side) in &mut self.hair {
+            let back = *side == 0.0;
+            let flutter = g
+                * HAIR_FLUTTER
+                * if back { 0.4 } else { 1.0 }
+                * (TAU * (self.blow + 0.3 * *side)).sin();
+            let up = g * HAIR_BLOW * if back { 0.0 } else { 0.35 };
             let rx = x.step(
-                HAIR_TRAIL * s - HAIR_HANG * lean.0,
+                HAIR_TRAIL * s - HAIR_HANG * lean.0 + up + flutter,
                 HAIR_BOB * k.acc + HAIR_PACE * k.pace_acc,
                 2.0,
                 0.22,
                 dt,
             );
             let rz = z.step(
-                -HAIR_HANG * lean.1,
+                -HAIR_HANG * lean.1 + *side * (0.8 * g * HAIR_BLOW + flutter),
                 -HAIR_TURN * (yaw_acc + 0.5 * head_acc.clamp(-4000.0, 4000.0)),
                 1.8,
                 0.2,

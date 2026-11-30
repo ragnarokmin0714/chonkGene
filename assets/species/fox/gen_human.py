@@ -486,7 +486,7 @@ HEADER = '''// 九尾狐's human form (人型形態). Written by gen_human.py (t
 (
     species: "fox",
     bake_cell: 0.025,
-    canvas: Some((4.8, 3.4)),
+    canvas: Some((5.8, 3.4)),
     // Sixteen at most: the shaders hold sixteen.
     slots: ["skin", "robe", "trim", "gold", "sash", "hair", "hairtip", "ribbon", "fur", "tailmid", "tailtip", "ink", "blush", "mark", "iris", "fluff"],
     swatch: Some(("fur", "mark")),

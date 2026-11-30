@@ -247,9 +247,12 @@ fn aura_lit(lit: vec3<f32>, n: vec3<f32>, fres: f32, y: f32) -> vec3<f32> {
     } else {
         tinted = lit * mix(vec3<f32>(1.0), a, 0.6) + a * 0.25;
     }
-    var c = mix(lit, clamp(tinted, vec3<f32>(0.0), vec3<f32>(1.0)), 0.6 * w);
+    // Stronger than the sunbeam's, and pulsing (Roger, 2026-11-30: more
+    // 中二, more to see).
+    let pulse = 0.9 + 0.1 * sin(6.2831853 * 1.5 * u.mouth_r.w);
+    var c = mix(lit, clamp(tinted, vec3<f32>(0.0), vec3<f32>(1.0)), 0.85 * w * pulse);
     let rim = magic_light(aura_second());
-    c = mix(c, rim, clamp01(g * (0.45 + 0.35 * low) * ss(0.15, 0.75, fres)));
+    c = mix(c, rim, clamp01(g * pulse * (0.7 + 0.3 * low) * ss(0.1, 0.6, fres)));
     return c;
 }
 

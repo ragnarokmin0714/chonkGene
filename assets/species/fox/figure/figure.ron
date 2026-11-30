@@ -10,7 +10,7 @@
 (
     species: "fox",
     bake_cell: 0.008,
-    canvas: Some((4.8, 3.4)),
+    canvas: Some((5.8, 3.4)),
     // Sixteen at most: the shaders hold sixteen.
     slots: ["skin", "robe", "trim", "gold", "sash", "hair", "hairtip", "ribbon", "fur", "tailmid", "tailtip", "ink", "blush", "mark", "iris", "fluff"],
     swatch: Some(("fur", "mark")),
@@ -184,9 +184,7 @@
         "tail9_d": "tail9_c",
         "tail9_tip": "tail9_d",
     },
-    jiggles: [
-        (name: "chin", parent: "head", at: (0, 0.285, 0.29), radius: 0.246, share: 0.6),
-    ],
+    jiggles: [],
     parts: [
         (name: "head", bone: "head", shape: Ellipsoid((0.493, 0.479, 0.406)), at: (0, 0.575, -0.029),
             blend: 0.043, color: "skin", fuzz: 0, zone: "head"),

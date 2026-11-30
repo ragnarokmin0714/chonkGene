@@ -154,6 +154,9 @@ fn main() {
             second: Magic(second),
         };
         if cell.effects {
+            props::sigil(&mut pm, pet, s, 1.3, 1.0, aura);
+            props::magic_circle(&mut pm, (w as f32 / 2.0, floor), s, 1.3, 1.0, aura);
+            props::aura_flames(&mut pm, pet, s, 1.3, 1.0, aura);
             props::foxfire(
                 &mut pm,
                 (w as f32 / 2.0, floor - 0.4 * h as f32),

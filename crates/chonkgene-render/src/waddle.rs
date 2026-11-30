@@ -77,6 +77,10 @@ const HAIR_HANG: f32 = 0.7;
 const HAIR_BOB: f32 = 70.0;
 const HAIR_PACE: f32 = 500.0;
 const HAIR_TURN: f32 = 0.35;
+/// Casting, her power blows her side locks up and out this far, degrees,
+/// fluttering this much more (Roger, 2026-11-30: more 中二).
+const HAIR_BLOW: f32 = 34.0;
+const HAIR_FLUTTER: f32 = 7.0;
 /// Her human form sitting (the fox's, PLAN §8): on her heels with her
 /// legs folded back either side of her (女の子座り: degrees back from
 /// hanging, and out, the feet on the floor beside her), her skirt spread
@@ -201,6 +205,14 @@ impl Mover {
         match self {
             Self::Quad(w) => w.breathe(b),
             Self::Biped(w) => w.breath = b,
+        }
+    }
+
+    /// The fox casting, her light round her up this much (0 … 1): in her
+    /// human form it blows her hair up and out.
+    pub fn set_glow(&mut self, g: f32) {
+        if let Self::Biped(w) = self {
+            w.glow = g;
         }
     }
 
@@ -462,8 +474,13 @@ pub struct Waddle {
     hold: Spring,
     head_turn: [f32; 2],
     /// Hair hung from the head on springs: its bone, its swing about x
-    /// (forward and back) and about z (side to side).
-    hair: Vec<(usize, Spring, Spring)>,
+    /// (forward and back) and about z (side to side), and its side (+1
+    /// her left, -1 her right, 0 down her back).
+    hair: Vec<(usize, Spring, Spring, f32)>,
+    /// How much the fox's light round her is up while she casts (0 … 1:
+    /// her power blows her hair up), and where its flutter is, cycles.
+    glow: f32,
+    blow: f32,
     /// Ears that bounce with the steps, and a bell on a cord.
     ears: [Option<usize>; 2],
     ear: Spring,
@@ -560,11 +577,13 @@ impl Waddle {
             holding: false,
             hold: Spring::default(),
             head_turn: [0.0; 2],
-            hair: ["hair_b", "hair_l", "hair_r"]
+            hair: [("hair_b", 0.0), ("hair_l", 1.0), ("hair_r", -1.0)]
                 .into_iter()
-                .filter_map(|n| sk.bone(n))
-                .map(|b| (b, Spring::default(), Spring::default()))
+                .filter_map(|(n, side)| Some((sk.bone(n)?, side)))
+                .map(|(b, side)| (b, Spring::default(), Spring::default(), side))
                 .collect(),
+            glow: 0.0,
+            blow: 0.0,
             ears: [sk.bone("ear_l"), sk.bone("ear_r")],
             ear: Spring::default(),
             bell: sk.bone("bell"),

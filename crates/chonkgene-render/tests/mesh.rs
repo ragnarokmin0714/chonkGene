@@ -3205,3 +3205,121 @@ fn sitting_on_her_heels_her_skirt_stays_over_the_floor_line() {
         }
     }
 }
+
+/// How many vertices of her hair, and of the rest of her away from where
+/// her tails grow (skin, robe), lie under the skin of one of her tails in
+/// the pose shown: under the nearest tail vertex, along its normal (as
+/// `examples/clips.rs` counts them).
+fn tail_cuts(r: &chonkgene_render::MeshRenderer) -> (usize, usize) {
+    use std::collections::HashMap;
+    const CELL: f32 = 0.04;
+    let key = |p: V3| {
+        (
+            (p.x / CELL).floor() as i32,
+            (p.y / CELL).floor() as i32,
+            (p.z / CELL).floor() as i32,
+        )
+    };
+    let verts = r.posed_vertices();
+    let mut grid: HashMap<(i32, i32, i32), Vec<(V3, V3)>> = HashMap::new();
+    for (p, n, bone) in &verts {
+        if bone.starts_with("tail") {
+            grid.entry(key(*p)).or_default().push((*p, *n));
+        }
+    }
+    let root = r.bone_at("tail1").expect("her tails");
+    let (mut hair, mut body) = (0, 0);
+    for (p, _, bone) in &verts {
+        if bone.starts_with("tail") || (*p - root).length() < 0.3 {
+            continue;
+        }
+        let (kx, ky, kz) = key(*p);
+        let mut best: Option<(f32, V3, V3)> = None;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    for (q, n) in grid.get(&(kx + dx, ky + dy, kz + dz)).into_iter().flatten() {
+                        let d = (*p - *q).length();
+                        if best.is_none_or(|b| d < b.0) {
+                            best = Some((d, *q, *n));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((_, q, n)) = best
+            && (*p - q).dot(n) < -0.012
+        {
+            if bone.starts_with("hair") {
+                hair += 1;
+            } else {
+                body += 1;
+            }
+        }
+    }
+    (hair, body)
+}
+
+/// Roger, 2026-11-30: 「九尾的尾巴會和頭髮、衣服產生破圖」. Her tails grew
+/// out of her waist straight up her back, through her long hair and the
+/// back of her robe: over a thousand of her hair's vertices and three
+/// thousand of the rest of her inside them in every frame, standing or
+/// sitting. Set back and leaning back (human.rs `TAIL_BACK`), her hair
+/// hangs in front of them.
+#[test]
+fn her_tails_keep_out_of_her_hair_and_robe() {
+    use chonkgene_core::anim::{Animator, Expression, Posture};
+    use chonkgene_core::species::Species;
+    for style in ["ponytail", "princess"] {
+        let model = human("fox", style, "").unwrap().0;
+        let Some(mut r) = model_renderer(model, 0.33) else {
+            eprintln!("no GPU: skipped");
+            return;
+        };
+        r.finish();
+        for (doing, posture) in [("standing", Posture::Free), ("sitting", Posture::Sit)] {
+            let mut a = Animator::new(7, 0.33, Species::Fox.waddle())
+                .with_pops(false)
+                .with_habits(&[]);
+            a.posture = posture;
+            let (mut hair, mut body, mut frames) = (0, 0, 0);
+            for f in 0..45 {
+                a.step(1.0 / 15.0);
+                r.render(&a.params(), Expression::Neutral);
+                r.finish();
+                if f % 5 == 4 {
+                    let (h, b) = tail_cuts(&r);
+                    hair += h;
+                    body += b;
+                    frames += 1;
+                }
+            }
+            assert!(
+                hair < 60 * frames && body < 10 * frames,
+                "{style}, {doing}: {} of her hair's vertices and {} of the rest \
+                 of her inside her tails a frame",
+                hair / frames,
+                body / frames
+            );
+        }
+    }
+}
+
+/// Roger, 2026-11-30: 「九尾變為人形 下巴就不要抖」. Her human form had the
+/// beast's soft chin, a jiggle wobbling her jaw at every step and nod; she
+/// has none now, and her jaw and mouth are still her chin to touch.
+#[test]
+fn her_human_form_has_no_soft_chin() {
+    let model = human_model("fox").unwrap();
+    assert!(model.jiggles.iter().all(|j| j.name != "chin"));
+    let sk = Skeleton::new(&model);
+    assert!(sk.bone("chin").is_none());
+    let chin = chonkgene_rig::ZONES
+        .iter()
+        .position(|z| *z == "chin")
+        .unwrap() as u8;
+    assert!(
+        model.parts.iter().filter(|p| p.zone == chin).count() >= 2,
+        "her jaw and mouth are her chin"
+    );
+}

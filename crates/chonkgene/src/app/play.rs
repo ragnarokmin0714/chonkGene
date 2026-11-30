@@ -1325,7 +1325,11 @@ impl Pet {
         {
             self.fun.hug_by_you = None;
         }
+        // The fox casting: her magic circle and her light blazing round her
+        // for as long as her face glows (Roger, 2026-11-30: more 中二).
+        let casting = self.glow_at(t);
         let any = sun > 0.0
+            || casting > 0.0
             || lifted
             || self.fun.hands.is_some()
             || self.fun.pat_hand.is_some()
@@ -1357,6 +1361,13 @@ impl Pet {
         canvas.fill(tiny_skia::Color::TRANSPARENT);
         if vanished {
             return true;
+        }
+        if casting > 0.0 {
+            let aura = self.renderer.aura();
+            let tt = t as f32;
+            props::sigil(canvas, base, s, tt, casting, aura);
+            props::magic_circle(canvas, (w / 2.0, floor), s, tt, casting, aura);
+            props::aura_flames(canvas, base, s, tt, casting, aura);
         }
         if fire {
             // Behind it, then the pet, then the ones in front: drawn twice

@@ -744,6 +744,7 @@ impl MeshRenderer {
             Posture::Swim | Posture::Fly | Posture::Glide
         );
         self.glow = params.glow;
+        self.walk.set_glow(params.glow);
         self.rosy = params.touch.rosy;
         self.flame_clock = params.clock;
         // A poke jiggles the animator's belly: jolt the mesh's.
@@ -1588,6 +1589,50 @@ impl MeshRenderer {
         let b = self.walk.hook_tip()?;
         let at = self.shown_bones.get(b)?.apply(self.sk.pivots[b]);
         Some(live.canvas.project(at))
+    }
+
+    /// Every vertex of the mesh shown where it is now (world), its normal
+    /// now, and the bone that moves it most, by name; none before the bake
+    /// has landed. For checking that parts keep out of each other (her
+    /// tails and her hair).
+    pub fn posed_vertices(&self) -> Vec<(V3, V3, &str)> {
+        let Some(live) = self.live.as_ref() else {
+            return Vec::new();
+        };
+        (0..live.mesh.vertices.len())
+            .map(|i| {
+                let v = &live.mesh.vertices[i];
+                let k = (0..4)
+                    .max_by(|&a, &b| v.weights[a].total_cmp(&v.weights[b]))
+                    .unwrap_or(0);
+                let bone = self
+                    .sk
+                    .names
+                    .get(v.bones[k] as usize)
+                    .map_or("", String::as_str);
+                let rest = v3(v.normal[0], v.normal[1], v.normal[2]);
+                let mut n = V3::ZERO;
+                for (b, w) in v.bones.iter().zip(v.weights) {
+                    if w > 0.0 {
+                        n = n + self.shown_bones[*b as usize].m.apply(rest) * w;
+                    }
+                }
+                (self.skinned(&live.mesh, i), n.normalize(), bone)
+            })
+            .collect()
+    }
+
+    /// Where world point `p` is drawn in the picture, pixels.
+    pub fn project(&self, p: V3) -> (f32, f32) {
+        self.live
+            .as_ref()
+            .map_or((0.0, 0.0), |live| live.canvas.project(p))
+    }
+
+    /// Where bone `name`'s pivot is now, in the pose shown (world).
+    pub fn bone_at(&self, name: &str) -> Option<V3> {
+        let b = self.sk.bone(name)?;
+        Some(self.shown_bones.get(b)?.apply(self.sk.pivots[b]))
     }
 
     /// Where the skin of zone `name` lies in the picture shown, pixels, a

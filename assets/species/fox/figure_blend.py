@@ -1865,12 +1865,11 @@ def write_ron(path):
     nose = Vector((0, 0.532, 0.282))
     mouth = Vector((0, hc.y - 0.205, jaw_front(hc.y - 0.205) - 0.06 + 0.009))
     cheek = Vector((0.16, hc.y - 0.15, hc.z + 0.1))
-    chin = Vector((0, hc.y - 0.2, 0.2))
     # All of it as reshaped (SHAPE): the head grown about the neck.
     k = SHAPE["head"]
     hc, hr = head_at(hc), hr * k
     jaw_c, jaw_r = head_at(JAW_C), JAW_R * k
-    nose, mouth, cheek, chin = (head_at(p) for p in (nose, mouth, cheek, chin))
+    nose, mouth, cheek = (head_at(p) for p in (nose, mouth, cheek))
     # The face, measured off the sheet's front view: the eyes' middles
     # 51 px either side of the face's (238.5), at y 228, 47 px round; set
     # 0.02 higher, as the app's camera looks down 9° and the face, in
@@ -1885,10 +1884,10 @@ def write_ron(path):
     out += [f'        "{name}": {v3(reshape_pivot(name, p))},\n' for name, p in PIVOTS.items()]
     out.append("    },\n    parents: {\n")
     out += [f'        "{k}": "{v}",\n' for k, v in PARENTS.items()]
-    out.append("    },\n    jiggles: [\n")
-    out.append(f'        (name: "chin", parent: "head", at: {v3(chin)}, '
-               f'radius: {fmt(0.17 * k)}, share: 0.6),\n')
-    out.append("    ],\n    parts: [\n")
+    # No soft chin: a jiggle there wobbled her jaw at every step and nod
+    # (Roger, 2026-11-30: 「九尾變為人形 下巴就不要抖」); the jaw and mouth
+    # are the chin zone by their own `zone`.
+    out.append("    },\n    jiggles: [],\n    parts: [\n")
     out.append(f'        (name: "head", bone: "head", shape: Ellipsoid({v3(hr)}), at: {v3(hc)},\n'
                f'            blend: {fmt(0.03 * k)}, color: "skin", fuzz: 0, zone: "head"),\n')
     out.append(f'        (name: "jaw", bone: "head", shape: Ellipsoid({v3(jaw_r)}), at: {v3(jaw_c)},\n'
