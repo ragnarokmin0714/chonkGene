@@ -1566,6 +1566,7 @@ impl Waddle {
                 }
                 ChinScratch::Jowls
                 | ChinScratch::Knuckles
+                | ChinScratch::Bliss
                 | ChinScratch::Topple
                 | ChinScratch::Hook => {}
             }

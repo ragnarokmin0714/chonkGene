@@ -133,6 +133,9 @@ const HELD_CLEAR: f32 = 0.05;
 /// pose needs, then whether or not; at most as fast as an exponential fall
 /// with time constant [`HUG_LAND`] seconds.
 const HUG_HOLD: f32 = 1.0;
+/// In a hug and just after, the lowest of the pet on its picture stays this
+/// far over the picture's bottom edge (pixels at 100%).
+const HUG_EDGE: f32 = 1.5;
 const HUG_LAND: f32 = 0.15;
 
 /// How far into its pose a gesture `secs` long is, `t` seconds in (0 … 1):
@@ -1268,7 +1271,9 @@ impl MeshRenderer {
             // (Lifted below by as much as the skin needs.)
             self.hug_floor = Some((floor, 0.0, 0.0));
         } else if let Some((floor, most, after)) = self.hug_floor {
-            self.hug_floor = (most > 1e-3).then_some((floor, most, after + dt));
+            // Kept while the pose comes back, even with nothing lifted at
+            // the end: put down, a pet can need lifting only on the way.
+            self.hug_floor = (most > 1e-3 || after < HUG_HOLD).then_some((floor, most, after + dt));
         }
         if (g > 0.0 || self.hug_floor.is_some())
             && let Some(live) = &self.live
@@ -1277,6 +1282,7 @@ impl MeshRenderer {
             // and the pet to the middle of its picture (rolling over about
             // its length carries it off to one side).
             let (mut low, mut left, mut right) = (f32::MAX, f32::MAX, f32::MIN);
+            let mut skin = Vec::new();
             for v in live.mesh.vertices.iter().step_by(5) {
                 let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
                 let mut p = V3::ZERO;
@@ -1288,18 +1294,34 @@ impl MeshRenderer {
                 let p = world.apply(p);
                 low = low.min(p.y);
                 (left, right) = (left.min(p.x), right.max(p.x));
+                skin.push(p);
             }
             if low < f32::MAX {
-                world.t.y += (FLOOR - low) * g;
-                world.t.x -= 0.5 * (left + right) * g;
+                let moved = v3(-0.5 * (left + right) * g, (FLOOR - low) * g, 0.0);
+                world.t = world.t + moved;
                 let low = low + (FLOOR - low) * g;
                 if let Some((floor, most, after)) = self.hug_floor {
-                    let need = (floor - low).max(0.0);
+                    // Over the floor is not enough: looking down on it, a
+                    // part near you shows lower than the floor line (the
+                    // sand cat's wide ear, its head on one side as it is
+                    // put down from the cradle, went off the bottom of its
+                    // picture). Lifted too as far as the lowest of it on
+                    // the picture needs to stay over its bottom edge.
+                    let bottom = live.canvas.size().1 as f32 - HUG_EDGE * self.scale;
+                    let mut need = (floor - low).max(0.0);
+                    for p in &skin {
+                        let p = *p + moved;
+                        let (y, y_up) = (
+                            live.canvas.project(p).1,
+                            live.canvas.project(p + v3(0.0, 1.0, 0.0)).1,
+                        );
+                        if y > bottom && y > y_up {
+                            need = need.max((y - bottom) / (y - y_up));
+                        }
+                    }
                     let fall = most * (-dt / HUG_LAND).exp();
-                    let most = if hugging {
-                        need
-                    } else if after < HUG_HOLD {
-                        most.min(need.max(fall))
+                    let most = if hugging || after < HUG_HOLD {
+                        need.max(fall)
                     } else {
                         fall
                     };
@@ -1771,6 +1793,7 @@ fn touched_look(touch: &Touch, dog: bool) -> Option<Look> {
             ChinScratch::Round if cb.own > 0.3 => return Some(Look::Half),
             ChinScratch::Topple if cb.own > 0.3 => return Some(Look::Asleep),
             ChinScratch::Puff if cb.own > 0.2 => return Some(Look::Happy),
+            ChinScratch::Bliss if cb.own > 0.3 => return Some(Look::Half),
             // The hand there: content all through, not only while it
             // presses (the Shiba's pats let go between): a dog's grin, eyes
             // squeezed shut.

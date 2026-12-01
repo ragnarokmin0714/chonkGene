@@ -249,7 +249,7 @@ impl Species {
     pub fn play_move(self) -> Move {
         match self {
             Species::Shiba => Move::BowZoom,
-            Species::Fold => Move::SwatTurn,
+            Species::Fold | Species::SandCat => Move::SwatTurn,
             Species::Munchkin => Move::RollStuck,
             Species::Chick => Move::PeckHop,
             Species::Duck => Move::QuackFlee,

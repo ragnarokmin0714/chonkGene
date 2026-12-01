@@ -2065,7 +2065,7 @@ fn every_species_fidgets_its_own_way() {
         }
         let want: &[Tongue] = match *id {
             "shiba" => &[Tongue::Pant],
-            "munchkin" | "fold" | "fox" => &[Tongue::Blep],
+            "munchkin" | "fold" | "fox" | "sandcat" => &[Tongue::Blep],
             _ => &[],
         };
         assert_eq!(tongues, want, "{id}");
@@ -3061,6 +3061,28 @@ fn a_chin_scratch_moves_each_pet_its_own_way() {
                 let (rest, _) = span(&off, &|j| j[head].rot.x);
                 assert!(up < rest - 15.0, "{id}: chin up {up:.0}° ({rest:.0}°)");
                 more(&|j| j[head].rot.z, 15.0, "the head's rub");
+            }
+            ChinScratch::Bliss => {
+                let head = bone("head");
+                let (up, _) = span(&on, &|j| j[head].rot.x);
+                let (rest, _) = span(&off, &|j| j[head].rot.x);
+                assert!(up < rest - 15.0, "{id}: chin up {up:.0}° ({rest:.0}°)");
+                // Its ears out flat to the sides while it melts: on
+                // average over those frames, well past where they are left
+                // alone (they twitch either way).
+                let ear = bone("ear_l");
+                let melting: Vec<usize> = (0..on.len())
+                    .filter(|&k| kind.beats(k as f32 * DT).is_some_and(|b| b.own > 0.9))
+                    .collect();
+                let mean = |f: &[(Vec<Joint>, Option<usize>)]| {
+                    melting.iter().map(|&k| f[k].0[ear].rot.z).sum::<f32>() / melting.len() as f32
+                };
+                let (flat, rest) = (mean(&on), mean(&off));
+                assert!(
+                    !melting.is_empty() && flat < rest - 25.0,
+                    "{id}: ears out to {flat:.0}° ({rest:.0}°)"
+                );
+                more(&|j| j[head].rot.y, 15.0, "the shake");
             }
             ChinScratch::Topple => {
                 let (lo, hi) = span(&on, &|j| j[0].rot.z);

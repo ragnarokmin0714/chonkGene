@@ -227,7 +227,7 @@ fn scene(id: &str) -> (f32, Script) {
         .with_pops(false);
     let (posture, act) = match species {
         Species::Shiba => (Posture::Lie, Some(Act::Chew)),
-        Species::Munchkin | Species::Fold => (Posture::Lie, None),
+        Species::Munchkin | Species::Fold | Species::SandCat => (Posture::Lie, None),
         Species::Duck => (Posture::Swim, None),
         Species::Chick => (Posture::Free, Some(Act::Peck)),
         Species::Fox => (Posture::Free, Some(Act::Swish)),

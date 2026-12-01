@@ -83,6 +83,11 @@ const FOX_SCRATCH: f32 = 2.4;
 const FOX_STROKE: f32 = 0.7;
 const FOX_HELD: f32 = 1.2;
 const FOX_AGAIN: f32 = 0.9;
+/// The sand cat: stroked this many times (as the 曼赤肯 is), then the hand
+/// held still under its chin a while; gone, a shake of its head this long.
+const BLISS_STROKES: f32 = 4.0;
+const BLISS_HOLD: f32 = 0.9;
+const SHAKE: f32 = 0.55;
 
 fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
@@ -108,6 +113,7 @@ impl ChinScratch {
                 ChinScratch::Puff => PUFF,
                 ChinScratch::Nibble => NIBBLE,
                 ChinScratch::Hook => FOX_SCRATCH + FOX_HELD + 0.35 + FOX_AGAIN,
+                ChinScratch::Bliss => BLISS_STROKES * STROKE + BLISS_HOLD,
             }
     }
 
@@ -122,6 +128,7 @@ impl ChinScratch {
             ChinScratch::Puff => hand + PUFF_HOLD + PUFF_DOWN,
             ChinScratch::Nibble => hand + 0.3,
             ChinScratch::Hook => hand + 0.4,
+            ChinScratch::Bliss => hand + SHAKE,
             ChinScratch::Jowls | ChinScratch::Knuckles => hand,
         }
     }
@@ -245,6 +252,20 @@ impl ChinScratch {
                 };
                 b.own = peck * busy;
             }
+            ChinScratch::Bliss => {
+                // Stroked, the chin up and up; held, it stays up; the ears
+                // going flat as it melts, back up as the hand goes.
+                let held = IN + BLISS_STROKES * STROKE;
+                if t < held {
+                    b.off.1 += stroke(from / STROKE).1 * busy;
+                }
+                let gone = smooth(hand_secs - OUT, hand_secs, t);
+                b.lift = smooth(IN, held, t) * (1.0 - gone);
+                b.own = smooth(IN + 0.4, held + 0.3, t) * (1.0 - gone);
+                // The shake: quick, as the hand goes and after.
+                b.wag = smooth(hand_secs - 0.15, hand_secs, t)
+                    * (1.0 - smooth(self.secs() - 0.15, self.secs(), t));
+            }
             ChinScratch::Hook => {
                 b.wag = smooth(IN, IN + 0.5, t) * (1.0 - smooth(hand_secs, self.secs(), t));
                 let leave = IN + FOX_SCRATCH;
@@ -321,6 +342,16 @@ mod tests {
         assert!(k.beats(rub_at - 0.01).unwrap().lift > 0.95);
         let rubbing = k.beats(rub_at + 0.6).unwrap();
         assert!(rubbing.own > 0.95 && rubbing.lift < 0.5, "{rubbing:?}");
+        // The sand cat: chin up and ears flat by the time the hand is held
+        // still, both gone as the hand goes; its head shaken after.
+        let bliss = ChinScratch::Bliss;
+        let held = bliss.beats(IN + BLISS_STROKES * STROKE + 0.5).unwrap();
+        assert!(held.lift > 0.95 && held.own > 0.95, "{held:?}");
+        let after = bliss.beats(bliss.hand_secs() + 0.2).unwrap();
+        assert!(
+            after.lift < 0.05 && after.own < 0.05 && after.wag > 0.95,
+            "{after:?}"
+        );
         // The 折耳貓: the hand gone before it lies, melted, then up again.
         let fold = ChinScratch::Topple;
         let lying = fold.beats(IN + TILT + TOPPLE + 0.5 * MELT).unwrap();

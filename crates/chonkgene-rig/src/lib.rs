@@ -37,6 +37,7 @@ pub mod builtin {
             "duck" => include_str!("../../../assets/species/duck/model.ron"),
             // Drawn on all fours only (the skinned-mesh pets).
             "fox" => include_str!("../../../assets/species/fox/quad.ron"),
+            "sandcat" => include_str!("../../../assets/species/sandcat/quad.ron"),
             _ => return None,
         })
     }

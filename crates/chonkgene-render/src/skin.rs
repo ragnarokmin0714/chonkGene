@@ -68,7 +68,11 @@ impl Affine {
 }
 
 /// Four-legged models for the spike, by species id.
-pub const QUAD_SPECIES: [&str; 4] = ["shiba", "fox", "munchkin", "fold"];
+pub const QUAD_SPECIES: [&str; 5] = ["shiba", "fox", "munchkin", "fold", "sandcat"];
+
+/// How far a sand cat's ears flatten when it is cross or shy, degrees: out
+/// to the side (on top of their set, already wide) and back.
+pub const EARS_FLAT: (f32, f32) = (38.0, 8.0);
 
 /// Two-legged (bird) models for the skinned mesh, by species id.
 pub const BIPED_SPECIES: [&str; 3] = ["chick", "duck", "owl"];
@@ -148,13 +152,15 @@ pub fn human(id: &str, style: &str, hair: &str) -> Result<(Model, Skeleton), Str
     Ok((model, sk))
 }
 
-/// A four-legged model (`shiba`, `fox`, `munchkin`, `fold`) and its skeleton.
+/// A four-legged model (`shiba`, `fox`, `munchkin`, `fold`, `sandcat`) and
+/// its skeleton.
 pub fn quad(id: &str) -> Result<(Model, Skeleton), String> {
     let src = match id {
         "shiba" => include_str!("../../../assets/species/shiba/quad.ron"),
         "fox" => include_str!("../../../assets/species/fox/quad.ron"),
         "munchkin" => include_str!("../../../assets/species/munchkin/quad.ron"),
         "fold" => include_str!("../../../assets/species/fold/quad.ron"),
+        "sandcat" => include_str!("../../../assets/species/sandcat/quad.ron"),
         _ => return Err(format!("no four-legged model {id:?}")),
     };
     let model = Model::parse(src, builtin::POSES).map_err(|e| e.to_string())?;
@@ -343,6 +349,8 @@ impl SleepPose {
             "fox" => [2, 5, 0, 0],
             "munchkin" => [2, 3, 1, 3],
             "fold" => [2, 4, 1, 1],
+            // Curled up in its hole, or flat out on its side in the heat.
+            "sandcat" => [2, 4, 2, 0],
             _ => [1, 0, 0, 0],
         }
     }
@@ -877,6 +885,8 @@ const ROLL_FRONT_OUT: f32 = 10.0;
 /// turned to the side she faces) and how far it curls round the hand
 /// (degrees, root to tip).
 const CHIN_LIFT: f32 = 22.0;
+/// The sand cat's chin, up higher still and held there (its own scratch).
+const BLISS_LIFT: f32 = 32.0;
 const JOWL_PUSH: f32 = 0.07;
 const HOOK_DIR: (f32, f32, f32) = (0.7, 0.2, 0.68);
 const HOOK_CURL: f32 = 70.0;
@@ -1202,6 +1212,9 @@ pub struct Walk {
     fidget: Out,
     /// Ears laid back less on a Fold: its ears are folded already.
     ear_k: f32,
+    /// Cross or shy, the ears flatten out to the sides, wide and low (the
+    /// sand cat), rather than lying back.
+    ears_flat: bool,
     /// The fox's bell swinging on its cord (degrees about x and z).
     bell: (Spring, Spring),
     /// −1 … 1 over a breath: the belly rises and falls with it.
@@ -1308,6 +1321,7 @@ impl Walk {
             fidgets: Fidgets::new("", 1),
             fidget: Out::default(),
             ear_k: 1.0,
+            ears_flat: false,
             bell: (Spring::default(), Spring::default()),
             breath: 0.0,
             shift: 0.0,
@@ -1321,11 +1335,12 @@ impl Walk {
     pub fn set_species(&mut self, id: &str) {
         self.kicks = matches!(id, "shiba" | "fox");
         self.jiggle = if id == "fox" { 1.0 } else { JIGGLE };
-        self.kneads = matches!(id, "fold" | "munchkin");
+        self.kneads = matches!(id, "fold" | "munchkin" | "sandcat");
         self.fidgets = Fidgets::new(id, 1);
         self.ear_k = if id == "fold" { 0.45 } else { 1.0 };
+        self.ears_flat = id == "sandcat";
         self.tail_style = match id {
-            "fold" | "munchkin" => TailStyle::Curl,
+            "fold" | "munchkin" | "sandcat" => TailStyle::Curl,
             "fox" => TailStyle::Ripple,
             _ => TailStyle::Wag,
         };
@@ -2548,6 +2563,20 @@ impl Walk {
         // they lie back fed up or sulking, perk up pleased.
         let back = lv.melt.max(lv.sulk);
         let perk = lv.content.max(lv.head);
+        // Laid back: so much out to the side, so much back. Flat ears go
+        // flat too when it rolls on its back, limp (cradled, laughing):
+        // set wide and low, upside down they would point at the floor.
+        let (side, behind) = if self.ears_flat {
+            EARS_FLAT
+        } else {
+            (16.0, 30.0)
+        };
+        let back = if self.ears_flat {
+            back.max((self.roll.x / UP_ROLL).clamp(0.0, 1.0))
+                .max(self.cradle)
+        } else {
+            back
+        };
         for (k, ear) in b.ears.iter().enumerate() {
             let Some(e) = *ear else {
                 continue;
@@ -2556,8 +2585,8 @@ impl Walk {
             // negative way.
             let out = if k == 0 { -1.0 } else { 1.0 };
             let flick = f.ears[k].map_or(0.0, ear_flick);
-            j[e].rot.z += self.ear_k * out * (34.0 * flick + 16.0 * back - 4.0 * perk);
-            j[e].rot.x += self.ear_k * (-8.0 * flick.abs() - 30.0 * back + 6.0 * perk);
+            j[e].rot.z += self.ear_k * out * (34.0 * flick + side * back - 4.0 * perk);
+            j[e].rot.x += self.ear_k * (-8.0 * flick.abs() - behind * back + 6.0 * perk);
             j[e].rot.y += self.ear_k * 24.0 * f.swivel;
         }
         // The slow drift under it all (lying about, the body stays put).
@@ -3033,8 +3062,15 @@ impl Walk {
         // the hand, the body leaning off it.
         if lv.shy > 0.0 {
             let toward = if lv.gaze.0 < 0.0 { -1.0 } else { 1.0 };
-            for ear in b.ears.into_iter().flatten() {
-                j[ear].rot.x += 30.0 * lv.shy * self.ear_k;
+            for (k, ear) in b.ears.into_iter().enumerate() {
+                let Some(ear) = ear else { continue };
+                if self.ears_flat {
+                    let out = if k == 0 { -1.0 } else { 1.0 };
+                    j[ear].rot.z += out * EARS_FLAT.0 * lv.shy * self.ear_k;
+                    j[ear].rot.x += EARS_FLAT.1 * lv.shy * self.ear_k;
+                } else {
+                    j[ear].rot.x += 30.0 * lv.shy * self.ear_k;
+                }
             }
             j[b.head].rot.y += toward * 28.0 * lv.shy;
             j[b.head].rot.x += 8.0 * lv.shy;
@@ -3104,6 +3140,20 @@ impl Walk {
                 for &(leg, _, front) in &self.legs {
                     j[leg].rot.x += if front { 50.0 } else { 40.0 } * cb.own;
                 }
+            }
+            // The sand cat: the chin up higher than the 曼赤肯's and held
+            // there, its big ears flattening out to the sides as it melts;
+            // let go, a quick shake of the head.
+            ChinScratch::Bliss => {
+                j[b.head].rot.x -= BLISS_LIFT * cb.lift;
+                for (k, ear) in b.ears.iter().enumerate() {
+                    let Some(e) = *ear else { continue };
+                    let out = if k == 0 { -1.0 } else { 1.0 };
+                    j[e].rot.z += out * EARS_FLAT.0 * cb.own * self.ear_k;
+                    j[e].rot.x += EARS_FLAT.1 * cb.own * self.ear_k;
+                }
+                j[b.head].rot.y += 22.0 * cb.wag * (TAU * 5.0 * t).sin();
+                j[b.head].rot.z += 10.0 * cb.wag * (TAU * 5.0 * t + 0.8).sin();
             }
             // Her head pressed down into your hand, nuzzling it slowly.
             ChinScratch::Hook => {

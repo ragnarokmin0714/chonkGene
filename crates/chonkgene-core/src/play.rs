@@ -300,7 +300,7 @@ impl Species {
     pub fn fetch(self) -> Fetch {
         match self {
             Species::Shiba | Species::Fox => Fetch::Retrieve,
-            Species::Munchkin | Species::Fold => Fetch::Bat,
+            Species::Munchkin | Species::Fold | Species::SandCat => Fetch::Bat,
             Species::Chick | Species::Duck => Fetch::Chase,
             Species::Owl => Fetch::Watch,
         }
@@ -707,7 +707,9 @@ impl Species {
     pub fn scenes(self) -> &'static [Scene] {
         match self {
             Species::Shiba => &[Scene::Bone],
-            Species::Munchkin | Species::Fold => &[Scene::Sunbeam, Scene::Butterfly],
+            Species::Munchkin | Species::Fold | Species::SandCat => {
+                &[Scene::Sunbeam, Scene::Butterfly]
+            }
             Species::Fox => &[Scene::Foxfire],
             Species::Chick => &[Scene::Seeds],
             Species::Duck => &[Scene::Pond],

@@ -3706,7 +3706,7 @@ const CURIOUS_LINGER: f64 = 1.5;
 /// more than the calm.
 fn curiosity(species: Species, energy: f32) -> f32 {
     let base = match species {
-        Species::Munchkin | Species::Fold => 0.75,
+        Species::Munchkin | Species::Fold | Species::SandCat => 0.75,
         Species::Owl => 0.8,
         Species::Fox | Species::Shiba => 0.6,
         Species::Chick | Species::Duck => 0.5,

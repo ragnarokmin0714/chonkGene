@@ -504,10 +504,18 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
         Owl => Clip::OwlHoot,
         Chick => Clip::ChickPeep,
         Duck => Clip::DucklingPeeps,
+        // A sand cat calls with a bark (really): a small dog's, pitched
+        // well up and cut short. Until a CC0 sand cat is found.
+        SandCat => Clip::ShibaBark,
     };
-    let cat = matches!(species, Fold | Munchkin);
-    // The Munchkin's trill a little higher than the Fold's.
-    let small = if species == Munchkin { 1.08 } else { 1.0 };
+    let cat = matches!(species, Fold | Munchkin | SandCat);
+    // The Munchkin's trill a little higher than the Fold's, the tiny sand
+    // cat's higher still.
+    let small = match species {
+        Munchkin => 1.08,
+        SandCat => 1.16,
+        _ => 1.0,
+    };
     // Calls in a row, with uneven gaps (an even rate sounds like a
     // machine), each `up` and `keep` its own.
     let row = |b: &mut Buf, clip: Clip, calls: &[(f32, f32, f32)], gaps: &[f32]| {
@@ -531,6 +539,15 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                     call,
                     &[(1.0, 1.0, 1.0), (1.04, 1.0, 0.9), (0.97, 1.0, 0.85)][..n],
                     &[0.05, 0.07],
+                )
+            }
+            SandCat => {
+                let n = 2 + take as usize % 2;
+                row(
+                    b,
+                    call,
+                    &[(1.65, 0.55, 1.0), (1.72, 0.5, 0.9), (1.6, 0.5, 0.85)][..n],
+                    &[0.06, 0.08],
                 )
             }
             Chick => {
@@ -616,6 +633,7 @@ fn kind_of(s: Species) -> (Kind, f32) {
         Species::Owl => (Kind::Hoot, 1.0),
         Species::Chick => (Kind::Chirp, 1.0),
         Species::Duck => (Kind::Quack, 1.0),
+        Species::SandCat => (Kind::Bark, 1.6),
     }
 }
 

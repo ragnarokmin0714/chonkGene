@@ -211,6 +211,7 @@ fn blurb(s: Species) -> &'static str {
         Species::Chick => tr("好奇又急性子，什麼都想啄一下。"),
         Species::Duck => tr("慢半拍，喜歡跟在別人後面走。"),
         Species::Fox => tr("愛惡作劇的小狐仙，坐下會開屏。"),
+        Species::SandCat => tr("看起來很兇，其實超小。"),
     }
 }
 
@@ -223,6 +224,7 @@ fn tint(s: Species) -> Color {
         Species::Chick => (0xFF, 0xF3, 0xC9),
         Species::Duck => (0xE1, 0xF0, 0xF5),
         Species::Fox => (0xFF, 0xEC, 0xF0),
+        Species::SandCat => (0xFB, 0xEF, 0xD9),
     };
     Color::from_rgb_u8(r, g, b)
 }
@@ -280,6 +282,12 @@ fn body_line(s: Species, chonk: f32) -> &'static str {
             tr("剛剛好，嘻嘻"),
             tr("尾巴……變胖了？"),
             tr("九條尾巴的麻糬！"),
+        ],
+        Species::SandCat => [
+            tr("哼，輕巧的獵人。"),
+            tr("剛剛好，很兇的。"),
+            tr("是毛！是毛啦！"),
+            tr("沙漠麻糬……哈——！"),
         ],
     };
     lines[stop]

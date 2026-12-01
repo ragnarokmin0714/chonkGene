@@ -196,6 +196,19 @@ fn kit(species: &str) -> (Kit, Kit) {
             ],
             &[(TipFlick, 3), (Dream, 1)],
         ),
+        // The sand cat: on watch, its big ears turning, sniffing the wind,
+        // licking a paw clean of sand.
+        "sandcat" => (
+            &[
+                (TipFlick, 5),
+                (Sniff, 4),
+                (HeadTilt, 3),
+                (Lick, 3),
+                (PawScratch, 2),
+                (WeightShift, 2),
+            ],
+            &[(TipFlick, 2), (Dream, 2)],
+        ),
         "munchkin" => (
             &[
                 (TipFlick, 4),
@@ -650,7 +663,9 @@ mod tests {
 
     #[test]
     fn awake_one_fidget_follows_another_with_short_gaps() {
-        for species in ["shiba", "fold", "munchkin", "fox", "owl", "chick", "duck"] {
+        for species in [
+            "shiba", "fold", "munchkin", "sandcat", "fox", "owl", "chick", "duck",
+        ] {
             let mut f = Fidgets::new(species, 7);
             f.set_energy(0.0);
             let (mut gap, mut worst) = (0.0f32, 0.0f32);
@@ -759,7 +774,7 @@ mod tests {
         }
         assert!(out.calm > 0.95 && out.lively > 0.95, "{out:?}");
         assert_eq!(out.tongue(), Some(Tongue::Pant));
-        for species in ["fold", "munchkin", "fox", "owl", "chick", "duck"] {
+        for species in ["fold", "munchkin", "sandcat", "fox", "owl", "chick", "duck"] {
             let mut f = Fidgets::new(species, 2);
             f.set_mood(true, true);
             for _ in 0..(3.0 / DT) as usize {

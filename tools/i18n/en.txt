@@ -13,6 +13,7 @@
 小雞 → Chick
 小鴨 → Duckling
 九尾狐 → Nine-tailed fox
+沙漠貓 → Sand cat
 阿柴 → Shibby
 奶茶 → Chai
 芋圓 → Taro
@@ -21,6 +22,7 @@
 湯圓 → Dumpling
 小九 → Kyu
 藻藻 → Momo
+沙琪瑪 → Sachi
 主人 → my human
 好朋友 → buddy
 奴才 → servant
@@ -28,12 +30,14 @@
 老大 → boss
 領隊 → leader
 小主人 → master
+大個子 → big guy
 肉乾 → jerky
 罐罐 → tuna
 小餅乾 → cookies
 玉米粒 → corn
 豌豆 → peas
 豆皮壽司 → inari sushi
+小魚乾 → dried fish
 
 # The pet's menu.
 定身術 → Freeze spell
@@ -132,6 +136,7 @@
 好奇又急性子，什麼都想啄一下。 → Curious and hasty; pecks at everything.
 慢半拍，喜歡跟在別人後面走。 → A beat behind; loves to follow others.
 愛惡作劇的小狐仙，坐下會開屏。 → A prankish fox spirit; sits and fans her tails.
+看起來很兇，其實超小。 → Looks fierce. Is tiny.
 
 # What it says in the preview as its body changes.
 ……還不錯。 → ...Not bad.
@@ -162,6 +167,10 @@
 剛剛好，嘻嘻 → Just right, hehe
 尾巴……變胖了？ → My tails... got fat?
 九條尾巴的麻糬！ → A nine-tailed mochi!
+哼，輕巧的獵人。 → Hmph. A nimble hunter.
+剛剛好，很兇的。 → Just right. And fierce.
+是毛！是毛啦！ → It's fur! Just fur!
+沙漠麻糬……哈——！ → Desert mochi... HAH—!
 
 # Settings window.
 可攜模式：{path} → Portable: {path}

@@ -2657,7 +2657,7 @@ impl Build {
             "shiba" => Build::Dog,
             "fox" => Build::Fox,
             "munchkin" => Build::Cat { short: true },
-            "fold" => Build::Cat { short: false },
+            "fold" | "sandcat" => Build::Cat { short: false },
             _ => Build::Bird,
         }
     }
