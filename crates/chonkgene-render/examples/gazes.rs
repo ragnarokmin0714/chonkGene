@@ -85,7 +85,7 @@ fn main() {
         }
         // The fox's tails stand over her head (the top `anchor` finds).
         let down = if id == "fox" { 0.2 } else { 0.0 };
-        head(r.pixmap(), r.anchor(), 0.5, 0.5, down)
+        head(r.pixmap(), r.anchor(), 0.66, 0.5, down)
     };
     let model = |id: &str| Arc::new(mesh_model(id).unwrap_or_else(|e| panic!("{id}: {e}")).0);
     // Column headings, and rows of (label, one cell per column).

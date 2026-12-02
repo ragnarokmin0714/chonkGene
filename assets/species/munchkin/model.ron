@@ -6,15 +6,15 @@
     coats: [
         (name: "milktea", colors: {
             "fur": "#D9B48F", "light": "#FFF6EA", "stripe": "#B88E66", "ear": "#F6C3B8",
-            "eye": "#3B2A22", "ink": "#3B2A22", "nose": "#F2A0AA", "blush": "#FF9AA6",
+            "eye": "#E0A33A", "ink": "#3B2A22", "nose": "#F2A0AA", "blush": "#FF9AA6",
         }),
         (name: "orange", colors: {
             "fur": "#F0A35E", "light": "#FFF4E6", "stripe": "#D9823C", "ear": "#F8C4B0",
-            "eye": "#3B2A22", "ink": "#3B2A22", "nose": "#F2A0AA", "blush": "#FF9AA6",
+            "eye": "#E0A33A", "ink": "#3B2A22", "nose": "#F2A0AA", "blush": "#FF9AA6",
         }),
         (name: "grey", colors: {
             "fur": "#A9ADB5", "light": "#F2F3F5", "stripe": "#868A93", "ear": "#F2C4C8",
-            "eye": "#2F3142", "ink": "#2F3142", "nose": "#F2A0AA", "blush": "#FF9AA6",
+            "eye": "#E0A33A", "ink": "#2F3142", "nose": "#F2A0AA", "blush": "#FF9AA6",
         }),
         (name: "black", colors: {
             "fur": "#3F3A3A", "light": "#6E6767", "stripe": "#2A2626", "ear": "#8A6F70",
@@ -89,7 +89,7 @@
         mouth_on: Some("muzzle"),
         nose: (0.14, -0.22, 0.9),
         ink: "ink",
-        eye: (at: (0.36, 0.05), r: (0.11, 0.13), iris: Some(("eye", 0.72))),
+        eye: (at: (0.33, 0.0), r: (0.17, 0.18), iris: Some(("eye", 0.6))),
         blush: (at: (0.55, -0.17), r: (0.13, 0.08), color: "blush"),
         whiskers: true,
     ),

@@ -235,6 +235,11 @@ fn open_eye(c0: vec3<f32>, uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32
     if k.gloss {
         let lit = mix(iris_c, white, select(0.3, 0.45, pupil < 1.0));
         iris = mix(iris_c, lit, 1.0 - ss(ec.y - ry, ec.y + 0.2 * ry, uv.y));
+        if pupil < 1.0 {
+            // A soft dark rim round the top of a coloured iris.
+            let rim = ss(-0.24, -0.06, ell(uv, ec, r)) * ss(ec.y - 0.3 * ry, ec.y + 0.5 * ry, uv.y);
+            iris = mix(iris, iris_c * 0.45, 0.8 * rim);
+        }
     }
     var c = mix(c0, iris, ink(d, aa));
     let p = pupil * k.pupil;

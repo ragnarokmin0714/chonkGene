@@ -17,22 +17,22 @@
     coats: [
         (name: "sand", colors: {
             "fur": "#E6CC9C", "light": "#FFF8EC", "stripe": "#C7A371", "streak": "#C2875A",
-            "tip": "#4A3A2E", "ear": "#F2C6B4", "eye": "#9DBB45", "ink": "#2E2620",
+            "tip": "#4A3A2E", "ear": "#F2C6B4", "eye": "#D9A83A", "ink": "#2E2620",
             "nose": "#E8949E", "blush": "#FF9AA6",
         }),
         (name: "pale", colors: {
             "fur": "#F0E2C8", "light": "#FFFBF3", "stripe": "#D5BF98", "streak": "#CFA27A",
-            "tip": "#5A4A3C", "ear": "#F4CDC0", "eye": "#A8C556", "ink": "#2E2620",
+            "tip": "#5A4A3C", "ear": "#F4CDC0", "eye": "#E2B84E", "ink": "#2E2620",
             "nose": "#EDA0A8", "blush": "#FF9AA6",
         }),
         (name: "dusk", colors: {
             "fur": "#D9AE7C", "light": "#FFF3E2", "stripe": "#B88850", "streak": "#A86A3E",
-            "tip": "#3E2E24", "ear": "#F0BCA6", "eye": "#E0B23C", "ink": "#2A201A",
+            "tip": "#3E2E24", "ear": "#F0BCA6", "eye": "#E39A32", "ink": "#2A201A",
             "nose": "#E08C92", "blush": "#FF9AA6",
         }),
         (name: "grey", colors: {
             "fur": "#CFC7B8", "light": "#F7F4EE", "stripe": "#A69C8A", "streak": "#9C8670",
-            "tip": "#46403A", "ear": "#EEC6C2", "eye": "#AFC65C", "ink": "#2A2724",
+            "tip": "#46403A", "ear": "#EEC6C2", "eye": "#CDB34A", "ink": "#2A2724",
             "nose": "#E8949E", "blush": "#FF9AA6",
         }),
     ],
@@ -177,8 +177,9 @@
         mouth_on: Some("muzzle"),
         nose: (0.14, -0.22, 0.9),
         ink: "ink",
-        // Big eyes, a little apart: it looks fierce for its size.
-        eye: (at: (0.37, 0.05), r: (0.13, 0.145), iris: Some(("eye", 0.7))),
+        // Big round eyes set low, amber-gold, the owl's size (Roger's
+        // concept sheet, thirty-second pass): it only acts fierce.
+        eye: (at: (0.33, 0.0), r: (0.17, 0.18), iris: Some(("eye", 0.6))),
         blush: (at: (0.56, -0.18), r: (0.13, 0.08), color: "blush"),
         whiskers: true,
     ),

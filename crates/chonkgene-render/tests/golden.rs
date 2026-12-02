@@ -7,9 +7,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chonkgene_core::anim::{Expression, PoseParams};
+use chonkgene_core::species::Species;
 use chonkgene_render::sprites::{Variant, render_layer};
 use chonkgene_render::{KEYS, Key, Renderer};
-use chonkgene_rig::{Layer, Look, PoseId, builtin};
+use chonkgene_rig::{Gaze, Layer, Look, PoseId, builtin};
 use tiny_skia::{IntSize, Pixmap};
 
 /// Largest per-channel difference that still counts as equal: tiny-skia's
@@ -64,7 +65,15 @@ fn compare(name: &str, actual: &Pixmap) {
     );
 }
 
-/// One pose of the whole pet, tail included, rendered now on every core.
+/// The 眼神 the app draws species `id` with (its own).
+fn gaze(id: &str) -> Gaze {
+    Species::from_id(id)
+        .and_then(|s| Gaze::from_name(s.gaze()))
+        .expect("a species with a gaze")
+}
+
+/// One pose of the whole pet, tail included, rendered now on every core,
+/// with its species' own gaze as the app shows it.
 fn sprite(id: &str, chonk: f32, coat: &str, key: Key) -> Pixmap {
     let model = builtin::load(id).unwrap();
     let coat = model.coat(coat).unwrap();
@@ -75,7 +84,7 @@ fn sprite(id: &str, chonk: f32, coat: &str, key: Key) -> Pixmap {
             coat,
             chonk,
             scale: 1.0,
-            gaze: chonkgene_rig::Gaze::default(),
+            gaze: gaze(id),
         },
         key,
         Layer::All,
@@ -87,6 +96,7 @@ fn sprite(id: &str, chonk: f32, coat: &str, key: Key) -> Pixmap {
 fn shiba() -> Renderer {
     let model = Arc::new(builtin::load("shiba").unwrap());
     let mut r = Renderer::sprites(model, 1.0, 0.33, 0).unwrap();
+    r.set_gaze(gaze("shiba"));
     r.finish();
     r
 }

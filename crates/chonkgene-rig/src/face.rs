@@ -247,8 +247,17 @@ fn open_eye(c: V3, uv: P, e: &Eye, k: &Cut, aa: f32) -> V3 {
         .max(lid_y(uv, e, k.low) - uv.1);
     let iris = if k.gloss {
         let lit = e.iris.lerp(white, if e.pupil < 1.0 { 0.45 } else { 0.3 });
-        e.iris
-            .lerp(lit, 1.0 - smoothstep(e.at.1 - ry, e.at.1 + 0.2 * ry, uv.1))
+        let mut iris = e
+            .iris
+            .lerp(lit, 1.0 - smoothstep(e.at.1 - ry, e.at.1 + 0.2 * ry, uv.1));
+        if e.pupil < 1.0 {
+            // A soft dark rim round the top of a coloured iris (Roger's
+            // concept sheet).
+            let rim = smoothstep(-0.24, -0.06, ell(uv, e.at, e.r))
+                * smoothstep(e.at.1 - 0.3 * ry, e.at.1 + 0.5 * ry, uv.1);
+            iris = iris.lerp(e.iris * 0.45, 0.8 * rim);
+        }
+        iris
     } else {
         e.iris
     };
