@@ -3,7 +3,8 @@
 #
 # A thick, bushy tail held low behind it, back and a little down, then
 # curving up at the end; two dark rings and a black tip, as the real ones
-# have.
+# have, and fainter tabby rings between (Roger's concept sheet, the
+# thirty-second pass).
 import sys
 
 sys.path.insert(0, "..")
@@ -24,6 +25,8 @@ def mark(k, h):
         return f'marks: [(at: (0, {h:.3f}, 0), radii: (0.3, {h / 2:.3f}, 0.3), color: "tip", soft: 0.3)]'
     if k in (2, 4):
         return f'marks: [(at: (0, {h / 2:.3f}, 0), radii: (0.3, 0.045, 0.3), color: "tip", soft: 0.45)]'
+    if k in (0, 1, 3, 5):
+        return f'marks: [(at: (0, {h / 2:.3f}, 0), radii: (0.3, 0.035, 0.3), color: "stripe", soft: 0.45)]'
     return ""
 
 

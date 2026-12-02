@@ -122,6 +122,55 @@ mod tests {
         assert!(Model::parse(&looped, TINY_POSES).is_err());
     }
 
+    /// The sand cat as Roger's concept sheet draws it (PLAN §8, the
+    /// thirty-second pass): a striped tabby, bands one after another down
+    /// its flank, its underside still light.
+    #[test]
+    fn the_sand_cat_wears_tabby_stripes_down_its_flank() {
+        let model = builtin::load("sandcat").unwrap();
+        let scene = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
+        let slot = |name: &str| model.slots.iter().position(|s| s == name).unwrap();
+        let palette = scene.palette();
+        let (fur, stripe, light) = (
+            palette[slot("fur")],
+            palette[slot("stripe")],
+            palette[slot("light")],
+        );
+        // The colour where a vertical ray at (x, z) meets the pet, coming
+        // from above or from below.
+        let surface = |x: f32, z: f32, from_above: bool| {
+            let step = if from_above { -0.004 } else { 0.004 };
+            let mut y = -step * 500.0;
+            while scene.distance(math::v3(x, y, z)) > 0.0 && y.abs() <= 2.0 {
+                y += step;
+            }
+            scene.coat_at(math::v3(x, y, z)).color
+        };
+        // Along the upper flank from behind its head to the rump, the
+        // colour turning from fur to stripe and back (the two bands over
+        // the shoulders are under the head, seen from above).
+        let mut bands = 0;
+        let mut in_band = false;
+        for i in 0..400 {
+            let z = 0.2 - 1.15 * i as f32 / 400.0;
+            let c = surface(0.33, z, true);
+            let striped = (c - stripe).length() < (c - fur).length();
+            if striped && !in_band {
+                bands += 1;
+            }
+            in_band = striped;
+        }
+        assert!(bands >= 5, "only {bands} stripes down the flank");
+        // Underneath: the light belly, no stripes.
+        for z in [0.4, 0.0, -0.4] {
+            let c = surface(0.0, z, false);
+            assert!(
+                (c - light).length() < (c - stripe).length(),
+                "under it at z {z}: {c:?}"
+            );
+        }
+    }
+
     #[test]
     fn hex_colours_parse() {
         assert_eq!(parse_hex("#E8955A"), Some([0xE8, 0x95, 0x5A, 255]));
