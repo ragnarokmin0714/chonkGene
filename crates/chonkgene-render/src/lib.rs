@@ -29,7 +29,7 @@ pub mod waddle;
 use std::sync::{Arc, OnceLock};
 
 use chonkgene_core::anim::{Act, Expression, PoseParams};
-use chonkgene_rig::{Look, Model, PoseId};
+use chonkgene_rig::{Gaze, Look, Model, PoseId};
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Pixmap, Stroke, Transform};
 
 use crate::gpu::Gpu;
@@ -209,6 +209,15 @@ impl Renderer {
             Self::Sprites(r) => r.set_coat(coat),
             Self::Gpu(r) => r.set_coat(coat),
             Self::Mesh(r) => r.set_coat(coat),
+        }
+    }
+
+    /// Its eyes' 眼神 (PLAN §8, Roger's thirty-second pass).
+    pub fn set_gaze(&mut self, gaze: Gaze) {
+        match self {
+            Self::Sprites(r) => r.set_gaze(gaze),
+            Self::Gpu(r) => r.set_gaze(gaze),
+            Self::Mesh(r) => r.set_gaze(gaze),
         }
     }
 

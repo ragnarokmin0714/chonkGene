@@ -67,6 +67,7 @@ pub fn run(out: &Path) -> Result<String, String> {
             coat: 0,
             chonk: 0.33,
             scale: 1.0,
+            gaze: chonkgene_rig::Gaze::default(),
         };
         let s = render_layer(&model, variant, key, Layer::All, threads);
         let cpu = Pixmap::from_vec(s.rgba, IntSize::from_wh(s.width, s.height).ok_or("size")?)

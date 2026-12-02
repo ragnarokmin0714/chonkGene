@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use chonkgene_rig::{Layer, Look, Model, PoseId, Scene};
+use chonkgene_rig::{Gaze, Layer, Look, Model, PoseId, Scene};
 use tiny_skia::{IntSize, Pixmap};
 
 use crate::raymarch::{self, Sprite};
@@ -77,6 +77,8 @@ pub struct Variant {
     pub coat: usize,
     pub chonk: f32,
     pub scale: f32,
+    /// The 眼神 its eyes are drawn with.
+    pub gaze: Gaze,
 }
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -299,7 +301,8 @@ pub fn render_layer(
     layer: Layer,
     threads: usize,
 ) -> Sprite {
-    let scene = Scene::new(model, look.coat, look.chonk, key.pose, key.look, layer);
+    let scene =
+        Scene::new(model, look.coat, look.chonk, key.pose, key.look, layer).with_gaze(look.gaze);
     raymarch::render(&scene, look.scale, threads)
 }
 

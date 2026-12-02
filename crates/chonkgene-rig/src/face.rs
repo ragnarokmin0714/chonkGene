@@ -3,7 +3,7 @@
 //! part's centre, squashed onto a unit sphere, seen from the front.
 
 use crate::math::{V3, smoothstep, v3};
-use crate::model::{Look, Spot};
+use crate::model::{Gaze, Look, Spot};
 use crate::scene::Scene;
 use crate::sdf::Shape;
 
@@ -145,6 +145,150 @@ fn ink(d: f32, aa: f32) -> f32 {
     1.0 - smoothstep(-aa, aa, d)
 }
 
+/// A lid across an eye, in eye radii: its height at the eye's middle, how
+/// far it rises toward the outer corner, how far its middle arches up past
+/// that (`lid_y`).
+type Lid = (f32, f32, f32);
+/// No upper lid: far above the eye.
+const NO_TOP: Lid = (2.0, 0.0, 0.0);
+/// No lower lid: far below it.
+const NO_LOW: Lid = (-2.0, 0.0, 0.0);
+/// The upper lid halfway down, as a blink and a fed-up face draw it.
+const HALF_LID: Lid = (0.05, 0.0, 0.0);
+/// How far a blink brings a gaze's own lid down, eye radii.
+const BLINK_DROP: f32 = 0.45;
+
+/// How a gaze (眼神) draws an open eye; the same numbers in paint.wgsl
+/// `gaze_cut`.
+#[derive(Clone, Copy)]
+struct Cut {
+    /// The eye's size against the model's.
+    scale: f32,
+    top: Lid,
+    low: Lid,
+    /// The pupil's size against the model's, and how far it glances aside
+    /// (eye radii; the same way on both eyes).
+    pupil: f32,
+    glance: f32,
+    /// Highlights: 2 both, 1 the small low one, 0 none.
+    shine: u8,
+    /// The eye lighter toward the bottom.
+    gloss: bool,
+}
+
+/// The eye as it always was (her human form's, which keeps its own).
+const PLAIN: Cut = Cut {
+    scale: 1.0,
+    top: NO_TOP,
+    low: NO_LOW,
+    pupil: 1.0,
+    glance: 0.0,
+    shine: 2,
+    gloss: false,
+};
+
+fn cut(gaze: Option<Gaze>) -> Cut {
+    match gaze {
+        None => PLAIN,
+        Some(Gaze::Innocent) => Cut {
+            gloss: true,
+            ..PLAIN
+        },
+        Some(Gaze::Jaded) => Cut {
+            top: HALF_LID,
+            pupil: 0.6,
+            shine: 0,
+            ..PLAIN
+        },
+        Some(Gaze::Sly) => Cut {
+            top: (0.05, 0.3, 0.0),
+            pupil: 0.9,
+            glance: 0.25,
+            shine: 1,
+            ..PLAIN
+        },
+        Some(Gaze::Sleepy) => Cut {
+            top: (-0.32, -0.18, 0.1),
+            shine: 1,
+            ..PLAIN
+        },
+        Some(Gaze::Dopey) => Cut {
+            scale: 0.8,
+            ..PLAIN
+        },
+    }
+}
+
+/// One eye as the face paints it: where, its radii (scaled by the gaze),
+/// which side, its iris and ink colours and the pupil's share.
+struct Eye {
+    at: P,
+    r: P,
+    side: f32,
+    iris: V3,
+    ink: V3,
+    pupil: f32,
+}
+
+/// Height of lid `l` over the eye at `uv`'s x: `t` runs from −1 at the
+/// inner corner to 1 at the outer one.
+fn lid_y(uv: P, e: &Eye, l: Lid) -> f32 {
+    let t = ((uv.0 - e.at.0) / e.r.0 * e.side).clamp(-1.0, 1.0);
+    e.at.1 + e.r.1 * (l.0 + l.1 * t + l.2 * (1.0 - t * t))
+}
+
+/// An open eye cut by `k`'s lids: the iris (lighter toward the bottom for
+/// a glossy one), the pupil, the highlights, a line along each lid there is.
+fn open_eye(c: V3, uv: P, e: &Eye, k: &Cut, aa: f32) -> V3 {
+    let (rx, ry) = e.r;
+    let white = v3(1.0, 1.0, 1.0);
+    let d = ell(uv, e.at, e.r)
+        .max(uv.1 - lid_y(uv, e, k.top))
+        .max(lid_y(uv, e, k.low) - uv.1);
+    let iris = if k.gloss {
+        let lit = e.iris.lerp(white, if e.pupil < 1.0 { 0.45 } else { 0.3 });
+        e.iris
+            .lerp(lit, 1.0 - smoothstep(e.at.1 - ry, e.at.1 + 0.2 * ry, uv.1))
+    } else {
+        e.iris
+    };
+    let mut c = c.lerp(iris, ink(d, aa));
+    let p = e.pupil * k.pupil;
+    if p < 1.0 {
+        let pc = (e.at.0 + k.glance * rx, e.at.1);
+        c = c.lerp(e.ink, ink(ell(uv, pc, (rx * p, ry * p)).max(d), aa));
+    }
+    if k.shine == 2 {
+        let hl = (e.at.0 - 0.30 * rx, e.at.1 + 0.36 * ry);
+        c = c.lerp(white, ink((len(sub(uv, hl)) - 0.38 * rx).max(d), aa));
+        let hl2 = (e.at.0 + 0.35 * rx, e.at.1 - 0.36 * ry);
+        c = c.lerp(white, ink((len(sub(uv, hl2)) - 0.17 * rx).max(d), aa));
+    } else if k.shine == 1 {
+        let hl = (e.at.0 - 0.25 * rx, e.at.1 - 0.35 * ry);
+        c = c.lerp(white, ink((len(sub(uv, hl)) - 0.16 * rx).max(d), aa));
+    }
+    let across = (uv.0 - e.at.0).abs() - 1.05 * rx;
+    if k.top.0 < 1.5 {
+        let l = ((uv.1 - lid_y(uv, e, k.top)).abs() - 0.13 * ry).max(across);
+        c = c.lerp(e.ink, ink(l, aa));
+    }
+    if k.low.0 > -1.5 {
+        let l = ((uv.1 - lid_y(uv, e, k.low)).abs() - 0.07 * ry).max(across);
+        c = c.lerp(e.ink, ink(l, aa));
+    }
+    c
+}
+
+/// A tear on the lower lid by the outer corner (無辜, cross).
+fn tear(c: V3, uv: P, e: &Eye, aa: f32) -> V3 {
+    let rx = e.r.0;
+    let at = (e.at.0 + 0.5 * rx * e.side, e.at.1 - 0.95 * e.r.1);
+    let d = tapered(uv, at, (at.0, at.1 + 0.6 * rx), 0.3 * rx, 0.04 * rx);
+    let c = c.lerp(v3(0.62, 0.84, 1.0), 0.9 * ink(d, aa));
+    let glint = len(sub(uv, (at.0 - 0.1 * rx, at.1 + 0.06 * rx))) - 0.09 * rx;
+    c.lerp(v3(1.0, 1.0, 1.0), ink(glint, aa))
+}
+
 /// Face-space position of `q` on an ellipsoid part, if it faces forward.
 fn face_uv(shape: Shape, q: V3, min_z: f32) -> Option<(P, f32)> {
     let Shape::Ellipsoid(r) = shape else {
@@ -163,6 +307,9 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
     let ink_c = scene.color(face.ink);
     let white = v3(1.0, 1.0, 1.0);
     let mut c = base;
+    // Her human form keeps its own chibi eye whatever the gaze.
+    let gaze = (!face.chibi).then_some(scene.gaze());
+    let k = cut(gaze);
     let spot = |c: V3, s: &Spot, side: f32, alpha: f32, soft: f32| {
         let d = ell(uv, (s.at.0 * side, s.at.1), s.r);
         c.lerp(scene.color(s.slot), alpha * ink(d, aa * soft))
@@ -188,44 +335,66 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
             let (a, b) = liner(ec, (rx, ry), side);
             c = c.lerp(scene.color(slot), ink(segment(uv, a, b, 0.018), aa));
         }
+        // Strokes keep the model eye's weight whatever size a gaze draws it.
         let w = 0.17 * ry;
+        let (rx, ry) = (rx * k.scale, ry * k.scale);
         // Plain eyes are all pupil; owls and cats can have a coloured iris.
         let (iris_c, pupil) = face
             .iris
             .map_or((ink_c, 1.0), |(slot, k)| (scene.color(slot), k));
+        let eye = Eye {
+            at: ec,
+            r: (rx, ry),
+            side,
+            iris: iris_c,
+            ink: ink_c,
+            pupil,
+        };
         match scene.look() {
             Look::Open | Look::Blep if face.chibi => {
                 c = chibi_eye(c, uv, ec, (rx, ry), side, (iris_c, ink_c), aa);
             }
-            Look::Open | Look::Blep => {
-                c = c.lerp(iris_c, ink(ell(uv, ec, (rx, ry)), aa));
-                if pupil < 1.0 {
-                    c = c.lerp(ink_c, ink(ell(uv, ec, (rx * pupil, ry * pupil)), aa));
-                }
-                let hl = (ec.0 - 0.30 * rx, ec.1 + 0.36 * ry);
-                c = c.lerp(white, ink(len(sub(uv, hl)) - 0.38 * rx, aa));
-                let hl2 = (ec.0 + 0.35 * rx, ec.1 - 0.36 * ry);
-                c = c.lerp(white, ink(len(sub(uv, hl2)) - 0.17 * rx, aa));
-            }
+            Look::Open | Look::Blep => c = open_eye(c, uv, &eye, &k, aa),
             Look::Half | Look::FedUp => {
-                // The lid comes down to the middle of the eye, drawn as a line.
-                let lid = ec.1 + 0.05 * ry;
-                let d = ell(uv, ec, (rx, ry)).max(uv.1 - lid);
-                c = c.lerp(iris_c, ink(d, aa));
-                if pupil < 1.0 {
-                    let d = ell(uv, ec, (rx * pupil, ry * pupil)).max(uv.1 - lid);
-                    c = c.lerp(ink_c, ink(d, aa));
-                }
-                let hl = (ec.0 - 0.25 * rx, ec.1 - 0.35 * ry);
-                c = c.lerp(white, ink(len(sub(uv, hl)) - 0.16 * rx, aa));
-                let l = ((uv.1 - lid).abs() - 0.13 * ry).max((uv.0 - ec.0).abs() - 1.05 * rx);
-                c = c.lerp(ink_c, ink(l, aa));
+                // The lid comes down: to the middle of the eye for a wide
+                // open one, further for a gaze's own (fed up, it stays).
+                let top = match (k.top.0 < 1.5, scene.look()) {
+                    (false, _) => HALF_LID,
+                    (true, Look::Half) => (k.top.0 - BLINK_DROP, k.top.1, k.top.2),
+                    (true, _) => k.top,
+                };
+                let half = Cut {
+                    top,
+                    shine: k.shine.min(1),
+                    ..k
+                };
+                c = open_eye(c, uv, &eye, &half, aa);
             }
             Look::Shut | Look::Asleep => {
                 // ‿ : the lower half of a ring.
                 let d =
                     arc(uv, (ec.0, ec.1 + 0.5 * ry), 0.75 * rx, w).max(uv.1 - (ec.1 + 0.2 * ry));
                 c = c.lerp(ink_c, ink(d, aa));
+            }
+            Look::Happy | Look::Laugh | Look::Pant if gaze == Some(Gaze::Jaded) => {
+                // A flat ^ under the half lid: the top of a wide ring.
+                let top = ec.1 + HALF_LID.0 * ry;
+                let rr = 1.6 * rx;
+                let d = arc(uv, (ec.0, top - rr), rr, w)
+                    .max((uv.0 - ec.0).abs() - 0.85 * rx)
+                    .max(top - 0.5 * rr - uv.1);
+                c = c.lerp(ink_c, ink(d, aa));
+            }
+            Look::Happy | Look::Laugh | Look::Pant if gaze == Some(Gaze::Sly) => {
+                // A smug squint: a crescent of eye under a lid a little
+                // slanted, the cheek pushed up under it in a smile.
+                let squint = Cut {
+                    top: (0.25, 0.15, 0.0),
+                    low: (-0.5, 0.15, 0.45),
+                    shine: 0,
+                    ..k
+                };
+                c = open_eye(c, uv, &eye, &squint, aa);
             }
             Look::Happy | Look::Laugh | Look::Pant => {
                 // ^ : the upper half of a ring.
@@ -240,6 +409,9 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
                 let b = (ec.0 + 0.55 * rx * side, ec.1 - 0.5 * ry);
                 let d = segment(uv, a, tip, w).min(segment(uv, b, tip, w));
                 c = c.lerp(ink_c, ink(d, aa));
+                if gaze == Some(Gaze::Innocent) && scene.look() == Look::Pout {
+                    c = tear(c, uv, &eye, aa);
+                }
             }
         }
     }
@@ -324,17 +496,42 @@ pub fn mouth(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
             c = tongue(c, uv, (0.0, -0.28), (0.0, -0.64), 0.17, aa);
         }
         _ if scene.model().face.chibi => return chibi_smile(c, uv, ink_c, aa),
-        _ => {
-            // ω
-            for s in [-1.0, 1.0] {
-                let d = arc(uv, (0.15 * s, -0.10), 0.15, 0.022).max(uv.1 + 0.10);
-                c = c.lerp(ink_c, ink(d, aa));
-            }
+        look @ (Look::Open | Look::Half | Look::Shut | Look::Happy) => {
+            c = match scene.gaze() {
+                // 厭世 at rest: a flat line (as fed up).
+                Gaze::Jaded if look != Look::Happy => {
+                    let d = ((uv.1 + 0.22).abs() - 0.022).max(uv.0.abs() - 0.13);
+                    c.lerp(ink_c, ink(d, aa))
+                }
+                Gaze::Sly => c.lerp(ink_c, ink(smirk(uv), aa)),
+                _ => omega(c, uv, ink_c, aa),
+            };
         }
+        _ => c = omega(c, uv, ink_c, aa),
     }
     // The line from the nose down to the mouth.
     let ridge = (uv.0.abs() - 0.022).max((uv.1 + 0.10).max(-uv.1 - 0.02));
     c.lerp(ink_c, ink(ridge, aa))
+}
+
+/// The mouth at rest: ω.
+fn omega(c: V3, uv: P, ink_c: V3, aa: f32) -> V3 {
+    let mut c = c;
+    for s in [-1.0, 1.0] {
+        let d = arc(uv, (0.15 * s, -0.10), 0.15, 0.022).max(uv.1 + 0.10);
+        c = c.lerp(ink_c, ink(d, aa));
+    }
+    c
+}
+
+/// 奸詐's smirk, as paint.wgsl `smirk`: flat on one side, curling up at
+/// the other corner. Its signed distance.
+fn smirk(uv: P) -> f32 {
+    let flat = segment(uv, (-0.14, -0.19), (0.0, -0.2), 0.022);
+    let curl = arc(uv, (0.0, -0.04), 0.16, 0.022)
+        .max(-uv.0)
+        .max(uv.1 + 0.07);
+    flat.min(curl)
 }
 
 /// Her human form's mouth at rest (the fox's, Roger's sheet): a wide,
@@ -347,4 +544,162 @@ fn chibi_smile(c: V3, uv: P, ink_c: V3, aa: f32) -> V3 {
         .max(uv.1 - 0.1)
         .max(uv.0.abs() - 0.44);
     c.lerp(ink_c.lerp(v3(0.75, 0.35, 0.35), 0.4), ink(line, aa))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Layer, Model, Pose, builtin};
+
+    /// Fur no face colour comes near.
+    const FUR: V3 = V3 {
+        x: 0.4,
+        y: 0.8,
+        z: 0.3,
+    };
+
+    /// The face painted round a pet's eye on side `side`, a grid of
+    /// `n` × `n` samples over 2.6 eye radii each way, with the face-space
+    /// point of each: what the eye looks like wearing `gaze` with `look`.
+    fn around_eye(model: &Model, look: Look, gaze: Gaze, side: f32) -> Vec<(P, V3)> {
+        let scene =
+            Scene::posed(model, 0, 0.33, &Pose::default(), look, Layer::All).with_gaze(gaze);
+        let part = scene.face_parts().0.expect("a face");
+        let shape = scene.parts().nth(part).expect("the face part").shape;
+        let Shape::Ellipsoid(r) = shape else {
+            panic!("the face is painted on an ellipsoid");
+        };
+        let (at, er) = (model.face.eye_at, model.face.eye_r);
+        let n = 48;
+        let mut out = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                let f = |k: usize| (k as f32 + 0.5) / n as f32 * 2.6 - 1.3;
+                let uv = (side * at.0 + f(i) * er.0, at.1 + f(j) * er.1);
+                let z = (1.0 - uv.0 * uv.0 - uv.1 * uv.1).max(0.0).sqrt();
+                let q = v3(uv.0 * r.x, uv.1 * r.y, z * r.z);
+                out.push((uv, eyes(&scene, shape, q, FUR, 0.003)));
+            }
+        }
+        out
+    }
+
+    fn differ(a: V3, b: V3) -> bool {
+        (a - b).length() > 0.1
+    }
+
+    /// How many samples two pictures of the same grid differ at.
+    fn changed(a: &[(P, V3)], b: &[(P, V3)]) -> usize {
+        a.iter().zip(b).filter(|(p, q)| differ(p.1, q.1)).count()
+    }
+
+    #[test]
+    fn every_gaze_draws_its_own_open_eye() {
+        // Dot eyes (the chick), and eyes with a coloured iris (the fox).
+        for id in ["chick", "fox"] {
+            let model = builtin::load(id).unwrap();
+            let looks: Vec<_> = Gaze::ALL
+                .iter()
+                .map(|g| around_eye(&model, Look::Open, *g, 1.0))
+                .collect();
+            for (i, a) in looks.iter().enumerate() {
+                for (j, b) in looks.iter().enumerate().skip(i + 1) {
+                    let n = changed(a, b);
+                    assert!(
+                        n > a.len() / 50,
+                        "{id}: {:?} and {:?} look alike ({n} samples differ)",
+                        Gaze::ALL[i],
+                        Gaze::ALL[j]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_jaded_pet_is_happy_under_its_half_lid() {
+        let model = builtin::load("chick").unwrap();
+        let (at, er) = (model.face.eye_at, model.face.eye_r);
+        // Inside the eye, above the line a little over its middle.
+        let upper = |uv: P| uv.1 > at.1 + 0.3 * er.1 && ell(uv, (at.0, at.1), er) < 0.0;
+        let painted = |gaze| {
+            around_eye(&model, Look::Happy, gaze, 1.0)
+                .into_iter()
+                .filter(|(uv, c)| upper(*uv) && differ(*c, FUR))
+                .count()
+        };
+        assert_eq!(painted(Gaze::Jaded), 0, "a flat ^ stays under the lid");
+        // The ordinary ^ reaches up there: the check can see it.
+        assert!(painted(Gaze::Innocent) > 0);
+    }
+
+    #[test]
+    fn an_innocent_pet_sheds_a_tear_when_cross() {
+        let model = builtin::load("chick").unwrap();
+        let tears = |gaze, look| {
+            around_eye(&model, look, gaze, 1.0)
+                .iter()
+                .filter(|(_, c)| c.z > 0.9 && c.z > c.x + 0.2)
+                .count()
+        };
+        assert!(tears(Gaze::Innocent, Look::Pout) > 0);
+        assert_eq!(tears(Gaze::Jaded, Look::Pout), 0);
+        assert_eq!(tears(Gaze::Innocent, Look::Yawn), 0, "only when cross");
+    }
+
+    #[test]
+    fn a_sly_pet_glances_the_same_way_with_both_eyes() {
+        // An eye with a pupil in a coloured iris, as the fox's.
+        let (ink_c, iris) = (v3(0.1, 0.05, 0.05), v3(0.9, 0.4, 0.5));
+        let (at, r) = ((0.36, 0.03), (0.13, 0.15));
+        // Dark samples right of the eye's middle less those left of it.
+        let lean = |side: f32, k: &Cut| {
+            let e = Eye {
+                at: (side * at.0, at.1),
+                r,
+                side,
+                iris,
+                ink: ink_c,
+                pupil: 0.55,
+            };
+            let mut n = 0i32;
+            for j in 0..60 {
+                for i in 0..60 {
+                    let f = |k: i32| (k as f32 + 0.5) / 60.0 * 2.4 - 1.2;
+                    let uv = (e.at.0 + f(i) * r.0, e.at.1 + f(j) * r.1);
+                    if (open_eye(FUR, uv, &e, k, 0.003) - ink_c).length() < 0.05 {
+                        n += if uv.0 > e.at.0 { 1 } else { -1 };
+                    }
+                }
+            }
+            n
+        };
+        let sly = cut(Some(Gaze::Sly));
+        let ahead = Cut { glance: 0.0, ..sly };
+        for side in [-1.0, 1.0] {
+            let (a, b) = (lean(side, &sly), lean(side, &ahead));
+            assert!(a > b + 20, "side {side}: {a} vs {b} looking ahead");
+        }
+    }
+
+    #[test]
+    fn her_human_form_keeps_its_own_eyes_whatever_the_gaze() {
+        let mut model = builtin::load("fox").unwrap();
+        model.face.chibi = true;
+        for look in [Look::Open, Look::Half, Look::Happy, Look::Pout] {
+            let plain = around_eye(&model, look, Gaze::Innocent, 1.0);
+            for gaze in Gaze::ALL {
+                let n = changed(&plain, &around_eye(&model, look, gaze, 1.0));
+                assert_eq!(n, 0, "{look:?} {gaze:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn gazes_round_trip_through_their_names() {
+        for g in Gaze::ALL {
+            assert_eq!(Gaze::from_name(g.name()), Some(g));
+        }
+        assert_eq!(Gaze::from_name("smug"), None);
+    }
 }

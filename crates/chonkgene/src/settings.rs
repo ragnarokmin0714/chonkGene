@@ -367,6 +367,7 @@ fn portrait(model: &Model, coat: usize) -> Image {
         coat,
         chonk: 0.33,
         scale: 0.6,
+        gaze: chonkgene_rig::Gaze::default(),
     };
     let s = render_one(model, variant, KEYS[0], threads);
     tiny_skia::IntSize::from_wh(s.width, s.height)

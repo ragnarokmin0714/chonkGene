@@ -26,6 +26,7 @@ fn main() {
         coat: 0,
         chonk: 0.33,
         scale: 1.0,
+        gaze: chonkgene_rig::Gaze::default(),
     };
     for (i, key) in KEYS.iter().enumerate() {
         save(

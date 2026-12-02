@@ -889,7 +889,7 @@ impl Canvas {
 
 const PART_VECS: usize = 7;
 const MARK_VECS: usize = 3;
-const UNIFORM_VECS: usize = 14 + PALETTE;
+const UNIFORM_VECS: usize = 15 + PALETTE;
 
 /// Waiting for a frame, how long its map may still take to land after the
 /// wait returns.
@@ -1045,6 +1045,7 @@ pub(crate) fn uniforms(
             0.0,
             0.0,
         ],
+        [f32::from(scene.gaze().index()), 0.0, 0.0, 0.0],
     ];
     let palette = scene.palette();
     for i in 0..PALETTE {

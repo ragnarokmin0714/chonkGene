@@ -2,7 +2,7 @@
 
 use crate::face;
 use crate::math::{M3, V3, mix, smoothstep, v3};
-use crate::model::{Look, Model, Move, Pose, PoseId, rgb};
+use crate::model::{Gaze, Look, Model, Move, Pose, PoseId, rgb};
 use crate::sdf::{Shape, blend_weight, smin};
 
 /// Body value (0.0 標準 … 1.0 麻糬) → how much wider the belly gets.
@@ -110,6 +110,7 @@ pub struct Scene<'m> {
     palette: Vec<V3>,
     placed: Vec<Placed>,
     look: Look,
+    gaze: Gaze,
     layer: Layer,
     face: Option<usize>,
     mouth: Option<usize>,
@@ -310,6 +311,7 @@ impl<'m> Scene<'m> {
             palette,
             placed,
             look,
+            gaze: Gaze::default(),
             layer,
             face,
             mouth,
@@ -460,6 +462,16 @@ impl<'m> Scene<'m> {
 
     pub fn look(&self) -> Look {
         self.look
+    }
+
+    /// The same scene with its eyes drawn with `gaze` (眼神).
+    pub fn with_gaze(mut self, gaze: Gaze) -> Self {
+        self.gaze = gaze;
+        self
+    }
+
+    pub fn gaze(&self) -> Gaze {
+        self.gaze
     }
 
     /// Every placed part in blend order, as a ray-marcher elsewhere (the

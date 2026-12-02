@@ -154,6 +154,125 @@ const YAWN: i32 = 8;
 const BLEP: i32 = 9;
 const PANT: i32 = 10;
 
+// 眼神, as numbered in `Gaze::index`; PLAIN for her human form's eye,
+// which keeps its own whatever the gaze.
+const PLAIN: i32 = -1;
+const INNOCENT: i32 = 0;
+const JADED: i32 = 1;
+const SLY: i32 = 2;
+const SLEEPY: i32 = 3;
+const DOPEY: i32 = 4;
+
+// A lid across an eye, as face.rs `Lid`: in eye radii, its height at the
+// eye's middle, how far it rises toward the outer corner, how far its
+// middle arches up past that.
+const NO_TOP: vec3<f32> = vec3<f32>(2.0, 0.0, 0.0);
+const NO_LOW: vec3<f32> = vec3<f32>(-2.0, 0.0, 0.0);
+const HALF_LID: vec3<f32> = vec3<f32>(0.05, 0.0, 0.0);
+const BLINK_DROP: f32 = 0.45;
+
+// How a gaze draws an open eye, as face.rs `Cut`.
+struct Cut {
+    scale: f32,
+    top: vec3<f32>,
+    low: vec3<f32>,
+    pupil: f32,
+    glance: f32,
+    shine: i32,
+    gloss: bool,
+}
+
+// The gaze the eyes are drawn with.
+fn gaze() -> i32 {
+    if u.style.x > 0.5 {
+        return PLAIN;
+    }
+    return i32(u.gaze.x);
+}
+
+// As face.rs `cut`.
+fn gaze_cut(g: i32) -> Cut {
+    var k = Cut(1.0, NO_TOP, NO_LOW, 1.0, 0.0, 2, false);
+    if g == INNOCENT {
+        k.gloss = true;
+    } else if g == JADED {
+        k.top = HALF_LID;
+        k.pupil = 0.6;
+        k.shine = 0;
+    } else if g == SLY {
+        k.top = vec3<f32>(0.05, 0.3, 0.0);
+        k.pupil = 0.9;
+        k.glance = 0.25;
+        k.shine = 1;
+    } else if g == SLEEPY {
+        k.top = vec3<f32>(-0.32, -0.18, 0.1);
+        k.shine = 1;
+    } else if g == DOPEY {
+        k.scale = 0.8;
+    }
+    return k;
+}
+
+// Height of lid `l` over the eye at `ec` (radii `r`, on `side`) at uv's x,
+// as face.rs `lid_y`.
+fn lid_y(uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, l: vec3<f32>) -> f32 {
+    let t = clamp((uv.x - ec.x) / r.x * side, -1.0, 1.0);
+    return ec.y + r.y * (l.x + l.y * t + l.z * (1.0 - t * t));
+}
+
+// The open part of an eye cut by `k`'s lids: its signed distance.
+fn eye_open(uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, k: Cut) -> f32 {
+    return max(max(ell(uv, ec, r), uv.y - lid_y(uv, ec, r, side, k.top)), lid_y(uv, ec, r, side, k.low) - uv.y);
+}
+
+// An open eye cut by `k`'s lids, as face.rs `open_eye`.
+fn open_eye(c0: vec3<f32>, uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, k: Cut, iris_c: vec3<f32>, ink_c: vec3<f32>, pupil: f32, aa: f32) -> vec3<f32> {
+    let rx = r.x;
+    let ry = r.y;
+    let white = vec3<f32>(1.0);
+    let d = eye_open(uv, ec, r, side, k);
+    var iris = iris_c;
+    if k.gloss {
+        let lit = mix(iris_c, white, select(0.3, 0.45, pupil < 1.0));
+        iris = mix(iris_c, lit, 1.0 - ss(ec.y - ry, ec.y + 0.2 * ry, uv.y));
+    }
+    var c = mix(c0, iris, ink(d, aa));
+    let p = pupil * k.pupil;
+    if p < 1.0 {
+        let pc = vec2<f32>(ec.x + k.glance * rx, ec.y);
+        c = mix(c, ink_c, ink(max(ell(uv, pc, vec2<f32>(rx * p, ry * p)), d), aa));
+    }
+    if k.shine == 2 {
+        let hl = vec2<f32>(ec.x - 0.30 * rx, ec.y + 0.36 * ry);
+        c = mix(c, white, ink(max(length(uv - hl) - 0.38 * rx, d), aa));
+        let hl2 = vec2<f32>(ec.x + 0.35 * rx, ec.y - 0.36 * ry);
+        c = mix(c, white, ink(max(length(uv - hl2) - 0.17 * rx, d), aa));
+    } else if k.shine == 1 {
+        let hl = vec2<f32>(ec.x - 0.25 * rx, ec.y - 0.35 * ry);
+        c = mix(c, white, ink(max(length(uv - hl) - 0.16 * rx, d), aa));
+    }
+    let across = abs(uv.x - ec.x) - 1.05 * rx;
+    if k.top.x < 1.5 {
+        let l = max(abs(uv.y - lid_y(uv, ec, r, side, k.top)) - 0.13 * ry, across);
+        c = mix(c, ink_c, ink(l, aa));
+    }
+    if k.low.x > -1.5 {
+        let l = max(abs(uv.y - lid_y(uv, ec, r, side, k.low)) - 0.07 * ry, across);
+        c = mix(c, ink_c, ink(l, aa));
+    }
+    return c;
+}
+
+// A tear on the lower lid by the outer corner, as face.rs `tear`.
+fn tear(c0: vec3<f32>, uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, aa: f32) -> vec3<f32> {
+    let rx = r.x;
+    let at = vec2<f32>(ec.x + 0.5 * rx * side, ec.y - 0.95 * r.y);
+    let d = tapered(uv, at, vec2<f32>(at.x, at.y + 0.6 * rx), 0.3 * rx, 0.04 * rx);
+    let c = mix(c0, vec3<f32>(0.62, 0.84, 1.0), 0.9 * ink(d, aa));
+    let glint = length(uv - vec2<f32>(at.x - 0.1 * rx, at.y + 0.06 * rx)) - 0.09 * rx;
+    return mix(c, vec3<f32>(1.0), ink(glint, aa));
+}
+
 fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32> {
     let n = normalize(q / r);
     if n.z < 0.15 {
@@ -165,9 +284,11 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
     let ink_c = u.palette[u32(u.face.w)].rgb;
     let white = vec3<f32>(1.0);
     let look = i32(u.face.z);
+    let g = gaze();
+    let k = gaze_cut(g);
     var c = base;
-    for (var k = 0; k < 2; k++) {
-        let side = select(-1.0, 1.0, k == 1);
+    for (var e = 0; e < 2; e++) {
+        let side = select(-1.0, 1.0, e == 1);
         let ec = vec2<f32>(u.eye.x * side, u.eye.y);
         let rx = u.eye.z;
         let ry = u.eye.w;
@@ -199,50 +320,61 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
             let lb = vec2<f32>(ec.x + (rx + 0.13) * side, ec.y + 0.55 * ry + 0.05);
             c = mix(c, u.palette[u32(u.spots.z)].rgb, ink(segment(uv, la, lb, 0.018), aa));
         }
-        // Stroke width scales with the eye (face.rs shadows the part's ry).
+        // Strokes keep the model eye's weight whatever size a gaze draws
+        // it (face.rs shadows the part's ry).
         let w = 0.17 * ry;
+        let r = vec2<f32>(rx, ry) * k.scale;
         var iris_c = ink_c;
         var pupil = 1.0;
         if u.iris.x >= 0.0 {
             iris_c = u.palette[u32(u.iris.x)].rgb;
             pupil = u.iris.y;
         }
+        let happy = look == HAPPY || look == LAUGH || look == PANT;
         if (look == OPEN || look == BLEP) && u.style.x > 0.5 {
-            c = chibi_eye(c, uv, ec, vec2<f32>(rx, ry), side, iris_c, ink_c, aa);
+            c = chibi_eye(c, uv, ec, r, side, iris_c, ink_c, aa);
         } else if look == OPEN || look == BLEP {
-            c = mix(c, iris_c, ink(ell(uv, ec, vec2<f32>(rx, ry)), aa));
-            if pupil < 1.0 {
-                c = mix(c, ink_c, ink(ell(uv, ec, vec2<f32>(rx * pupil, ry * pupil)), aa));
-            }
-            let hl = vec2<f32>(ec.x - 0.30 * rx, ec.y + 0.36 * ry);
-            c = mix(c, white, ink(length(uv - hl) - 0.38 * rx, aa));
-            let hl2 = vec2<f32>(ec.x + 0.35 * rx, ec.y - 0.36 * ry);
-            c = mix(c, white, ink(length(uv - hl2) - 0.17 * rx, aa));
+            c = open_eye(c, uv, ec, r, side, k, iris_c, ink_c, pupil, aa);
         } else if look == HALF || look == FED_UP {
-            let lid = ec.y + 0.05 * ry;
-            let d = max(ell(uv, ec, vec2<f32>(rx, ry)), uv.y - lid);
-            c = mix(c, iris_c, ink(d, aa));
-            if pupil < 1.0 {
-                let dp = max(ell(uv, ec, vec2<f32>(rx * pupil, ry * pupil)), uv.y - lid);
-                c = mix(c, ink_c, ink(dp, aa));
+            // The lid comes down: to the middle of the eye for a wide open
+            // one, further for a gaze's own (fed up, it stays).
+            var half = k;
+            if k.top.x >= 1.5 {
+                half.top = HALF_LID;
+            } else if look == HALF {
+                half.top = k.top - vec3<f32>(BLINK_DROP, 0.0, 0.0);
             }
-            let hl = vec2<f32>(ec.x - 0.25 * rx, ec.y - 0.35 * ry);
-            c = mix(c, white, ink(length(uv - hl) - 0.16 * rx, aa));
-            let l = max(abs(uv.y - lid) - 0.13 * ry, abs(uv.x - ec.x) - 1.05 * rx);
-            c = mix(c, ink_c, ink(l, aa));
+            half.shine = min(k.shine, 1);
+            c = open_eye(c, uv, ec, r, side, half, iris_c, ink_c, pupil, aa);
         } else if look == SHUT || look == ASLEEP {
-            let d = max(arc(uv, vec2<f32>(ec.x, ec.y + 0.5 * ry), 0.75 * rx, w), uv.y - (ec.y + 0.2 * ry));
+            let d = max(arc(uv, vec2<f32>(ec.x, ec.y + 0.5 * r.y), 0.75 * r.x, w), uv.y - (ec.y + 0.2 * r.y));
             c = mix(c, ink_c, ink(d, aa));
-        } else if look == HAPPY || look == LAUGH || look == PANT {
-            let d = max(arc(uv, vec2<f32>(ec.x, ec.y - 0.4 * ry), 0.75 * rx, w), -(uv.y - (ec.y - 0.25 * ry)));
+        } else if happy && g == JADED {
+            // A flat ^ under the half lid: the top of a wide ring.
+            let top = ec.y + HALF_LID.x * r.y;
+            let rr = 1.6 * r.x;
+            let d = max(max(arc(uv, vec2<f32>(ec.x, top - rr), rr, w), abs(uv.x - ec.x) - 0.85 * r.x), top - 0.5 * rr - uv.y);
+            c = mix(c, ink_c, ink(d, aa));
+        } else if happy && g == SLY {
+            // A smug squint: a crescent of eye, the cheek pushed up under it.
+            var squint = k;
+            squint.top = vec3<f32>(0.25, 0.15, 0.0);
+            squint.low = vec3<f32>(-0.5, 0.15, 0.45);
+            squint.shine = 0;
+            c = open_eye(c, uv, ec, r, side, squint, iris_c, ink_c, pupil, aa);
+        } else if happy {
+            let d = max(arc(uv, vec2<f32>(ec.x, ec.y - 0.4 * r.y), 0.75 * r.x, w), -(uv.y - (ec.y - 0.25 * r.y)));
             c = mix(c, ink_c, ink(d, aa));
         } else {
             // Pout and yawn: > < squeezed shut.
-            let tip = vec2<f32>(ec.x - 0.45 * rx * side, ec.y);
-            let a = vec2<f32>(ec.x + 0.55 * rx * side, ec.y + 0.5 * ry);
-            let b = vec2<f32>(ec.x + 0.55 * rx * side, ec.y - 0.5 * ry);
+            let tip = vec2<f32>(ec.x - 0.45 * r.x * side, ec.y);
+            let a = vec2<f32>(ec.x + 0.55 * r.x * side, ec.y + 0.5 * r.y);
+            let b = vec2<f32>(ec.x + 0.55 * r.x * side, ec.y - 0.5 * r.y);
             let d = min(segment(uv, a, tip, w), segment(uv, b, tip, w));
             c = mix(c, ink_c, ink(d, aa));
+            if g == INNOCENT && look == POUT {
+                c = tear(c, uv, ec, r, side, aa);
+            }
         }
     }
     if u.spots.w >= 0.0 {
@@ -385,11 +517,14 @@ fn spell_glow(q: vec3<f32>, r: vec3<f32>, lit: vec3<f32>, px: f32, hot: vec3<f32
         pupil = u.iris.y;
     }
     let eye_w = select(0.75, 0.3, human);
+    // The eye as its gaze cuts it: a lid stays fur, unlit.
+    let cut = gaze_cut(gaze());
     for (var k = 0; k < 2; k++) {
         let side = select(-1.0, 1.0, k == 1);
         let ec = vec2<f32>(u.eye.x * side, u.eye.y);
-        let er = vec2<f32>(u.eye.z, u.eye.w);
-        let ring = ink(ell(uv, ec, er), aa) * (1.0 - ink(ell(uv, ec, er * pupil), aa));
+        let er = vec2<f32>(u.eye.z, u.eye.w) * cut.scale;
+        let pc = vec2<f32>(ec.x + cut.glance * er.x, ec.y);
+        let ring = ink(eye_open(uv, ec, er, side, cut), aa) * (1.0 - ink(ell(uv, pc, er * pupil * cut.pupil), aa));
         let halo = ink(ell(uv, ec, er * vec2<f32>(1.6, 1.5)), aa * 10.0);
         c = mix(c, eye_c, g * (0.2 * halo + eye_w * ring));
     }
@@ -409,6 +544,14 @@ fn spell_glow(q: vec3<f32>, r: vec3<f32>, lit: vec3<f32>, px: f32, hot: vec3<f32
     let halo = ink(ell(uv, crest, crest_r), aa * 12.0);
     c = mix(c, mix(hot, white, 0.5), g * 0.2 * halo);
     return clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+// 奸詐's smirk, as face.rs `smirk`: flat on one side, curling up at the
+// other corner. Its signed distance.
+fn smirk(uv: vec2<f32>) -> f32 {
+    let flat = segment(uv, vec2<f32>(-0.14, -0.19), vec2<f32>(0.0, -0.2), 0.022);
+    let curl = max(max(arc(uv, vec2<f32>(0.0, -0.04), 0.16, 0.022), -uv.x), uv.y + 0.07);
+    return min(flat, curl);
 }
 
 // A tongue from `a` down to `b`, `r` wide, as face.rs `tongue`.
@@ -460,6 +603,12 @@ fn paint_mouth(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32
         c = tongue(c, uv, vec2<f32>(0.0, -0.28), vec2<f32>(0.0, -0.64), 0.17, aa);
     } else if u.style.x > 0.5 && look != BLEP {
         return chibi_smile(c, uv, ink_c, aa);
+    } else if u.gaze.x == f32(JADED) && (look == OPEN || look == HALF || look == SHUT) {
+        // 厭世 at rest: a flat line (as fed up).
+        let d = max(abs(uv.y + 0.22) - 0.022, abs(uv.x) - 0.13);
+        c = mix(c, ink_c, ink(d, aa));
+    } else if u.gaze.x == f32(SLY) && (look == OPEN || look == HALF || look == SHUT || look == HAPPY) {
+        c = mix(c, ink_c, ink(smirk(uv), aa));
     } else {
         for (var k = 0; k < 2; k++) {
             let s = select(-1.0, 1.0, k == 1);

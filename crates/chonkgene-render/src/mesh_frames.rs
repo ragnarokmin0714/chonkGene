@@ -23,7 +23,7 @@ use chonkgene_core::anim::{
 };
 use chonkgene_core::species::Fondness;
 use chonkgene_rig::math::{M3, V3, v3};
-use chonkgene_rig::{FLOOR, Layer, Look, Model, Pose, Scene, ZONES};
+use chonkgene_rig::{FLOOR, Gaze, Layer, Look, Model, Pose, Scene, ZONES};
 use tiny_skia::{Pixmap, Transform};
 
 use crate::fidget::{Kind, Tongue};
@@ -197,6 +197,7 @@ pub struct MeshRenderer {
     /// falling slowly after a burst.
     smooth_fps: f32,
     look: Look,
+    gaze: Gaze,
     /// The wanted frame has not gone to the GPU yet (it was busy, or over
     /// its budget).
     unsent: bool,
@@ -302,6 +303,7 @@ impl MeshRenderer {
             step_px: 0.0,
             smooth_fps: 0.0,
             look: Look::Open,
+            gaze: Gaze::default(),
             unsent: false,
             unsent_since: None,
             sent_at: None,
@@ -447,6 +449,11 @@ impl MeshRenderer {
             self.coat = coat;
             self.request_bake();
         }
+    }
+
+    /// Its eyes drawn with `gaze` (眼神) from the next frame.
+    pub fn set_gaze(&mut self, gaze: Gaze) {
+        self.gaze = gaze;
     }
 
     /// The farthest any part of the body moved across the picture at the
@@ -873,7 +880,8 @@ impl MeshRenderer {
             &Pose::default(),
             self.look,
             Layer::All,
-        );
+        )
+        .with_gaze(self.gaze);
         let yaw = self.walk.yaw();
         // Your hands in a hug take both of the shader's presses; a
         // finger otherwise.

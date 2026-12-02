@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use chonkgene_core::anim::{BEATS, Expression, PoseParams};
-use chonkgene_rig::Model;
+use chonkgene_rig::{Gaze, Model};
 use tiny_skia::{Color, FilterQuality, Pixmap, PixmapPaint, Transform};
 
 use crate::raymarch::{self, FLOOR_PX};
@@ -78,7 +78,15 @@ impl SpriteRenderer {
     pub fn new(model: Arc<Model>, scale: f32, chonk: f32, coat: usize) -> Option<Self> {
         let (w, h) = Self::pixel_size(scale);
         Some(Self {
-            sprites: Sprites::new(model, Variant { coat, chonk, scale }),
+            sprites: Sprites::new(
+                model,
+                Variant {
+                    coat,
+                    chonk,
+                    scale,
+                    gaze: Gaze::default(),
+                },
+            ),
             pixmap: Pixmap::new(w, h)?,
             last: None,
             cache: Vec::new(),
@@ -114,6 +122,11 @@ impl SpriteRenderer {
     pub fn set_coat(&mut self, coat: usize) {
         let v = self.sprites.variant();
         self.sprites.set_variant(Variant { coat, ..v });
+    }
+
+    pub fn set_gaze(&mut self, gaze: Gaze) {
+        let v = self.sprites.variant();
+        self.sprites.set_variant(Variant { gaze, ..v });
     }
 
     /// Take in sprites finished in the background. True if any arrived, so

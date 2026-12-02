@@ -75,6 +75,7 @@ fn sprite(id: &str, chonk: f32, coat: &str, key: Key) -> Pixmap {
             coat,
             chonk,
             scale: 1.0,
+            gaze: chonkgene_rig::Gaze::default(),
         },
         key,
         Layer::All,

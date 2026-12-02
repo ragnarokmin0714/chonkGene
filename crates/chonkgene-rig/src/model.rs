@@ -102,6 +102,58 @@ pub enum Look {
     Pant,
 }
 
+/// The pet's 眼神: the look its eyes keep when nothing else is going on
+/// (Roger's thirty-second pass, PLAN §8). A [`Look`] is the moment's face;
+/// each gaze draws the open eye its own way and bends some of the others
+/// (face.rs, paint.wgsl).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Gaze {
+    /// 無辜: big, round and glossy, the eye lighter at the bottom, two
+    /// highlights; cross, a tear.
+    #[default]
+    Innocent,
+    /// 厭世: the upper lid straight across at half, a small pupil, no
+    /// sparkle, the mouth a flat line; happy, a flat ^ under the lid.
+    Jaded,
+    /// 奸詐: narrowed under a lid slanting down to the inner corner, the
+    /// pupils glancing aside, a smirk; happy, a smug squint.
+    Sly,
+    /// 睏睏: lids drooping toward the outer corners, two thirds shut.
+    Sleepy,
+    /// 呆萌: small plain dots.
+    Dopey,
+}
+
+impl Gaze {
+    pub const ALL: [Gaze; 5] = [
+        Gaze::Innocent,
+        Gaze::Jaded,
+        Gaze::Sly,
+        Gaze::Sleepy,
+        Gaze::Dopey,
+    ];
+
+    /// The name saves use.
+    pub fn name(self) -> &'static str {
+        match self {
+            Gaze::Innocent => "innocent",
+            Gaze::Jaded => "jaded",
+            Gaze::Sly => "sly",
+            Gaze::Sleepy => "sleepy",
+            Gaze::Dopey => "dopey",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Gaze> {
+        Gaze::ALL.into_iter().find(|g| g.name() == name)
+    }
+
+    /// Its number in the shaders (paint.wgsl `INNOCENT` …).
+    pub fn index(self) -> u8 {
+        self as u8
+    }
+}
+
 // ---- the file format ---------------------------------------------------------
 
 #[derive(Deserialize)]

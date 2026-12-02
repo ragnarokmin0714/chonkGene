@@ -56,6 +56,8 @@ struct Uniforms {
     // z: cheeks rosy (mesh.wgsl); w: the magic colour, packed (paint.wgsl
     // `magic`; mesh.wgsl only).
     style: vec4<f32>,
+    // x: the 眼神 (paint.wgsl `INNOCENT` …).
+    gaze: vec4<f32>,
     palette: array<vec4<f32>, 16>,
 }
 

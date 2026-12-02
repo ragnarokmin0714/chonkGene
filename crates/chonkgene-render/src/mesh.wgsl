@@ -23,6 +23,8 @@ struct Uniforms {
     // z: cheeks rosy; w: the coat's magic colour, packed (paint.wgsl
     // `magic`).
     style: vec4<f32>,
+    // x: the 眼神 (paint.wgsl `INNOCENT` …).
+    gaze: vec4<f32>,
     palette: array<vec4<f32>, 16>,
     // Radii of the parts the eyes and mouth are painted on; eye_r.w: the
     // pet's turn about the vertical, radians; mouth_r.w: the clock, seconds

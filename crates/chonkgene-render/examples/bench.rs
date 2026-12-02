@@ -20,6 +20,7 @@ fn main() {
             coat: 0,
             chonk: 0.33,
             scale,
+            gaze: chonkgene_rig::Gaze::default(),
         };
         let start = Instant::now();
         for key in KEYS {

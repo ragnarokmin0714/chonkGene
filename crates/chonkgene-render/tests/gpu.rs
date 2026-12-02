@@ -5,7 +5,7 @@ use chonkgene_core::anim::{Expression, PoseParams};
 use chonkgene_render::KEYS;
 use chonkgene_render::gpu::{Frame, Gpu};
 use chonkgene_render::sprites::{Variant, render_layer};
-use chonkgene_rig::{Layer, Scene, builtin};
+use chonkgene_rig::{Gaze, Layer, Look, PoseId, Scene, builtin};
 
 use tiny_skia::{IntSize, Pixmap};
 
@@ -27,6 +27,7 @@ fn gpu_matches_cpu_for_every_pose_and_face() {
         coat: 0,
         chonk: 0.33,
         scale: 1.0,
+        gaze: chonkgene_rig::Gaze::default(),
     };
     for key in KEYS {
         let scene = Scene::new(&model, 0, 0.33, key.pose, key.look, Layer::All);
@@ -46,6 +47,54 @@ fn gpu_matches_cpu_for_every_pose_and_face() {
             .count();
         let share = off as f64 / f64::from(w * h);
         assert!(share < 0.001, "{key:?}: {off} pixels differ");
+    }
+}
+
+/// Every 眼神 the GPU paints (paint.wgsl) as the CPU does (face.rs), on a
+/// pet with a coloured iris (the Fold: the pupil's glance shows), for each
+/// face a gaze changes; drawn at 200% so a misplaced lid shows.
+#[test]
+fn gpu_draws_every_gaze_as_the_cpu_does() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    let model = builtin::load("fold").unwrap();
+    let mut canvas = gpu.canvas(2.0);
+    let (w, h) = canvas.size();
+    let mut pm = Pixmap::new(w, h).unwrap();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    for gaze in Gaze::ALL {
+        for look in [Look::Open, Look::Half, Look::FedUp, Look::Happy, Look::Pout] {
+            let key = chonkgene_render::Key {
+                pose: PoseId::Sit,
+                look,
+            };
+            let scene = Scene::new(&model, 0, 0.33, key.pose, look, Layer::All).with_gaze(gaze);
+            gpu.render(&mut canvas, &scene, &Frame::default(), true, &mut pm)
+                .unwrap();
+            let variant = Variant {
+                coat: 0,
+                chonk: 0.33,
+                scale: 2.0,
+                gaze,
+            };
+            let s = render_layer(&model, variant, key, Layer::All, threads);
+            let cpu =
+                Pixmap::from_vec(s.rgba, IntSize::from_wh(s.width, s.height).unwrap()).unwrap();
+            let off = pm
+                .data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(cpu.data().as_chunks::<4>().0)
+                .filter(|(p, q)| p.iter().zip(q.iter()).any(|(a, b)| a.abs_diff(*b) > 8))
+                .count();
+            assert!(off < 60, "{gaze:?} {look:?}: {off} pixels differ");
+        }
     }
 }
 

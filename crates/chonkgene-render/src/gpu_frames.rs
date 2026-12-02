@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use chonkgene_core::anim::{Act, BEATS, Expression, PoseParams};
 use chonkgene_rig::math::{smoothstep, v3};
-use chonkgene_rig::{Layer, Look, Model, Pose, PoseId, Scene};
+use chonkgene_rig::{Gaze, Layer, Look, Model, Pose, PoseId, Scene};
 use tiny_skia::{Pixmap, Transform};
 
 use crate::gpu::{Canvas, Frame, Gpu};
@@ -160,7 +160,12 @@ impl GpuRenderer {
             gpu,
             tail_bone: model.bone("tail"),
             model,
-            variant: Variant { coat, chonk, scale },
+            variant: Variant {
+                coat,
+                chonk,
+                scale,
+                gaze: Gaze::default(),
+            },
             canvas,
             base: Pixmap::new(w, h)?,
             pixmap: Pixmap::new(w, h)?,
@@ -208,6 +213,13 @@ impl GpuRenderer {
     pub fn set_coat(&mut self, coat: usize) {
         if coat != self.variant.coat {
             self.variant.coat = coat;
+            self.restyle();
+        }
+    }
+
+    pub fn set_gaze(&mut self, gaze: Gaze) {
+        if gaze != self.variant.gaze {
+            self.variant.gaze = gaze;
             self.restyle();
         }
     }
@@ -478,7 +490,8 @@ impl GpuRenderer {
             &drawn.pose,
             drawn.look,
             Layer::All,
-        );
+        )
+        .with_gaze(v.gaze);
         let sent = if force {
             self.gpu
                 .submit(&mut self.canvas, &scene, &drawn.frame, true)
@@ -561,7 +574,8 @@ impl GpuRenderer {
         self.changed = true;
         if let Some(d) = &self.shown {
             let v = self.variant;
-            let scene = Scene::posed(&self.model, v.coat, v.chonk, &d.pose, d.look, Layer::All);
+            let scene = Scene::posed(&self.model, v.coat, v.chonk, &d.pose, d.look, Layer::All)
+                .with_gaze(v.gaze);
             let cam = Camera::new(v.scale);
             let at = cam.project(scene.nose() + v3(0.0, d.frame.lift / raymarch::PPU, 0.0));
             sleep_overlay(&mut self.pixmap, at, Transform::identity(), v.scale, phase);
@@ -574,7 +588,8 @@ impl GpuRenderer {
     pub fn hit(&self, x: f32, y: f32) -> Option<&'static str> {
         let d = self.shown.as_ref()?;
         let v = self.variant;
-        let scene = Scene::posed(&self.model, v.coat, v.chonk, &d.pose, d.look, Layer::All);
+        let scene = Scene::posed(&self.model, v.coat, v.chonk, &d.pose, d.look, Layer::All)
+            .with_gaze(v.gaze);
         raymarch::zone_at(&scene, v.scale, &d.frame, x, y)
     }
 
