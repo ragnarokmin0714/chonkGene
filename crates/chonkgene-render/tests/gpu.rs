@@ -98,20 +98,75 @@ fn gpu_draws_every_gaze_as_the_cpu_does() {
     }
 }
 
+/// The GPU the tests share, or none (skipped) without any adapter.
+fn shared() -> Option<&'static Gpu> {
+    use std::sync::OnceLock;
+    static GPU: OnceLock<Option<Gpu>> = OnceLock::new();
+    GPU.get_or_init(|| {
+        let gpu = Gpu::new().ok()?;
+        // No budget: the tests wait for every frame anyway.
+        gpu.set_budget(1.0);
+        Some(gpu)
+    })
+    .as_ref()
+}
+
 /// A GPU renderer for the tests, or none (skipped) without any adapter.
 fn renderer() -> Option<chonkgene_render::Renderer> {
-    use std::sync::{Arc, OnceLock};
-    static GPU: OnceLock<Option<Gpu>> = OnceLock::new();
-    let gpu = GPU
-        .get_or_init(|| {
-            let gpu = Gpu::new().ok()?;
-            // No budget: the tests wait for every frame anyway.
-            gpu.set_budget(1.0);
-            Some(gpu)
-        })
-        .as_ref()?;
-    let model = Arc::new(builtin::load("shiba").unwrap());
-    chonkgene_render::Renderer::gpu(gpu, model, 1.0, 0.33, 0)
+    let model = std::sync::Arc::new(builtin::load("shiba").unwrap());
+    chonkgene_render::Renderer::gpu(shared()?, model, 1.0, 0.33, 0)
+}
+
+/// A pet given a new 眼神 shows it from its next frames, whichever way it
+/// is drawn: sprites (drawn again), ray-marched on the GPU, a skinned mesh.
+#[test]
+fn a_new_gaze_shows_on_the_pet() {
+    use chonkgene_render::Renderer;
+    use std::sync::Arc;
+    let still = at(0.0);
+    let shiba = Arc::new(builtin::load("shiba").unwrap());
+    let differ = |a: &Pixmap, b: &Pixmap| {
+        a.data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(b.data().as_chunks::<4>().0)
+            .filter(|(a, b)| a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 30))
+            .count()
+    };
+    let check = |name: &str, mut r: Renderer| {
+        // Settled first: the first frames still move.
+        for _ in 0..6 {
+            draw(&mut r, &still, Expression::Neutral);
+        }
+        let before = draw(&mut r, &still, Expression::Neutral);
+        let again = draw(&mut r, &still, Expression::Neutral);
+        r.set_gaze(Gaze::Jaded);
+        // Twice: a GPU frame shows a call after it is sent.
+        draw(&mut r, &still, Expression::Neutral);
+        let after = draw(&mut r, &still, Expression::Neutral);
+        // What two frames differ by anyway (a mesh pet still breathes);
+        // half lids over both eyes are well past it.
+        let (noise, changed) = (differ(&before, &again), differ(&again, &after));
+        assert!(
+            changed > noise + 80,
+            "{name}: only {changed} pixels changed ({noise} anyway)"
+        );
+    };
+    let mut sprites = Renderer::sprites(Arc::clone(&shiba), 1.0, 0.33, 0).unwrap();
+    sprites.finish();
+    check("sprites", sprites);
+    let Some(gpu) = shared() else {
+        eprintln!("skipped the GPU: no adapter");
+        return;
+    };
+    check(
+        "ray-marched",
+        Renderer::gpu(gpu, shiba, 1.0, 0.33, 0).unwrap(),
+    );
+    let (quad, _) = chonkgene_render::skin::quad("shiba").unwrap();
+    let mesh = chonkgene_render::MeshRenderer::new(gpu, Arc::new(quad), 1.0, 0.33, 0).unwrap();
+    check("mesh", Renderer::Mesh(Box::new(mesh)));
 }
 
 fn at(clock: f32) -> PoseParams {

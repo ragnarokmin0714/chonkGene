@@ -1758,6 +1758,7 @@ impl App {
                         if let Some(coat) = kind.model.coat(&save.coat) {
                             p.renderer.set_coat(coat);
                         }
+                        p.renderer.set_gaze(save.gaze());
                         p.anim.set_chonk(save.chonk);
                         p.mind.personality = save.personality();
                         p.window.set_title(&save.name);
@@ -3017,6 +3018,7 @@ fn spawn(
     // The renderer first: a pet on all fours needs a wider window.
     let mut renderer =
         Renderer::new(model, mesh, scale, save.chonk, coat).ok_or("cannot allocate a pixmap")?;
+    renderer.set_gaze(save.gaze());
     // Its fidgets: as lively as it is, on a clock of its own.
     renderer.set_fidgets(
         save.personality().energy,

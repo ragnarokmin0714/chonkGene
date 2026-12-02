@@ -221,6 +221,21 @@ impl Species {
         }
     }
 
+    /// Its eyes' 眼神 unless set otherwise, by the name saves use
+    /// (`chonkgene_rig::Gaze::name`; PLAN §8, Roger's thirty-second pass):
+    /// the chick 無辜 beside the duckling's 厭世 (the pair told apart at a
+    /// glance), the cats 無辜, the fox's beast form 奸詐, the Shiba 呆萌,
+    /// the Fold 睏睏, the owl's stare 厭世.
+    pub fn gaze(self) -> &'static str {
+        match self {
+            Species::Chick | Species::Munchkin | Species::SandCat => "innocent",
+            Species::Duck | Species::Owl => "jaded",
+            Species::Fox => "sly",
+            Species::Shiba => "dopey",
+            Species::Fold => "sleepy",
+        }
+    }
+
     /// Some of its blinks are slow ones: cats (a sign of trust) and the owl.
     pub fn slow_blinks(self) -> bool {
         matches!(

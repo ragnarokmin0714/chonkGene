@@ -1,13 +1,15 @@
 //! Every 眼神 (gaze) on a few pets, to look at (PLAN §8, Roger's
 //! thirty-second pass): a row per pet and face (open, happy, cross), a
 //! column per gaze, each cell the pet's head as the app draws it (the
-//! skinned mesh on the GPU).
+//! skinned mesh on the GPU). With `defaults` for the species, a column
+//! per species instead, each in its own gaze (`Species::gaze`).
 //!
-//! `cargo run --release -p chonkgene-render --example gazes -- <out.png> [scale] [species,…]`
+//! `cargo run --release -p chonkgene-render --example gazes -- <out.png> [scale] [species,…|defaults]`
 
 use std::sync::Arc;
 
 use chonkgene_core::anim::{Expression, PoseParams};
+use chonkgene_core::species::Species;
 use chonkgene_render::MeshRenderer;
 use chonkgene_render::gpu::Gpu;
 use chonkgene_render::skin::mesh_model;
@@ -71,40 +73,65 @@ fn main() {
     ink.set_color_rgba8(0x4B, 0x35, 0x28, 255);
     ink.anti_alias = true;
 
-    // rows[i] = (label, one cell per gaze)
+    // The pet `id` in `gaze` with `expression`, its head.
+    let cell = |model: &Arc<chonkgene_rig::Model>, id: &str, gaze: Gaze, expression| {
+        let mut r = MeshRenderer::new(gpu, Arc::clone(model), scale, 0.33, 0).expect("renderer");
+        r.set_gaze(gaze);
+        r.finish();
+        // A few frames: the pet settles facing you.
+        for _ in 0..3 {
+            r.render(&PoseParams::default(), expression);
+            r.finish();
+        }
+        // The fox's tails stand over her head (the top `anchor` finds).
+        let down = if id == "fox" { 0.2 } else { 0.0 };
+        head(r.pixmap(), r.anchor(), 0.5, 0.5, down)
+    };
+    let model = |id: &str| Arc::new(mesh_model(id).unwrap_or_else(|e| panic!("{id}: {e}")).0);
+    // Column headings, and rows of (label, one cell per column).
+    let headers: Vec<String>;
     let mut rows: Vec<(String, Vec<Pixmap>)> = Vec::new();
-    for id in &species {
-        let (model, _) = mesh_model(id).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let model = Arc::new(model);
+    if species == ["defaults"] {
+        let gaze = |s: Species| Gaze::from_name(s.gaze()).expect("a gaze");
+        headers = Species::ALL
+            .iter()
+            .map(|s| format!("{} {}", s.id(), gaze_zh(gaze(*s))))
+            .collect();
+        let models: Vec<_> = Species::ALL.iter().map(|s| model(s.id())).collect();
         for (expression, name) in FACES {
-            let mut cells = Vec::new();
-            for gaze in Gaze::ALL {
-                let mut r =
-                    MeshRenderer::new(gpu, Arc::clone(&model), scale, 0.33, 0).expect("renderer");
-                r.set_gaze(gaze);
-                r.finish();
-                // A few frames: the pet settles facing you.
-                for _ in 0..3 {
-                    r.render(&PoseParams::default(), expression);
-                    r.finish();
-                }
-                // The fox's tails stand over her head (the top `anchor`
-                // finds).
-                let down = if *id == "fox" { 0.2 } else { 0.0 };
-                cells.push(head(r.pixmap(), r.anchor(), 0.5, 0.5, down));
+            let cells = Species::ALL
+                .iter()
+                .zip(&models)
+                .map(|(s, m)| cell(m, s.id(), gaze(*s), expression))
+                .collect();
+            rows.push((name.to_string(), cells));
+        }
+    } else {
+        headers = Gaze::ALL.iter().map(|g| gaze_zh(*g).to_string()).collect();
+        for id in &species {
+            let m = model(id);
+            for (expression, name) in FACES {
+                let cells = Gaze::ALL
+                    .iter()
+                    .map(|g| cell(&m, id, *g, expression))
+                    .collect();
+                rows.push((format!("{id}・{name}"), cells));
             }
-            rows.push((format!("{id}・{name}"), cells));
         }
     }
 
     let label_w = 150;
     let top = 34;
-    let (cw, ch) = (rows[0].1[0].width(), rows[0].1[0].height());
-    let mut board = Pixmap::new(label_w + cw * 5, top + ch * rows.len() as u32).expect("board");
+    let all = rows.iter().flat_map(|r| &r.1);
+    let cw = all.clone().map(Pixmap::width).max().unwrap_or(1);
+    let ch = all.map(Pixmap::height).max().unwrap_or(1);
+    let columns = headers.len() as u32;
+    let mut board =
+        Pixmap::new(label_w + cw * columns, top + ch * rows.len() as u32).expect("board");
     board.fill(Color::from_rgba8(0xF4, 0xF1, 0xEC, 255));
-    for (i, g) in Gaze::ALL.into_iter().enumerate() {
-        let x = label_w as f32 + i as f32 * cw as f32 + cw as f32 / 2.0 - 16.0;
-        text.draw(&mut board, gaze_zh(g), x, 24.0, 18.0, &ink);
+    for (i, h) in headers.iter().enumerate() {
+        let x = label_w as f32 + i as f32 * cw as f32 + 12.0;
+        text.draw(&mut board, h, x, 24.0, 18.0, &ink);
     }
     let mut line = Paint::default();
     line.set_color_rgba8(0xD8, 0xD0, 0xC4, 255);
@@ -123,7 +150,7 @@ fn main() {
         );
         for (i, cell) in cells.iter().enumerate() {
             board.draw_pixmap(
-                (label_w + i as u32 * cw) as i32,
+                (label_w + i as u32 * cw + (cw - cell.width()) / 2) as i32,
                 y as i32,
                 cell.as_ref(),
                 &PixmapPaint::default(),

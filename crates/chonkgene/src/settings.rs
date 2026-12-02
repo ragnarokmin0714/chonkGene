@@ -25,7 +25,9 @@ use crate::brand;
 use crate::colors::{self, CUSTOM, Row};
 use crate::ipc::{self, Msg};
 use crate::lines::{MAX_NAME, MAX_YOU};
-use crate::store::{self, DataDir, FormLock, PetSave, Pets, ROTATE_CHOICES, Room, Settings};
+use crate::store::{
+    self, DataDir, FormLock, PetSave, Pets, ROTATE_CHOICES, Room, Settings, species_gaze,
+};
 
 slint::include_modules!();
 
@@ -367,7 +369,8 @@ fn portrait(model: &Model, coat: usize) -> Image {
         coat,
         chonk: 0.33,
         scale: 0.6,
-        gaze: chonkgene_rig::Gaze::default(),
+        // As it will look once adopted.
+        gaze: Species::from_id(&model.species).map_or_else(Default::default, species_gaze),
     };
     let s = render_one(model, variant, KEYS[0], threads);
     tiny_skia::IntSize::from_wh(s.width, s.height)
@@ -817,6 +820,7 @@ fn make_preview(st: &mut State, p: &PetSave) {
     let mesh = pet_mesh(st, p).map(|(m, _)| m);
     let coat = mesh.as_deref().unwrap_or(&model).coat(&p.coat).unwrap_or(0);
     if let Some(mut renderer) = Renderer::new(model, mesh, 1.0, p.chonk, coat) {
+        renderer.set_gaze(p.gaze());
         // Pops hide cuts between sprites; GPU frames blend instead.
         let pops = !renderer.is_gpu();
         // The only pet in this window: each frame shows in the tick that
@@ -952,6 +956,7 @@ fn edit(ui: &SettingsWindow, st: &mut State, f: impl FnOnce(&mut PetSave)) {
             if let Some(coat) = kind.model.coat(&p.coat) {
                 pv.renderer.set_coat(coat);
             }
+            pv.renderer.set_gaze(p.gaze());
             pv.anim.set_chonk(p.chonk);
             pv.anim.poke(chonkgene_core::Zone::Belly);
         }

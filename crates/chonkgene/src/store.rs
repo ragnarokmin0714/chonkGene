@@ -13,6 +13,7 @@ use chonkgene_core::Personality;
 use chonkgene_core::i18n::{self, Lang};
 use chonkgene_core::mind::Affinity;
 use chonkgene_core::species::Species;
+use chonkgene_rig::Gaze;
 use serde::{Deserialize, Serialize};
 
 pub const PORTABLE_DIR: &str = "chonkGene-data";
@@ -231,6 +232,11 @@ pub struct PetSave {
     pub custom: Custom,
     #[serde(default)]
     pub form_lock: FormLock,
+    /// Its eyes' 眼神 by name (`chonkgene_rig::Gaze::name`), `""` its
+    /// species' own (PLAN §8, Roger's thirty-second pass). Missing from
+    /// saves before 2026-12-02; a name not known reads as `""`.
+    #[serde(default)]
+    pub gaze: String,
     /// Its 「牠怎麼叫你」 was typed in by hand even if it reads as its
     /// species' default (asked to keep 「主人」 while 「大家怎麼叫你」 is
     /// set): it does not follow the shared one. Missing from saves before
@@ -271,6 +277,7 @@ impl PetSave {
             aura: String::new(),
             custom: Custom::default(),
             form_lock: FormLock::Free,
+            gaze: String::new(),
             own_you: false,
             level: 1,
             xp: 0,
@@ -281,6 +288,13 @@ impl PetSave {
 
     pub fn species(&self) -> Option<Species> {
         Species::from_id(&self.species)
+    }
+
+    /// The 眼神 its eyes are drawn with: its own, else its species'.
+    pub fn gaze(&self) -> Gaze {
+        Gaze::from_name(&self.gaze)
+            .or_else(|| self.species().map(species_gaze))
+            .unwrap_or_default()
     }
 
     /// A name or 「牠怎麼叫你」 still at its species' default, in whatever
@@ -405,8 +419,16 @@ impl PetSave {
         self.name = self.name.chars().take(crate::lines::MAX_NAME).collect();
         self.you = self.you.chars().take(crate::lines::MAX_YOU).collect();
         self.level = self.level.max(1);
+        if Gaze::from_name(&self.gaze).is_none() {
+            self.gaze.clear();
+        }
         crate::colors::sanitise(self);
     }
+}
+
+/// A species' own 眼神 ([`Species::gaze`]).
+pub fn species_gaze(species: Species) -> Gaze {
+    Gaze::from_name(species.gaze()).unwrap_or_default()
 }
 
 /// The 「自訂」 colour of each of the fox's colour rows (`"#rrggbb"`),
@@ -1117,6 +1139,45 @@ mod tests {
         assert!(load::<Pets>(&path).is_err());
         assert!(!path.exists());
         assert!(dir.join("pets.ron.bad").exists());
+    }
+
+    #[test]
+    fn every_species_rests_with_a_gaze_of_its_own_kind() {
+        for s in Species::ALL {
+            assert!(Gaze::from_name(s.gaze()).is_some(), "{s:?}: {}", s.gaze());
+        }
+        // The pair that looked like twins, told apart at a glance.
+        assert_ne!(Species::Chick.gaze(), Species::Duck.gaze());
+        assert_eq!(species_gaze(Species::Duck), Gaze::Jaded);
+        assert_eq!(species_gaze(Species::Fox), Gaze::Sly);
+    }
+
+    #[test]
+    fn a_pet_rests_with_its_species_gaze_unless_given_its_own() {
+        // A save from before the gaze: its species'.
+        let old: PetSave = ron::from_str(
+            r#"(id: 1, species: "duck", name: "湯圓", you: "領隊", coat: "yellow", chonk: 0.33,
+            size: 1.0, ticklish: 0.5, patience: 0.5, energy: 0.5, on_desktop: true,
+            level: 1, xp: 0, xp_day: 0, xp_today: 0)"#,
+        )
+        .unwrap();
+        assert_eq!(old.gaze, "");
+        assert_eq!(old.gaze(), Gaze::Jaded);
+        // Given one of its own.
+        let mut duck = old.clone();
+        duck.gaze = Gaze::Sleepy.name().into();
+        duck.sanitise();
+        assert_eq!(duck.gaze(), Gaze::Sleepy);
+        // A name not known (a file edited by hand) reads as its species'.
+        duck.gaze = "smug".into();
+        assert_eq!(duck.gaze(), Gaze::Jaded);
+        duck.sanitise();
+        assert_eq!(duck.gaze, "");
+        // Adopted: its species' own.
+        let mut rng = fastrand::Rng::with_seed(3);
+        let chick = PetSave::adopt(2, Species::Chick, "yellow", &mut rng);
+        assert_eq!(chick.gaze, "");
+        assert_eq!(chick.gaze(), Gaze::Innocent);
     }
 
     #[test]
