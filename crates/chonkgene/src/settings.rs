@@ -15,7 +15,7 @@ use chonkgene_core::mind::XP_PER_LEVEL;
 use chonkgene_core::species::Species;
 use chonkgene_render::sprites::{Variant, render_one};
 use chonkgene_render::{KEYS, Renderer};
-use chonkgene_rig::{Model, builtin};
+use chonkgene_rig::{Gaze, Model, builtin};
 use slint::{
     Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
     TimerMode, VecModel,
@@ -181,12 +181,18 @@ fn show_paint(ui: &SettingsWindow, st: &mut State) {
 
 /// A colour row changed on the selected pet: shown, and the preview in its
 /// new colours (as fast as its bake allows, as on the desktop).
-fn repaint(ui: &SettingsWindow, st: &mut State, f: impl FnOnce(&mut PetSave)) {
+/// Her colours changed (`f`), shown in the preview; `settled`: not
+/// mid-drag on a picker, so the 眼神 faces (her seal shows on them) are
+/// drawn again too.
+fn repaint(ui: &SettingsWindow, st: &mut State, settled: bool, f: impl FnOnce(&mut PetSave)) {
     edit(ui, st, f);
     show_paint(ui, st);
     let Some(p) = st.pet().cloned() else {
         return;
     };
+    if settled {
+        show_gazes(ui, st, &p);
+    }
     let mesh = pet_mesh(st, &p).map(|(m, _)| m);
     let painted = st
         .preview
@@ -709,6 +715,76 @@ fn chip_image(
     (image(&pm), ((PAD + 22.0) * scale).round() as i32)
 }
 
+/// A 眼神's name in its row.
+fn gaze_label(gaze: Gaze) -> &'static str {
+    match gaze {
+        Gaze::Innocent => tr("無辜"),
+        Gaze::Jaded => tr("厭世"),
+        Gaze::Sly => tr("奸詐"),
+        Gaze::Sleepy => tr("睏睏"),
+        Gaze::Dopey => tr("呆萌"),
+    }
+}
+
+/// Pixels of a 眼神 chip's picture (shown at half that, 52 × 44 in
+/// settings.slint, sharp on a screen at 200%).
+const GAZE_CHIP: (u32, u32) = (104, 88);
+
+/// The 眼神 row for pet `p`: 「跟物種一樣」 (its species' own) first, then
+/// the five, each a picture of its own face, in its colours, wearing it.
+fn show_gazes(ui: &SettingsWindow, st: &State, p: &PetSave) {
+    let Some(species) = p.species() else {
+        return;
+    };
+    let model = colors::painted(p, &st.kinds[&species].model);
+    let coat = model.coat(&p.coat).unwrap_or(0);
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let face = |gaze| {
+        chonkgene_render::sprites::face_chip(&model, coat, gaze, GAZE_CHIP, threads)
+            .map(|mut pm| {
+                round_corners(&mut pm, 22.0);
+                image(&pm)
+            })
+            .unwrap_or_default()
+    };
+    let own = species_gaze(species);
+    let mut rows = vec![GazeRow {
+        id: SharedString::new(),
+        label: tr("跟物種一樣").into(),
+        face: face(own),
+    }];
+    rows.extend(Gaze::ALL.into_iter().map(|g| GazeRow {
+        id: g.name().into(),
+        label: gaze_label(g).into(),
+        face: face(g),
+    }));
+    ui.set_gazes(ModelRc::new(VecModel::from(rows)));
+    ui.set_gaze(p.gaze.clone().into());
+}
+
+/// Clears the corners of `pm` outside a rounded square of radius `r` (the
+/// software renderer clips an image's corners square, see [`rainbow`]).
+fn round_corners(pm: &mut tiny_skia::Pixmap, r: f32) {
+    let (w, h) = (pm.width() as usize, pm.height() as usize);
+    let data = pm.data_mut();
+    for y in 0..h {
+        for x in 0..w {
+            // Distance past the rounded square's edge, pixel centres.
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let cx = px.clamp(r, w as f32 - r);
+            let cy = py.clamp(r, h as f32 - r);
+            let out = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt() - r;
+            let keep = (0.5 - out).clamp(0.0, 1.0);
+            if keep < 1.0 {
+                let i = (y * w + x) * 4;
+                for c in &mut data[i..i + 4] {
+                    *c = (f32::from(*c) * keep).round() as u8;
+                }
+            }
+        }
+    }
+}
+
 fn coat_rows(coats: Vec<(String, [u8; 4], [u8; 4])>) -> ModelRc<CoatRow> {
     let rows: Vec<CoatRow> = coats
         .into_iter()
@@ -764,6 +840,7 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     ui.set_pet_you(shown_you(&p, &st.settings.you).into());
     ui.set_coats(coat_rows(st.coats(species)));
     ui.set_coat(p.coat.clone().into());
+    show_gazes(ui, st, &p);
     let human = has_human(species);
     ui.set_has_human(human);
     if human {
@@ -1185,8 +1262,16 @@ fn setup(
     on!(on_coat_picked, |ui, st, id: SharedString| {
         ui.set_coat(id.clone());
         edit(&ui, st, |p| p.coat = id.to_string());
-        // 「跟毛色」's dots show the new coat's colours.
+        // 「跟毛色」's dots show the new coat's colours, its faces too.
         show_paint(&ui, st);
+        if let Some(p) = st.pet().cloned() {
+            show_gazes(&ui, st, &p);
+        }
+    });
+    // Its 眼神, saved and shown at once.
+    on!(on_gaze_picked, |ui, st, id: SharedString| {
+        ui.set_gaze(id.clone());
+        edit(&ui, st, |p| p.gaze = id.to_string());
     });
     // Her human form: kept in one form (she takes it at once), or free;
     // her hairdo and hair colour (seen in the preview if she is in it).
@@ -1226,14 +1311,14 @@ fn setup(
             return;
         };
         st.paint_open = None;
-        repaint(&ui, st, |p| row.pick(p, &id));
+        repaint(&ui, st, true, |p| row.pick(p, &id));
     });
     on!(on_paint_reset, |ui, st, i: i32| {
         let Some(&row) = st.paint.get(i as usize) else {
             return;
         };
         st.paint_open = None;
-        repaint(&ui, st, |p| row.pick(p, ""));
+        repaint(&ui, st, true, |p| row.pick(p, ""));
     });
     on!(on_paint_own, |ui, st, i: i32| {
         let Some(&row) = st.paint.get(i as usize) else {
@@ -1254,7 +1339,7 @@ fn setup(
         });
         st.paint_open = Some(row);
         st.pick = colors::to_hue_light(own, st.pick.0);
-        repaint(&ui, st, |p| row.set_own(p, own));
+        repaint(&ui, st, true, |p| row.set_own(p, own));
     });
     on!(on_paint_swatch, |ui, st, i: i32, k: i32| {
         let (Some(&row), Some(&c)) = (st.paint.get(i as usize), colors::SWATCHES.get(k as usize))
@@ -1262,20 +1347,20 @@ fn setup(
             return;
         };
         st.pick = colors::to_hue_light(c, st.pick.0);
-        repaint(&ui, st, |p| row.set_own(p, c));
+        repaint(&ui, st, true, |p| row.set_own(p, c));
     });
     on!(on_paint_strip, |ui,
                          st,
                          i: i32,
                          h: f32,
                          l: f32,
-                         _done: bool| {
+                         done: bool| {
         let Some(&row) = st.paint.get(i as usize) else {
             return;
         };
         st.pick = (h, l);
         let c = colors::hue_light(h, l);
-        repaint(&ui, st, |p| row.set_own(p, c));
+        repaint(&ui, st, done, |p| row.set_own(p, c));
     });
     on!(on_chonk_changed, |ui, st, v: f32| {
         edit(&ui, st, |p| p.chonk = v);
@@ -1748,6 +1833,40 @@ pub fn open_folder(path: &std::path::Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The 眼神 row's words (PLAN §8, the thirty-second pass) are there in
+    /// Japanese and English.
+    #[test]
+    fn the_gaze_row_speaks_every_language() {
+        let words = Gaze::ALL
+            .map(|g| match g {
+                Gaze::Innocent => "無辜",
+                Gaze::Jaded => "厭世",
+                Gaze::Sly => "奸詐",
+                Gaze::Sleepy => "睏睏",
+                Gaze::Dopey => "呆萌",
+            })
+            .into_iter()
+            .chain(["眼神", "跟物種一樣"]);
+        for zh in words {
+            for lang in [Lang::En, Lang::Ja] {
+                assert_ne!(i18n::tr_in(lang, zh), zh, "{zh} in {lang:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_gaze_chip_has_round_corners() {
+        let mut pm = tiny_skia::Pixmap::new(40, 40).unwrap();
+        pm.fill(tiny_skia::Color::from_rgba8(200, 100, 50, 255));
+        round_corners(&mut pm, 12.0);
+        let alpha = |x: u32, y: u32| pm.pixel(x, y).unwrap().alpha();
+        assert_eq!(alpha(0, 0), 0);
+        assert_eq!(alpha(39, 39), 0);
+        assert_eq!(alpha(20, 20), 255);
+        assert_eq!(alpha(20, 0), 255, "the edges between the corners stay");
+    }
+
     use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
     use slint::platform::{Platform, WindowAdapter};
 
@@ -2213,6 +2332,9 @@ mod tests {
             // box empty with the shared name greyed behind it.
             ("general-you", 3, false),
             ("pets-you", 0, false),
+            // The duckling's card down to its 眼神 row (dot eyes, its own
+            // gaze 厭世).
+            ("pets-gaze", 0, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -2221,10 +2343,15 @@ mod tests {
             if name == "pets" {
                 ui.invoke_language_picked(pick);
             }
-            let tall = name == "pets-fox";
+            let tall = name == "pets-fox" || name == "pets-gaze";
             let (w, h) = if tall { (w, 1180) } else { (w, h) };
             window.set_size(slint::PhysicalSize::new(w, h));
-            ui.invoke_select_pet(if tall { "7" } else { "1" }.into());
+            let pet = match name {
+                "pets-fox" => "7",
+                "pets-gaze" => "3",
+                _ => "1",
+            };
+            ui.invoke_select_pet(pet.into());
             ui.set_tab(tab);
             ui.set_adopting(adopting);
             let everyone = if name.ends_with("-you") { "阿傑" } else { "" };

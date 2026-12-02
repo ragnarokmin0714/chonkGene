@@ -253,6 +253,38 @@ fn every_species_at_its_default_coat() {
     }
 }
 
+/// The settings window's 眼神 chips: each a band across the pet's own
+/// eyes (all face), each gaze's different from the others.
+#[test]
+fn every_gaze_chip_shows_the_pet_s_own_face() {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    for id in ["chick", "fox", "munchkin"] {
+        let model = builtin::load(id).unwrap();
+        let chips: Vec<Pixmap> = Gaze::ALL
+            .iter()
+            .map(|g| {
+                chonkgene_render::sprites::face_chip(&model, 0, *g, (64, 54), threads).unwrap()
+            })
+            .collect();
+        for (i, a) in chips.iter().enumerate() {
+            let solid = a.pixels().iter().filter(|p| p.alpha() > 200).count();
+            assert!(
+                solid > 64 * 54 * 3 / 4,
+                "{id} {:?}: only {solid} pixels of face",
+                Gaze::ALL[i]
+            );
+            for (j, b) in chips.iter().enumerate().skip(i + 1) {
+                assert!(
+                    differing(a, b) > 20,
+                    "{id}: {:?} and {:?} look alike",
+                    Gaze::ALL[i],
+                    Gaze::ALL[j]
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn pet_menu() {
     use chonkgene_render::menu::{self, Icon, Item, Model};

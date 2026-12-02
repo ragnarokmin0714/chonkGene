@@ -283,6 +283,46 @@ pub fn render_one(model: &Model, look: Variant, key: Key, threads: usize) -> Spr
     render_layer(model, look, key, Layer::Body, threads)
 }
 
+/// The pet's eyes at rest wearing `gaze` (眼神), a band `w` × `h` pixels
+/// across both eyes (a little to either side of them): the pet ray-marched
+/// on the CPU in its rest pose and cropped (the settings window's 眼神
+/// chips, where whole heads left the eyes too small to tell apart). None
+/// for a model without a face on an ellipsoid.
+pub fn face_chip(
+    model: &Model,
+    coat: usize,
+    gaze: Gaze,
+    (w, h): (u32, u32),
+    threads: usize,
+) -> Option<Pixmap> {
+    let rest = chonkgene_rig::Pose::default();
+    let scene = Scene::posed(model, coat, 0.33, &rest, Look::Open, Layer::All).with_gaze(gaze);
+    let head = scene.parts().nth(scene.face_parts().0?)?;
+    let chonkgene_rig::sdf::Shape::Ellipsoid(r) = head.shape else {
+        return None;
+    };
+    // In the rest pose the head is not turned: the eyes' middle is its
+    // centre moved up to the eyes and out to the front of the face.
+    let face = &model.face;
+    let (ey, ex, erx) = (face.eye_at.1, face.eye_at.0, face.eye_r.0);
+    let eyes = head.center + chonkgene_rig::math::v3(0.0, ey * r.y, r.z * (1.0 - ey * ey).sqrt());
+    let across = 2.0 * (ex + erx) * r.x * 1.15;
+    let scale = w as f32 / (across * raymarch::PPU);
+    let s = raymarch::render(&scene, scale, threads);
+    let whole = Pixmap::from_vec(s.rgba, IntSize::from_wh(s.width, s.height)?)?;
+    let (x, y) = raymarch::Camera::new(scale).project(eyes);
+    let mut chip = Pixmap::new(w, h)?;
+    chip.draw_pixmap(
+        (w as f32 / 2.0 - x).round() as i32,
+        (h as f32 / 2.0 - y).round() as i32,
+        whole.as_ref(),
+        &tiny_skia::PixmapPaint::default(),
+        tiny_skia::Transform::identity(),
+        None,
+    );
+    Some(chip)
+}
+
 /// Render just the tail in `pose`.
 pub fn render_tail(model: &Model, look: Variant, pose: PoseId, threads: usize) -> Sprite {
     let key = Key {

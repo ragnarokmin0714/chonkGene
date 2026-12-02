@@ -1192,3 +1192,35 @@ msgstr "削除…"
 #: crates/chonkgene/ui/settings.slint:1553
 msgid "肉肉賴桌 {}・不連網，不收集任何資料"
 msgstr "chonkGene {}・オフライン、データは一切収集しません"
+
+#: crates/chonkgene/src/settings.rs
+msgid "眼神"
+msgstr "目つき"
+
+#: crates/chonkgene/src/settings.rs
+msgid "跟物種一樣"
+msgstr "種類と同じ"
+
+#: crates/chonkgene/src/settings.rs
+msgid "無辜"
+msgstr "うるうる"
+
+#: crates/chonkgene/src/settings.rs
+msgid "厭世"
+msgstr "ジト目"
+
+#: crates/chonkgene/src/settings.rs
+msgid "奸詐"
+msgstr "ニヤリ"
+
+#: crates/chonkgene/src/settings.rs
+msgid "睏睏"
+msgstr "ねむねむ"
+
+#: crates/chonkgene/src/settings.rs
+msgid "呆萌"
+msgstr "きょとん"
+
+#: crates/chonkgene/src/settings.rs
+msgid "牠平常的眼神；開心或生氣的時候，表情還是會變。"
+msgstr "ふだんの目つき。うれしい時や怒った時は、表情が変わります。"

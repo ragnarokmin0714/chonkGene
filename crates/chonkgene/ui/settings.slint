@@ -25,6 +25,15 @@ export struct CoatRow {
     light: color,
 }
 
+// One 眼神 the pet's eyes can keep (PLAN §8, Roger's thirty-second pass):
+// its name in a save ("" its species' own), what it is called, and the
+// pet's own face wearing it.
+export struct GazeRow {
+    id: string,
+    label: string,
+    face: image,
+}
+
 // One of the fox's colour rows (髮色, 尾巴, 咒印, 法術, 護體魔力): its
 // dots (「跟毛色」 first, then each preset), what is picked ("custom" for
 // her own), and her own colour for the 「自訂」 dot, if one was made.
@@ -824,6 +833,10 @@ export component SettingsWindow inherits Window {
     callback everyone-you-committed(string) -> string;
     in property <[CoatRow]> coats;
     in-out property <string> coat;
+    // Its 眼神: 「跟物種一樣」 first, then the five.
+    in property <[GazeRow]> gazes;
+    in-out property <string> gaze;
+    callback gaze-picked(string);
     in-out property <float> chonk;
     in-out property <float> size;
     in-out property <float> ticklish;
@@ -1226,6 +1239,40 @@ export component SettingsWindow inherits Window {
                                     Text { text: c.label; color: c.id == root.coat ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
                                 }
                             }
+
+                            Label { text: @tr("眼神"); }
+                            HorizontalLayout {
+                                spacing: 4px;
+                                alignment: start;
+                                // Each column as wide as five characters,
+                                // a longer name wrapping under its chip.
+                                for g in root.gazes: VerticalLayout {
+                                    spacing: 4px;
+                                    width: 60px;
+                                    alignment: start;
+                                    Rectangle {
+                                        x: 1px;
+                                        width: 58px;
+                                        height: 50px;
+                                        border-radius: 14px;
+                                        border-width: g.id == root.gaze ? 3px : 0px;
+                                        border-color: Theme.accent;
+                                        // A band across its eyes (the picture's
+                                        // corners are rounded in Rust).
+                                        Image {
+                                            x: 3px; y: 3px; width: 52px; height: 44px;
+                                            source: g.face;
+                                            image-fit: contain;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.gaze-picked(g.id); }
+                                        }
+                                    }
+                                    Text { text: g.label; color: g.id == root.gaze ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
+                                }
+                            }
+                            Hint { text: @tr("牠平常的眼神；開心或生氣的時候，表情還是會變。"); }
 
                             // Her human form: whether she changes by
                             // herself, and how she looks in it.
