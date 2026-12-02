@@ -108,6 +108,10 @@ pub struct Surface {
 pub struct Scene<'m> {
     model: &'m Model,
     palette: Vec<V3>,
+    /// Each slot's opacity, 0 … 1: a mark in a colour its coat leaves
+    /// clear (`#00000000`) is not drawn (the 曼赤肯's white patches show
+    /// only in its 橘白 coat).
+    alpha: Vec<f32>,
     placed: Vec<Placed>,
     look: Look,
     gaze: Gaze,
@@ -144,11 +148,9 @@ impl<'m> Scene<'m> {
         look: Look,
         layer: Layer,
     ) -> Self {
-        let palette = model.coats[coat.min(model.coats.len() - 1)]
-            .colors
-            .iter()
-            .map(|c| rgb(*c))
-            .collect();
+        let colors = &model.coats[coat.min(model.coats.len() - 1)].colors;
+        let palette = colors.iter().map(|c| rgb(*c)).collect();
+        let alpha = colors.iter().map(|c| f32::from(c[3]) / 255.0).collect();
         let fat = fat(chonk);
         let root = Affine::of(pose.root, V3::ZERO);
         // Every bone's place in the pet: its own move about its pivot, after
@@ -309,6 +311,7 @@ impl<'m> Scene<'m> {
         Self {
             model,
             palette,
+            alpha,
             placed,
             look,
             gaze: Gaze::default(),
@@ -439,6 +442,7 @@ impl<'m> Scene<'m> {
             if m.mirror {
                 cover = cover.max(mark(q, m.at.flip_x(), m.radii, m.soft));
             }
+            cover *= self.alpha[m.slot];
             if cover > 0.0 {
                 c = c.lerp(self.palette[m.slot], cover);
                 if cover > 0.5
@@ -458,6 +462,11 @@ impl<'m> Scene<'m> {
     /// The coat's colours, one per slot.
     pub fn palette(&self) -> &[V3] {
         &self.palette
+    }
+
+    /// The coat's opacity per slot, 0 … 1 (see `alpha`).
+    pub fn alpha(&self) -> &[f32] {
+        &self.alpha
     }
 
     pub fn look(&self) -> Look {

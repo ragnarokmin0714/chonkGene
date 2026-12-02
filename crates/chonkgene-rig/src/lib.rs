@@ -171,6 +171,61 @@ mod tests {
         }
     }
 
+    /// The 曼赤肯's 橘白 coat (PLAN §8, the thirty-second pass): its white
+    /// patches are marks in colours every other coat leaves clear, so those
+    /// coats look exactly as they did; in 橘白 its underside is white.
+    #[test]
+    fn a_mark_in_a_colour_its_coat_leaves_clear_draws_nothing() {
+        let model = builtin::load("munchkin").unwrap();
+        let slot = |name: &str| model.slots.iter().position(|s| s == name).unwrap();
+        let (blaze, sock) = (slot("blaze"), slot("sock"));
+        let mut plain = model.clone();
+        for p in &mut plain.parts {
+            p.marks.retain(|m| m.slot != blaze && m.slot != sock);
+        }
+        assert_eq!(model.coats[0].name, "orangewhite", "new adoptions take it");
+        // Points all through the pet, on a grid.
+        let grid: Vec<math::V3> = (0..16 * 16 * 16)
+            .map(|i| {
+                let f = |k: usize| (k % 16) as f32 / 15.0 * 2.4 - 1.2;
+                math::v3(f(i), f(i / 16) - 0.4, f(i / 256))
+            })
+            .collect();
+        let pose = Pose::default();
+        for (coat, c) in model.coats.iter().enumerate() {
+            let with = Scene::posed(&model, coat, 0.33, &pose, Look::Open, Layer::All);
+            let without = Scene::posed(&plain, coat, 0.33, &pose, Look::Open, Layer::All);
+            let differ = grid
+                .iter()
+                .filter(|p| with.coat_at(**p).color != without.coat_at(**p).color)
+                .count();
+            if c.name == "orangewhite" {
+                assert!(differ > 200, "橘白 shows only {differ} white points");
+            } else {
+                assert_eq!(differ, 0, "{}: its look changed", c.name);
+            }
+        }
+        // 橘白 underneath: the chest white, not orange.
+        let scene = Scene::posed(&model, 0, 0.33, &pose, Look::Open, Layer::All);
+        let palette = scene.palette();
+        let mut y = -2.0;
+        while scene.distance(math::v3(0.0, y, 0.3)) > 0.0 {
+            y += 0.004;
+        }
+        let under = scene.coat_at(math::v3(0.0, y, 0.3)).color;
+        assert!(
+            (under - palette[blaze]).length() < (under - palette[slot("fur")]).length(),
+            "{under:?}"
+        );
+    }
+
+    #[test]
+    fn a_part_cannot_be_in_a_colour_its_coat_leaves_clear() {
+        let clear = TINY.replace(r##""fur": "#FFFFFF""##, r##""fur": "#FFFFFF00""##);
+        let err = Model::parse(&clear, TINY_POSES).unwrap_err().to_string();
+        assert!(err.contains("leaves clear"), "{err}");
+    }
+
     #[test]
     fn hex_colours_parse() {
         assert_eq!(parse_hex("#E8955A"), Some([0xE8, 0x95, 0x5A, 255]));

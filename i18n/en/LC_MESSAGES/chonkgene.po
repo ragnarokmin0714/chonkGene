@@ -461,6 +461,10 @@ msgid "白色"
 msgstr "White"
 
 #: crates/chonkgene/src/settings.rs:50
+msgid "橘白"
+msgstr "Orange & white"
+
+#: crates/chonkgene/src/settings.rs:50
 msgid "橘色"
 msgstr "Orange"
 

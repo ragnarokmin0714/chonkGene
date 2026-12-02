@@ -50,6 +50,7 @@ fn coat_label(coat: &str) -> &'static str {
         "sesame" => tr("胡麻"),
         "white" => tr("白色"),
         "milktea" => tr("奶茶"),
+        "orangewhite" => tr("橘白"),
         "orange" => tr("橘色"),
         "grey" => tr("灰色"),
         "bluegrey" => tr("藍灰"),

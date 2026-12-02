@@ -1083,6 +1083,15 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
                 })
             })
             .collect::<Result<_, Error>>()?;
+        // Only marks may be in a colour a coat leaves clear (scene.rs
+        // `alpha`): a part needs one to be seen at all.
+        let own = slot(&p.color)?;
+        if let Some(c) = coats.iter().find(|c| c.colors[own][3] < 255) {
+            return Err(ctx(format!(
+                "part {:?} is {:?}, which coat {:?} leaves clear",
+                p.name, p.color, c.name
+            )));
+        }
         parts.push(Part {
             name: p.name.clone(),
             bone: bones.iter().position(|b| *b == p.bone).unwrap_or(0),
@@ -1090,7 +1099,7 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
             at: V3::from_array(p.at),
             rot: V3::from_array(p.rot),
             blend: p.blend,
-            slot: slot(&p.color)?,
+            slot: own,
             gloss: p.gloss,
             fuzz: p.fuzz,
             chonk: p.chonk,

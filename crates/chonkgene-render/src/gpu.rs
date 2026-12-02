@@ -1047,10 +1047,11 @@ pub(crate) fn uniforms(
         ],
         [f32::from(scene.gaze().index()), 0.0, 0.0, 0.0],
     ];
-    let palette = scene.palette();
-    for i in 0..PALETTE {
-        u.push(palette.get(i).map_or([0.0; 4], |c| v4(*c, 1.0)));
-    }
+    // Each slot's colour with its opacity (a clear one's marks are not
+    // drawn, pet.wgsl), the rest of the 16 empty.
+    let colours = scene.palette().iter().zip(scene.alpha());
+    u.extend(colours.map(|(c, a)| v4(*c, *a)).take(PALETTE));
+    u.resize(UNIFORM_VECS, [0.0; 4]);
     u
 }
 

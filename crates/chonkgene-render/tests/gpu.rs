@@ -98,6 +98,49 @@ fn gpu_draws_every_gaze_as_the_cpu_does() {
     }
 }
 
+/// Marks in a colour a coat leaves clear are not drawn on the GPU either
+/// (pet.wgsl): the 曼赤肯 in 奶茶 without its 橘白 white, in 橘白 with it,
+/// as the CPU draws them.
+#[test]
+fn gpu_leaves_clear_marks_out_as_the_cpu_does() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    let model = builtin::load("munchkin").unwrap();
+    let mut canvas = gpu.canvas(1.0);
+    let (w, h) = canvas.size();
+    let mut pm = Pixmap::new(w, h).unwrap();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    for name in ["milktea", "orangewhite"] {
+        let coat = model.coat(name).unwrap();
+        let key = KEYS[0];
+        let scene = Scene::new(&model, coat, 0.33, key.pose, key.look, Layer::All);
+        gpu.render(&mut canvas, &scene, &Frame::default(), true, &mut pm)
+            .unwrap();
+        let variant = Variant {
+            coat,
+            chonk: 0.33,
+            scale: 1.0,
+            gaze: Gaze::default(),
+        };
+        let s = render_layer(&model, variant, key, Layer::All, threads);
+        let cpu = Pixmap::from_vec(s.rgba, IntSize::from_wh(s.width, s.height).unwrap()).unwrap();
+        let off = pm
+            .data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(cpu.data().as_chunks::<4>().0)
+            .filter(|(p, q)| p.iter().zip(q.iter()).any(|(a, b)| a.abs_diff(*b) > 8))
+            .count();
+        assert!(off < 60, "{name}: {off} pixels differ");
+    }
+}
+
 /// The GPU the tests share, or none (skipped) without any adapter.
 fn shared() -> Option<&'static Gpu> {
     use std::sync::OnceLock;

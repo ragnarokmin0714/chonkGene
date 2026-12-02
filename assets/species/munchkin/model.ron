@@ -2,23 +2,38 @@
 // radii; the floor is at y = -1.1, +z faces the camera.
 (
     species: "munchkin",
-    slots: ["fur", "light", "stripe", "ear", "eye", "ink", "nose", "blush"],
+    slots: ["fur", "light", "stripe", "ear", "eye", "ink", "nose", "blush", "blaze", "sock"],
     coats: [
+        // 橘白 after Roger's concept sheet (the thirty-second pass): orange
+        // over the back, the top of the head, the ears and the tail, white
+        // (`blaze`, `sock`) over the lower face and a blaze up between the
+        // eyes, the chest, the belly and the legs. First: new adoptions
+        // take it (pets already adopted keep the coat they have). The
+        // other coats leave both clear, so their marks are not drawn.
+        (name: "orangewhite", colors: {
+            "fur": "#EE9A52", "light": "#FFFAF4", "stripe": "#D2742F", "ear": "#F8C0B0",
+            "eye": "#E0A33A", "ink": "#3B2A22", "nose": "#F2A0AA", "blush": "#FF9AA6",
+            "blaze": "#FFFAF4", "sock": "#FFFAF4",
+        }),
         (name: "milktea", colors: {
             "fur": "#D9B48F", "light": "#FFF6EA", "stripe": "#B88E66", "ear": "#F6C3B8",
             "eye": "#E0A33A", "ink": "#3B2A22", "nose": "#F2A0AA", "blush": "#FF9AA6",
+        "blaze": "#00000000", "sock": "#00000000",
         }),
         (name: "orange", colors: {
             "fur": "#F0A35E", "light": "#FFF4E6", "stripe": "#D9823C", "ear": "#F8C4B0",
             "eye": "#E0A33A", "ink": "#3B2A22", "nose": "#F2A0AA", "blush": "#FF9AA6",
+        "blaze": "#00000000", "sock": "#00000000",
         }),
         (name: "grey", colors: {
             "fur": "#A9ADB5", "light": "#F2F3F5", "stripe": "#868A93", "ear": "#F2C4C8",
             "eye": "#E0A33A", "ink": "#2F3142", "nose": "#F2A0AA", "blush": "#FF9AA6",
+        "blaze": "#00000000", "sock": "#00000000",
         }),
         (name: "black", colors: {
             "fur": "#3F3A3A", "light": "#6E6767", "stripe": "#2A2626", "ear": "#8A6F70",
             "eye": "#E8C14A", "ink": "#1E1A1A", "nose": "#E8949E", "blush": "#FF9AA6",
+        "blaze": "#00000000", "sock": "#00000000",
         }),
     ],
     pivots: {
@@ -47,6 +62,8 @@
                 (at: (0, 0.32, -0.55), radii: (1.2, 0.06, 0.55), color: "stripe", soft: 0.6),
                 (at: (0, 0.1, -0.6), radii: (1.2, 0.06, 0.55), color: "stripe", soft: 0.6),
                 (at: (0, -0.12, -0.6), radii: (1.2, 0.06, 0.55), color: "stripe", soft: 0.6),
+                // 橘白: white over the chest, the front and underneath.
+                (at: (0, -0.3, 0.4), radii: (0.9, 0.58, 0.78), color: "blaze", soft: 0.35),
             ]),
         (name: "head", bone: "head", shape: Ellipsoid((1.0, 0.82, 0.86)), at: (0, 0.42, 0.1),
             blend: 0.22, color: "fur", zone: "head",
@@ -57,6 +74,10 @@
                 (at: (0, 0.6, 0.6), radii: (0.045, 0.17, 0.4), color: "stripe", soft: 0.5),
                 (at: (0.2, 0.56, 0.62), radii: (0.04, 0.15, 0.4), color: "stripe", soft: 0.5, mirror: true),
                 (at: (0.62, 0.15, 0.4), radii: (0.25, 0.04, 0.5), color: "stripe", soft: 0.5, mirror: true),
+                // 橘白, as quad.ron's (its head is this one at 85%).
+                (at: (0, -0.38, 0.53), radii: (0.89, 0.42, 0.65), color: "blaze", soft: 0.35),
+                (at: (0, -0.09, 0.7), radii: (0.29, 0.26, 0.35), color: "blaze", soft: 0.4),
+                (at: (0, 0.12, 0.73), radii: (0.14, 0.49, 0.35), color: "blaze", soft: 0.5),
             ]),
         (name: "muzzle", bone: "head", shape: Ellipsoid((0.3, 0.19, 0.2)), at: (0, 0.2, 0.8),
             blend: 0.14, color: "light", zone: "head"),
@@ -65,9 +86,13 @@
             marks: [(at: (0, 0.18, 0.1), radii: (0.13, 0.22, 0.08), color: "ear", soft: 0.35)]),
         (name: "front_leg", bone: "front_legs", shape: Capsule(to: (0.0, -0.22, 0.04), r: 0.15), at: (0.3, -0.78, 0.52),
             blend: 0.1, color: "fur", chonk: 0.3, mirror: true, zone: "paw",
-            marks: [(at: (0, -0.22, 0.04), radii: (0.2, 0.12, 0.2), color: "light", soft: 0.3)]),
+            marks: [
+                (at: (0, -0.22, 0.04), radii: (0.2, 0.12, 0.2), color: "light", soft: 0.3),
+                (at: (0, -0.11, 0.02), radii: (0.3, 0.3, 0.3), color: "sock", soft: 0.3),
+            ]),
         (name: "haunch", bone: "back_legs", shape: Ellipsoid((0.28, 0.22, 0.32)), at: (0.62, -0.9, -0.08),
-            blend: 0.12, color: "fur", chonk: 1.0, mirror: true, zone: "bottom"),
+            blend: 0.12, color: "fur", chonk: 1.0, mirror: true, zone: "bottom",
+            marks: [(at: (0, -0.15, 0.1), radii: (0.35, 0.2, 0.35), color: "sock", soft: 0.35)]),
         (name: "foot", bone: "back_legs", shape: Ellipsoid((0.15, 0.09, 0.2)), at: (0.62, -1.03, 0.26),
             blend: 0.1, color: "light", chonk: 1.0, mirror: true, zone: "paw"),
         // The tail stands up behind, curling forward at the tip.

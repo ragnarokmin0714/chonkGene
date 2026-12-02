@@ -246,7 +246,9 @@ fn part_color(i: u32, q: vec3<f32>) -> vec3<f32> {
             cover = max(cover, mark_cover(q, mk.at.xyz * vec3<f32>(-1.0, 1.0, 1.0), mk.radii.xyz, mk.at.w));
         }
         if cover > 0.0 {
-            c = mix(c, u.palette[u32(mk.radii.w)].rgb, cover);
+            // A colour its coat leaves clear (alpha 0) is not drawn.
+            let pc = u.palette[u32(mk.radii.w)];
+            c = mix(c, pc.rgb, cover * pc.a);
         }
     }
     return c;
