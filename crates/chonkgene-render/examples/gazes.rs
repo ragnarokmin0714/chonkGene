@@ -2,9 +2,10 @@
 //! thirty-second pass): a row per pet and face (open, happy, cross), a
 //! column per gaze, each cell the pet's head as the app draws it (the
 //! skinned mesh on the GPU). With `defaults` for the species, a column
-//! per species instead, each in its own gaze (`Species::gaze`).
+//! per species instead, each in its own gaze (`Species::gaze`): every
+//! species, or those listed after it (`defaults,chick,duck`).
 //!
-//! `cargo run --release -p chonkgene-render --example gazes -- <out.png> [scale] [species,…|defaults]`
+//! `cargo run --release -p chonkgene-render --example gazes -- <out.png> [scale] [species,…|defaults[,species,…]]`
 
 use std::sync::Arc;
 
@@ -91,15 +92,23 @@ fn main() {
     // Column headings, and rows of (label, one cell per column).
     let headers: Vec<String>;
     let mut rows: Vec<(String, Vec<Pixmap>)> = Vec::new();
-    if species == ["defaults"] {
+    if species.first() == Some(&"defaults") {
         let gaze = |s: Species| Gaze::from_name(s.gaze()).expect("a gaze");
-        headers = Species::ALL
+        let chosen: Vec<Species> = if species.len() > 1 {
+            species[1..]
+                .iter()
+                .map(|id| Species::from_id(id).unwrap_or_else(|| panic!("no species {id}")))
+                .collect()
+        } else {
+            Species::ALL.to_vec()
+        };
+        headers = chosen
             .iter()
             .map(|s| format!("{} {}", s.id(), gaze_zh(gaze(*s))))
             .collect();
-        let models: Vec<_> = Species::ALL.iter().map(|s| model(s.id())).collect();
+        let models: Vec<_> = chosen.iter().map(|s| model(s.id())).collect();
         for (expression, name) in FACES {
-            let cells = Species::ALL
+            let cells = chosen
                 .iter()
                 .zip(&models)
                 .map(|(s, m)| cell(m, s.id(), gaze(*s), expression))

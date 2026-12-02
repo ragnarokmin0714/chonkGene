@@ -285,6 +285,36 @@ fn every_gaze_chip_shows_the_pet_s_own_face() {
     }
 }
 
+/// The chick and the duckling, the same size and the same dot eyes, told
+/// apart at a glance by their own gazes (Roger's thirty-second pass): the
+/// ink of their eyes at rest covers different places (the chick's round
+/// dots, the duckling's half-lidded ones).
+#[test]
+fn the_chick_and_the_duckling_look_out_differently() {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // Where a chip is eye ink: dark, whatever the feathers' colour.
+    let ink = |id: &str| -> Vec<bool> {
+        let model = builtin::load(id).unwrap();
+        let chip =
+            chonkgene_render::sprites::face_chip(&model, 0, gaze(id), (96, 80), threads).unwrap();
+        chip.pixels()
+            .iter()
+            .map(|p| {
+                let c = p.demultiply();
+                p.alpha() > 200
+                    && u32::from(c.red()) + u32::from(c.green()) + u32::from(c.blue()) < 200
+            })
+            .collect()
+    };
+    let (chick, duck) = (ink("chick"), ink("duck"));
+    let both = chick.iter().zip(&duck).filter(|(a, b)| **a && **b).count();
+    let either = chick.iter().zip(&duck).filter(|(a, b)| **a || **b).count();
+    assert!(either > 0);
+    // Alike, they would share most of it.
+    let share = both as f32 / either as f32;
+    assert!(share < 0.5, "their eyes overlap {:.0}%", share * 100.0);
+}
+
 #[test]
 fn pet_menu() {
     use chonkgene_render::menu::{self, Icon, Item, Model};
