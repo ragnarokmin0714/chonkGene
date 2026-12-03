@@ -447,6 +447,13 @@ struct State {
     paint: Vec<Row>,
     paint_open: Option<Row>,
     pick: (f32, f32),
+    /// The 眼神 chips drawn (by `gaze_key`), and the ones being drawn on
+    /// another thread.
+    gaze_faces: HashMap<String, Vec<Image>>,
+    gaze_job: Option<(
+        String,
+        std::sync::mpsc::Receiver<Vec<Option<tiny_skia::Pixmap>>>,
+    )>,
 }
 
 impl State {
@@ -740,34 +747,94 @@ const GAZE_CHIP: (u32, u32) = (104, 88);
 
 /// The 眼神 row for pet `p`: 「跟物種一樣」 (its species' own) first, then
 /// the five, each a picture of its own face, in its colours, wearing it.
-fn show_gazes(ui: &SettingsWindow, st: &State, p: &PetSave) {
+fn show_gazes(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
     let Some(species) = p.species() else {
         return;
     };
-    let model = colors::painted(p, &st.kinds[&species].model);
-    let coat = model.coat(&p.coat).unwrap_or(0);
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let face = |gaze| {
-        chonkgene_render::sprites::face_chip(&model, coat, gaze, GAZE_CHIP, threads)
-            .map(|mut pm| {
-                round_corners(&mut pm, 22.0);
-                image(&pm)
-            })
-            .unwrap_or_default()
-    };
-    let own = species_gaze(species);
+    let key = gaze_key(p);
+    if let Some(faces) = st.gaze_faces.get(&key) {
+        ui.set_gazes(gaze_rows(faces));
+    } else {
+        // Drawn on another thread (the fox's six took 1.5 s, the window
+        // frozen meanwhile: the click before a double-click held it up
+        // and her 常駐 never took, Roger's report of 2026-12-03); shown
+        // empty until they land (`take_gaze_faces`).
+        ui.set_gazes(gaze_rows(&[]));
+        if st.gaze_job.as_ref().is_none_or(|(k, _)| *k != key) {
+            let model = colors::painted(p, &st.kinds[&species].model);
+            let coat = model.coat(&p.coat).unwrap_or(0);
+            let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+            let threads = threads.saturating_sub(1).max(1);
+            let order: Vec<Gaze> = std::iter::once(species_gaze(species))
+                .chain(Gaze::ALL)
+                .collect();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let faces: Vec<Option<tiny_skia::Pixmap>> = order
+                    .into_iter()
+                    .map(|g| {
+                        let chip = chonkgene_render::sprites::face_chip(
+                            &model, coat, g, GAZE_CHIP, threads,
+                        );
+                        chip.map(|mut pm| {
+                            round_corners(&mut pm, 22.0);
+                            pm
+                        })
+                    })
+                    .collect();
+                let _ = tx.send(faces);
+            });
+            st.gaze_job = Some((key, rx));
+        }
+    }
+    ui.set_gaze(p.gaze.clone().into());
+}
+
+/// What a pet's 眼神 chips are drawn from: its species and its colours
+/// (its coat, the fox's own colours).
+fn gaze_key(p: &PetSave) -> String {
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}|{:?}",
+        p.species, p.coat, p.hair, p.tails, p.seal, p.spell, p.aura, p.custom
+    )
+}
+
+/// The 眼神 row: 「跟物種一樣」 (its species' own) first, then the five;
+/// `faces` the pictures in that order, or none yet.
+fn gaze_rows(faces: &[Image]) -> ModelRc<GazeRow> {
+    let face = |k: usize| faces.get(k).cloned().unwrap_or_default();
     let mut rows = vec![GazeRow {
         id: SharedString::new(),
         label: tr("跟物種一樣").into(),
-        face: face(own),
+        face: face(0),
     }];
-    rows.extend(Gaze::ALL.into_iter().map(|g| GazeRow {
+    rows.extend(Gaze::ALL.into_iter().enumerate().map(|(k, g)| GazeRow {
         id: g.name().into(),
         label: gaze_label(g).into(),
-        face: face(g),
+        face: face(k + 1),
     }));
-    ui.set_gazes(ModelRc::new(VecModel::from(rows)));
-    ui.set_gaze(p.gaze.clone().into());
+    ModelRc::new(VecModel::from(rows))
+}
+
+/// Takes in the 眼神 chips drawn on another thread, if they have landed,
+/// and shows them if they are still the picked pet's.
+fn take_gaze_faces(ui: &SettingsWindow, st: &mut State) {
+    let Some((key, rx)) = &st.gaze_job else {
+        return;
+    };
+    let Ok(faces) = rx.try_recv() else {
+        return;
+    };
+    let key = key.clone();
+    st.gaze_job = None;
+    let faces: Vec<Image> = faces
+        .iter()
+        .map(|pm| pm.as_ref().map(image).unwrap_or_default())
+        .collect();
+    st.gaze_faces.insert(key.clone(), faces);
+    if st.pet().is_some_and(|p| gaze_key(p) == key) {
+        ui.set_gazes(gaze_rows(&st.gaze_faces[&key]));
+    }
 }
 
 /// Clears the corners of `pm` outside a rounded square of radius `r` (the
@@ -1102,6 +1169,8 @@ fn setup(
         paint: Vec::new(),
         paint_open: None,
         pick: (0.0, 0.5),
+        gaze_faces: HashMap::new(),
+        gaze_job: None,
         preview: None,
     }));
 
@@ -1186,7 +1255,13 @@ fn setup(
     on!(on_select_pet, |ui, st, id: SharedString| {
         // What was typed for the pet picked before is its own.
         commit_fields(&ui, st);
-        st.selected = id.parse().ok();
+        let id = id.parse().ok();
+        // Already picked (the second click of a double-click that makes it
+        // 常駐): its page is as it was, nothing to build again.
+        if id.is_some() && id == st.selected && !ui.get_adopting() {
+            return;
+        }
+        st.selected = id;
         ui.set_adopting(false);
         show_pet(&ui, st);
     });
@@ -1567,7 +1642,9 @@ fn setup(
         let st = st.clone();
         preview_timer.start(TimerMode::Repeated, PREVIEW_TICK, move || {
             if let Some(ui) = weak.upgrade() {
-                tick_preview(&ui, &mut st.borrow_mut());
+                let mut st = st.borrow_mut();
+                take_gaze_faces(&ui, &mut st);
+                tick_preview(&ui, &mut st);
             }
         });
     }
@@ -1933,6 +2010,63 @@ mod tests {
     }
 
     /// Roger, 2026-11-19: names are dragged between 「出場中」 and
+    /// Roger, 2026-12-03: double-clicking a name to make it 常駐 lagged,
+    /// and the fox's never took. Picking a pet drew its six 眼神 chips on
+    /// the window's thread (hers took 1.5 s), so the click before the
+    /// double-click held the window up. Now her page opens at once, the
+    /// chips arrive from another thread, and a second visit draws nothing.
+    #[test]
+    fn a_pets_page_opens_at_once_and_its_gaze_chips_follow() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-gaze-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut rng = fastrand::Rng::with_seed(5);
+        let mut pets = Pets::default();
+        for (i, s) in [Species::Shiba, Species::Fox].into_iter().enumerate() {
+            pets.pets
+                .push(PetSave::adopt(i as u64 + 1, s, "", &mut rng));
+        }
+        pets.next_id = 3;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let faces = |ui: &SettingsWindow| -> Vec<u32> {
+            let rows = ui.get_gazes();
+            (0..slint::Model::row_count(&rows))
+                .map(|i| slint::Model::row_data(&rows, i).unwrap().face.size().width)
+                .collect()
+        };
+        let start = Instant::now();
+        ui.invoke_select_pet("2".into());
+        let took = start.elapsed();
+        eprintln!("the fox's page took {took:?}");
+        assert!(
+            st.borrow().gaze_job.is_some(),
+            "her chips are being drawn elsewhere"
+        );
+        assert!(faces(&ui).iter().all(|w| *w == 0), "shown empty meanwhile");
+        // They land.
+        let until = Instant::now() + Duration::from_secs(60);
+        while st.borrow().gaze_job.is_some() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+            take_gaze_faces(&ui, &mut st.borrow_mut());
+        }
+        let got = faces(&ui);
+        assert_eq!(got.len(), 6);
+        assert!(got.iter().all(|w| *w > 0), "{got:?}");
+        // Back to the Shiba (its own chips start drawing) and to her
+        // again: hers from the cache, at once.
+        ui.invoke_select_pet("1".into());
+        ui.invoke_select_pet("2".into());
+        assert!(faces(&ui).iter().all(|w| *w > 0));
+        // And her name's double-click makes her 常駐, as anyone's.
+        ui.invoke_pin_pet("2".into());
+        assert!(st.borrow().pets.pets[1].pinned, "the fox 常駐");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// 「在寵物窩休息」, a double-click makes one 常駐. Real pointer events
     /// on the window: the eighth pet, resting, dropped on the left half of
     /// the second name out goes before it, and the last one out rests in
@@ -2319,7 +2453,7 @@ mod tests {
         store::save(&data.pets(), &pets).unwrap();
 
         let ui = SettingsWindow::new().unwrap();
-        let (_st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
         ui.show().unwrap();
         let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/screens");
         std::fs::create_dir_all(&out).unwrap();
@@ -2360,6 +2494,12 @@ mod tests {
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
+            // Its 眼神 chips, drawn on another thread, in the picture.
+            let until = Instant::now() + Duration::from_secs(60);
+            while st.borrow().gaze_job.is_some() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+                take_gaze_faces(&ui, &mut st.borrow_mut());
+            }
             ui.set_tab(tab);
             ui.set_adopting(adopting);
             let everyone = if name.ends_with("-you") { "阿傑" } else { "" };
