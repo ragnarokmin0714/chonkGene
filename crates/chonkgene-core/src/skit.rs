@@ -249,7 +249,9 @@ impl Species {
     pub fn play_move(self) -> Move {
         match self {
             Species::Shiba => Move::BowZoom,
-            Species::Fold | Species::SandCat => Move::SwatTurn,
+            // The red panda's threat pose takes this over with its build's
+            // step 2 (PLAN §8).
+            Species::Fold | Species::SandCat | Species::RedPanda => Move::SwatTurn,
             Species::Munchkin => Move::RollStuck,
             Species::Chick => Move::PeckHop,
             Species::Duck => Move::QuackFlee,

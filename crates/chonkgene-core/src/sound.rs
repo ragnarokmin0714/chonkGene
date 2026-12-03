@@ -507,6 +507,10 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
         // A sand cat calls with a bark (really): a small dog's, pitched
         // well up and cut short. Until a CC0 sand cat is found.
         SandCat => Clip::ShibaBark,
+        // A red panda twitters (high, bird-like squeaks): the chick's
+        // peeps a little lower and cut short, until a CC0 red panda is
+        // found.
+        RedPanda => Clip::ChickPeep,
     };
     let cat = matches!(species, Fold | Munchkin | SandCat);
     // The Munchkin's trill a little higher than the Fold's, the tiny sand
@@ -548,6 +552,21 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                     call,
                     &[(1.65, 0.55, 1.0), (1.72, 0.5, 0.9), (1.6, 0.5, 0.85)][..n],
                     &[0.06, 0.08],
+                )
+            }
+            // A twitter: three or four quick squeaks, quieter as they go.
+            RedPanda => {
+                let n = 3 + take as usize % 2;
+                row(
+                    b,
+                    call,
+                    &[
+                        (0.86, 0.45, 1.0),
+                        (0.9, 0.4, 0.9),
+                        (0.84, 0.4, 0.82),
+                        (0.88, 0.35, 0.75),
+                    ][..n],
+                    &[0.035, 0.05, 0.04],
                 )
             }
             Chick => {
@@ -634,6 +653,7 @@ fn kind_of(s: Species) -> (Kind, f32) {
         Species::Chick => (Kind::Chirp, 1.0),
         Species::Duck => (Kind::Quack, 1.0),
         Species::SandCat => (Kind::Bark, 1.6),
+        Species::RedPanda => (Kind::Chirp, 0.85),
     }
 }
 

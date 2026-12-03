@@ -209,6 +209,19 @@ fn kit(species: &str) -> (Kit, Kit) {
             ],
             &[(TipFlick, 2), (Dream, 2)],
         ),
+        // The red panda: licking a paw, sniffing, its head on one side,
+        // shifting its weight; dozing (its face-wiping comes with its
+        // build's step 4).
+        "redpanda" => (
+            &[
+                (Lick, 5),
+                (Sniff, 3),
+                (HeadTilt, 3),
+                (TipFlick, 2),
+                (WeightShift, 3),
+            ],
+            &[(TipFlick, 1), (Dream, 3)],
+        ),
         "munchkin" => (
             &[
                 (TipFlick, 4),

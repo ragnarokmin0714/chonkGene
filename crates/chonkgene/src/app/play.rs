@@ -3709,6 +3709,8 @@ fn curiosity(species: Species, energy: f32) -> f32 {
         Species::Munchkin | Species::Fold | Species::SandCat => 0.75,
         Species::Owl => 0.8,
         Species::Fox | Species::Shiba => 0.6,
+        // Sleepy: it looks round when it is awake enough to.
+        Species::RedPanda => 0.55,
         Species::Chick | Species::Duck => 0.5,
     };
     (base + 0.3 * (energy - 0.5)).clamp(0.2, 0.95)

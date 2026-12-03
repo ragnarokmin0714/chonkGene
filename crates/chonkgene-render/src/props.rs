@@ -2657,7 +2657,8 @@ impl Build {
             "shiba" => Build::Dog,
             "fox" => Build::Fox,
             "munchkin" => Build::Cat { short: true },
-            "fold" | "sandcat" => Build::Cat { short: false },
+            // Held as a cat is (a red panda is about the size of one).
+            "fold" | "sandcat" | "redpanda" => Build::Cat { short: false },
             _ => Build::Bird,
         }
     }

@@ -38,6 +38,7 @@ pub mod builtin {
             // Drawn on all fours only (the skinned-mesh pets).
             "fox" => include_str!("../../../assets/species/fox/quad.ron"),
             "sandcat" => include_str!("../../../assets/species/sandcat/quad.ron"),
+            "redpanda" => include_str!("../../../assets/species/redpanda/quad.ron"),
             _ => return None,
         })
     }

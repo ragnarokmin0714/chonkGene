@@ -5,7 +5,7 @@
 //! it (lines in bubbles, expressions, actions, sounds).
 
 use crate::anim::Expression;
-use crate::species::{BottomPat, ChinScratch, Fondness, Grumpiness, Species, in_hours};
+use crate::species::{BottomPat, ChinScratch, Fondness, Grumpiness, Species, Treat, in_hours};
 use crate::tickle::{Reaction, Tickle};
 use crate::{Personality, Zone};
 
@@ -127,6 +127,11 @@ pub enum Line {
     /// Buried in the beach's sand up to its neck, grinning at you (the
     /// Shiba, Roger's twentieth pass, item 5).
     Buried,
+    /// Eating its favourite snack, in bliss (the red panda's grapes; PLAN
+    /// §8, its three snacks).
+    EatFave,
+    /// Offered its favourite again the same day: tomorrow.
+    FaveTomorrow,
     /// Going to rest in 寵物窩, another taking its place (換班, 輪班).
     ToDen,
     /// Just told what to call you (「牠怎麼叫你」 changed in the settings):
@@ -136,7 +141,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 64] = [
+    pub const ALL: [Line; 66] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -199,6 +204,8 @@ impl Line {
         Line::Cradled,
         Line::CradleMelt,
         Line::Buried,
+        Line::EatFave,
+        Line::FaveTomorrow,
         Line::ToDen,
         Line::CalledYou,
     ];
@@ -260,6 +267,8 @@ impl Line {
             Line::Splash => "splash",
             Line::Splashed => "splashed",
             Line::Buried => "buried",
+            Line::EatFave => "eat_fave",
+            Line::FaveTomorrow => "fave_tomorrow",
             Line::PatLove => "pat_love",
             Line::Dislike => "dislike",
             Line::Trap => "trap",
@@ -278,6 +287,8 @@ impl Line {
         match self {
             Line::Trap => Some(Species::Munchkin),
             Line::Buried => Some(Species::Shiba),
+            // Only a pet with a favourite among its snacks says these.
+            Line::EatFave | Line::FaveTomorrow => Some(Species::RedPanda),
             _ => None,
         }
     }
@@ -382,6 +393,8 @@ pub struct Mind {
     pub affinity: Affinity,
     snack_day: i64,
     snacks: u8,
+    /// The day it last had its favourite snack (one a day).
+    fave_day: i64,
     tickle: Tickle,
     sleep: Option<Sleep>,
     grudge_until: Option<f64>,
@@ -399,6 +412,7 @@ impl Mind {
             affinity,
             snack_day: i64::MIN,
             snacks: 0,
+            fave_day: i64::MIN,
             tickle: Tickle::default(),
             sleep: None,
             grudge_until: None,
@@ -656,13 +670,24 @@ impl Mind {
         out
     }
 
+    /// A snack it likes (every pet's one snack; see [`Self::feed_treat`]).
     pub fn feed(&mut self, w: &World) -> Out {
+        self.feed_treat(w, Treat::Liked)
+    }
+
+    /// A snack of its own, pleasing it as much as it likes that one (PLAN
+    /// §8, the red panda's three): everyday food a little, a liked snack
+    /// as one always did, its favourite the most and in bliss, once a day.
+    pub fn feed_treat(&mut self, w: &World, treat: Treat) -> Out {
         self.last_touch = w.now;
         if self.sleep.is_some() {
             return Out::say(Line::TurnOver);
         }
         if self.snacks_left(w.day) == 0 {
             return Out::say(Line::Full);
+        }
+        if treat == Treat::Favourite && self.fave_day == w.day {
+            return Out::say(Line::FaveTomorrow);
         }
         if w.day != self.snack_day {
             self.snack_day = w.day;
@@ -673,9 +698,23 @@ impl Mind {
         if let Some(until) = &mut self.grudge_until {
             *until = until.min(w.now + 3.0);
         }
-        let mut out = Out::say(Line::Eat).with(Expression::Happy);
-        self.gain(&mut out, 25, w.day);
+        let (line, gain) = match treat {
+            Treat::Everyday => (Line::Eat, 12),
+            Treat::Liked => (Line::Eat, 25),
+            Treat::Favourite => (Line::EatFave, 40),
+        };
+        let mut out = Out::say(line).with(Expression::Happy);
+        if treat == Treat::Favourite {
+            self.fave_day = w.day;
+            out.bliss = true;
+        }
+        self.gain(&mut out, gain, w.day);
         out
+    }
+
+    /// Whether its favourite snack is still to come today.
+    pub fn fave_left(&self, day: i64) -> bool {
+        self.fave_day != day
     }
 
     pub fn put_to_sleep(&mut self, w: &World, rng: &mut fastrand::Rng) -> Out {
@@ -1047,6 +1086,52 @@ mod tests {
             ..world(14.0)
         };
         assert_eq!(m.feed(&tomorrow).line, Some(Line::Eat));
+    }
+
+    /// The red panda's three snacks (PLAN §8): bamboo leaves please it a
+    /// little, an apple as any snack, grapes most of all and in bliss, and
+    /// only one bunch a day (asked again, it says tomorrow and keeps its
+    /// snacks for later).
+    #[test]
+    fn a_favourite_snack_pleases_most_and_comes_once_a_day() {
+        let gained = |treat| {
+            let mut m = mind();
+            let before = m.affinity.total();
+            let out = m.feed_treat(&world(1.0), treat);
+            (m.affinity.total() - before, out)
+        };
+        let (leaves, everyday) = gained(Treat::Everyday);
+        let (apple, liked) = gained(Treat::Liked);
+        let (grapes, fave) = gained(Treat::Favourite);
+        assert!(
+            leaves < apple && apple < grapes,
+            "{leaves} {apple} {grapes}"
+        );
+        assert_eq!(everyday.line, Some(Line::Eat));
+        assert_eq!(liked.line, Some(Line::Eat));
+        assert_eq!(fave.line, Some(Line::EatFave));
+        assert!(fave.bliss && !liked.bliss && !everyday.bliss);
+        // One bunch a day.
+        let mut m = mind();
+        m.feed_treat(&world(1.0), Treat::Favourite);
+        assert!(!m.fave_left(100));
+        let left = m.snacks_left(100);
+        let again = m.feed_treat(&world(2.0), Treat::Favourite);
+        assert_eq!(again.line, Some(Line::FaveTomorrow));
+        assert_eq!(m.snacks_left(100), left, "a refused snack is not eaten");
+        assert_eq!(
+            m.feed_treat(&world(3.0), Treat::Liked).line,
+            Some(Line::Eat)
+        );
+        let tomorrow = World {
+            day: 101,
+            ..world(4.0)
+        };
+        assert!(m.fave_left(101));
+        assert_eq!(
+            m.feed_treat(&tomorrow, Treat::Favourite).line,
+            Some(Line::EatFave)
+        );
     }
 
     #[test]

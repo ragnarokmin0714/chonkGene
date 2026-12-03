@@ -68,7 +68,7 @@ impl Affine {
 }
 
 /// Four-legged models for the spike, by species id.
-pub const QUAD_SPECIES: [&str; 5] = ["shiba", "fox", "munchkin", "fold", "sandcat"];
+pub const QUAD_SPECIES: [&str; 6] = ["shiba", "fox", "munchkin", "fold", "sandcat", "redpanda"];
 
 /// How far a sand cat's ears flatten when it is cross or shy, degrees: out
 /// to the side (on top of their set, already wide) and back.
@@ -161,6 +161,7 @@ pub fn quad(id: &str) -> Result<(Model, Skeleton), String> {
         "munchkin" => include_str!("../../../assets/species/munchkin/quad.ron"),
         "fold" => include_str!("../../../assets/species/fold/quad.ron"),
         "sandcat" => include_str!("../../../assets/species/sandcat/quad.ron"),
+        "redpanda" => include_str!("../../../assets/species/redpanda/quad.ron"),
         _ => return Err(format!("no four-legged model {id:?}")),
     };
     let model = Model::parse(src, builtin::POSES).map_err(|e| e.to_string())?;
@@ -351,6 +352,9 @@ impl SleepPose {
             "fold" => [2, 4, 1, 1],
             // Curled up in its hole, or flat out on its side in the heat.
             "sandcat" => [2, 4, 2, 0],
+            // Curled up, its tail round it (round its face: its build's
+            // step 3); now and then chin down on its paws.
+            "redpanda" => [1, 5, 1, 0],
             _ => [1, 0, 0, 0],
         }
     }
@@ -1340,7 +1344,8 @@ impl Walk {
         self.ear_k = if id == "fold" { 0.45 } else { 1.0 };
         self.ears_flat = id == "sandcat";
         self.tail_style = match id {
-            "fold" | "munchkin" | "sandcat" => TailStyle::Curl,
+            // The red panda's long tail sways slowly, as a cat's.
+            "fold" | "munchkin" | "sandcat" | "redpanda" => TailStyle::Curl,
             "fox" => TailStyle::Ripple,
             _ => TailStyle::Wag,
         };

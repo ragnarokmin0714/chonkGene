@@ -16,7 +16,7 @@ use chonkgene_core::play::{Command as Ask, Scene, Thing};
 use chonkgene_core::shake::ShakeDetector;
 use chonkgene_core::skit::{Actor, Awe, Cmd, Director, Spell};
 use chonkgene_core::sound::{Class, Sound, TAKES};
-use chonkgene_core::species::{Fondness, Grumpiness, Play, Species};
+use chonkgene_core::species::{Fondness, Grumpiness, Play, Snack, Species, Treat};
 use chonkgene_core::terrain::{Terrain, Win};
 use chonkgene_platform::tray::{Tray, TrayCommand};
 use chonkgene_platform::{Presenter, Shared, autostart, hotkey};
@@ -384,12 +384,19 @@ enum Page {
     /// the things for them all: the grass stalk, a ball, a frisbee,
     /// catnip, the spotlight.
     Toys,
+    /// Which snack (餵零食…), for a pet with more than one (the red
+    /// panda's three; PLAN §8).
+    Snacks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
     Pat,
     Feed,
+    /// 餵零食…: its snacks to pick from.
+    Snacks,
+    /// One of its snacks, by its place in [`Species::snacks`].
+    FeedWith(u8),
     Edit,
     Sleep,
     Wake,
@@ -1868,6 +1875,8 @@ impl App {
         MenuFacts {
             asleep: p.mind.asleep(),
             snacks: p.mind.snacks_left(world.day),
+            kinds: p.species.snacks(),
+            fave_left: p.mind.fave_left(world.day),
             fox: p.species == Species::Fox,
             morph: morphs(p.species).then_some(p.save.human),
             others: self
@@ -1980,12 +1989,18 @@ impl App {
         let now = Instant::now();
         let world = self.world(now);
         match action {
-            Action::Commands | Action::Back | Action::HugWho | Action::Toys | Action::HugHow => {
+            Action::Commands
+            | Action::Back
+            | Action::HugWho
+            | Action::Toys
+            | Action::HugHow
+            | Action::Snacks => {
                 let page = match action {
                     Action::Commands => Page::Commands,
                     Action::HugWho => Page::HugWho,
                     Action::HugHow => Page::HugHow,
                     Action::Toys => Page::Toys,
+                    Action::Snacks => Page::Snacks,
                     _ => Page::Main,
                 };
                 if let Some(i) = self.pets.iter().position(|p| p.save.id == pet) {
@@ -2179,6 +2194,10 @@ impl App {
                 return;
             }
             Action::Feed => p.mind.feed(&world),
+            Action::FeedWith(i) => {
+                let treat = p.species.snacks().get(usize::from(i)).map(|s| s.treat);
+                p.mind.feed_treat(&world, treat.unwrap_or(Treat::Liked))
+            }
             Action::Sleep => {
                 let mut rng = p.rng.clone();
                 let out = p.mind.put_to_sleep(&world, &mut rng);
@@ -2294,6 +2313,10 @@ struct MenuFacts {
     asleep: bool,
     /// Snacks left today.
     snacks: u8,
+    /// Its snacks (one, or the red panda's three), and whether its
+    /// favourite is still to come today.
+    kinds: &'static [Snack],
+    fave_left: bool,
     fox: bool,
     /// She can change form here (the fox, on a real GPU): whether she is in
     /// her human form now.
@@ -2361,7 +2384,13 @@ fn menu_page(page: Page, f: &MenuFacts) -> (Vec<Item>, Vec<Action>) {
                 r.add(tr("抱抱…"), Icon::Hug, Action::HugHow);
             }
             r.add(tr("摸摸頭"), Icon::Heart, Action::Pat);
-            r.add(tr("餵零食"), Icon::Snack, Action::Feed).hint = Some(if f.snacks > 0 {
+            // One snack: fed at once; more: picked on their own page.
+            let (label, feed) = if f.kinds.len() > 1 {
+                (tr("餵零食…"), Action::Snacks)
+            } else {
+                (tr("餵零食"), Action::Feed)
+            };
+            r.add(label, Icon::Snack, feed).hint = Some(if f.snacks > 0 {
                 trf("還有 {snacks} 份", &[("snacks", &f.snacks.to_string())])
             } else {
                 tr("吃飽了").into()
@@ -2418,6 +2447,20 @@ fn menu_page(page: Page, f: &MenuFacts) -> (Vec<Item>, Vec<Action>) {
                         .into(),
                     );
                 }
+            }
+            r.back(Action::Back);
+        }
+        Page::Snacks => {
+            // Each with how much it likes it; its favourite once a day.
+            for (i, snack) in f.kinds.iter().enumerate() {
+                let hint = match snack.treat {
+                    Treat::Everyday => tr("每天吃的"),
+                    Treat::Liked => tr("喜歡"),
+                    Treat::Favourite if f.fave_left => tr("最愛・一天一顆"),
+                    Treat::Favourite => tr("明天再吃"),
+                };
+                let item = r.add(tr(snack.name), Icon::Snack, Action::FeedWith(i as u8));
+                item.hint = Some(hint.into());
             }
             r.back(Action::Back);
         }
@@ -5290,6 +5333,8 @@ mod tests {
         MenuFacts {
             asleep,
             snacks: 2,
+            kinds: Species::Shiba.snacks(),
+            fave_left: true,
             fox,
             morph: None,
             others: vec![(2, "芋圓".into())],
@@ -5517,6 +5562,45 @@ mod tests {
         let in_one = facts(false, false, SceneRows::In(Scene::Bone, false));
         let (_, actions) = menu_page(Page::Toys, &in_one);
         assert_eq!(actions[..2], [Action::Hide, Action::EndScene]);
+    }
+
+    /// The red panda's three snacks (PLAN §8): 餵零食… opens them, each
+    /// with how much it likes it, its favourite a day at a time; a pet with
+    /// one snack is fed at once, as before.
+    #[test]
+    fn a_pet_with_three_snacks_picks_from_them() {
+        let shiba = facts(false, false, free());
+        let (_, actions) = menu_page(Page::Main, &shiba);
+        assert!(actions.contains(&Action::Feed) && !actions.contains(&Action::Snacks));
+        let panda = MenuFacts {
+            kinds: Species::RedPanda.snacks(),
+            ..facts(false, false, free())
+        };
+        let (items, actions) = menu_page(Page::Main, &panda);
+        let i = actions
+            .iter()
+            .position(|a| *a == Action::Snacks)
+            .expect("餵零食…");
+        assert_eq!(items[i].label, tr("餵零食…"));
+        let (items, actions) = menu_page(Page::Snacks, &panda);
+        assert_eq!(
+            actions,
+            [
+                Action::FeedWith(0),
+                Action::FeedWith(1),
+                Action::FeedWith(2),
+                Action::Back
+            ]
+        );
+        let labels: Vec<&str> = items[..3].iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels, [tr("竹葉"), tr("蘋果"), tr("葡萄")]);
+        assert_eq!(items[2].hint.as_deref(), Some(tr("最愛・一天一顆")));
+        let had_grapes = MenuFacts {
+            fave_left: false,
+            ..panda
+        };
+        let (items, _) = menu_page(Page::Snacks, &had_grapes);
+        assert_eq!(items[2].hint.as_deref(), Some(tr("明天再吃")));
     }
 
     #[test]

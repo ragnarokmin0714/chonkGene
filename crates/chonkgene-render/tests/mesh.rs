@@ -2065,7 +2065,7 @@ fn every_species_fidgets_its_own_way() {
         }
         let want: &[Tongue] = match *id {
             "shiba" => &[Tongue::Pant],
-            "munchkin" | "fold" | "fox" | "sandcat" => &[Tongue::Blep],
+            "munchkin" | "fold" | "fox" | "sandcat" | "redpanda" => &[Tongue::Blep],
             _ => &[],
         };
         assert_eq!(tongues, want, "{id}");

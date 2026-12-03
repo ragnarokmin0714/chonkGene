@@ -1,0 +1,188 @@
+// Red panda (小貓熊) on all fours, for the skinned mesh (PLAN §8 "New
+// species", planned 2026-12-03), after the top-left animal of Roger's
+// concept sheet: a round head with big white-rimmed ears; a white mask
+// (muzzle and chin, cheek patches, a spot over each eye) and a dark
+// red-brown tear mark from under each eye to the mouth; rusty red over the
+// head and back, dark brown legs, chest and belly; a long, very thick
+// ringed tail. The body lies along z (+z is forward), the head sits on the
+// front of the chest, each leg has its own bone.
+// The tail comes from gen_tail.py: change it there and paste the output
+// back in (python3 gen_tail.py | python3 ../splice.py quad.ron).
+(
+    species: "redpanda",
+    // Its long tail, held out behind, needs more room than the usual
+    // picture (4.5 x 3.3).
+    canvas: Some((5.0, 3.6)),
+    slots: ["fur", "light", "dark", "ring", "tip", "tear", "ear", "eye", "ink", "nose", "blush"],
+    coats: [
+        // 楓紅, the sheet's.
+        (name: "maple", colors: {
+            "fur": "#D2692F", "light": "#FFF6EE", "dark": "#3A211A", "ring": "#EDB27A",
+            "tip": "#7A321A", "tear": "#8A3A1E", "ear": "#4A2A20", "eye": "#5A3426",
+            "ink": "#2A1A16", "nose": "#2A2424", "blush": "#FF9AA6",
+        }),
+        // 栗褐: deeper red, sharper rings (the Chinese red panda).
+        (name: "chestnut", colors: {
+            "fur": "#B44A22", "light": "#FFF3EA", "dark": "#2A1612", "ring": "#D98E55",
+            "tip": "#5E2412", "tear": "#6E2A14", "ear": "#3E2219", "eye": "#4A2C22",
+            "ink": "#241612", "nose": "#241E1E", "blush": "#FF9AA6",
+        }),
+        // 淡金: a light, golden one.
+        (name: "pale", colors: {
+            "fur": "#E08E4E", "light": "#FFF8F0", "dark": "#5A3828", "ring": "#F4CC98",
+            "tip": "#9A4E2A", "tear": "#A65A34", "ear": "#5A3A2C", "eye": "#6A4430",
+            "ink": "#2E1E18", "nose": "#2E2828", "blush": "#FF9AA6",
+        }),
+    ],
+    pivots: {
+        "body": (0, -0.34, 0.2),
+        "hips": (0, -0.34, -0.15),
+        "ear_l": (0.66, 0.66, 0.84),
+        "ear_r": (-0.66, 0.66, 0.84),
+        "head": (0, -0.03, 0.75),
+        "leg_fl": (0.3, -0.56, 0.5),
+        "leg_fr": (-0.3, -0.56, 0.5),
+        "leg_bl": (0.3, -0.56, -0.6),
+        "leg_br": (-0.3, -0.56, -0.6),
+        "tail": (0, -0.25, -0.95),
+        "tail_2": (0, -0.291, -1.073),
+        "tail_3": (0, -0.317, -1.201),
+        "tail_4": (0, -0.327, -1.33),
+        "tail_5": (0, -0.322, -1.46),
+        "tail_6": (0, -0.3, -1.588),
+        "tail_7": (0, -0.263, -1.713),
+        "tail_8": (0, -0.211, -1.832),
+        "tail_9": (0, -0.146, -1.944),
+        "tail_tip": (0, -0.066, -2.047),
+    },
+    parents: {
+        "head": "body",
+        "ear_l": "head",
+        "ear_r": "head",
+        "hips": "body",
+        "leg_fl": "body",
+        "leg_fr": "body",
+        "leg_bl": "hips",
+        "leg_br": "hips",
+        "tail": "hips",
+        "tail_2": "tail",
+        "tail_3": "tail_2",
+        "tail_4": "tail_3",
+        "tail_5": "tail_4",
+        "tail_6": "tail_5",
+        "tail_7": "tail_6",
+        "tail_8": "tail_7",
+        "tail_9": "tail_8",
+        "tail_tip": "tail_9",
+    },
+    jiggles: [
+        (name: "belly", parent: "body", at: (0, -0.56, 0), radius: 0.6, share: 0.85),
+        (name: "butt", parent: "hips", at: (0, -0.27, -1.02), radius: 0.5, share: 0.8),
+        (name: "chin", parent: "head", at: (0, -0.12, 1.4), radius: 0.5, share: 0.8),
+    ],
+    parts: [
+        // Rust over the back, dark underneath: the chest and belly dark,
+        // the dark coming up over the shoulders into the front legs.
+        (name: "chest", bone: "body", shape: Ellipsoid((0.6, 0.47, 0.64)), at: (0, -0.33, 0.32),
+            color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [
+                (at: (0, -0.42, 0.25), radii: (0.8, 0.5, 0.75), color: "dark", soft: 0.3, zone: Some("belly")),
+                (at: (0.42, -0.25, 0.42), radii: (0.3, 0.45, 0.3), color: "dark", soft: 0.4, mirror: true),
+            ]),
+        (name: "rump", bone: "hips", shape: Ellipsoid((0.6, 0.47, 0.6)), at: (0, -0.35, -0.48),
+            blend: 0.35, color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [
+                (at: (0, -0.45, 0.1), radii: (0.8, 0.45, 0.75), color: "dark", soft: 0.3, zone: Some("belly")),
+                (at: (0.42, -0.3, -0.3), radii: (0.3, 0.42, 0.32), color: "dark", soft: 0.4, mirror: true),
+            ]),
+        (name: "belly", bone: "body", shape: Ellipsoid((0.56, 0.3, 0.75)), at: (0, -0.52, -0.06),
+            blend: 0.3, color: "dark", chonk: 1.0, zone: "belly"),
+        // A round head, a little taller than the sand cat's broad flat one.
+        (name: "head", bone: "head", shape: Ellipsoid((0.9, 0.72, 0.74)), at: (0, 0.38, 0.95),
+            blend: 0.2, color: "fur", zone: "head",
+            marks: [
+                // The white mask: muzzle and chin, the cheek patches, a
+                // spot over each eye.
+                (at: (0, -0.4, 0.46), radii: (0.5, 0.36, 0.5), color: "light", soft: 0.3),
+                (at: (0.52, -0.12, 0.45), radii: (0.3, 0.25, 0.32), color: "light", soft: 0.3, zone: Some("cheek"), mirror: true),
+                (at: (0.27, 0.3, 0.6), radii: (0.13, 0.08, 0.3), color: "light", soft: 0.35, mirror: true),
+                // The tear marks: from under each eye down to the mouth,
+                // between the cheek patch and the muzzle.
+                (at: (0.28, -0.22, 0.6), radii: (0.075, 0.24, 0.3), color: "tear", soft: 0.4, mirror: true),
+            ]),
+        (name: "muzzle", bone: "head", shape: Ellipsoid((0.27, 0.17, 0.18)), at: (0, 0.18, 1.6),
+            blend: 0.14, color: "light", zone: "head"),
+        // Big rounded ears, white rims and fronts, dark inside, rust behind.
+        (name: "ear_l", bone: "ear_l", shape: Cone(r1: 0.3, r2: 0.1, h: 0.42, flat: 2.0), at: (0.6, 0.76, 0.82),
+            rot: (-6, 0, -32), blend: 0.1, color: "light", zone: "head",
+            marks: [
+                (at: (0, 0.17, 0.09), radii: (0.15, 0.2, 0.08), color: "ear", soft: 0.35),
+                (at: (0, 0.16, -0.12), radii: (0.32, 0.3, 0.12), color: "fur", soft: 0.4),
+            ]),
+        (name: "ear_r", bone: "ear_r", shape: Cone(r1: 0.3, r2: 0.1, h: 0.42, flat: 2.0), at: (-0.6, 0.76, 0.82),
+            rot: (-6, 0, 32), blend: 0.1, color: "light", zone: "head",
+            marks: [
+                (at: (0, 0.17, 0.09), radii: (0.15, 0.2, 0.08), color: "ear", soft: 0.35),
+                (at: (0, 0.16, -0.12), radii: (0.32, 0.3, 0.12), color: "fur", soft: 0.4),
+            ]),
+        // Dark legs on dark furry paws.
+        (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.38, 0.02), r: 0.16), at: (0.3, -0.56, 0.5),
+            blend: 0.12, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "leg_fr", bone: "leg_fr", shape: Capsule(to: (0, -0.38, 0.02), r: 0.16), at: (-0.3, -0.56, 0.5),
+            blend: 0.12, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "leg_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.38, 0.04), r: 0.16), at: (0.3, -0.56, -0.6),
+            blend: 0.12, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "leg_br", bone: "leg_br", shape: Capsule(to: (0, -0.38, 0.04), r: 0.16), at: (-0.3, -0.56, -0.6),
+            blend: 0.12, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "paw_fl", bone: "leg_fl", shape: Ellipsoid((0.18, 0.1, 0.2)), at: (0.3, -1.0, 0.53),
+            blend: 0.08, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "paw_fr", bone: "leg_fr", shape: Ellipsoid((0.18, 0.1, 0.2)), at: (-0.3, -1.0, 0.53),
+            blend: 0.08, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "paw_bl", bone: "leg_bl", shape: Ellipsoid((0.18, 0.1, 0.2)), at: (0.3, -1.0, -0.57),
+            blend: 0.08, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "paw_br", bone: "leg_br", shape: Ellipsoid((0.18, 0.1, 0.2)), at: (-0.3, -1.0, -0.57),
+            blend: 0.08, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "tail", bone: "tail", shape: Cone(r1: 0.2, r2: 0.25, h: 0.130), at: (0, -0.25, -0.95),
+            rot: (-108.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, 0.130, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25)]),
+        (name: "tail_2", bone: "tail_2", shape: Cone(r1: 0.25, r2: 0.27, h: 0.130), at: (0, -0.291, -1.073),
+            rot: (-101.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, 0.000, 0), radii: (1.0, 0.097, 1.0), color: "ring", soft: 0.25), (at: (0, 0.260, 0), radii: (1.0, 0.097, 1.0), color: "ring", soft: 0.25)]),
+        (name: "tail_3", bone: "tail_3", shape: Cone(r1: 0.27, r2: 0.28, h: 0.130), at: (0, -0.317, -1.201),
+            rot: (-94.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, -0.130, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25), (at: (0, 0.130, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25)]),
+        (name: "tail_4", bone: "tail_4", shape: Cone(r1: 0.28, r2: 0.28, h: 0.130), at: (0, -0.327, -1.33),
+            rot: (-87.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, 0.000, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25), (at: (0, 0.260, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25)]),
+        (name: "tail_5", bone: "tail_5", shape: Cone(r1: 0.28, r2: 0.27, h: 0.130), at: (0, -0.322, -1.46),
+            rot: (-80.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, -0.130, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25), (at: (0, 0.130, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25)]),
+        (name: "tail_6", bone: "tail_6", shape: Cone(r1: 0.27, r2: 0.26, h: 0.130), at: (0, -0.3, -1.588),
+            rot: (-73.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, 0.000, 0), radii: (1.0, 0.097, 1.0), color: "ring", soft: 0.25), (at: (0, 0.260, 0), radii: (1.0, 0.097, 1.0), color: "ring", soft: 0.25)]),
+        (name: "tail_7", bone: "tail_7", shape: Cone(r1: 0.26, r2: 0.25, h: 0.130), at: (0, -0.263, -1.713),
+            rot: (-66.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, -0.130, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25), (at: (0, 0.130, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25)]),
+        (name: "tail_8", bone: "tail_8", shape: Cone(r1: 0.25, r2: 0.23, h: 0.130), at: (0, -0.211, -1.832),
+            rot: (-59.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, 0.000, 0), radii: (1.0, 0.098, 1.0), color: "ring", soft: 0.25)]),
+        (name: "tail_9", bone: "tail_9", shape: Cone(r1: 0.23, r2: 0.2, h: 0.130), at: (0, -0.146, -1.944),
+            rot: (-52.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, -0.130, 0), radii: (1.0, 0.097, 1.0), color: "ring", soft: 0.25)]),
+        (name: "tail_tip", bone: "tail_tip", shape: Cone(r1: 0.2, r2: 0.16, h: 0.130), at: (0, -0.066, -2.047),
+            rot: (-45.5, 0, 0), blend: 0.1, color: "fur", zone: "bottom",
+            marks: [(at: (0, 0.130, 0), radii: (0.4, 0.460, 0.4), color: "tip", soft: 0.25)]),
+        (name: "nose", bone: "head", shape: Ellipsoid((0.07, 0.048, 0.045)), at: (0, 0.3, 1.74),
+            blend: 0.02, color: "nose", gloss: 0.6, fuzz: 0.0, zone: "head"),
+    ],
+    face: (
+        on: "head",
+        mouth_on: Some("muzzle"),
+        nose: (0.14, -0.22, 0.9),
+        ink: "ink",
+        // Big round dark eyes (the sheet's): 無辜, its own gaze.
+        eye: (at: (0.33, 0.0), r: (0.16, 0.17), iris: Some(("eye", 0.62))),
+        blush: (at: (0.52, -0.2), r: (0.1, 0.06), color: "blush"),
+        whiskers: true,
+    ),
+)

@@ -16,6 +16,9 @@ pub enum Species {
     /// The sand cat (沙漠貓), the first of the new species (PLAN §8 "New
     /// species"): tiny and fierce-looking, up at night.
     SandCat,
+    /// The red panda (小貓熊, PLAN §8 "New species", planned 2026-12-03):
+    /// a sleepy tree-dweller with a ringed tail, fierce over nothing.
+    RedPanda,
 }
 
 /// How a species goes after a toy (see [`Species::plays_like`]).
@@ -102,6 +105,33 @@ pub enum ChinScratch {
     Bliss,
 }
 
+/// How much a pet likes a snack (PLAN §8, the red panda's three, Roger:
+/// 「都可以留，但吃了開心程度不一樣」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Treat {
+    /// What it eats every day: pleased, a little 親密度.
+    Everyday,
+    /// A snack it likes, as every pet's one snack always was.
+    Liked,
+    /// Its favourite: in bliss, the most 親密度, once a day.
+    Favourite,
+}
+
+/// One of a species' snacks: its name as the code writes it (translated
+/// where shown) and how much it is liked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Snack {
+    pub name: &'static str,
+    pub treat: Treat,
+}
+
+const fn liked(name: &'static str) -> Snack {
+    Snack {
+        name,
+        treat: Treat::Liked,
+    }
+}
+
 /// How much a species likes a hand on a zone (PLAN §8, Roger's sixteenth
 /// pass, item 4: 「摸動物不同部位時，會有其他反應」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -134,6 +164,9 @@ impl Species {
             Species::Fox => [Love, Yes, Yes, Ok, No, Ok, Love],
             // Wild at heart: cheeks and chin, yes; the belly is a trap.
             Species::SandCat => [Yes, Love, Love, No, No, Ok, No],
+            // Cheeks and chin, yes; the belly is where it rears up; its
+            // tail is its pride, hands off.
+            Species::RedPanda => [Yes, Love, Love, No, No, Ok, No],
         };
         row[match zone {
             Head => 0,
@@ -157,6 +190,9 @@ impl Species {
             Species::Duck => BottomPat::HopAway,
             Species::Owl => BottomPat::LookRound,
             Species::Fox => BottomPat::Swat,
+            // Patted from behind, it looks round over its shoulder and
+            // stares, as the owl does.
+            Species::RedPanda => BottomPat::LookRound,
         }
     }
 
@@ -172,6 +208,8 @@ impl Species {
             Species::Duck => ChinScratch::Nibble,
             Species::Fox => ChinScratch::Hook,
             Species::SandCat => ChinScratch::Bliss,
+            // The chin up, eyes half shut, the head following the finger.
+            Species::RedPanda => ChinScratch::Knuckles,
         }
     }
 
@@ -181,7 +219,7 @@ impl Species {
         (self == Species::Munchkin).then_some(3.0)
     }
 
-    pub const ALL: [Species; 8] = [
+    pub const ALL: [Species; 9] = [
         Species::Shiba,
         Species::Munchkin,
         Species::Fold,
@@ -190,6 +228,7 @@ impl Species {
         Species::Duck,
         Species::Fox,
         Species::SandCat,
+        Species::RedPanda,
     ];
 
     /// Stable id used in rigs, saves and line tables.
@@ -203,6 +242,7 @@ impl Species {
             Species::Duck => "duck",
             Species::Fox => "fox",
             Species::SandCat => "sandcat",
+            Species::RedPanda => "redpanda",
         }
     }
 
@@ -215,6 +255,8 @@ impl Species {
     pub fn waddle(self) -> f32 {
         match self {
             Species::Shiba | Species::Fold | Species::Fox | Species::SandCat => 0.35,
+            // A bear-like amble.
+            Species::RedPanda => 0.5,
             Species::Munchkin => 0.55,
             Species::Owl => 0.7,
             Species::Chick | Species::Duck => 1.0,
@@ -228,7 +270,7 @@ impl Species {
     /// the Fold 睏睏, the owl's stare 厭世.
     pub fn gaze(self) -> &'static str {
         match self {
-            Species::Chick | Species::Munchkin | Species::SandCat => "innocent",
+            Species::Chick | Species::Munchkin | Species::SandCat | Species::RedPanda => "innocent",
             Species::Duck | Species::Owl => "jaded",
             Species::Fox => "sly",
             Species::Shiba => "dopey",
@@ -251,6 +293,7 @@ impl Species {
         match self {
             Species::Munchkin | Species::Fold | Species::SandCat => 1.0,
             Species::Fox => 0.9,
+            Species::RedPanda => 0.6,
             Species::Shiba => 0.8,
             Species::Chick | Species::Duck => 0.5,
             Species::Owl => 0.0,
@@ -263,7 +306,7 @@ impl Species {
     pub fn plays_like(self) -> Play {
         match self {
             Species::Munchkin | Species::Fold | Species::SandCat => Play::Stalk,
-            Species::Shiba | Species::Fox => Play::Pounce,
+            Species::Shiba | Species::Fox | Species::RedPanda => Play::Pounce,
             Species::Chick | Species::Duck | Species::Owl => Play::Peck,
         }
     }
@@ -292,6 +335,18 @@ impl Species {
                 (Act::Wave, 6),
                 (Act::Scratch, 14),
                 (Act::Groom, 24),
+                (Act::Shake, 6),
+            ],
+            // The red panda washes its face with its paws more than anyone,
+            // glances about from its tree, and dozes off (yawns).
+            Species::RedPanda => &[
+                (Act::LookLeft, 14),
+                (Act::LookRight, 14),
+                (Act::Stretch, 10),
+                (Act::Yawn, 14),
+                (Act::Wave, 6),
+                (Act::Groom, 28),
+                (Act::Sniff, 8),
                 (Act::Shake, 6),
             ],
             // The sand cat digs (it naps in a hole in the sand) and keeps
@@ -380,6 +435,14 @@ impl Species {
                 (Act::Wave, 12),
                 (Act::Groom, 10),
             ],
+            // Pleased, it waves a paw at you (the sheet's) and bounces.
+            Species::RedPanda => &[
+                (Act::Wave, 30),
+                (Act::Bounce, 20),
+                (Act::Wiggle, 16),
+                (Act::Groom, 12),
+                (Act::Stretch, 8),
+            ],
             Species::SandCat => &[
                 (Act::Knead, 26),
                 (Act::Bounce, 22),
@@ -427,6 +490,7 @@ impl Species {
             Species::Duck => tr("小鴨"),
             Species::Fox => tr("九尾狐"),
             Species::SandCat => tr("沙漠貓"),
+            Species::RedPanda => tr("小貓熊"),
         }
     }
 
@@ -448,6 +512,7 @@ impl Species {
             Species::Duck => mark("湯圓"),
             Species::Fox => mark("藻藻"),
             Species::SandCat => mark("沙琪瑪"),
+            Species::RedPanda => mark("楓糖"),
         }
     }
 
@@ -481,6 +546,8 @@ impl Species {
             Species::Fox => mark("小主人"),
             // A tiny tough guy to something its size: you are huge.
             Species::SandCat => mark("大個子"),
+            // You are its tree.
+            Species::RedPanda => mark("大樹"),
         }
     }
 
@@ -496,6 +563,8 @@ impl Species {
             Species::Fox => (0.6, 0.4, 0.7),
             // Not ticklish, short-fused, full of beans (at night).
             Species::SandCat => (0.2, 0.2, 0.8),
+            // Middling, and lazy (it sleeps much of the day).
+            Species::RedPanda => (0.5, 0.5, 0.3),
         };
         Personality {
             ticklish,
@@ -513,6 +582,9 @@ impl Species {
             Species::Fox => (1.0, 9.0),
             // Desert cats hunt by night and sleep the hot day away.
             Species::SandCat => (8.0, 15.5),
+            // Up at dawn and from late afternoon into the evening; the
+            // middle of the day asleep.
+            Species::RedPanda => (9.5, 16.5),
             _ => (23.0, 7.0),
         }
     }
@@ -522,6 +594,9 @@ impl Species {
             Species::Shiba => Grumpiness::Zoomies,
             Species::Munchkin => Grumpiness::Dizzy,
             Species::Fold | Species::SandCat => Grumpiness::Swat,
+            // The threat pose comes with its own commit (PLAN §8, the red
+            // panda's build, step 2).
+            Species::RedPanda => Grumpiness::Dizzy,
             Species::Owl | Species::Chick => Grumpiness::PuffUp,
             Species::Duck | Species::Fox => Grumpiness::Spin,
         }
@@ -535,18 +610,45 @@ impl Species {
         )
     }
 
-    /// Favourite snack (PLAN §1.13); the owl's is still open (§10).
-    pub fn snack(self) -> &'static str {
+    /// Its snacks, from the everyday to the favourite: one a species, the
+    /// red panda three (bamboo leaves every day, apples it likes, grapes
+    /// its favourite: the zoos' treats, grapes their pick).
+    pub fn snacks(self) -> &'static [Snack] {
+        const SHIBA: [Snack; 1] = [liked(mark("肉乾"))];
+        const CAT: [Snack; 1] = [liked(mark("罐罐"))];
+        const OWL: [Snack; 1] = [liked(mark("小餅乾"))];
+        const CHICK: [Snack; 1] = [liked(mark("玉米粒"))];
+        const DUCK: [Snack; 1] = [liked(mark("豌豆"))];
+        const FOX: [Snack; 1] = [liked(mark("豆皮壽司"))];
+        const SANDCAT: [Snack; 1] = [liked(mark("小魚乾"))];
+        const RED_PANDA: [Snack; 3] = [
+            Snack {
+                name: mark("竹葉"),
+                treat: Treat::Everyday,
+            },
+            liked(mark("蘋果")),
+            Snack {
+                name: mark("葡萄"),
+                treat: Treat::Favourite,
+            },
+        ];
         match self {
-            Species::Shiba => tr("肉乾"),
-            Species::Munchkin | Species::Fold => tr("罐罐"),
-            Species::Owl => tr("小餅乾"),
-            Species::Chick => tr("玉米粒"),
-            Species::Duck => tr("豌豆"),
-            // Fried tofu, the fox's favourite in Japanese lore.
-            Species::Fox => tr("豆皮壽司"),
-            Species::SandCat => tr("小魚乾"),
+            Species::Shiba => &SHIBA,
+            Species::Munchkin | Species::Fold => &CAT,
+            Species::Owl => &OWL,
+            Species::Chick => &CHICK,
+            Species::Duck => &DUCK,
+            Species::Fox => &FOX,
+            Species::SandCat => &SANDCAT,
+            Species::RedPanda => &RED_PANDA,
         }
+    }
+
+    /// Favourite snack (PLAN §1.13; the last of [`Self::snacks`]), in the
+    /// language shown now; the owl's is still open (§10).
+    pub fn snack(self) -> &'static str {
+        let snacks = self.snacks();
+        tr(snacks[snacks.len() - 1].name)
     }
 }
 
@@ -562,6 +664,21 @@ pub fn in_hours(hour: f32, (from, until): (f32, f32)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every pet has a snack; the red panda's three go from the everyday
+    /// to its favourite (PLAN §8), and its favourite is the one named.
+    #[test]
+    fn snacks_go_from_the_everyday_to_the_favourite() {
+        for s in Species::ALL {
+            let snacks = s.snacks();
+            assert!(!snacks.is_empty(), "{s:?}");
+            assert!(snacks.windows(2).all(|w| w[0].treat < w[1].treat), "{s:?}");
+        }
+        let kinds: Vec<Treat> = Species::RedPanda.snacks().iter().map(|s| s.treat).collect();
+        assert_eq!(kinds, [Treat::Everyday, Treat::Liked, Treat::Favourite]);
+        assert_eq!(Species::RedPanda.snack(), tr("葡萄"));
+        assert_eq!(Species::Shiba.snack(), tr("肉乾"));
+    }
 
     #[test]
     fn ids_round_trip() {

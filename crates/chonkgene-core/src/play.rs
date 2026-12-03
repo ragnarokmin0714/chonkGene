@@ -300,7 +300,7 @@ impl Species {
     pub fn fetch(self) -> Fetch {
         match self {
             Species::Shiba | Species::Fox => Fetch::Retrieve,
-            Species::Munchkin | Species::Fold | Species::SandCat => Fetch::Bat,
+            Species::Munchkin | Species::Fold | Species::SandCat | Species::RedPanda => Fetch::Bat,
             Species::Chick | Species::Duck => Fetch::Chase,
             Species::Owl => Fetch::Watch,
         }
@@ -714,6 +714,9 @@ impl Species {
             Species::Chick => &[Scene::Seeds],
             Species::Duck => &[Scene::Pond],
             Species::Owl => &[Scene::Perch],
+            // Sunning itself for now; the owl's branch, draped over it,
+            // comes with its build's step 4 (PLAN §8).
+            Species::RedPanda => &[Scene::Sunbeam],
         }
     }
 
