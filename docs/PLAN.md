@@ -2011,6 +2011,18 @@ Three points, his words, and what they come to:
    **Roger, same day: 「到時候完全一比一還原後，原本的也先不要丟，當作另一型態的選擇」.** Settled: **fully one-to-one** with the sheet (its proportions, legs and head included), and **today's look kept as a second form to pick**. Proposed for how: each of the two cats gets a second model beside today's (`quad.ron` stays as the chubby one; the one-to-one in its own file), and a pet chooses between them in its settings, a row 「造型」 beside 毛色 and 眼神: 「原畫」 (one-to-one with the sheet) and 「肉肉」 (today's); saved per pet (`PetSave.form`, `""` = the species' default); coats, 眼神, moves and lines the same in both. The default, for new adoptions and the pets there already, the one-to-one (his to change: 「肉肉」 kept for those already adopted). Built after the measuring above, the 「造型」 row with it.
    **Roger, same day: 「小貓熊、銀喉長尾山雀、侏儒兔、天竺鼠、水豚、海獺、帝王企鵝幼崽到時候也一樣要一比一還原」.** Settled: **every animal on the concept sheet is built one-to-one with it**. The red panda, built chubby in its first step (5a67174), gets its one-to-one model too, today's kept as its 「肉肉」 form as for the cats. The six not built yet are built one-to-one from the start (a 「肉肉」 form for them only if Roger asks). The three not on the sheet (koala, giant panda, Formosan black bear) have no picture to match: a reference to be asked of Roger before each. **Order, proposed** (his to change): (1) the red panda's one-to-one model, measured off the sheet, with the 「造型」 row (the species being built, so its moves go onto its final body); (2) its steps 2–4 (threat pose, sleeps, fidgets and branch) on that body, checked on the 「肉肉」 one too; (3) the sand cat and the 曼赤肯 one-to-one; then the next species one-to-one from the start.
 
+### Settled 2026-12-03 (the thirty-third and thirty-fourth passes)
+
+Roger asked for my recommendation on what was still open, then 「可以那就先這樣訂了」:
+
+- **厭世, 睏睏**: the lid kept in every mood, the mood shown under it and in the mouth (the thirty-fourth pass, item 1, as proposed; not the stricter "eyes never change": a pet whose face never answers a poke reads as unresponsive).
+- **The 九尾's human form**: taken up again **after the two cats' one-to-one**, by the same measuring against his reference (seal, baby fat, eye whites and iris, a shorter mouth).
+- **GPU breakdown**: yes, first: `--gpu-check` times one pet's frame five ways on his machine; he runs it once; the fixes go in when his report comes (it may jump the queue).
+- **Settings**: the 360° drag-to-turn preview and 「轉一圈」, the row of sounds to hear, and the fox's colour rows folding away, all built **with the 「造型」 row** (the page grows; folding is wanted with it).
+- **Snacks**: the red panda keeps its three (竹葉, 蘋果, 葡萄); the giant panda gets three when built (竹子 everyday, 竹筍 liked, 窩窩頭 favourite); the other pets' stay one each for now.
+
+**Order**: (1) the GPU breakdown in `--gpu-check`, for Roger to run; (2) the red panda's one-to-one model with the settings batch (「造型」, 360°, sounds, folding rows); (3) 厭世 and 睏睏 keeping their lids; (4) the red panda's steps 2–4 (threat pose, sleeps, fidgets and the branch) on its one-to-one body, checked on its 「肉肉」 one; (5) the GPU fixes from his report (sooner if it comes); (6) the sand cat and the 曼赤肯 one-to-one, then the 九尾's human face; (7) the next species one-to-one from the start.
+
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 
 **Built 2026-12-01: the sand cat (沙琪瑪), the first of them.** On the cat build, as planned:
