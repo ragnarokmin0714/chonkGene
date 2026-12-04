@@ -19,13 +19,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-usage: chonkgene [--data DIR] [--stats] [--gpu-check]
+usage: chonkgene [--data DIR] [--stats] [-g | --gpu-check]
                  [--menu-entry | --no-menu-entry]
 
   --data DIR    keep settings and pets in DIR instead of the usual place
   --stats       print CPU and memory every 5 seconds
-  --gpu-check   measure the GPU renderer and write a report next to the
-                program (chonkGene-gpu-check), then open that folder
+  -g, --gpu-check  measure the GPU renderer and write a report next to
+                the program (chonkGene-gpu-check), then open that folder
+                (-G too)
   --menu-entry  Linux: put 肉肉賴桌 with its icon in the desktop's app
                 menu (moving the folder later is fine: it follows)
   --no-menu-entry  take it out of the app menu again";
@@ -47,7 +48,8 @@ fn main() -> ExitCode {
             },
             "--stats" => stats = true,
             "--settings" => settings = true,
-            "--gpu-check" => gpu_check = true,
+            // Short, and either case (Roger, 2026-12-04: typed on Windows).
+            "-g" | "-G" | "--gpu-check" => gpu_check = true,
             "--menu-entry" => menu = Some(true),
             "--no-menu-entry" => menu = Some(false),
             "--pet" => match it.next().and_then(|v| v.parse().ok()) {
@@ -79,7 +81,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// `--gpu-check`: release builds on Windows have no console, so the report
+/// `-g` / `--gpu-check`: release builds on Windows have no console, so the report
 /// goes into a folder next to the program, which then opens.
 fn check_gpu() -> Result<(), String> {
     let out = std::env::current_exe()
