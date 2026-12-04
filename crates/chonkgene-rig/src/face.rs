@@ -288,6 +288,42 @@ fn open_eye(c: V3, uv: P, e: &Eye, k: &Cut, aa: f32) -> V3 {
     c
 }
 
+/// A shut eye at `ec` with radii `r`, line width `w`: ‿, the lower half
+/// of a ring. Its signed distance.
+fn shut_eye(uv: P, ec: P, (rx, ry): P, w: f32) -> f32 {
+    arc(uv, (ec.0, ec.1 + 0.5 * ry), 0.75 * rx, w).max(uv.1 - (ec.1 + 0.2 * ry))
+}
+
+/// A lidded gaze's happy eye (厭世, 睏睏): a flat ^ along its own lid `lid`,
+/// the top of a wide ring tilted with the lid's slant. Its signed
+/// distance; the same in paint.wgsl `lidded_happy`.
+fn lidded_happy(uv: P, e: &Eye, lid: Lid, w: f32) -> f32 {
+    let (rx, ry) = e.r;
+    let t = ((uv.0 - e.at.0) / rx * e.side).clamp(-1.0, 1.0);
+    let y = uv.1 - ry * lid.1 * t;
+    let top = e.at.1 + (lid.0 + lid.2) * ry;
+    let rr = 1.6 * rx;
+    arc((uv.0, y), (e.at.0, top - rr), rr, w)
+        .max((uv.0 - e.at.0).abs() - 0.85 * rx)
+        .max(top - 0.5 * rr - y)
+}
+
+/// How a lidded gaze glares when cross (pouting), eye radii: its own lid
+/// slanted this much further down to the inner corner, and lowered as
+/// much (so nowhere higher than its own: level with it at the outer
+/// corner); the same in paint.wgsl.
+const GLARE: (f32, f32) = (0.3, 0.3);
+
+/// A lidded gaze's eye when cross: its lid (its arch kept) lower still,
+/// slanted into a glare, no sparkle.
+fn glare(k: &Cut) -> Cut {
+    Cut {
+        top: (k.top.0 - GLARE.1, k.top.1 + GLARE.0, k.top.2),
+        shine: 0,
+        ..*k
+    }
+}
+
 /// A tear on the lower lid by the outer corner (無辜, cross).
 fn tear(c: V3, uv: P, e: &Eye, aa: f32) -> V3 {
     let rx = e.r.0;
@@ -359,6 +395,7 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
             ink: ink_c,
             pupil,
         };
+        let lidded = gaze.is_some_and(Gaze::lidded);
         match scene.look() {
             Look::Open | Look::Blep if face.chibi => {
                 c = chibi_eye(c, uv, ec, (rx, ry), side, (iris_c, ink_c), aa);
@@ -379,20 +416,13 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
                 };
                 c = open_eye(c, uv, &eye, &half, aa);
             }
-            Look::Shut | Look::Asleep => {
-                // ‿ : the lower half of a ring.
-                let d =
-                    arc(uv, (ec.0, ec.1 + 0.5 * ry), 0.75 * rx, w).max(uv.1 - (ec.1 + 0.2 * ry));
-                c = c.lerp(ink_c, ink(d, aa));
-            }
-            Look::Happy | Look::Laugh | Look::Pant if gaze == Some(Gaze::Jaded) => {
-                // A flat ^ under the half lid: the top of a wide ring.
-                let top = ec.1 + HALF_LID.0 * ry;
-                let rr = 1.6 * rx;
-                let d = arc(uv, (ec.0, top - rr), rr, w)
-                    .max((uv.0 - ec.0).abs() - 0.85 * rx)
-                    .max(top - 0.5 * rr - uv.1);
-                c = c.lerp(ink_c, ink(d, aa));
+            // ‿ : the lower half of a ring. A lidded gaze yawns with its
+            // eyes shut so, not squeezed.
+            Look::Shut | Look::Asleep => c = c.lerp(ink_c, ink(shut_eye(uv, ec, (rx, ry), w), aa)),
+            Look::Yawn if lidded => c = c.lerp(ink_c, ink(shut_eye(uv, ec, (rx, ry), w), aa)),
+            Look::Happy | Look::Laugh | Look::Pant if lidded => {
+                // A flat ^ along its own lid.
+                c = c.lerp(ink_c, ink(lidded_happy(uv, &eye, k.top, w), aa));
             }
             Look::Happy | Look::Laugh | Look::Pant if gaze == Some(Gaze::Sly) => {
                 // A smug squint: a crescent of eye under a lid a little
@@ -411,6 +441,8 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
                     .max(-(uv.1 - (ec.1 - 0.25 * ry)));
                 c = c.lerp(ink_c, ink(d, aa));
             }
+            // Cross, a lidded gaze glares under its lid lowered further.
+            Look::Pout if lidded => c = open_eye(c, uv, &eye, &glare(&k), aa),
             Look::Pout | Look::Yawn => {
                 // > < : squeezed shut.
                 let tip = (ec.0 - 0.45 * rx * side, ec.1);
@@ -640,6 +672,69 @@ mod tests {
         assert_eq!(painted(Gaze::Jaded), 0, "a flat ^ stays under the lid");
         // The ordinary ^ reaches up there: the check can see it.
         assert!(painted(Gaze::Innocent) > 0);
+    }
+
+    /// 厭世 and 睏睏 keep their lid in every mood (Roger's thirty-fourth
+    /// pass, item 1): happy, laughing or cross, nothing is drawn in the eye
+    /// above their own lid (no round ^, no > <); cross, the eye shows under
+    /// a lower lid; yawning, the eyes are shut as asleep (asleep and
+    /// blinking stay as they were). Others keep their > < and their ^.
+    #[test]
+    fn a_lidded_pet_keeps_its_lid_in_every_mood() {
+        for id in ["chick", "fox"] {
+            let mut model = builtin::load(id).unwrap();
+            // The fox's eyeliner starts inside the eye's outline (the eye
+            // covers it when open): not part of the eye's mood.
+            model.face.liner = None;
+            let (at, er) = (model.face.eye_at, model.face.eye_r);
+            // Painted inside the eye above its own lid, past a stroke's
+            // width and its soft edge (the right eye: side 1).
+            let above = |look, gaze: Gaze| {
+                let k = cut(Some(gaze));
+                let e = Eye {
+                    at,
+                    r: (er.0 * k.scale, er.1 * k.scale),
+                    side: 1.0,
+                    iris: FUR,
+                    ink: FUR,
+                    pupil: 1.0,
+                };
+                let lid = if k.top.0 < 1.5 { k.top } else { HALF_LID };
+                around_eye(&model, look, gaze, 1.0)
+                    .into_iter()
+                    .filter(|(uv, c)| {
+                        ell(*uv, at, e.r) < 0.0
+                            && uv.1 > lid_y(*uv, &e, lid) + 0.3 * er.1
+                            && differ(*c, FUR)
+                    })
+                    .count()
+            };
+            for gaze in [Gaze::Jaded, Gaze::Sleepy] {
+                assert!(gaze.lidded());
+                // (Yawning, the eyes shut as asleep: checked below.)
+                for look in [Look::Happy, Look::Laugh, Look::Pant, Look::Pout] {
+                    assert_eq!(above(look, gaze), 0, "{id} {gaze:?} {look:?}");
+                }
+                let pout = around_eye(&model, Look::Pout, gaze, 1.0);
+                let open = around_eye(&model, Look::Open, gaze, 1.0);
+                let squeezed = around_eye(&model, Look::Pout, Gaze::Innocent, 1.0);
+                assert!(
+                    changed(&pout, &squeezed) > pout.len() / 50,
+                    "{id} {gaze:?}: no > <"
+                );
+                assert!(changed(&pout, &open) > 0, "{id} {gaze:?}: cross shows");
+                let yawn = around_eye(&model, Look::Yawn, gaze, 1.0);
+                let shut = around_eye(&model, Look::Shut, gaze, 1.0);
+                assert_eq!(changed(&yawn, &shut), 0, "{id} {gaze:?}: yawns shut");
+            }
+            // The rest still squeeze shut and smile a round ^ (the check
+            // sees them).
+            for gaze in [Gaze::Innocent, Gaze::Dopey] {
+                assert!(!gaze.lidded());
+                assert!(above(Look::Pout, gaze) > 0, "{id} {gaze:?}");
+                assert!(above(Look::Happy, gaze) > 0, "{id} {gaze:?}");
+            }
+        }
     }
 
     #[test]

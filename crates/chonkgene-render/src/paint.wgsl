@@ -213,6 +213,25 @@ fn gaze_cut(g: i32) -> Cut {
     return k;
 }
 
+// 厭世 and 睏睏 keep their lid in every mood (face.rs `Gaze::lidded`).
+fn lidded(g: i32) -> bool {
+    return g == JADED || g == SLEEPY;
+}
+
+// As face.rs `GLARE`: a lidded gaze cross, its own lid slanted further
+// down to the inner corner (x) and lowered as much (y).
+const GLARE: vec2<f32> = vec2<f32>(0.3, 0.3);
+
+// A lidded gaze's happy eye, a flat ^ along its own lid: as face.rs
+// `lidded_happy`.
+fn lidded_happy(uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, lid: vec3<f32>, w: f32) -> f32 {
+    let t = clamp((uv.x - ec.x) / r.x * side, -1.0, 1.0);
+    let p = vec2<f32>(uv.x, uv.y - r.y * lid.y * t);
+    let top = ec.y + (lid.x + lid.z) * r.y;
+    let rr = 1.6 * r.x;
+    return max(max(arc(p, vec2<f32>(ec.x, top - rr), rr, w), abs(uv.x - ec.x) - 0.85 * r.x), top - 0.5 * rr - p.y);
+}
+
 // Height of lid `l` over the eye at `ec` (radii `r`, on `side`) at uv's x,
 // as face.rs `lid_y`.
 fn lid_y(uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, l: vec3<f32>) -> f32 {
@@ -351,15 +370,13 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
             }
             half.shine = min(k.shine, 1);
             c = open_eye(c, uv, ec, r, side, half, iris_c, ink_c, pupil, aa);
-        } else if look == SHUT || look == ASLEEP {
+        } else if look == SHUT || look == ASLEEP || (look == YAWN && lidded(g)) {
+            // ‿ ; a lidded gaze yawns with its eyes shut so, not squeezed.
             let d = max(arc(uv, vec2<f32>(ec.x, ec.y + 0.5 * r.y), 0.75 * r.x, w), uv.y - (ec.y + 0.2 * r.y));
             c = mix(c, ink_c, ink(d, aa));
-        } else if happy && g == JADED {
-            // A flat ^ under the half lid: the top of a wide ring.
-            let top = ec.y + HALF_LID.x * r.y;
-            let rr = 1.6 * r.x;
-            let d = max(max(arc(uv, vec2<f32>(ec.x, top - rr), rr, w), abs(uv.x - ec.x) - 0.85 * r.x), top - 0.5 * rr - uv.y);
-            c = mix(c, ink_c, ink(d, aa));
+        } else if happy && lidded(g) {
+            // A flat ^ along its own lid.
+            c = mix(c, ink_c, ink(lidded_happy(uv, ec, r, side, k.top, w), aa));
         } else if happy && g == SLY {
             // A smug squint: a crescent of eye, the cheek pushed up under it.
             var squint = k;
@@ -370,6 +387,12 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
         } else if happy {
             let d = max(arc(uv, vec2<f32>(ec.x, ec.y - 0.4 * r.y), 0.75 * r.x, w), -(uv.y - (ec.y - 0.25 * r.y)));
             c = mix(c, ink_c, ink(d, aa));
+        } else if look == POUT && lidded(g) {
+            // Cross, a lidded gaze glares under its lid lowered further.
+            var glare = k;
+            glare.top = vec3<f32>(k.top.x - GLARE.y, k.top.y + GLARE.x, k.top.z);
+            glare.shine = 0;
+            c = open_eye(c, uv, ec, r, side, glare, iris_c, ink_c, pupil, aa);
         } else {
             // Pout and yawn: > < squeezed shut.
             let tip = vec2<f32>(ec.x - 0.45 * r.x * side, ec.y);

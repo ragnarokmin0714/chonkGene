@@ -125,6 +125,12 @@ pub enum Gaze {
 }
 
 impl Gaze {
+    /// 厭世 and 睏睏 keep their lid in every mood, the mood shown under it
+    /// and in the mouth (PLAN §8, Roger's thirty-fourth pass, item 1).
+    pub fn lidded(self) -> bool {
+        matches!(self, Gaze::Jaded | Gaze::Sleepy)
+    }
+
     pub const ALL: [Gaze; 5] = [
         Gaze::Innocent,
         Gaze::Jaded,

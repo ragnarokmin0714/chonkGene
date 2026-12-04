@@ -68,7 +68,15 @@ fn gpu_draws_every_gaze_as_the_cpu_does() {
     let mut pm = Pixmap::new(w, h).unwrap();
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     for gaze in Gaze::ALL {
-        for look in [Look::Open, Look::Half, Look::FedUp, Look::Happy, Look::Pout] {
+        for look in [
+            Look::Open,
+            Look::Half,
+            Look::FedUp,
+            Look::Happy,
+            Look::Laugh,
+            Look::Pout,
+            Look::Yawn,
+        ] {
             let key = chonkgene_render::Key {
                 pose: PoseId::Sit,
                 look,
