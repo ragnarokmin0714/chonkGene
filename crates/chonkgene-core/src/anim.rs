@@ -127,6 +127,10 @@ pub enum Act {
     /// A hug (PLAN §8, Roger's sixteenth pass): how depends on its
     /// [`Hug`] role.
     Hug,
+    /// The threat pose (威嚇站立, the red panda; PLAN §8): up on its hind
+    /// legs, front legs raised and spread, the tail propping it, bobbing
+    /// on its toes; woken grumpy, poked too far, its play-fight move.
+    Rear,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -393,6 +397,9 @@ pub const PICK_GRAB: f32 = 0.4;
 /// How long a gesture that has a fixed length lasts, seconds: the idle
 /// stretch, yawn and wave. None for the rest (looks vary, steps and rest
 /// have no length).
+/// How long the threat pose lasts (about two seconds up, PLAN §8).
+pub const REAR_SECS: f32 = 2.2;
+
 pub fn gesture_secs(act: Act) -> Option<f32> {
     match act {
         Act::Stretch => Some(1.9),
@@ -425,6 +432,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Pick => Some(PICK_SECS),
         Act::Dance => Some(DANCE_SECS),
         Act::Hug => Some(HUG_SECS),
+        Act::Rear => Some(REAR_SECS),
         _ => None,
     }
 }
@@ -1012,6 +1020,13 @@ impl Animator {
         self.start(Act::Hug);
     }
 
+    /// Rear up in the threat pose now (woken grumpy, poked too far; PLAN
+    /// §8, the red panda), whatever face it is making, stopping a walk.
+    pub fn rear(&mut self) {
+        self.walking = false;
+        self.start(Act::Rear);
+    }
+
     /// Free for an idle gesture: sitting about with nothing else going on.
     fn free(&self) -> bool {
         !self.walking
@@ -1219,8 +1234,11 @@ impl Animator {
         self.was_happy = happy;
         if let Some((act, _, until)) = self.gesture {
             // The 肉肉舞 hops on its own beat, and a hug outlasts the happy
-            // hops it starts with: only a press or a walk stops them.
-            let dancing = matches!(act, Act::Dance | Act::Hug) && !self.walking && !self.pressed;
+            // hops it starts with: only a press or a walk stops them. The
+            // threat pose comes with a cross face (fed up, sulking): only a
+            // walk stops it.
+            let dancing = (matches!(act, Act::Dance | Act::Hug) && !self.walking && !self.pressed)
+                || (act == Act::Rear && !self.walking);
             if !(self.free() || dancing) || self.t >= until {
                 self.gesture = None;
                 self.body.target = if self.pressed { PRESS_SQUASH } else { 0.0 };
@@ -1453,6 +1471,26 @@ mod tests {
             a.step(DT);
             each(a);
         }
+    }
+
+    /// The threat pose starts whatever face it is making (it comes with
+    /// fed up or a sulk) and lasts its time through it; a walk stops it.
+    #[test]
+    fn rearing_holds_through_a_cross_face_but_not_a_walk() {
+        let mut a = Animator::new(1, 0.33, 0.0);
+        a.expression = Expression::Sulk;
+        a.gesture(Act::Wave);
+        assert_eq!(a.doing(), None, "a cross pet does not wave");
+        a.rear();
+        run(&mut a, REAR_SECS - 0.2, |a| {
+            assert_eq!(a.doing(), Some(Act::Rear))
+        });
+        run(&mut a, 0.4, |_| {});
+        assert_eq!(a.doing(), None, "down after its time");
+        a.rear();
+        a.walking = true;
+        run(&mut a, 0.1, |_| {});
+        assert_eq!(a.doing(), None, "walking off ends it");
     }
 
     #[test]

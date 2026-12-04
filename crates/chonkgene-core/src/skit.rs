@@ -243,15 +243,17 @@ pub enum Move {
     /// Swats with its tails, the bell ringing; tickles with a tail tip
     /// (the fox).
     TailSwat,
+    /// Rears up on its hind legs at it, paws up, 「哼——」 (the red panda's
+    /// threat pose).
+    Rear,
 }
 
 impl Species {
     pub fn play_move(self) -> Move {
         match self {
             Species::Shiba => Move::BowZoom,
-            // The red panda's threat pose takes this over with its build's
-            // step 2 (PLAN §8).
-            Species::Fold | Species::SandCat | Species::RedPanda => Move::SwatTurn,
+            Species::Fold | Species::SandCat => Move::SwatTurn,
+            Species::RedPanda => Move::Rear,
             Species::Munchkin => Move::RollStuck,
             Species::Chick => Move::PeckHop,
             Species::Duck => Move::QuackFlee,
@@ -1289,6 +1291,20 @@ fn play_turn(me: Actor, other: Actor) -> Vec<Cmd> {
             id: me.id,
             act: Act::Swish,
         }],
+        Move::Rear => vec![
+            Cmd::Face {
+                id: me.id,
+                x: other.x,
+            },
+            Cmd::Act {
+                id: me.id,
+                act: Act::Rear,
+            },
+            Cmd::Say {
+                id: me.id,
+                line: Line::SkitHuff,
+            },
+        ],
     };
     // The fox's tail tip tickles: the other one giggles. Anyone else
     // gets a hop of surprise.
@@ -1306,6 +1322,23 @@ fn play_turn(me: Actor, other: Actor) -> Vec<Cmd> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The red panda's play-fight move is its threat pose, rearing up at
+    /// the other one (PLAN §8).
+    #[test]
+    fn a_red_panda_rears_up_to_play_fight() {
+        assert_eq!(Species::RedPanda.play_move(), Move::Rear);
+        let a = actors([Species::RedPanda, Species::Shiba], [100.0, 300.0]);
+        let turn = play_turn(a[0], a[1]);
+        assert!(
+            turn.iter()
+                .any(|c| matches!(c, Cmd::Act { act: Act::Rear, .. }))
+        );
+        assert!(
+            turn.iter()
+                .any(|c| matches!(c, Cmd::Face { x, .. } if *x == 300.0))
+        );
+    }
 
     fn actors(species: [Species; 2], xs: [f32; 2]) -> Vec<Actor> {
         (0..2)

@@ -1035,6 +1035,9 @@ impl MeshRenderer {
         let mood = match expression {
             // Catnip rolls it over like a laugh, paws kicking.
             _ if params.act == Act::Bliss => Mood::Laugh,
+            // Rearing up it neither melts (fed up) nor sits sulking: those
+            // come after.
+            _ if params.act == Act::Rear => Mood::Calm,
             Expression::Giggle => Mood::Laugh,
             Expression::FedUp => Mood::FedUp,
             Expression::Sulk => Mood::Sulk,

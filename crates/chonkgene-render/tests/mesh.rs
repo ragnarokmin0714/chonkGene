@@ -1216,6 +1216,13 @@ fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
         run(&mut r, &mut a, 3.0, "laughing", Expression::Giggle);
         run(&mut r, &mut a, 3.0, "fed up", Expression::FedUp);
         run(&mut r, &mut a, 4.0, "sulking", Expression::Sulk);
+        // Up on its hind legs in the threat pose, cross: a pet that takes
+        // it (the red panda; another must make room in its picture first,
+        // as the Shiba's would reach the top).
+        if species.grumpiness() == chonkgene_core::species::Grumpiness::Rear {
+            a.rear();
+            run(&mut r, &mut a, 2.4, "rearing", Expression::FedUp);
+        }
         let (w, h) = (r.pixmap().width() as f32, r.pixmap().height() as f32);
         for zone in [Zone::Belly, Zone::Chin, Zone::Tail, Zone::Paw] {
             a.press(zone, (0.5 * w, 0.6 * h));
@@ -1625,6 +1632,75 @@ fn a_touched_pet_turns_to_you_and_looks_at_the_finger() {
             turn > least,
             "{id}: head turned only {turn:.0}° to the finger"
         );
+    }
+}
+
+/// The threat pose (威嚇站立, the red panda's; PLAN §8), on any
+/// four-legged model: up on its hind legs, the head far higher than
+/// standing, the hind paws where they stood, the front paws up past where
+/// its head stood and out wider than the hind ones; and back down after.
+#[test]
+fn rearing_stands_it_on_its_hind_paws_with_its_front_paws_up() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_render::skin::Gesture;
+    const DT: f32 = 1.0 / 60.0;
+    for &id in quads() {
+        let (model, sk) = mesh_model(id).unwrap();
+        let head = sk.bone("head").unwrap();
+        let leg = |n: &str| sk.bone(n).unwrap();
+        let (bl, br, fl, fr) = (leg("leg_bl"), leg("leg_br"), leg("leg_fl"), leg("leg_fr"));
+        // A paw: the floor under its leg's pivot, carried by its bone.
+        let paw = |bones: &[chonkgene_render::skin::Affine], b: usize| {
+            let p = sk.pivots[b];
+            bones[b].apply(v3(p.x, chonkgene_rig::FLOOR, p.z))
+        };
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        settle(&mut walk, 2.0);
+        let stood = sk.pose(&walk.step(DT, false, 1.0));
+        let yaw_stood = walk.yaw();
+        let mut j = Vec::new();
+        for k in 0..(1.0 / DT) as usize {
+            walk.gesture(Some(Gesture {
+                act: Act::Rear,
+                e: 1.0,
+                t: k as f32 * DT,
+            }));
+            j = walk.step(DT, false, 1.0);
+        }
+        let up = sk.pose(&j);
+        // It turns to face you as it rears: where a paw stood, turned with
+        // it about the floor under its middle.
+        let turned = chonkgene_render::skin::Affine::about(
+            chonkgene_rig::math::M3::rot_y((walk.yaw() - yaw_stood).to_radians()),
+            chonkgene_render::skin::ROOT_PIVOT,
+        );
+        let head_at = |bones: &[chonkgene_render::skin::Affine]| bones[head].apply(sk.pivots[head]);
+        let rise = head_at(&up).y - head_at(&stood).y;
+        assert!(rise > 0.5, "{id}: the head rose only {rise:.2}");
+        for b in [bl, br] {
+            let slid = (paw(&up, b) - turned.apply(paw(&stood, b))).length();
+            assert!(slid < 0.15, "{id}: a hind paw moved {slid:.2}");
+        }
+        for b in [fl, fr] {
+            let p = paw(&up, b);
+            assert!(
+                p.y > head_at(&stood).y,
+                "{id}: a front paw at {:.2}, under where the head stood ({:.2})",
+                p.y,
+                head_at(&stood).y
+            );
+        }
+        let width = |a: V3, b: V3| (a.x - b.x).abs();
+        assert!(
+            width(paw(&up, fl), paw(&up, fr)) > width(paw(&up, bl), paw(&up, br)),
+            "{id}: the front paws are not out wide"
+        );
+        // Let go, it comes back down onto all fours.
+        walk.gesture(None);
+        settle(&mut walk, 2.0);
+        let down = sk.pose(&walk.step(DT, false, 1.0));
+        let back = (head_at(&down).y - head_at(&stood).y).abs();
+        assert!(back < 0.1, "{id}: still up by {back:.2}");
     }
 }
 

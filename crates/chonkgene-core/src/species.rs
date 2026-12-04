@@ -74,6 +74,9 @@ pub enum Grumpiness {
     PuffUp,
     /// Spins and plops down.
     Spin,
+    /// Rears up on its hind legs, paws up, to scare you (the red panda's
+    /// threat pose, [`crate::anim::Act::Rear`]).
+    Rear,
 }
 
 /// What a light pat on the bottom gets (see [`Species::bottom_pat`]).
@@ -648,9 +651,8 @@ impl Species {
             Species::Shiba => Grumpiness::Zoomies,
             Species::Munchkin => Grumpiness::Dizzy,
             Species::Fold | Species::SandCat => Grumpiness::Swat,
-            // The threat pose comes with its own commit (PLAN §8, the red
-            // panda's build, step 2).
-            Species::RedPanda => Grumpiness::Dizzy,
+            // Its threat pose (PLAN §8, the red panda's build, step 2).
+            Species::RedPanda => Grumpiness::Rear,
             Species::Owl | Species::Chick => Grumpiness::PuffUp,
             Species::Duck | Species::Fox => Grumpiness::Spin,
         }

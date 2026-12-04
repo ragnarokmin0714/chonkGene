@@ -832,6 +832,24 @@ pub(crate) const SIT_YAW: f32 = 8.0;
 /// across the desktop, still showing its face.
 pub(crate) const HUG_YAW: f32 = 58.0;
 
+/// The threat pose (威嚇站立, `Act::Rear`, the red panda): the body tips
+/// back this far (degrees) about the hind legs' tops (the hips), to near
+/// upright, the hind legs kept straight down under them; the front
+/// legs swing up this far and out to the sides this far; the tail swings
+/// back up this far against the tip, to lie back along the floor as a
+/// prop; it bobs on its toes this high (a share of its legs' length)
+/// twice a second, turned to face you.
+const REAR_PITCH: f32 = 62.0;
+const REAR_ARMS: f32 = 135.0;
+const REAR_SPREAD: f32 = 50.0;
+const REAR_TAIL: f32 = 30.0;
+const REAR_BOB: f32 = 0.06;
+/// Rearing, the front legs come out higher up the chest and wider (world
+/// units in the body's frame: forward, which is now up, and out), so short
+/// legs raised show past its sides rather than in front of its belly.
+const REAR_SHOULDER: (f32, f32) = (0.26, 0.1);
+pub(crate) const REAR_YAW: f32 = 10.0;
+
 /// Sitting: the body tips back this far (degrees) about the front paws,
 /// which brings the bottom down onto the floor; the hind legs fold
 /// forward under it.
@@ -1187,6 +1205,11 @@ pub struct Walk {
     look_goal: f32,
     sit: Spring,
     legs: [(usize, f32, bool); 4],
+    /// Which side each leg is on (−1 or 1, its pivot's x), in `legs`' order.
+    leg_side: [f32; 4],
+    /// The middle of the hind legs' tops (the hips): rearing, the body
+    /// tips back about it, so the legs stay straight over their paws.
+    hips_at: V3,
     gesture: Option<Gesture>,
     /// Its part in a hug, for [`Act::Hug`](chonkgene_core::anim::Act::Hug).
     pub(crate) hug: Hug,
@@ -1269,6 +1292,10 @@ impl Walk {
             *l = (need(name)?, offset, front);
         }
         let leg_len = legs.iter().map(|l| sk.pivots[l.0].y - FLOOR).sum::<f32>() / 4.0;
+        let leg_side = legs.map(|l| if sk.pivots[l.0].x < 0.0 { -1.0 } else { 1.0 });
+        let hind = legs.iter().filter(|l| !l.2).map(|l| sk.pivots[l.0]);
+        let hips_at = hind.fold(V3::ZERO, |a, p| a + p) * 0.5;
+        let hips_at = v3(0.0, hips_at.y, hips_at.z);
         let swing = SWING * (LEG_REF / leg_len.max(0.2)).clamp(0.8, 2.0);
         // Several tails swish out of step, so they ripple rather than
         // sway as one.
@@ -1301,6 +1328,8 @@ impl Walk {
             look_goal: 0.0,
             sit: Spring::default(),
             legs,
+            leg_side,
+            hips_at,
             gesture: None,
             hug: Hug::default(),
             travel: Travel::None,
@@ -1562,12 +1591,18 @@ impl Walk {
         let picking = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Pick);
+        // Rearing up, it does it at you.
+        let rearing = self
+            .gesture
+            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Rear);
         let yaw = self.yaw.step(
             facing
                 * if going || self.travel != Travel::None || picking {
                     WALK_YAW
                 } else if hugging {
                     HUG_YAW
+                } else if rearing {
+                    REAR_YAW
                 } else if self.feel.mood == Mood::Sulk {
                     SULK_YAW
                 } else if rolled_over
@@ -1974,6 +2009,39 @@ impl Walk {
             use chonkgene_core::anim::Act;
             let e = g.e;
             match g.act {
+                // The threat pose (威嚇站立, the red panda): up on its hind
+                // legs, the body tipped back about the hips to near upright,
+                // the hind legs turned back as far so they stay straight
+                // down over their paws (which stay put), the front legs
+                // raised up and out,
+                // the head tipped forward again to look at you, the tail
+                // swung back to lie along the floor as a prop; bobbing on
+                // its toes.
+                Act::Rear => {
+                    let pitch = -REAR_PITCH * e;
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    let bob = REAR_BOB * self.leg_len * (TAU * g.t).sin().abs() * e;
+                    j[0].shift =
+                        j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped) + v3(0.0, bob, 0.0);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            j[leg].rot.x -= REAR_ARMS * e;
+                            j[leg].rot.z += side * REAR_SPREAD * e;
+                            j[leg].shift =
+                                j[leg].shift + v3(side * REAR_SHOULDER.1, 0.0, REAR_SHOULDER.0) * e;
+                        } else {
+                            j[leg].rot.x += REAR_PITCH * e;
+                        }
+                    }
+                    j[b.head].rot.x += 0.8 * REAR_PITCH * e;
+                    for tail in &self.tails {
+                        if let Some(&root) = tail.bones.first() {
+                            j[root].rot.x += REAR_TAIL * e;
+                        }
+                    }
+                }
                 // A play bow: the front goes down, the bottom up, the head
                 // stays up and forward.
                 Act::Stretch => {

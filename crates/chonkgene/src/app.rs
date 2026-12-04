@@ -3953,6 +3953,16 @@ impl Pet {
                     self.body.motion = Motion::Walk;
                     self.body.pace = 4.0;
                 }
+                // Up on its hind legs at you, where it stands (woken
+                // grumpy, or poked too far before it sulks).
+                Grumpiness::Rear => {
+                    self.body.motion = Motion::Idle;
+                    self.body.speed = 0.0;
+                    self.anim.rear();
+                    // Not off for a walk before it is down again.
+                    let down = ctx.world.now + f64::from(chonkgene_core::anim::REAR_SECS) + 0.5;
+                    self.switch_at = self.switch_at.max(down);
+                }
                 _ => {}
             }
         }
@@ -4222,7 +4232,7 @@ impl Pet {
                             self.body.facing = -self.body.facing;
                         }
                     }
-                    Grumpiness::Swat | Grumpiness::PuffUp => {}
+                    Grumpiness::Swat | Grumpiness::PuffUp | Grumpiness::Rear => {}
                 }
             }
         }

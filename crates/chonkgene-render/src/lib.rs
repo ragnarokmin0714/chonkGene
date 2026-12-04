@@ -549,12 +549,16 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // or pouting, rubbing them.
         Act::Nuzzle => (PoseId::LookLeft, Look::Happy),
         Act::CheekRub => (PoseId::Sit, Look::Pout),
+        // Sprites have no threat pose: a paw up, cross (meshes rear).
+        Act::Rear => (PoseId::Wave, Look::Pout),
     };
     let cradled = params.act == Act::Hug
         && params.hug == chonkgene_core::anim::Hug::ByYou(props::HugHold::Cradle);
     let (pose, look) = match expression {
         // Rocked on its back in your hands, its eyes closing by degrees.
         _ if cradled => (PoseId::BellyUp, eyes),
+        // Rearing up at you, cross whatever comes after (fed up, a sulk).
+        _ if params.act == Act::Rear => gesture(eyes),
         Expression::Neutral => gesture(eyes),
         // Smiling ^ ^ at rest; open-eyed in a gesture, blinking too.
         Expression::Happy => match params.act {
@@ -721,6 +725,20 @@ fn top_row(pm: &Pixmap) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Rearing up, a pet is cross whatever comes after (fed up woken, a
+    /// sulk poked too far); sprites show it with a paw up.
+    #[test]
+    fn a_rearing_pet_is_cross_on_any_face() {
+        let rearing = PoseParams {
+            act: Act::Rear,
+            ..Default::default()
+        };
+        for e in [Expression::Neutral, Expression::FedUp, Expression::Sulk] {
+            let k = key_for(e, &rearing);
+            assert_eq!((k.pose, k.look), (PoseId::Wave, Look::Pout), "{e:?}");
+        }
+    }
 
     /// A pet drawn from its side only turns round as a card: edge-on a
     /// quarter round, its other side half round, as it was once round.

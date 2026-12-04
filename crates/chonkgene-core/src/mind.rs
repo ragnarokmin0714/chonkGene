@@ -496,6 +496,11 @@ impl Mind {
         };
         out.line = Some(line);
         out.expression = expression;
+        // Poked too far, a pet with a threat pose rears up at you first
+        // (the red panda; PLAN §8), then sulks as the others do.
+        if line == Line::Overdone && self.species.grumpiness() == Grumpiness::Rear {
+            out.act = Some(Grumpiness::Rear);
+        }
         out
     }
 
@@ -1054,6 +1059,29 @@ mod tests {
             }
         }
         assert!(forgiven);
+    }
+
+    /// The red panda rears up at you (PLAN §8, its threat pose): shaken
+    /// awake, and poked too far, before it sulks as the others do; the
+    /// Shiba, poked as far, only sulks.
+    #[test]
+    fn a_red_panda_rears_up_woken_or_poked_too_far() {
+        let mut r = rng();
+        let mut m = of(Species::RedPanda);
+        m.put_to_sleep(&world(0.0), &mut r);
+        assert_eq!(m.shake(&world(1.0)).act, Some(Grumpiness::Rear));
+        // Poked on and on, fast, till it has had enough.
+        let overdone = |s: Species| {
+            let (mut m, mut r) = (of(s), rng());
+            (0..60)
+                .map(|k| m.poke(&world(f64::from(k) * 0.2), Zone::Belly, &mut r))
+                .find(|o| o.line == Some(Line::Overdone))
+                .expect("poked too far")
+        };
+        let red = overdone(Species::RedPanda);
+        assert_eq!(red.act, Some(Grumpiness::Rear));
+        assert_eq!(red.expression, Some(Expression::Sulk), "then sulks");
+        assert_eq!(overdone(Species::Shiba).act, None);
     }
 
     #[test]
