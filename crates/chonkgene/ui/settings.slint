@@ -821,6 +821,17 @@ export component SettingsWindow inherits Window {
     callback pick-adopt-species(string);
     callback pick-adopt-coat(string);
     callback adopt();
+    // The coat dots on the picked adoption card, in rows that fit it, each
+    // row centred: one row of big dots when they all fit, else smaller ones
+    // over as many rows as it takes (Roger's thirty-fifth pass: the 曼赤肯's
+    // eight coats and the fox's nine ran off the card).
+    property <length> adopt-card-width: (root.width - 200px - 48px - 30px) / 4;
+    property <length> adopt-coat-room: adopt-card-width - 14px;
+    property <length> adopt-coat-gap: 4px;
+    property <length> adopt-dot: root.adopt-coats.length * 28px + (root.adopt-coats.length - 1) * adopt-coat-gap <= adopt-coat-room ? 28px : 22px;
+    property <int> adopt-per-row: max(1, floor((adopt-coat-room + adopt-coat-gap) / (adopt-dot + adopt-coat-gap)));
+    property <int> adopt-coat-rows: max(1, ceil(root.adopt-coats.length / adopt-per-row));
+    property <length> adopt-coats-height: adopt-coat-rows * adopt-dot + (adopt-coat-rows - 1) * adopt-coat-gap + 4px;
 
     in property <string> species-label;
     in-out property <string> pet-name;
@@ -1085,7 +1096,9 @@ export component SettingsWindow inherits Window {
                             for s[i] in root.species: Rectangle {
                                 col: mod(i, 4);
                                 row: floor(i / 4);
-                                height: 194px;
+                                // Taller only if its coats need more than
+                                // two rows of small dots (a narrow window).
+                                height: s.id == root.adopt-species ? max(194px, 146px + root.adopt-coats-height) : 194px;
                                 // Four equal columns, however long a name or
                                 // blurb is (Japanese ones run long) and
                                 // whichever card shows its coats: a quarter
@@ -1119,20 +1132,22 @@ export component SettingsWindow inherits Window {
                                         horizontal-alignment: center;
                                         wrap: word-wrap;
                                     }
-                                    if s.id == root.adopt-species: HorizontalLayout {
-                                        height: 32px;
-                                        spacing: 4px;
-                                        alignment: center;
-                                        for c in root.adopt-coats: Rectangle {
-                                            width: 28px;
-                                            height: 28px;
-                                            y: 2px;
-                                            border-radius: 14px;
+                                    if s.id == root.adopt-species: Rectangle {
+                                        height: root.adopt-coats-height;
+                                        for c[j] in root.adopt-coats: Rectangle {
+                                            property <int> line: floor(j / root.adopt-per-row);
+                                            property <int> in-row: min(root.adopt-per-row, root.adopt-coats.length - line * root.adopt-per-row);
+                                            property <length> dot: root.adopt-dot;
+                                            x: (parent.width - in-row * dot - (in-row - 1) * root.adopt-coat-gap) / 2 + mod(j, root.adopt-per-row) * (dot + root.adopt-coat-gap);
+                                            y: 2px + line * (dot + root.adopt-coat-gap);
+                                            width: dot;
+                                            height: dot;
+                                            border-radius: dot / 2;
                                             border-width: c.id == root.adopt-coat ? 2.5px : 0px;
                                             border-color: Theme.accent;
                                             Rectangle {
-                                                x: 4px; y: 4px; width: 20px; height: 20px; border-radius: 10px; background: c.main; border-width: 1px; border-color: #00000018;
-                                                Rectangle { y: 14px; height: 6px; border-radius: 3px; background: c.light; }
+                                                x: dot / 7; y: dot / 7; width: dot * 5 / 7; height: dot * 5 / 7; border-radius: dot * 5 / 14; background: c.main; border-width: 1px; border-color: #00000018;
+                                                Rectangle { y: dot * 5 / 7 * 0.7; height: dot * 5 / 7 * 0.3; border-radius: dot * 5 / 7 * 0.15; background: c.light; }
                                             }
                                             TouchArea {
                                                 mouse-cursor: pointer;

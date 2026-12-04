@@ -2463,6 +2463,12 @@ mod tests {
             ("pets", 0, false),
             ("adopt", 0, true),
             ("adopt-fox", 0, true),
+            // The 曼赤肯's five coats and the fox's four, also in the
+            // narrowest window (two rows there): inside the card (Roger's
+            // thirty-fifth pass).
+            ("adopt-munchkin", 0, true),
+            ("adopt-munchkin-narrow", 0, true),
+            ("adopt-fox-narrow", 0, true),
             ("play", 1, false),
             ("quiet", 2, false),
             ("general", 3, false),
@@ -2486,7 +2492,13 @@ mod tests {
                 ui.invoke_language_picked(pick);
             }
             let tall = name == "pets-fox" || name == "pets-gaze";
-            let (w, h) = if tall { (w, 1180) } else { (w, h) };
+            let (w, h) = if tall {
+                (w, 1180)
+            } else if name.ends_with("-narrow") {
+                (760, h)
+            } else {
+                (w, h)
+            };
             window.set_size(slint::PhysicalSize::new(w, h));
             let pet = match name {
                 "pets-fox" => "7",
@@ -2507,9 +2519,11 @@ mod tests {
             ui.set_everyone_you(everyone.into());
             if name == "adopt" {
                 ui.invoke_pick_adopt_species("chick".into());
-            } else if name == "adopt-fox" {
+            } else if name.starts_with("adopt-fox") {
                 ui.invoke_pick_adopt_species("fox".into());
                 ui.invoke_pick_adopt_coat("night".into());
+            } else if name.starts_with("adopt-munchkin") {
+                ui.invoke_pick_adopt_species("munchkin".into());
             }
             slint::platform::update_timers_and_animations();
             pass(Duration::from_millis(600));
