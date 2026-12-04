@@ -328,3 +328,11 @@
 原畫 → As drawn
 肉肉 → Chubby
 原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。 → As drawn follows the original art; Chubby is the round, big-headed one. Moves, coat and eyes stay the same.
+# The sand cat's and the red panda's coats (named 2026-12-04).
+沙色 → Sand
+淡色 → Pale
+黃昏 → Dusk
+灰沙 → Grey sand
+楓紅 → Maple red
+栗褐 → Chestnut
+淡金 → Pale gold

@@ -44,7 +44,20 @@ const SEND_EVERY: Duration = Duration::from_millis(150);
 /// the message; this covers a busy moment).
 const DESK_SETTLE: Duration = Duration::from_secs(2);
 
-fn coat_label(coat: &str) -> &'static str {
+/// A coat's name under its dot: by species first (the sand cat's and the
+/// red panda's showed as 其他 until 2026-12-04, and `pale` and `grey` are
+/// different coats on different pets), then by name.
+fn coat_label(species: Species, coat: &str) -> &'static str {
+    match (species, coat) {
+        (Species::SandCat, "sand") => return tr("沙色"),
+        (Species::SandCat, "pale") => return tr("淡色"),
+        (Species::SandCat, "dusk") => return tr("黃昏"),
+        (Species::SandCat, "grey") => return tr("灰沙"),
+        (Species::RedPanda, "maple") => return tr("楓紅"),
+        (Species::RedPanda, "chestnut") => return tr("栗褐"),
+        (Species::RedPanda, "pale") => return tr("淡金"),
+        _ => {}
+    }
     match coat {
         "red" => tr("赤柴"),
         "black" => tr("黑色"),
@@ -143,7 +156,7 @@ fn show_paint(ui: &SettingsWindow, st: &mut State) {
                     label: match (d.id.as_str(), row) {
                         ("", _) => tr("跟毛色"),
                         (id, Row::Hair) => hair_label(id),
-                        (id, _) => coat_label(id),
+                        (id, _) => p.species().map_or(tr("其他"), |s| coat_label(s, id)),
                     }
                     .into(),
                     main: color(d.colors[0]),
@@ -1022,11 +1035,11 @@ fn round_corners(pm: &mut tiny_skia::Pixmap, r: f32) {
     }
 }
 
-fn coat_rows(coats: Vec<(String, [u8; 4], [u8; 4])>) -> ModelRc<CoatRow> {
+fn coat_rows(species: Species, coats: Vec<(String, [u8; 4], [u8; 4])>) -> ModelRc<CoatRow> {
     let rows: Vec<CoatRow> = coats
         .into_iter()
         .map(|(id, main, light)| CoatRow {
-            label: coat_label(&id).into(),
+            label: coat_label(species, &id).into(),
             id: id.into(),
             main: color(main),
             light: color(light),
@@ -1075,7 +1088,7 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     ui.set_species_label(species.label().into());
     ui.set_pet_name(p.name.clone().into());
     ui.set_pet_you(shown_you(&p, &st.settings.you).into());
-    ui.set_coats(coat_rows(st.coats(species, p.form())));
+    ui.set_coats(coat_rows(species, st.coats(species, p.form())));
     ui.set_coat(p.coat.clone().into());
     show_gazes(ui, st, &p);
     show_forms(ui, st, &p);
@@ -1442,7 +1455,7 @@ fn setup(
             }
             let coats = st.coats(s, s.forms()[0]);
             st.adopt_coat = coats.first().map(|c| c.0.clone()).unwrap_or_default();
-            ui.set_adopt_coats(coat_rows(coats));
+            ui.set_adopt_coats(coat_rows(s, coats));
             ui.set_adopt_species(id);
             ui.set_adopt_coat(st.adopt_coat.clone().into());
         }
@@ -1526,7 +1539,7 @@ fn setup(
         edit(&ui, st, |p| p.form = id.to_string());
         let Some(p) = st.pet().cloned() else { return };
         if let Some(species) = p.species() {
-            ui.set_coats(coat_rows(st.coats(species, p.form())));
+            ui.set_coats(coat_rows(species, st.coats(species, p.form())));
         }
         show_paint(&ui, st);
         show_gazes(&ui, st, &p);
@@ -2127,6 +2140,30 @@ mod tests {
         for f in Form::ALL {
             assert!(!form_label(f).is_empty());
         }
+    }
+
+    /// Every coat of every pet, in each of its forms, has its own name
+    /// under its dot (the sand cat's and the red panda's were 其他).
+    #[test]
+    fn every_coat_has_a_name() {
+        let kinds = Kinds::load().unwrap();
+        for s in Species::ALL {
+            for &f in s.forms() {
+                for c in &kinds.get(s, f).model.coats {
+                    let name = coat_label(s, &c.name);
+                    assert_ne!(name, tr("其他"), "{s:?} {f:?} {}", c.name);
+                }
+            }
+        }
+        // The same name, a different coat on a different pet.
+        assert_ne!(
+            coat_label(Species::SandCat, "pale"),
+            coat_label(Species::RedPanda, "pale")
+        );
+        assert_ne!(
+            coat_label(Species::SandCat, "grey"),
+            coat_label(Species::Munchkin, "grey")
+        );
     }
 
     /// A picture is cut to what is drawn on it, a margin round.

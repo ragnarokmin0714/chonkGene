@@ -46,7 +46,7 @@ msgid "阿柴"
 msgstr "Shibby"
 
 #: crates/chonkgene-core/src/species.rs:532
-#: crates/chonkgene/src/settings.rs:52
+#: crates/chonkgene/src/settings.rs:64
 #: crates/chonkgene/src/store.rs:762
 msgid "奶茶"
 msgstr "Chai"
@@ -495,339 +495,369 @@ msgstr "branch"
 msgid "聚光燈"
 msgstr "spotlight"
 
-#: crates/chonkgene/src/settings.rs:48
+#: crates/chonkgene/src/settings.rs:50
+msgid "沙色"
+msgstr "Sand"
+
+#: crates/chonkgene/src/settings.rs:51
+msgid "淡色"
+msgstr "Pale"
+
+#: crates/chonkgene/src/settings.rs:52
+msgid "黃昏"
+msgstr "Dusk"
+
+#: crates/chonkgene/src/settings.rs:53
+msgid "灰沙"
+msgstr "Grey sand"
+
+#: crates/chonkgene/src/settings.rs:54
+msgid "楓紅"
+msgstr "Maple red"
+
+#: crates/chonkgene/src/settings.rs:55
+msgid "栗褐"
+msgstr "Chestnut"
+
+#: crates/chonkgene/src/settings.rs:56
+msgid "淡金"
+msgstr "Pale gold"
+
+#: crates/chonkgene/src/settings.rs:60
 msgid "赤柴"
 msgstr "Red"
 
-#: crates/chonkgene/src/settings.rs:49
+#: crates/chonkgene/src/settings.rs:61
 msgid "黑色"
 msgstr "Black"
 
-#: crates/chonkgene/src/settings.rs:50
+#: crates/chonkgene/src/settings.rs:62
 msgid "胡麻"
 msgstr "Sesame"
 
-#: crates/chonkgene/src/settings.rs:51
-#: crates/chonkgene/src/settings.rs:78
+#: crates/chonkgene/src/settings.rs:63
+#: crates/chonkgene/src/settings.rs:90
 msgid "白色"
 msgstr "White"
 
-#: crates/chonkgene/src/settings.rs:53
+#: crates/chonkgene/src/settings.rs:65
 msgid "橘白"
 msgstr "Orange & white"
 
-#: crates/chonkgene/src/settings.rs:54
+#: crates/chonkgene/src/settings.rs:66
 msgid "橘色"
 msgstr "Orange"
 
-#: crates/chonkgene/src/settings.rs:55
+#: crates/chonkgene/src/settings.rs:67
 msgid "灰色"
 msgstr "Grey"
 
-#: crates/chonkgene/src/settings.rs:56
+#: crates/chonkgene/src/settings.rs:68
 msgid "藍灰"
 msgstr "Blue grey"
 
-#: crates/chonkgene/src/settings.rs:57
+#: crates/chonkgene/src/settings.rs:69
 msgid "奶油"
 msgstr "Cream"
 
-#: crates/chonkgene/src/settings.rs:58
+#: crates/chonkgene/src/settings.rs:70
 msgid "銀虎斑"
 msgstr "Silver tabby"
 
-#: crates/chonkgene/src/settings.rs:59
+#: crates/chonkgene/src/settings.rs:71
 msgid "褐色"
 msgstr "Brown"
 
-#: crates/chonkgene/src/settings.rs:60
+#: crates/chonkgene/src/settings.rs:72
 msgid "雪白"
 msgstr "Snowy"
 
-#: crates/chonkgene/src/settings.rs:61
+#: crates/chonkgene/src/settings.rs:73
 msgid "黃色"
 msgstr "Yellow"
 
-#: crates/chonkgene/src/settings.rs:62
+#: crates/chonkgene/src/settings.rs:74
 msgid "烏骨"
 msgstr "Silkie"
 
-#: crates/chonkgene/src/settings.rs:64
 #: crates/chonkgene/src/settings.rs:76
+#: crates/chonkgene/src/settings.rs:88
 msgid "金色"
 msgstr "Gold"
 
-#: crates/chonkgene/src/settings.rs:65
 #: crates/chonkgene/src/settings.rs:77
+#: crates/chonkgene/src/settings.rs:89
 msgid "夜色"
 msgstr "Night"
 
-#: crates/chonkgene/src/settings.rs:66
+#: crates/chonkgene/src/settings.rs:78
 msgid "雪狐"
 msgstr "Snow fox"
 
-#: crates/chonkgene/src/settings.rs:67
+#: crates/chonkgene/src/settings.rs:79
+#: crates/chonkgene/src/settings.rs:151
+#: crates/chonkgene/src/settings.rs:2097
 msgid "其他"
 msgstr "Other"
 
-#: crates/chonkgene/src/settings.rs:75
+#: crates/chonkgene/src/settings.rs:87
 msgid "紅色"
 msgstr "Red"
 
-#: crates/chonkgene/src/settings.rs:84
+#: crates/chonkgene/src/settings.rs:96
 msgid "髮色"
 msgstr "Hair colour"
 
-#: crates/chonkgene/src/settings.rs:85
+#: crates/chonkgene/src/settings.rs:97
 msgid "尾巴"
 msgstr "Tails"
 
-#: crates/chonkgene/src/settings.rs:86
+#: crates/chonkgene/src/settings.rs:98
 msgid "咒印"
 msgstr "Seal"
 
-#: crates/chonkgene/src/settings.rs:87
+#: crates/chonkgene/src/settings.rs:99
 msgid "法術"
 msgstr "Magic"
 
-#: crates/chonkgene/src/settings.rs:88
+#: crates/chonkgene/src/settings.rs:100
 msgid "護體魔力"
 msgstr "Aura"
 
-#: crates/chonkgene/src/settings.rs:137
+#: crates/chonkgene/src/settings.rs:149
 msgid "跟毛色"
 msgstr "Match fur"
 
-#: crates/chonkgene/src/settings.rs:209
+#: crates/chonkgene/src/settings.rs:221
 msgid "固執又愛笑，被戳會翻肚。"
 msgstr "Stubborn and giggly; poke it and it rolls over."
 
-#: crates/chonkgene/src/settings.rs:210
+#: crates/chonkgene/src/settings.rs:222
 msgid "腿短但很努力，常常跳不上去。"
 msgstr "Short legs, big effort; often misses the jump."
 
-#: crates/chonkgene/src/settings.rs:211
+#: crates/chonkgene/src/settings.rs:223
 msgid "高冷系，戳多了會厭世。"
 msgstr "Aloof; poke too much and it gives up on you."
 
-#: crates/chonkgene/src/settings.rs:212
+#: crates/chonkgene/src/settings.rs:224
 msgid "白天打瞌睡，晚上最有精神。"
 msgstr "Dozes by day, wide awake at night."
 
-#: crates/chonkgene/src/settings.rs:213
+#: crates/chonkgene/src/settings.rs:225
 msgid "好奇又急性子，什麼都想啄一下。"
 msgstr "Curious and hasty; pecks at everything."
 
-#: crates/chonkgene/src/settings.rs:214
+#: crates/chonkgene/src/settings.rs:226
 msgid "慢半拍，喜歡跟在別人後面走。"
 msgstr "A beat behind; loves to follow others."
 
-#: crates/chonkgene/src/settings.rs:215
+#: crates/chonkgene/src/settings.rs:227
 msgid "愛惡作劇的小狐仙，坐下會開屏。"
 msgstr "A prankish fox spirit; sits and fans her tails."
 
-#: crates/chonkgene/src/settings.rs:216
+#: crates/chonkgene/src/settings.rs:228
 msgid "看起來很兇，其實超小。"
 msgstr "Looks fierce. Is tiny."
 
-#: crates/chonkgene/src/settings.rs:217
+#: crates/chonkgene/src/settings.rs:229
 msgid "愛睡覺，生氣會站起來舉手嚇你。"
 msgstr "Sleepy; cross, it rears up to scare you."
 
-#: crates/chonkgene/src/settings.rs:248
+#: crates/chonkgene/src/settings.rs:260
 msgid "……還不錯。"
 msgstr "...Not bad."
 
-#: crates/chonkgene/src/settings.rs:249
+#: crates/chonkgene/src/settings.rs:261
 msgid "……剛好。"
 msgstr "...Just right."
 
-#: crates/chonkgene/src/settings.rs:250
+#: crates/chonkgene/src/settings.rs:262
 msgid "……你什麼都沒看到。"
 msgstr "...You saw nothing."
 
-#: crates/chonkgene/src/settings.rs:251
+#: crates/chonkgene/src/settings.rs:263
 msgid "……我只是毛多。"
 msgstr "...It's just fluff."
 
-#: crates/chonkgene/src/settings.rs:254
+#: crates/chonkgene/src/settings.rs:266
 msgid "……輕飄飄，呱。"
 msgstr "...Light as air. Quack."
 
-#: crates/chonkgene/src/settings.rs:255
+#: crates/chonkgene/src/settings.rs:267
 msgid "剛剛好，呱。"
 msgstr "Just right. Quack."
 
-#: crates/chonkgene/src/settings.rs:256
+#: crates/chonkgene/src/settings.rs:268
 msgid "……變圓了？呱。"
 msgstr "...Rounder? Quack."
 
-#: crates/chonkgene/src/settings.rs:257
+#: crates/chonkgene/src/settings.rs:269
 msgid "……麻糬，呱。"
 msgstr "...Mochi. Quack."
 
-#: crates/chonkgene/src/settings.rs:260
+#: crates/chonkgene/src/settings.rs:272
 msgid "啾！好輕！"
 msgstr "Peep! So light!"
 
-#: crates/chonkgene/src/settings.rs:261
+#: crates/chonkgene/src/settings.rs:273
 msgid "啾～剛剛好"
 msgstr "Peep~ just right"
 
-#: crates/chonkgene/src/settings.rs:262
+#: crates/chonkgene/src/settings.rs:274
 msgid "啾？肚子變大了？"
 msgstr "Peep? Bigger tummy?"
 
-#: crates/chonkgene/src/settings.rs:263
+#: crates/chonkgene/src/settings.rs:275
 msgid "啾！我是麻糬！"
 msgstr "Peep! I'm a mochi!"
 
-#: crates/chonkgene/src/settings.rs:266
+#: crates/chonkgene/src/settings.rs:278
 msgid "咕，身輕如燕。"
 msgstr "Hoo. Light as a bird."
 
-#: crates/chonkgene/src/settings.rs:267
+#: crates/chonkgene/src/settings.rs:279
 msgid "咕咕，剛剛好。"
 msgstr "Hoo hoo. Just right."
 
-#: crates/chonkgene/src/settings.rs:268
+#: crates/chonkgene/src/settings.rs:280
 msgid "咕？好像變圓了"
 msgstr "Hoo? Rounder, maybe."
 
-#: crates/chonkgene/src/settings.rs:269
+#: crates/chonkgene/src/settings.rs:281
 msgid "咕……麻糬咕。"
 msgstr "Hoo... mochi hoo."
 
-#: crates/chonkgene/src/settings.rs:272
+#: crates/chonkgene/src/settings.rs:284
 msgid "好輕喔！"
 msgstr "So light!"
 
-#: crates/chonkgene/src/settings.rs:273
+#: crates/chonkgene/src/settings.rs:285
 msgid "剛剛好～"
 msgstr "Just right~"
 
-#: crates/chonkgene/src/settings.rs:274
+#: crates/chonkgene/src/settings.rs:286
 msgid "肚子……變大了？"
 msgstr "My tummy... grew?"
 
-#: crates/chonkgene/src/settings.rs:275
+#: crates/chonkgene/src/settings.rs:287
 msgid "我變成麻糬了……"
 msgstr "I turned into mochi..."
 
-#: crates/chonkgene/src/settings.rs:278
+#: crates/chonkgene/src/settings.rs:290
 msgid "身輕如燕！"
 msgstr "Light as a feather!"
 
-#: crates/chonkgene/src/settings.rs:279
+#: crates/chonkgene/src/settings.rs:291
 msgid "剛剛好的肉肉～"
 msgstr "Perfectly chubby~"
 
-#: crates/chonkgene/src/settings.rs:280
+#: crates/chonkgene/src/settings.rs:292
 msgid "肚子好像變大了？"
 msgstr "Is my tummy bigger?"
 
-#: crates/chonkgene/src/settings.rs:281
+#: crates/chonkgene/src/settings.rs:293
 msgid "我是一顆麻糬。"
 msgstr "I am a mochi."
 
-#: crates/chonkgene/src/settings.rs:284
+#: crates/chonkgene/src/settings.rs:296
 msgid "輕飄飄，像一陣風～"
 msgstr "Light as a breeze~"
 
-#: crates/chonkgene/src/settings.rs:285
+#: crates/chonkgene/src/settings.rs:297
 msgid "剛剛好，嘻嘻"
 msgstr "Just right, hehe"
 
-#: crates/chonkgene/src/settings.rs:286
+#: crates/chonkgene/src/settings.rs:298
 msgid "尾巴……變胖了？"
 msgstr "My tails... got fat?"
 
-#: crates/chonkgene/src/settings.rs:287
+#: crates/chonkgene/src/settings.rs:299
 msgid "九條尾巴的麻糬！"
 msgstr "A nine-tailed mochi!"
 
-#: crates/chonkgene/src/settings.rs:290
+#: crates/chonkgene/src/settings.rs:302
 msgid "哼，輕巧的獵人。"
 msgstr "Hmph. A nimble hunter."
 
-#: crates/chonkgene/src/settings.rs:291
+#: crates/chonkgene/src/settings.rs:303
 msgid "剛剛好，很兇的。"
 msgstr "Just right. And fierce."
 
-#: crates/chonkgene/src/settings.rs:292
+#: crates/chonkgene/src/settings.rs:304
 msgid "是毛！是毛啦！"
 msgstr "It's fur! Just fur!"
 
-#: crates/chonkgene/src/settings.rs:293
+#: crates/chonkgene/src/settings.rs:305
 msgid "沙漠麻糬……哈——！"
 msgstr "Desert mochi... HAH—!"
 
-#: crates/chonkgene/src/settings.rs:296
+#: crates/chonkgene/src/settings.rs:308
 msgid "輕輕的，爬樹剛好。"
 msgstr "Light as a leaf, made for trees."
 
-#: crates/chonkgene/src/settings.rs:297
+#: crates/chonkgene/src/settings.rs:309
 msgid "剛剛好，尾巴最蓬。"
 msgstr "Just right. Fluffiest tail."
 
-#: crates/chonkgene/src/settings.rs:298
+#: crates/chonkgene/src/settings.rs:310
 msgid "是尾巴蓬！不是胖！"
 msgstr "It's the tail! Not fat!"
 
-#: crates/chonkgene/src/settings.rs:299
+#: crates/chonkgene/src/settings.rs:311
 msgid "楓糖麻糬……呼……"
 msgstr "Maple mochi… zzz…"
 
-#: crates/chonkgene/src/settings.rs:602
+#: crates/chonkgene/src/settings.rs:616
 #: crates/chonkgene/ui/settings.slint:455
 msgid "常駐"
 msgstr "Stays"
 
-#: crates/chonkgene/src/settings.rs:713
+#: crates/chonkgene/src/settings.rs:727
 msgid "無辜"
 msgstr "Innocent"
 
-#: crates/chonkgene/src/settings.rs:714
+#: crates/chonkgene/src/settings.rs:728
 msgid "厭世"
 msgstr "Jaded"
 
-#: crates/chonkgene/src/settings.rs:715
+#: crates/chonkgene/src/settings.rs:729
 msgid "奸詐"
 msgstr "Sly"
 
-#: crates/chonkgene/src/settings.rs:716
+#: crates/chonkgene/src/settings.rs:730
 msgid "睏睏"
 msgstr "Sleepy"
 
-#: crates/chonkgene/src/settings.rs:717
+#: crates/chonkgene/src/settings.rs:731
 msgid "呆萌"
 msgstr "Dopey"
 
-#: crates/chonkgene/src/settings.rs:836
+#: crates/chonkgene/src/settings.rs:850
 msgid "跟物種一樣"
 msgstr "Match species"
 
-#: crates/chonkgene/src/settings.rs:849
+#: crates/chonkgene/src/settings.rs:863
 msgid "原畫"
 msgstr "As drawn"
 
-#: crates/chonkgene/src/settings.rs:850
+#: crates/chonkgene/src/settings.rs:864
 msgid "肉肉"
 msgstr "Chubby"
 
-#: crates/chonkgene/src/settings.rs:1063
+#: crates/chonkgene/src/settings.rs:1077
 msgid "親密度 Lv.{level}（{progress}%）"
 msgstr "Bond Lv.{level} ({progress}%)"
 
-#: crates/chonkgene/src/settings.rs:1321
+#: crates/chonkgene/src/settings.rs:1339
 msgid "可攜模式：{path}"
 msgstr "Portable: {path}"
 
-#: crates/chonkgene/src/settings.rs:1754
+#: crates/chonkgene/src/settings.rs:1772
 msgid "已移除開機自動啟動和應用程式選單的捷徑。要完全移除，請結束肉肉賴桌，再刪除這個資料夾：{path}"
 msgstr "Removed the start-up entry and the app menu shortcut. To remove it completely, quit chonkGene, then delete this folder: {path}"
 
-#: crates/chonkgene/src/settings.rs:1794
+#: crates/chonkgene/src/settings.rs:1812
 msgid "肉肉賴桌目前沒有在執行。改動已經存起來，下次開啟時套用。"
 msgstr "chonkGene isn't running. Your changes are saved and apply next time it starts."
 
