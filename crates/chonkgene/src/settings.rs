@@ -29,6 +29,7 @@ use crate::lines::{MAX_NAME, MAX_YOU};
 use crate::store::{
     self, DataDir, FormLock, PetSave, Pets, ROTATE_CHOICES, Room, Settings, species_gaze,
 };
+use crate::turn::Turn;
 
 slint::include_modules!();
 
@@ -426,6 +427,8 @@ struct Preview {
     pet: u64,
     /// The 「造型」 it was made in.
     form: Form,
+    /// Turned round by hand or by 「轉一圈」 (360°).
+    turn: Turn,
     renderer: Renderer,
     anim: Animator,
     /// When the last frame was drawn: the animator steps by the time
@@ -1159,6 +1162,7 @@ fn make_preview(st: &mut State, p: &PetSave) {
         st.preview = Some(Preview {
             pet: p.id,
             form: p.form(),
+            turn: Turn::default(),
             drawn: Instant::now(),
             renderer,
             anim: Animator::new(p.id, p.chonk, species.waddle())
@@ -1173,7 +1177,12 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
     let Some(pv) = &mut st.preview else {
         return;
     };
-    let fps = pv.renderer.min_fps().clamp(PREVIEW_FPS, 60);
+    // Turning, as smooth as it goes.
+    let fps = if pv.turn.moving() {
+        60
+    } else {
+        pv.renderer.min_fps().clamp(PREVIEW_FPS, 60)
+    };
     let now = Instant::now();
     let since = now.saturating_duration_since(pv.drawn);
     // A little early is fine: the timer's ticks are not exact.
@@ -1181,9 +1190,12 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
         return;
     }
     pv.drawn = now;
-    pv.anim.step(since.as_secs_f32().min(0.25));
+    let dt = since.as_secs_f32().min(0.25);
+    pv.anim.step(dt);
+    let mut params = pv.anim.params();
+    params.turn = pv.turn.step(dt);
     pv.renderer.poll();
-    let frame = pv.renderer.render(&pv.anim.params(), pv.anim.expression);
+    let frame = pv.renderer.render(&params, pv.anim.expression);
     ui.set_preview(image(frame));
 }
 
@@ -1530,6 +1542,23 @@ fn setup(
         edit(&ui, st, |p| p.gaze = id.to_string());
         if let Some(p) = st.pet().cloned() {
             show_forms(&ui, st, &p);
+        }
+    });
+    // The preview turned round (360°): taken hold of and let go, dragged
+    // sideways, 「轉一圈」.
+    on!(on_turn_held, |_ui, st, on: bool| {
+        if let Some(pv) = &mut st.preview {
+            pv.turn.hold(on);
+        }
+    });
+    on!(on_turn_dragged, |_ui, st, px: f32| {
+        if let Some(pv) = &mut st.preview {
+            pv.turn.drag(px);
+        }
+    });
+    on!(on_spin_round, |_ui, st| {
+        if let Some(pv) = &mut st.preview {
+            pv.turn.spin();
         }
     });
     // Its 「造型」, saved at once and the preview made in it (`edit`);
@@ -2305,6 +2334,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The preview dragged sideways turns its pet round and stays turned
+    /// while held; let go, it eases back; 「轉一圈」 sets it spinning.
+    #[test]
+    fn the_preview_turns_round_by_hand_and_by_the_button() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-turn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut pets = Pets::default();
+        let mut rng = fastrand::Rng::with_seed(7);
+        pets.pets
+            .push(PetSave::adopt(1, Species::Shiba, "red", &mut rng));
+        pets.next_id = 2;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let turn = |st: &Rc<RefCell<State>>| st.borrow().preview.as_ref().unwrap().turn;
+        ui.invoke_turn_held(true);
+        ui.invoke_turn_dragged(20.0);
+        ui.invoke_turn_dragged(20.0);
+        assert_eq!(turn(&st).deg(), 40.0 * crate::turn::DEG_PER_PX);
+        ui.invoke_turn_held(false);
+        let mut t = turn(&st);
+        assert!(t.moving(), "easing back");
+        t.step(3.0);
+        assert!(!t.moving());
+        ui.invoke_spin_round();
+        assert!(turn(&st).moving(), "spinning");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A red panda's page has the 「造型」 row, 原畫 (its default) picked,
     /// each chip a picture of it once drawn (on another thread); 肉肉
     /// picked is saved at once and the preview made in it. A Shiba, with
@@ -2834,6 +2895,27 @@ mod tests {
             } else if name.starts_with("adopt-munchkin") {
                 ui.invoke_pick_adopt_species("munchkin".into());
             }
+            // The preview once it can be seen (its frames are drawn on
+            // other threads), and a frame drawn after that: it draws one
+            // once 1/30 s has really passed since the last (wall time), so
+            // with its chips already drawn (the second and third
+            // languages) the picture came too soon and showed the pet
+            // picked before, or nothing.
+            let until = Instant::now() + Duration::from_secs(60);
+            let ready = || {
+                st.borrow()
+                    .preview
+                    .as_ref()
+                    .is_none_or(|pv| pv.renderer.ready())
+            };
+            // Its timer runs on the test's clock, moved on with the wall's.
+            while !ready() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+                pass(Duration::from_millis(20));
+                slint::platform::update_timers_and_animations();
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            pass(Duration::from_millis(50));
             slint::platform::update_timers_and_animations();
             pass(Duration::from_millis(600));
             slint::platform::update_timers_and_animations();

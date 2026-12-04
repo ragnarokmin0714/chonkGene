@@ -317,8 +317,8 @@ impl Renderer {
 
     pub fn render(&mut self, params: &PoseParams, expression: Expression) -> &Pixmap {
         match self {
-            Self::Sprites(r) => r.render(params, expression),
-            Self::Gpu(r) => r.render(params, expression),
+            Self::Sprites(r) => r.render(&as_card(params), expression),
+            Self::Gpu(r) => r.render(&as_card(params), expression),
             Self::Mesh(r) => r.render(params, expression),
         }
     }
@@ -496,6 +496,18 @@ impl Renderer {
 fn presses(h: &props::HugHands) -> mesh_frames::HandPresses {
     let [a, b] = h.hands;
     ([(a.press, a.grip), (b.press, b.grip)], h.firm)
+}
+
+/// `params` for a pet drawn from its side only (the sprites, the
+/// ray-marched GPU pictures), turned round [`PoseParams::turn`] as a card
+/// would be: squeezed thin edge-on, then its other side.
+fn as_card(params: &PoseParams) -> PoseParams {
+    let mut p = *params;
+    if p.turn != 0.0 {
+        p.facing = params.facing * p.turn.to_radians().cos();
+        p.turn = 0.0;
+    }
+    p
 }
 
 pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
@@ -704,4 +716,33 @@ fn top_row(pm: &Pixmap) -> f32 {
         .chunks(w.max(1))
         .position(|row| row.iter().any(|p| p.alpha() > 0))
         .unwrap_or(pm.height() as usize) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pet drawn from its side only turns round as a card: edge-on a
+    /// quarter round, its other side half round, as it was once round.
+    #[test]
+    fn a_side_drawn_pet_turns_round_as_a_card() {
+        let facing = |turn: f32| {
+            as_card(&PoseParams {
+                turn,
+                ..Default::default()
+            })
+            .facing
+        };
+        assert_eq!(facing(0.0), 1.0);
+        assert!(facing(90.0).abs() < 1e-5);
+        assert!((facing(180.0) + 1.0).abs() < 1e-5);
+        assert!((facing(360.0) - 1.0).abs() < 1e-5);
+        let left = PoseParams {
+            facing: -1.0,
+            turn: 180.0,
+            ..Default::default()
+        };
+        assert!((as_card(&left).facing - 1.0).abs() < 1e-5);
+        assert_eq!(as_card(&left).turn, 0.0);
+    }
 }

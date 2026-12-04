@@ -32,7 +32,9 @@ use crate::mesh::{Mesh, bake};
 use crate::mesh_gpu::{MeshCanvas, Press};
 use crate::props::Grip;
 use crate::raymarch::PPU;
-use crate::skin::{Affine, Feel, Gesture, Mood, Skeleton, SleepPose, Spring, Travel, bite};
+use crate::skin::{
+    Affine, Feel, Gesture, Mood, ROOT_PIVOT, Skeleton, SleepPose, Spring, Travel, bite,
+};
 use crate::waddle::Mover;
 use crate::{dirt_overlay, key_for, sleep_overlay, snack_overlay};
 
@@ -258,6 +260,9 @@ pub struct MeshRenderer {
     rosy: f32,
     /// The animator's clock, seconds (the flame tails flicker by it).
     flame_clock: f32,
+    /// Degrees the whole pet is turned round on top of how it holds
+    /// itself, about the floor under it ([`PoseParams::turn`]).
+    turn: f32,
     /// In a hug or just after: the floor nothing may go below (world
     /// units), the most it may be lifted for that, and the seconds since
     /// the hug ended (see `settle`).
@@ -335,6 +340,7 @@ impl MeshRenderer {
             glow: 0.0,
             rosy: 0.0,
             flame_clock: 0.0,
+            turn: 0.0,
             hug_floor: None,
         })
     }
@@ -788,7 +794,15 @@ impl MeshRenderer {
             let (a, b, c) = CHEEK_SQUISH;
             (head, v3(1.0 - a * q, 1.0 + b * q, 1.0 + c * q))
         });
-        let bones = self.sk.pose_with(&joints, squish);
+        let mut bones = self.sk.pose_with(&joints, squish);
+        // Turned round (the settings preview's 360°), its shadow with it.
+        self.turn = params.turn;
+        if self.turn != 0.0 {
+            let turn = Affine::about(M3::rot_y(self.turn.to_radians()), ROOT_PIVOT);
+            for b in &mut bones {
+                *b = turn.then(b);
+            }
+        }
         self.step_px = self.model.parts.iter().fold(0.0_f32, |most, part| {
             let (Some(a), Some(b)) = (self.bones.get(part.bone), bones.get(part.bone)) else {
                 return most;
@@ -882,7 +896,7 @@ impl MeshRenderer {
             Layer::All,
         )
         .with_gaze(self.gaze);
-        let yaw = self.walk.yaw();
+        let yaw = self.walk.yaw() + self.turn;
         // Your hands in a hug take both of the shader's presses; a
         // finger otherwise.
         live.canvas.press = if self.hand_press.iter().any(Option::is_some) {

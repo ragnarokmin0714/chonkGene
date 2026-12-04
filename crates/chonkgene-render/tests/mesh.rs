@@ -655,6 +655,74 @@ fn the_app_draws_every_mesh_pet_walking_and_answers_clicks() {
     }
 }
 
+/// Turned round (the settings preview's 360°, `PoseParams::turn`): a
+/// positive turn swings the nose to the right, half round shows another
+/// picture, once round is where it began; and no pet, in any of its
+/// forms, reaches the edge of its picture on the way round.
+#[test]
+fn a_turned_pet_turns_round_inside_its_picture() {
+    use chonkgene_core::anim::{Act, Expression, PoseParams};
+    let shot = |r: &mut chonkgene_render::MeshRenderer, turn: f32| {
+        let p = PoseParams {
+            clock: 2.0,
+            act: Act::Rest,
+            turn,
+            ..Default::default()
+        };
+        // The same moment twice: the second shows the pose the first sent.
+        r.render(&p, Expression::Neutral);
+        r.finish();
+        r.render(&p, Expression::Neutral);
+        r.finish();
+        (r.pixmap().clone(), r.mouth().unwrap())
+    };
+    let differ = |a: &Pixmap, b: &Pixmap| {
+        a.data()
+            .iter()
+            .zip(b.data())
+            .filter(|(x, y)| x.abs_diff(**y) > 40)
+            .count()
+    };
+    let Some(mut r) = app_renderer("shiba") else {
+        eprintln!("skipped: no GPU");
+        return;
+    };
+    let (rest, nose) = shot(&mut r, 0.0);
+    let (right, nose_right) = shot(&mut r, 50.0);
+    let (round, _) = shot(&mut r, 180.0);
+    // Once round, against a picture just before (the same moment drawn
+    // again a little later differs a few hundred bytes: its fidgets).
+    let (before, _) = shot(&mut r, 0.0);
+    let (whole, _) = shot(&mut r, 360.0);
+    assert!(
+        nose_right.0 > nose.0 + 5.0,
+        "the nose to the right: {nose:?} → {nose_right:?}"
+    );
+    assert!(differ(&rest, &right) > 2_000);
+    assert!(differ(&rest, &round) > 5_000, "half round looks different");
+    let back = differ(&before, &whole);
+    let half = differ(&rest, &round);
+    assert!(
+        back * 20 < half,
+        "once round, as it began: {back} vs {half}"
+    );
+    let forms = |id: &&str| Species::from_id(id).map_or(&[Form::Chubby][..], |s| s.forms());
+    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+        for &form in forms(id) {
+            let (model, _) = mesh_form(id, form).unwrap();
+            let mut r = model_renderer(model, 0.33).unwrap();
+            for turn in [45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0] {
+                let (pm, _) = shot(&mut r, turn);
+                let m = margins(&pm);
+                assert!(
+                    m[0] > 0 && m[1] > 0 && m[2] > 0,
+                    "{id} {form:?} turned {turn}°: margins {m:?}"
+                );
+            }
+        }
+    }
+}
+
 /// Casting, the fox's forehead and eyes glow and seal lines grow over its
 /// face (Roger's thirteenth pass); on a face with no forehead mark the
 /// glow changes nothing.

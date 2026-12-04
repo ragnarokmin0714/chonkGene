@@ -867,6 +867,11 @@ export component SettingsWindow inherits Window {
     in-out property <float> patience;
     in-out property <float> energy;
     in property <image> preview;
+    // Turning the preview round, 360°: held and let go, dragged (logical
+    // pixels sideways), and 「轉一圈」.
+    callback turn-held(bool);
+    callback turn-dragged(float);
+    callback spin-round();
     in property <color> preview-tint;
     in property <string> preview-line;
     in property <string> level-text;
@@ -1204,11 +1209,47 @@ export component SettingsWindow inherits Window {
                                             vertical-alignment: center;
                                         }
                                     }
-                                    Image { source: root.preview; height: 220px; image-fit: contain; }
+                                    // Dragged sideways, it turns round.
+                                    Rectangle {
+                                        height: 220px;
+                                        Image {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            source: root.preview;
+                                            image-fit: contain;
+                                        }
+                                        TouchArea {
+                                            property <length> last-x;
+                                            mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                                            pointer-event(e) => {
+                                                if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                                                    self.last-x = self.mouse-x;
+                                                    root.turn-held(true);
+                                                } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                                                    root.turn-held(false);
+                                                } else if e.kind == PointerEventKind.cancel {
+                                                    root.turn-held(false);
+                                                }
+                                            }
+                                            moved => {
+                                                root.turn-dragged((self.mouse-x - self.last-x) / 1px);
+                                                self.last-x = self.mouse-x;
+                                            }
+                                        }
+                                    }
                                     Text { text: root.pet-name; color: Theme.ink; font-size: 22px; horizontal-alignment: center; }
                                     Text { text: root.species-label + @tr("・") + root.level-text; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
                                 }
                             }
+                            HorizontalLayout {
+                                alignment: center;
+                                CuteButton {
+                                    text: @tr("轉一圈");
+                                    primary: false;
+                                    clicked => { root.spin-round(); }
+                                }
+                            }
+                            Hint { text: @tr("左右拖拉牠，也可以轉著看。"); horizontal-alignment: center; }
                         }
                         VerticalLayout {
                             spacing: 16px;

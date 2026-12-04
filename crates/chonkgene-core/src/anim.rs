@@ -566,6 +566,10 @@ pub struct PoseParams {
     pub glow: f32,
     /// Its part in a hug under way (see [`Act::Hug`]).
     pub hug: Hug,
+    /// Degrees the whole pet is turned round on top of how it holds
+    /// itself (positive: its front swings to the right): the settings
+    /// preview's 360°. Never set by the animator.
+    pub turn: f32,
 }
 
 impl Default for PoseParams {
@@ -594,6 +598,7 @@ impl Default for PoseParams {
             travelling: false,
             glow: 0.0,
             hug: Hug::default(),
+            turn: 0.0,
         }
     }
 }
@@ -1432,6 +1437,7 @@ impl Animator {
             travelling: false,
             glow: 0.0,
             hug: self.hug,
+            turn: 0.0,
         }
     }
 }

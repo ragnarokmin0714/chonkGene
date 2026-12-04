@@ -336,3 +336,6 @@
 楓紅 → Maple red
 栗褐 → Chestnut
 淡金 → Pale gold
+# The preview's 360° (2026-12-04).
+轉一圈 → Turn around
+左右拖拉牠，也可以轉著看。 → Or drag it sideways to turn it round.
