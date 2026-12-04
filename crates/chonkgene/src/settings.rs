@@ -12,10 +12,10 @@ use std::time::{Duration, Instant};
 
 use chonkgene_core::anim::Animator;
 use chonkgene_core::mind::XP_PER_LEVEL;
-use chonkgene_core::species::Species;
+use chonkgene_core::species::{Form, Species};
 use chonkgene_render::sprites::{Variant, render_one};
 use chonkgene_render::{KEYS, Renderer};
-use chonkgene_rig::{Gaze, Model, builtin};
+use chonkgene_rig::{Gaze, Model};
 use slint::{
     Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer,
     TimerMode, VecModel,
@@ -24,6 +24,7 @@ use slint::{
 use crate::brand;
 use crate::colors::{self, CUSTOM, Row};
 use crate::ipc::{self, Msg};
+use crate::kinds::Kinds;
 use crate::lines::{MAX_NAME, MAX_YOU};
 use crate::store::{
     self, DataDir, FormLock, PetSave, Pets, ROTATE_CHOICES, Room, Settings, species_gaze,
@@ -117,7 +118,7 @@ fn paint_model(st: &State, p: &PetSave, row: Row) -> Option<Arc<Model>> {
             .ok()
             .map(Arc::new);
     }
-    let kind = st.kinds.get(&species)?;
+    let kind = st.kinds.get(species, p.form());
     Some(kind.quad.clone().unwrap_or_else(|| Arc::clone(&kind.model)))
 }
 
@@ -402,15 +403,9 @@ fn set_portrait(ui: &SettingsWindow, st: &State, s: Species, coat: usize) {
         return;
     };
     if let Some(mut row) = rows.row_data(i) {
-        row.portrait = portrait(&st.kinds[&s].model, coat);
+        row.portrait = portrait(&st.kinds.first(s).model, coat);
         rows.set_row_data(i, row);
     }
-}
-
-struct Kind {
-    model: Arc<Model>,
-    /// The species on all fours, if it has a four-legged model.
-    quad: Option<Arc<Model>>,
 }
 
 struct Preview {
@@ -426,7 +421,7 @@ struct State {
     data: DataDir,
     settings: Settings,
     pets: Pets,
-    kinds: HashMap<Species, Kind>,
+    kinds: Kinds,
     selected: Option<u64>,
     adopt_species: Option<Species>,
     adopt_coat: String,
@@ -466,8 +461,11 @@ impl State {
         self.pets.pets.iter_mut().find(|p| Some(p.id) == id)
     }
 
-    fn coats(&self, s: Species) -> Vec<(String, [u8; 4], [u8; 4])> {
-        self.kinds[&s]
+    /// Species `s`'s coats in `form` (each form has its own colours, by
+    /// the same names).
+    fn coats(&self, s: Species, form: Form) -> Vec<(String, [u8; 4], [u8; 4])> {
+        self.kinds
+            .get(s, form)
             .model
             .coats
             .iter()
@@ -553,8 +551,8 @@ fn show_rows(ui: &SettingsWindow, st: &mut State) {
     let scale = ui.window().scale_factor();
     let (mut desk, mut den) = (Vec::new(), Vec::new());
     for p in &st.pets.pets {
-        let Some(s) = p.species() else { continue };
-        let model = &st.kinds[&s].model;
+        let Some(kind) = st.kinds.of(p) else { continue };
+        let model = &kind.model;
         let (dot, ring) = model.coats[model.coat(&p.coat).unwrap_or(0)].swatch();
         let key = format!("{}|{dot:?}|{ring:?}|{}|{scale}", p.name, p.pinned);
         let (chip, hot) = match st.chips.get(&key) {
@@ -761,7 +759,7 @@ fn show_gazes(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
         // empty until they land (`take_gaze_faces`).
         ui.set_gazes(gaze_rows(&[]));
         if st.gaze_job.as_ref().is_none_or(|(k, _)| *k != key) {
-            let model = colors::painted(p, &st.kinds[&species].model);
+            let model = colors::painted(p, &st.kinds.get(species, p.form()).model);
             let coat = model.coat(&p.coat).unwrap_or(0);
             let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
             let threads = threads.saturating_sub(1).max(1);
@@ -794,8 +792,16 @@ fn show_gazes(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
 /// (its coat, the fox's own colours).
 fn gaze_key(p: &PetSave) -> String {
     format!(
-        "{}|{}|{}|{}|{}|{}|{}|{:?}",
-        p.species, p.coat, p.hair, p.tails, p.seal, p.spell, p.aura, p.custom
+        "{}|{}|{}|{}|{}|{}|{}|{}|{:?}",
+        p.species,
+        p.form().id(),
+        p.coat,
+        p.hair,
+        p.tails,
+        p.seal,
+        p.spell,
+        p.aura,
+        p.custom
     )
 }
 
@@ -913,7 +919,7 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     ui.set_species_label(species.label().into());
     ui.set_pet_name(p.name.clone().into());
     ui.set_pet_you(shown_you(&p, &st.settings.you).into());
-    ui.set_coats(coat_rows(st.coats(species)));
+    ui.set_coats(coat_rows(st.coats(species, p.form())));
     ui.set_coat(p.coat.clone().into());
     show_gazes(ui, st, &p);
     let human = has_human(species);
@@ -958,7 +964,8 @@ fn pet_mesh(st: &State, p: &PetSave) -> Option<(Arc<Model>, bool)> {
         .then(|| chonkgene_render::skin::human(species.id(), &p.hairdo, &p.hair).ok())
         .flatten()
         .map(|(m, _)| (Arc::new(m), true));
-    let (mesh, human) = human.or_else(|| Some((st.kinds[&species].quad.clone()?, false)))?;
+    let quad = || st.kinds.get(species, p.form()).quad.clone();
+    let (mesh, human) = human.or_else(|| Some((quad()?, false)))?;
     Some((colors::painted(p, &mesh), human))
 }
 
@@ -968,7 +975,7 @@ fn make_preview(st: &mut State, p: &PetSave) {
     let Some(species) = p.species() else {
         return;
     };
-    let kind = &st.kinds[&species];
+    let kind = st.kinds.get(species, p.form());
     let model = colors::painted(p, &kind.model);
     let mesh = pet_mesh(st, p).map(|(m, _)| m);
     let coat = mesh.as_deref().unwrap_or(&model).coat(&p.coat).unwrap_or(0);
@@ -1097,13 +1104,18 @@ fn edit(ui: &SettingsWindow, st: &mut State, f: impl FnOnce(&mut PetSave)) {
     let Some(p) = st.pet_mut() else {
         return;
     };
+    let form = p.form();
     f(p);
     p.sanitise();
     let p = p.clone();
     st.pet_dirty = true;
+    if p.form() != form {
+        // Another model: the preview made afresh in it.
+        make_preview(st, &p);
+    }
     if let Some(species) = p.species() {
         ui.set_preview_line(body_line(species, p.chonk).into());
-        let kind = &st.kinds[&species];
+        let kind = st.kinds.get(species, p.form());
         if let Some(pv) = st.preview.as_mut().filter(|pv| pv.pet == p.id) {
             pv.renderer.set_chonk(p.chonk);
             if let Some(coat) = kind.model.coat(&p.coat) {
@@ -1137,20 +1149,7 @@ fn setup(
         .flatten()
         .unwrap_or_default();
     pets.sanitise();
-    let mut kinds = HashMap::new();
-    for s in Species::ALL {
-        let model = builtin::load(s.id()).map_err(|e| e.to_string())?;
-        let quad = chonkgene_render::skin::mesh_model(s.id())
-            .ok()
-            .map(|(m, _)| Arc::new(m));
-        kinds.insert(
-            s,
-            Kind {
-                model: Arc::new(model),
-                quad,
-            },
-        );
-    }
+    let kinds = Kinds::load()?;
     let selected = pet.or_else(|| pets.pets.first().map(|p| p.id));
     let st = Rc::new(RefCell::new(State {
         data,
@@ -1218,8 +1217,7 @@ fn setup(
         let species: Vec<SpeciesRow> = Species::ALL
             .into_iter()
             .map(|s| {
-                let kind = &st.kinds[&s];
-                let portrait = portrait(&kind.model, 0);
+                let portrait = portrait(&st.kinds.first(s).model, 0);
                 SpeciesRow {
                     id: s.id().into(),
                     label: s.label().into(),
@@ -1281,7 +1279,7 @@ fn setup(
             {
                 set_portrait(&ui, st, old, 0);
             }
-            let coats = st.coats(s);
+            let coats = st.coats(s, s.forms()[0]);
             st.adopt_coat = coats.first().map(|c| c.0.clone()).unwrap_or_default();
             ui.set_adopt_coats(coat_rows(coats));
             ui.set_adopt_species(id);
@@ -1291,7 +1289,7 @@ fn setup(
     on!(on_pick_adopt_coat, |ui, st, id: SharedString| {
         st.adopt_coat = id.to_string();
         if let Some(s) = st.adopt_species {
-            let coat = st.kinds[&s].model.coat(&id).unwrap_or(0);
+            let coat = st.kinds.first(s).model.coat(&id).unwrap_or(0);
             set_portrait(&ui, st, s, coat);
         }
         ui.set_adopt_coat(id);

@@ -47,6 +47,26 @@ pub mod builtin {
         let src = source(id).ok_or_else(|| super::invalid(format!("no built-in model {id:?}")))?;
         Model::parse(src, POSES)
     }
+
+    /// A species' model one-to-one with Roger's concept sheet (its
+    /// 「原畫」 form, PLAN §8), where it has one beside its usual one.
+    pub fn sheet(id: &str) -> Option<&'static str> {
+        Some(match id {
+            "redpanda" => include_str!("../../../assets/species/redpanda/sheet.ron"),
+            _ => return None,
+        })
+    }
+
+    /// The model for species `id` in form `form` (a
+    /// `chonkgene_core::species::Form` id): `"sheet"` its [`sheet`] model
+    /// where it has one; any other form, or a species without one, its
+    /// usual model ([`load`]).
+    pub fn load_form(id: &str, form: &str) -> Result<Model, Error> {
+        match sheet(id).filter(|_| form == "sheet") {
+            Some(src) => Model::parse(src, POSES),
+            None => load(id),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -78,6 +98,21 @@ mod tests {
             let m = builtin::load(id).unwrap_or_else(|e| panic!("{id}: {e}"));
             assert_eq!(m.species, id);
         }
+    }
+
+    /// The red panda's 「原畫」 is its own model (its own canvas, for the
+    /// long tail), with the coats of its usual one by the same names; a
+    /// species without one gets its usual model in any form.
+    #[test]
+    fn a_form_loads_its_own_model_where_the_species_has_one() {
+        let sheet = builtin::load_form("redpanda", "sheet").unwrap();
+        let chubby = builtin::load_form("redpanda", "chubby").unwrap();
+        assert_eq!(sheet.species, "redpanda");
+        assert_ne!(sheet.canvas, chubby.canvas);
+        let names = |m: &Model| m.coats.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&sheet), names(&chubby));
+        let shiba = builtin::load_form("shiba", "sheet").unwrap();
+        assert_eq!(shiba.canvas, builtin::load("shiba").unwrap().canvas);
     }
 
     const TINY: &str = r##"(

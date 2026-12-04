@@ -11,6 +11,7 @@ mod brand;
 mod colors;
 mod diag;
 mod ipc;
+mod kinds;
 mod lines;
 mod settings;
 mod store;

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use chonkgene_core::Personality;
 use chonkgene_core::i18n::{self, Lang};
 use chonkgene_core::mind::Affinity;
-use chonkgene_core::species::Species;
+use chonkgene_core::species::{Form, Species};
 use chonkgene_rig::Gaze;
 use serde::{Deserialize, Serialize};
 
@@ -237,6 +237,12 @@ pub struct PetSave {
     /// saves before 2026-12-02; a name not known reads as `""`.
     #[serde(default)]
     pub gaze: String,
+    /// Its 「造型」 by id (`Form::id`), `""` its species' default (PLAN §8:
+    /// the red panda 原畫, one-to-one with the concept sheet). Missing
+    /// from saves before 2026-12-04; an unknown one reads as `""`, one its
+    /// species lacks as the default.
+    #[serde(default)]
+    pub form: String,
     /// Its 「牠怎麼叫你」 was typed in by hand even if it reads as its
     /// species' default (asked to keep 「主人」 while 「大家怎麼叫你」 is
     /// set): it does not follow the shared one. Missing from saves before
@@ -278,6 +284,7 @@ impl PetSave {
             custom: Custom::default(),
             form_lock: FormLock::Free,
             gaze: String::new(),
+            form: String::new(),
             own_you: false,
             level: 1,
             xp: 0,
@@ -288,6 +295,12 @@ impl PetSave {
 
     pub fn species(&self) -> Option<Species> {
         Species::from_id(&self.species)
+    }
+
+    /// The 「造型」 it is built in: its own if its species has it, else
+    /// its species' default; [`Form::Chubby`] for an unknown species.
+    pub fn form(&self) -> Form {
+        self.species().map_or(Form::Chubby, |s| s.form(&self.form))
     }
 
     /// The 眼神 its eyes are drawn with: its own, else its species'.
@@ -421,6 +434,9 @@ impl PetSave {
         self.level = self.level.max(1);
         if Gaze::from_name(&self.gaze).is_none() {
             self.gaze.clear();
+        }
+        if Form::from_id(&self.form).is_none() {
+            self.form.clear();
         }
         crate::colors::sanitise(self);
     }

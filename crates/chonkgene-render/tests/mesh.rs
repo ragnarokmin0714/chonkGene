@@ -1,12 +1,13 @@
 //! The skinned-mesh spike: the baked mesh looks like the ray-marched pet,
 //! its weights hold together, and the four-legged walk plants its feet.
 
+use chonkgene_core::species::{Form, Species};
 use chonkgene_render::gpu::Gpu;
 use chonkgene_render::mesh::bake;
 use chonkgene_render::mesh_gpu::{Draw, MAX_BONES, MeshCanvas};
 use chonkgene_render::raymarch;
 use chonkgene_render::skin::{
-    BIPED_SPECIES, QUAD_SPECIES, Skeleton, Walk, human, human_model, mesh_model, quad,
+    BIPED_SPECIES, QUAD_SPECIES, Skeleton, Walk, human, human_model, mesh_form, mesh_model, quad,
 };
 use chonkgene_render::waddle::Mover;
 use chonkgene_rig::math::{M3, V3, v3};
@@ -248,8 +249,16 @@ fn a_poke_wobbles_the_belly_and_it_settles() {
 
 #[test]
 fn every_mesh_pet_fits_the_shader_and_has_a_walk_and_a_shadow() {
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
-        let (model, sk) = mesh_model(id).unwrap();
+    // Each in each of its forms (「造型」): the red panda's one-to-one
+    // model as well as its chubby one.
+    let forms = |id: &&str| Species::from_id(id).map_or(&[Form::Chubby][..], |s| s.forms());
+    let models = QUAD_SPECIES
+        .iter()
+        .chain(&BIPED_SPECIES)
+        .flat_map(|id| forms(id).iter().map(move |&f| (id, f)));
+    for (id, form) in models {
+        let (model, sk) = mesh_form(id, form).unwrap();
+        let id = &format!("{id} {form:?}");
         assert!(
             sk.names.len() <= MAX_BONES,
             "{id}: {} bones",
@@ -257,7 +266,7 @@ fn every_mesh_pet_fits_the_shader_and_has_a_walk_and_a_shadow() {
         );
         let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
         let (across, along) = mesh.shadow;
-        if QUAD_SPECIES.contains(id) {
+        if !BIPED_SPECIES.iter().any(|b| id.starts_with(b)) {
             // The shadow covers the four paws (x ±0.3, z 0.5 and −0.6 from
             // the middle) but stays under the pet.
             assert!((0.4..1.0).contains(&across), "{id}: shadow across {across}");

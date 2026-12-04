@@ -8,7 +8,7 @@
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{Hug, HugHold};
 use chonkgene_core::chin::{ChinBeats, ChinScratch};
-use chonkgene_core::species::Fondness;
+use chonkgene_core::species::{Fondness, Form};
 use chonkgene_rig::math::{M3, V3, v3};
 use chonkgene_rig::{FLOOR, Model, builtin};
 
@@ -77,10 +77,16 @@ pub const EARS_FLAT: (f32, f32) = (38.0, 8.0);
 /// Two-legged (bird) models for the skinned mesh, by species id.
 pub const BIPED_SPECIES: [&str; 3] = ["chick", "duck", "owl"];
 
-/// A skinned-mesh model of any species that has one: four-legged
-/// ([`quad`]) or a bird ([`biped`]).
+/// A skinned-mesh model of any species that has one, in its usual
+/// (chubby) look: four-legged ([`quad`]) or a bird ([`biped`]).
 pub fn mesh_model(id: &str) -> Result<(Model, Skeleton), String> {
     quad(id).or_else(|_| biped(id))
+}
+
+/// [`mesh_model`] in form `form` (PLAN §8, 「造型」): four-legged
+/// ([`quad_form`]) or a bird ([`biped`], one look only).
+pub fn mesh_form(id: &str, form: Form) -> Result<(Model, Skeleton), String> {
+    quad_form(id, form).or_else(|_| biped(id))
 }
 
 /// A bird's model (`chick`, `duck`, `owl`) and its skeleton.
@@ -163,6 +169,18 @@ pub fn quad(id: &str) -> Result<(Model, Skeleton), String> {
         "sandcat" => include_str!("../../../assets/species/sandcat/quad.ron"),
         "redpanda" => include_str!("../../../assets/species/redpanda/quad.ron"),
         _ => return Err(format!("no four-legged model {id:?}")),
+    };
+    let model = Model::parse(src, builtin::POSES).map_err(|e| e.to_string())?;
+    let sk = Skeleton::new(&model);
+    Ok((model, sk))
+}
+
+/// A four-legged model in form `form` (PLAN §8, 「造型」): its
+/// one-to-one model ([`builtin::sheet`]) for [`Form::Sheet`] where it has
+/// one, else its usual one ([`quad`]).
+pub fn quad_form(id: &str, form: Form) -> Result<(Model, Skeleton), String> {
+    let Some(src) = builtin::sheet(id).filter(|_| form == Form::Sheet) else {
+        return quad(id);
     };
     let model = Model::parse(src, builtin::POSES).map_err(|e| e.to_string())?;
     let sk = Skeleton::new(&model);

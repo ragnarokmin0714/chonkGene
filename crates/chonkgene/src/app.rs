@@ -25,7 +25,7 @@ use chonkgene_render::menu::{self, Icon, Item};
 use chonkgene_render::text::Face;
 use chonkgene_render::toy::{self as grass, Stalk};
 use chonkgene_render::{Renderer, bubble};
-use chonkgene_rig::{Model, builtin};
+use chonkgene_rig::Model;
 use cpu_time::ProcessTime;
 use tiny_skia::Pixmap;
 use winit::application::ApplicationHandler;
@@ -37,6 +37,7 @@ use winit::window::{Cursor, CursorIcon, CustomCursor, Window, WindowId};
 use crate::brand;
 use crate::diag::diag;
 use crate::ipc::{self, Claim, Msg};
+use crate::kinds::{Kind, Kinds};
 use crate::lines::Lines;
 use crate::store::{self, DataDir, FormLock, PetSave, Pets, Room, Settings};
 use chonkgene_render::props::{self, Fx};
@@ -215,12 +216,6 @@ fn local_time() -> (f32, i64) {
         secs.rem_euclid(86_400) as f32 / 3600.0,
         secs.div_euclid(86_400),
     )
-}
-
-struct Kind {
-    model: Arc<Model>,
-    /// The species on all fours, drawn as a skinned mesh on a real GPU.
-    quad: Option<Arc<Model>>,
 }
 
 struct Press {
@@ -585,7 +580,7 @@ struct App {
     settings: Settings,
     store: Pets,
     dirty: bool,
-    kinds: HashMap<Species, Kind>,
+    kinds: Kinds,
     lines: Lines,
     bubble_face: Face,
     ui_face: Face,
@@ -657,25 +652,14 @@ struct App {
     /// The fox changing form: her id and where she stood (her feet's
     /// middle, x); she comes back there in her other form.
     morphs: Vec<(u64, f32)>,
+    /// Pets made again in another 「造型」 and where they stood (as
+    /// `morphs`); each comes back there in a puff.
+    remade: Vec<(u64, f32)>,
 }
 
 impl App {
     fn new(data: DataDir, stats: bool, proxy: EventLoopProxy<UserEvent>) -> Result<Self, String> {
-        let mut kinds = HashMap::new();
-        for species in Species::ALL {
-            let model =
-                builtin::load(species.id()).map_err(|e| format!("{}: {e}", species.id()))?;
-            let quad = chonkgene_render::skin::mesh_model(species.id())
-                .ok()
-                .map(|(m, _)| Arc::new(m));
-            kinds.insert(
-                species,
-                Kind {
-                    model: Arc::new(model),
-                    quad,
-                },
-            );
-        }
+        let kinds = Kinds::load()?;
         let mut notes = Vec::new();
         let mut settings = store::load::<Settings>(&data.settings())
             .unwrap_or_else(|e| {
@@ -760,6 +744,7 @@ impl App {
             called: Vec::new(),
             handover: Vec::new(),
             morphs: Vec::new(),
+            remade: Vec::new(),
         };
         // Trying the skits out: the next one soon, of the kind named.
         if let Ok(kind) = std::env::var("CHONKGENE_SKIT") {
@@ -1040,10 +1025,23 @@ impl App {
                         pet.window.set_visible(false);
                         pet.presenter.restyle();
                     }
-                    if let Some(k) = self.morphs.iter().position(|m| m.0 == *id) {
-                        // Changed form: where she stood, in a burst of
-                        // fox-fire and sparkles, and hello at once.
-                        let (_, x) = self.morphs.remove(k);
+                    // Where it comes back and how, hello at once: the fox
+                    // changed form where she stood, in a burst of fox-fire
+                    // and sparkles; a pet made again in another 「造型」
+                    // where it stood, or one in the place of one just
+                    // gone, in a puff.
+                    let take = |list: &mut Vec<(u64, f32)>| {
+                        let k = list.iter().position(|m| m.0 == *id)?;
+                        Some(list.remove(k).1)
+                    };
+                    let back = take(&mut self.morphs)
+                        .map(|x| (x, Fx::Spell, 0.5))
+                        .or_else(|| take(&mut self.remade).map(|x| (x, Fx::Dust, 0.4)))
+                        .or_else(|| {
+                            (!self.handover.is_empty())
+                                .then(|| (self.handover.remove(0), Fx::Dust, 0.4))
+                        });
+                    if let Some((x, fx, hello)) = back {
                         let (w, _) = pet.body.size;
                         pet.body = Body::on_ground(
                             &self.terrain,
@@ -1051,24 +1049,9 @@ impl App {
                             pet.body.size,
                             pet.body.foot,
                         );
-                        pet.fun.effect(Fx::Spell, t);
+                        pet.fun.effect(fx, t);
                         pet.fun.effect(Fx::Sparkles, t);
-                        pet.hello_at = Some(t + 0.5);
-                        pet.switch_at = t + 3.0;
-                    } else if !self.handover.is_empty() {
-                        // In the place of one just gone, in a puff, and
-                        // hello at once.
-                        let x = self.handover.remove(0);
-                        let (w, _) = pet.body.size;
-                        pet.body = Body::on_ground(
-                            &self.terrain,
-                            x - w / 2.0,
-                            pet.body.size,
-                            pet.body.foot,
-                        );
-                        pet.fun.effect(Fx::Dust, t);
-                        pet.fun.effect(Fx::Sparkles, t);
-                        pet.hello_at = Some(t + 0.4);
+                        pet.hello_at = Some(t + hello);
                         pet.switch_at = t + 3.0;
                     }
                     self.pets.push(pet);
@@ -1460,7 +1443,8 @@ impl App {
     /// false if its renderer cannot take them (sprites), to be made again.
     fn repaint(&mut self, i: usize, save: &PetSave) -> bool {
         let p = &mut self.pets[i];
-        let (Some(mesh), _) = pet_mesh(&self.kinds[&p.species], save, p.species) else {
+        let kind = self.kinds.get(p.species, save.form());
+        let (Some(mesh), _) = pet_mesh(kind, save, p.species) else {
             return false;
         };
         if !p.renderer.repaint(mesh) {
@@ -1735,6 +1719,8 @@ impl App {
                 update.human = update.form_lock.keeps().unwrap_or(save.human);
                 let morphed = update.human != was_human;
                 let restyled = update.human && update.hairdo != save.hairdo;
+                // Another 「造型」: another model, baked afresh.
+                let reformed = update.form() != save.form();
                 // Her colours (hair colour too): taken where she stands, her
                 // mesh baked again behind the old (a picker dragged sends
                 // a change every moment).
@@ -1754,13 +1740,20 @@ impl App {
                         self.pets.remove(i);
                         self.morphs.retain(|m| m.0 != save.id);
                         self.morphs.push((save.id, x));
+                    } else if reformed {
+                        // Made again in its new look, where it stands, in
+                        // a puff.
+                        let x = self.pets[i].body.feet().0;
+                        self.pets.remove(i);
+                        self.remade.retain(|m| m.0 != save.id);
+                        self.remade.push((save.id, x));
                     } else if resized || (recoloured && !self.repaint(i, &save)) {
                         // Made again: at its new size, or in new colours
                         // where it is not a skinned mesh (sprites).
                         self.pets.remove(i);
                     } else {
                         let p = &mut self.pets[i];
-                        let kind = &self.kinds[&p.species];
+                        let kind = self.kinds.get(p.species, save.form());
                         p.renderer.set_chonk(save.chonk);
                         if let Some(coat) = kind.model.coat(&save.coat) {
                             p.renderer.set_coat(coat);
@@ -1906,7 +1899,7 @@ impl App {
         };
         let p = &self.pets[i];
         let asleep = p.mind.asleep();
-        let kind = &self.kinds[&p.species];
+        let kind = self.kinds.get(p.species, p.save.form());
         let coat = kind.model.coat(&p.save.coat).unwrap_or(0);
         let avatar = kind.model.coats[coat].swatch();
         let status = if asleep {
@@ -3036,7 +3029,7 @@ fn pet_mesh(kind: &Kind, save: &PetSave, species: Species) -> (Option<Arc<Model>
 fn spawn(
     el: &ActiveEventLoop,
     shared: &Shared,
-    kinds: &HashMap<Species, Kind>,
+    kinds: &Kinds,
     save: PetSave,
     area: Area,
     terrain: &Terrain,
@@ -3046,7 +3039,7 @@ fn spawn(
     now: Instant,
 ) -> Result<Pet, String> {
     let species = save.species().ok_or("unknown species")?;
-    let kind = &kinds[&species];
+    let kind = kinds.get(species, save.form());
     let (mesh, human) = pet_mesh(kind, &save, species);
     // In her human form she stands taller than the pets (see
     // `HUMAN_SCALE`): everything of her with it, her window, hops, your

@@ -21,6 +21,35 @@ pub enum Species {
     RedPanda,
 }
 
+/// A look a pet can be built in (its 「造型」, PLAN §8, Roger on the cats,
+/// 2026-12-03: 「完全一比一還原後，原本的也先不要丟，當作另一型態的選擇」).
+/// Moves, coats (by name), 眼神 and lines are the same in each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Form {
+    /// 原畫: one-to-one with Roger's concept sheet
+    /// (`assets/species/<id>/sheet.ron`).
+    Sheet,
+    /// 肉肉: the cast's chubby, big-headed look, every pet's first one
+    /// (`quad.ron`, or a bird's `biped.ron`).
+    Chubby,
+}
+
+impl Form {
+    pub const ALL: [Form; 2] = [Form::Sheet, Form::Chubby];
+
+    /// As saved (`PetSave.form`).
+    pub fn id(self) -> &'static str {
+        match self {
+            Form::Sheet => "sheet",
+            Form::Chubby => "chubby",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|f| f.id() == id)
+    }
+}
+
 /// How a species goes after a toy (see [`Species::plays_like`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Play {
@@ -248,6 +277,26 @@ impl Species {
 
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|s| s.id() == id)
+    }
+
+    /// The looks it can be built in, its default first (PLAN §8,
+    /// 「造型」): the red panda one-to-one with the concept sheet, its
+    /// chubby one kept beside it (the sand cat and the 曼赤肯 follow);
+    /// every other pet has its one chubby look.
+    pub fn forms(self) -> &'static [Form] {
+        match self {
+            Species::RedPanda => &[Form::Sheet, Form::Chubby],
+            _ => &[Form::Chubby],
+        }
+    }
+
+    /// The form a save names (`PetSave.form`): its default for `""`, an
+    /// unknown name or a form it lacks.
+    pub fn form(self, saved: &str) -> Form {
+        let forms = self.forms();
+        Form::from_id(saved)
+            .filter(|f| forms.contains(f))
+            .unwrap_or(forms[0])
     }
 
     /// How much it rocks from foot to foot when it walks, 0.0–1.0: birds
@@ -684,6 +733,26 @@ mod tests {
     fn ids_round_trip() {
         for s in Species::ALL {
             assert_eq!(Species::from_id(s.id()), Some(s));
+        }
+        for f in Form::ALL {
+            assert_eq!(Form::from_id(f.id()), Some(f));
+        }
+    }
+
+    /// The red panda is one-to-one with the sheet unless its save says
+    /// 肉肉; a pet with one look has it whatever its save says.
+    #[test]
+    fn a_save_names_a_form_its_species_has_or_gets_the_default() {
+        let red = Species::RedPanda;
+        assert_eq!(red.form(""), Form::Sheet);
+        assert_eq!(red.form("chubby"), Form::Chubby);
+        assert_eq!(red.form("sheet"), Form::Sheet);
+        assert_eq!(red.form("plush"), Form::Sheet);
+        assert_eq!(Species::Shiba.form("sheet"), Form::Chubby);
+        for s in Species::ALL {
+            let forms = s.forms();
+            assert!(!forms.is_empty(), "{s:?}");
+            assert_eq!(s.form(""), forms[0], "{s:?}");
         }
     }
 
