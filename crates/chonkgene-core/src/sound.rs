@@ -8,6 +8,12 @@
 use crate::species::Species;
 
 pub const RATE: u32 = 44_100;
+
+/// How high a pet's voice is, times its species' own: a bigger or
+/// chubbier pet sounds lower.
+pub fn voice_pitch(size: f32, chonk: f32) -> f32 {
+    (size.max(0.2).powf(-0.3) * (1.0 - 0.12 * (chonk - 0.33))).clamp(0.8, 1.25)
+}
 /// Takes of each sound: repeats are never the same.
 pub const TAKES: u32 = 3;
 

@@ -2,7 +2,6 @@
 //! window (PLAN §3.2).
 
 use chonkgene_core::i18n::{tr, trf};
-use std::collections::HashMap;
 use std::io::Write as _;
 use std::process::{Child, Command};
 use std::sync::Arc;
@@ -15,7 +14,7 @@ use chonkgene_core::motion::{Area, Body, Heading, Motion};
 use chonkgene_core::play::{Command as Ask, Scene, Thing};
 use chonkgene_core::shake::ShakeDetector;
 use chonkgene_core::skit::{Actor, Awe, Cmd, Director, Spell};
-use chonkgene_core::sound::{Class, Sound, TAKES};
+use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Fondness, Grumpiness, Play, Snack, Species, Treat};
 use chonkgene_core::terrain::{Terrain, Win};
 use chonkgene_platform::tray::{Tray, TrayCommand};
@@ -39,6 +38,7 @@ use crate::diag::diag;
 use crate::ipc::{self, Claim, Msg};
 use crate::kinds::{Kind, Kinds};
 use crate::lines::Lines;
+use crate::sounds::Sounds;
 use crate::store::{self, DataDir, FormLock, PetSave, Pets, Room, Settings};
 use chonkgene_render::props::{self, Fx};
 
@@ -463,79 +463,6 @@ struct Ctx<'a> {
     volume: f32,
     /// 「大家怎麼叫你」 (empty: unset), see [`PetSave::calls_you`].
     everyone_you: &'a str,
-}
-
-/// The pets' sounds (PLAN §1.5), several at once, each class rate-limited
-/// on its own so a purr or the bell does not use up the calls.
-struct Sounds {
-    audio: Option<chonkgene_platform::audio::Audio>,
-    /// Each sound's takes, made the first time they are wanted.
-    cache: HashMap<(Species, Sound, u32), Vec<i16>>,
-    /// The take each pet's sound played last.
-    takes: HashMap<(u64, Sound), u32>,
-    /// When each pet last made each class of sound, over the last minute.
-    recent: HashMap<(u64, Class), Vec<f64>>,
-}
-
-/// At most this many sounds of a class per pet per minute.
-fn per_minute(class: Class) -> usize {
-    match class {
-        Class::Call => 6,
-        Class::Knock => 10,
-        Class::Soft => 8,
-    }
-}
-
-/// One pet's sounds of one class come at least this far apart.
-const SOUND_GAP: f64 = 0.15;
-
-impl Sounds {
-    fn new() -> Self {
-        Self {
-            audio: chonkgene_platform::audio::Audio::new(),
-            cache: HashMap::new(),
-            takes: HashMap::new(),
-            recent: HashMap::new(),
-        }
-    }
-
-    /// Play `sound` in `species`' voice, `pitch` times higher (see
-    /// [`voice_pitch`]), unless this pet has made enough of its kind lately.
-    #[allow(clippy::too_many_arguments)]
-    fn play(
-        &mut self,
-        pet: u64,
-        species: Species,
-        sound: Sound,
-        now: f64,
-        volume: f32,
-        pitch: f32,
-    ) {
-        let Some(audio) = &self.audio else {
-            return;
-        };
-        let class = sound.class();
-        let recent = self.recent.entry((pet, class)).or_default();
-        recent.retain(|t| now - t < 60.0);
-        if recent.len() >= per_minute(class) || recent.last().is_some_and(|t| now - t < SOUND_GAP) {
-            return;
-        }
-        recent.push(now);
-        // The takes in turn, so the same sound twice is never the same.
-        let take = self.takes.entry((pet, sound)).or_insert(0);
-        *take = (*take + 1) % TAKES;
-        let take = *take;
-        let samples = self
-            .cache
-            .entry((species, sound, take))
-            .or_insert_with(|| chonkgene_core::sound::synth(species, sound, take));
-        audio.play(samples, chonkgene_core::sound::RATE, volume, pitch);
-    }
-}
-
-/// How high a pet's voice is: a bigger or chubbier pet sounds lower.
-fn voice_pitch(size: f32, chonk: f32) -> f32 {
-    (size.max(0.2).powf(-0.3) * (1.0 - 0.12 * (chonk - 0.33))).clamp(0.8, 1.25)
 }
 
 /// Which sound goes with a line: a patted cat purrs (its chin scratched,
@@ -3279,9 +3206,10 @@ impl Pet {
         );
     }
 
-    /// How high this pet's voice is (see [`voice_pitch`]).
+    /// How high this pet's voice is (see
+    /// [`chonkgene_core::sound::voice_pitch`]).
     fn pitch(&self) -> f32 {
-        voice_pitch(self.save.size, self.save.chonk)
+        chonkgene_core::sound::voice_pitch(self.save.size, self.save.chonk)
     }
 
     /// Somewhere to fly to: a spot on a floor at least 400 px away (at

@@ -327,6 +327,11 @@ impl Species {
         }
     }
 
+    /// It purrs when content (patted, its chin scratched, loved): the cats.
+    pub fn purrs(self) -> bool {
+        matches!(self, Species::Munchkin | Species::Fold | Species::SandCat)
+    }
+
     /// Some of its blinks are slow ones: cats (a sign of trust) and the owl.
     pub fn slow_blinks(self) -> bool {
         matches!(

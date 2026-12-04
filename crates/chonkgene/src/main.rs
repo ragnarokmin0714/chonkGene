@@ -14,6 +14,7 @@ mod ipc;
 mod kinds;
 mod lines;
 mod settings;
+mod sounds;
 mod store;
 mod turn;
 

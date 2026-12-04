@@ -3565,9 +3565,7 @@ fn tune(ctx: &mut Ctx, k: u32) {
     }
     // The takes play in turn, one more each time: set the one before, so
     // phrase k is take k + 1 whatever went before (a dance cut short).
-    ctx.sounds
-        .takes
-        .insert((TUNE_ID, Sound::Tune), k % chonkgene_core::sound::TAKES);
+    ctx.sounds.set_last_take(TUNE_ID, Sound::Tune, k);
     ctx.sounds.play(
         TUNE_ID,
         Species::Shiba,

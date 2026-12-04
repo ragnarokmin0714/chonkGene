@@ -10,8 +10,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chonkgene_core::anim::Animator;
+use chonkgene_core::anim::{Animator, Expression};
 use chonkgene_core::mind::XP_PER_LEVEL;
+use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Form, Species};
 use chonkgene_render::sprites::{Variant, render_one};
 use chonkgene_render::{KEYS, Renderer};
@@ -26,6 +27,7 @@ use crate::colors::{self, CUSTOM, Row};
 use crate::ipc::{self, Msg};
 use crate::kinds::Kinds;
 use crate::lines::{MAX_NAME, MAX_YOU};
+use crate::sounds::{self, Sounds};
 use crate::store::{
     self, DataDir, FormLock, PetSave, Pets, ROTATE_CHOICES, Room, Settings, species_gaze,
 };
@@ -429,6 +431,8 @@ struct Preview {
     form: Form,
     /// Turned round by hand or by 「轉一圈」 (360°).
     turn: Turn,
+    /// The face it makes for a sound played from the 聲音 row, until then.
+    acting: Option<Instant>,
     renderer: Renderer,
     anim: Animator,
     /// When the last frame was drawn: the animator steps by the time
@@ -465,6 +469,9 @@ struct State {
     /// pictures (by `form_key`).
     gaze_chips: Chips,
     form_chips: Chips,
+    /// Playing the 聲音 row's sounds: opened the first time one is asked
+    /// for.
+    sounds: Option<Sounds>,
 }
 
 impl State {
@@ -1095,6 +1102,7 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     ui.set_coat(p.coat.clone().into());
     show_gazes(ui, st, &p);
     show_forms(ui, st, &p);
+    ui.set_sounds(sound_rows(species));
     let human = has_human(species);
     ui.set_has_human(human);
     if human {
@@ -1163,6 +1171,7 @@ fn make_preview(st: &mut State, p: &PetSave) {
             pet: p.id,
             form: p.form(),
             turn: Turn::default(),
+            acting: None,
             drawn: Instant::now(),
             renderer,
             anim: Animator::new(p.id, p.chonk, species.waddle())
@@ -1171,6 +1180,37 @@ fn make_preview(st: &mut State, p: &PetSave) {
                 .with_pops(pops),
         });
     }
+}
+
+/// How long the preview keeps the face of a sound from the 聲音 row.
+const ACTING: Duration = Duration::from_millis(1600);
+
+/// The preview acts out `sound`: its call, a look at you; a laugh, the
+/// giggles; cross, a pout; content, a happy squint.
+fn act_out(pv: &mut Preview, sound: Sound) {
+    let face = match sound {
+        Sound::Laugh => Expression::Giggle,
+        Sound::Grumpy => Expression::Sulk,
+        Sound::Purr | Sound::Greet => Expression::Happy,
+        _ => {
+            pv.anim.noticed();
+            return;
+        }
+    };
+    pv.anim.expression = face;
+    pv.acting = Some(Instant::now() + ACTING);
+}
+
+/// The 聲音 row for species `species` (see [`sounds::showcase`]).
+fn sound_rows(species: Species) -> ModelRc<SoundRow> {
+    let rows: Vec<SoundRow> = sounds::showcase(species)
+        .into_iter()
+        .map(|(sound, label)| SoundRow {
+            id: format!("{sound:?}").into(),
+            label: tr(label).into(),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
 }
 
 fn tick_preview(ui: &SettingsWindow, st: &mut State) {
@@ -1190,6 +1230,10 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
         return;
     }
     pv.drawn = now;
+    if pv.acting.is_some_and(|until| now >= until) {
+        pv.acting = None;
+        pv.anim.expression = Expression::Neutral;
+    }
     let dt = since.as_secs_f32().min(0.25);
     pv.anim.step(dt);
     let mut params = pv.anim.params();
@@ -1356,6 +1400,7 @@ fn setup(
         pick: (0.0, 0.5),
         gaze_chips: Chips::default(),
         form_chips: Chips::default(),
+        sounds: None,
         preview: None,
     }));
 
@@ -1559,6 +1604,23 @@ fn setup(
     on!(on_spin_round, |_ui, st| {
         if let Some(pv) = &mut st.preview {
             pv.turn.spin();
+        }
+    });
+    // One of its sounds, played as on the desktop (the next take, at its
+    // pitch, at the volume set; heard even with the sound switched off
+    // there: asked for here), the preview acting it out.
+    on!(on_sound_picked, |_ui, st, id: SharedString| {
+        let Some(p) = st.pet().cloned() else { return };
+        let (Some(species), Some(sound)) = (p.species(), sounds::sound_named(&id)) else {
+            return;
+        };
+        let volume = f32::from(st.settings.volume) / 100.0;
+        let pitch = chonkgene_core::sound::voice_pitch(p.size, p.chonk);
+        st.sounds
+            .get_or_insert_with(Sounds::new)
+            .play_now(p.id, species, sound, volume, pitch);
+        if let Some(pv) = st.preview.as_mut().filter(|pv| pv.pet == p.id) {
+            act_out(pv, sound);
         }
     });
     // Its 「造型」, saved at once and the preview made in it (`edit`);
@@ -2363,6 +2425,50 @@ mod tests {
         assert!(!t.moving());
         ui.invoke_spin_round();
         assert!(turn(&st).moving(), "spinning");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A pet's page has its four sounds to hear (a cat's content one its
+    /// purr); one picked plays (the player opened then) and the preview
+    /// acts it out for a moment.
+    #[test]
+    fn a_pets_sounds_play_and_the_preview_acts_them_out() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-sounds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut pets = Pets::default();
+        let mut rng = fastrand::Rng::with_seed(8);
+        for (i, s) in [Species::RedPanda, Species::SandCat]
+            .into_iter()
+            .enumerate()
+        {
+            pets.pets
+                .push(PetSave::adopt(i as u64 + 1, s, "", &mut rng));
+        }
+        pets.next_id = 3;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let ids = |ui: &SettingsWindow| -> Vec<String> {
+            let rows = ui.get_sounds();
+            (0..slint::Model::row_count(&rows))
+                .map(|i| slint::Model::row_data(&rows, i).unwrap().id.to_string())
+                .collect()
+        };
+        assert_eq!(ids(&ui), ["Voice", "Laugh", "Grumpy", "Greet"]);
+        assert!(st.borrow().sounds.is_none(), "no player until asked");
+        ui.invoke_sound_picked("Laugh".into());
+        {
+            let st = st.borrow();
+            assert!(st.sounds.is_some());
+            let pv = st.preview.as_ref().unwrap();
+            assert_eq!(pv.anim.expression, Expression::Giggle);
+            assert!(pv.acting.is_some());
+        }
+        ui.invoke_select_pet("2".into());
+        assert_eq!(ids(&ui)[3], "Purr", "the sand cat purrs");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

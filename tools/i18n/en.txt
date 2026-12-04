@@ -341,3 +341,10 @@
 # The preview's 360° (2026-12-04).
 轉一圈 → Turn around
 左右拖拉牠，也可以轉著看。 → Or drag it sideways to turn it round.
+# The preview's 聲音 row (2026-12-04).
+聽聽牠的聲音 → Hear it
+叫聲 → Call
+笑 → Laugh
+生氣 → Cross
+呼嚕 → Purr
+開心 → Happy

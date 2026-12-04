@@ -42,6 +42,13 @@ export struct FormRow {
     picture: image,
 }
 
+// One of the pet's sounds to hear (聲音): its name in the code, and what it
+// is called (叫聲, 笑, 生氣, 呼嚕 or 開心).
+export struct SoundRow {
+    id: string,
+    label: string,
+}
+
 // One of the fox's colour rows (髮色, 尾巴, 咒印, 法術, 護體魔力): its
 // dots (「跟毛色」 first, then each preset), what is picked ("custom" for
 // her own), and her own colour for the 「自訂」 dot, if one was made.
@@ -872,6 +879,9 @@ export component SettingsWindow inherits Window {
     callback turn-held(bool);
     callback turn-dragged(float);
     callback spin-round();
+    // Its sounds to hear, under the preview.
+    in property <[SoundRow]> sounds;
+    callback sound-picked(string);
     in property <color> preview-tint;
     in property <string> preview-line;
     in property <string> level-text;
@@ -1255,6 +1265,45 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             Hint { text: @tr("左右拖拉牠，也可以轉著看。"); horizontal-alignment: center; }
+                            // Its sounds: a round button each, its name under it.
+                            Label { text: @tr("聽聽牠的聲音"); horizontal-alignment: center; }
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                for s in root.sounds: VerticalLayout {
+                                    spacing: 4px;
+                                    width: 56px;
+                                    alignment: start;
+                                    Rectangle {
+                                        x: 6px;
+                                        width: 44px;
+                                        height: 44px;
+                                        border-radius: 22px;
+                                        background: sound-ta.pressed ? Theme.peach : sound-ta.has-hover ? Theme.hover : Theme.card;
+                                        border-width: 1.5px;
+                                        border-color: Theme.line;
+                                        // A little speaker and its sound.
+                                        Path {
+                                            x: 11px; y: 13px; width: 12px; height: 18px;
+                                            viewbox-width: 12; viewbox-height: 18;
+                                            fill: Theme.accent;
+                                            commands: "M 1 6 L 5 6 L 11 1 L 11 17 L 5 12 L 1 12 Z";
+                                        }
+                                        Path {
+                                            x: 25px; y: 13px; width: 9px; height: 18px;
+                                            viewbox-width: 9; viewbox-height: 18;
+                                            stroke: Theme.accent;
+                                            stroke-width: 1.8px;
+                                            commands: "M 1 5 Q 4 9 1 13 M 4 2 Q 9 9 4 16";
+                                        }
+                                        sound-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.sound-picked(s.id); }
+                                        }
+                                    }
+                                    Text { text: s.label; color: Theme.muted; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
+                                }
+                            }
                         }
                         VerticalLayout {
                             spacing: 16px;
