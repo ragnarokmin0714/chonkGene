@@ -48,6 +48,11 @@ struct Uniforms {
 
 const FLOOR: f32 = -1.1;
 
+// The fur's grain (value noise bending the normal and the albedo); off
+// only in `--gpu-check`'s breakdown, to time what it costs (mesh_gpu.rs
+// `Draw`).
+override FUR_NOISE: bool = true;
+
 fn clamp01(x: f32) -> f32 {
     return clamp(x, 0.0, 1.0);
 }
@@ -159,11 +164,16 @@ fn fs_pet(i: Out) -> @location(0) vec4<f32> {
         color = woven(i.eye.xy, i.eye.z, color, i.mouth.xyz, px);
     }
     let pp = i.rest;
-    let f = ppu * 0.3;
-    let fz = vec3<f32>(vnoise(pp * f), vnoise(pp * f + vec3<f32>(7.1)), vnoise(pp * f + vec3<f32>(13.7)))
-        - vec3<f32>(0.5);
-    let n = normalize(normalize(i.normal) + fz * (0.14 * fuzz));
-    let alb = color * (0.97 + 0.06 * fuzz * vnoise(pp * (f * 1.7)));
+    var n = normalize(i.normal);
+    // Without the grain, the albedo it averages to.
+    var alb = color * (0.97 + 0.03 * fuzz);
+    if FUR_NOISE {
+        let f = ppu * 0.3;
+        let fz = vec3<f32>(vnoise(pp * f), vnoise(pp * f + vec3<f32>(7.1)), vnoise(pp * f + vec3<f32>(13.7)))
+            - vec3<f32>(0.5);
+        n = normalize(n + fz * (0.14 * fuzz));
+        alb = color * (0.97 + 0.06 * fuzz * vnoise(pp * (f * 1.7)));
+    }
     let l = normalize(vec3<f32>(-0.55, 0.85, 0.65));
     let v = -u.fwd.xyz;
     let wrap = clamp01((dot(n, l) + 0.35) / 1.35);

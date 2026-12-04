@@ -2,11 +2,13 @@
 //! the CPU does: `chonkgene --gpu-check` (a downloaded build, no Rust
 //! needed) and `cargo run --release -p chonkgene-render --example gpu`.
 //!
-//! Writes into `out`: the report, every species drawn by the GPU and the
-//! CPU side by side, and frames of a real 3D turn, a hop (the shadow stays
-//! on the floor) and lying down; and what the skinned-mesh spike costs, with
-//! frames of its four-legged walk.
+//! Writes into `out`: the report (in English, as Roger asked on
+//! 2026-11-02), every species drawn by the GPU and the CPU side by side,
+//! and frames of a real 3D turn, a hop (the shadow stays on the floor) and
+//! lying down; what each mesh pet's walk costs, with frames of it; and
+//! where a mesh frame's GPU time goes ([`breakdown`]).
 
+use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -17,9 +19,9 @@ use tiny_skia::{IntSize, Pixmap, PixmapPaint, Transform};
 use chonkgene_core::anim::Animator;
 
 use crate::gpu::{Frame, Gpu};
-use crate::mesh::bake;
-use crate::mesh_gpu::MeshCanvas;
-use crate::raymarch::PPU;
+use crate::mesh::{Mesh, bake};
+use crate::mesh_frames::pixel_size;
+use crate::mesh_gpu::{Draw, MeshCanvas};
 use crate::skin::{BIPED_SPECIES, QUAD_SPECIES, mesh_model};
 use crate::sprites::{Variant, render_layer};
 use crate::waddle::Mover;
@@ -27,24 +29,34 @@ use crate::{GpuRenderer, KEYS};
 
 const SPECIES: [&str; 6] = ["shiba", "munchkin", "fold", "owl", "chick", "duck"];
 
-/// Run the check, write its files into `out` and return the report (zh-TW,
-/// as Roger reads it).
+/// The pets whose frames [`breakdown`] takes apart: the usual cost (the
+/// Shiba) and the dearest (the fox and her nine tails).
+const BREAKDOWN: [&str; 2] = ["shiba", "fox"];
+
+/// Frames timed each way in the report's breakdown.
+const BREAKDOWN_FRAMES: usize = 60;
+
+/// Run the check, write its files into `out` and return the report.
 pub fn run(out: &Path) -> Result<String, String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut report = String::new();
     let gpu = match Gpu::new() {
         Ok(g) => g,
         Err(e) => {
-            let _ = writeln!(report, "找不到可用的 GPU：{e}");
-            let _ = writeln!(report, "（這台電腦會用預先算好的圖片方式。）");
+            let _ = writeln!(report, "No usable GPU: {e}");
+            let _ = writeln!(
+                report,
+                "(This computer gets the pets drawn ahead of time on the CPU.)"
+            );
             return Ok(report);
         }
     };
-    let _ = writeln!(report, "顯示卡：{}", gpu.name());
+    let _ = writeln!(report, "GPU: {}", gpu.name());
     if gpu.is_software() {
         let _ = writeln!(
             report,
-            "這是用 CPU 模擬的 GPU：這台電腦會用預先算好的圖片方式，下面的數字僅供參考。"
+            "This GPU is emulated on the CPU: this computer gets the pets drawn ahead of \
+             time on the CPU, and the numbers below are only a guide."
         );
     }
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
@@ -54,7 +66,10 @@ pub fn run(out: &Path) -> Result<String, String> {
     };
 
     // The GPU against the CPU, every species.
-    let _ = writeln!(report, "\nGPU 和 CPU 畫出來的差異（越小越好）：");
+    let _ = writeln!(
+        report,
+        "\nThe GPU's picture against the CPU's (smaller is better):"
+    );
     let mut canvas = gpu.canvas(1.0);
     let (w, h) = canvas.size();
     let mut pm = Pixmap::new(w, h).ok_or("pixmap")?;
@@ -73,7 +88,11 @@ pub fn run(out: &Path) -> Result<String, String> {
         let cpu = Pixmap::from_vec(s.rgba, IntSize::from_wh(s.width, s.height).ok_or("size")?)
             .ok_or("cpu pixmap")?;
         let (mean, off) = compare(&pm, &cpu);
-        let _ = writeln!(report, "  {id}: 平均差 {mean:.2}，{off:.2}% 的像素差超過 8");
+        let _ = writeln!(
+            report,
+            "  {}: mean difference {mean:.2}, {off:.2}% of pixels off by more than 8",
+            english(id)
+        );
         save(&side_by_side(&pm, &cpu), &format!("{id}-gpu-cpu.png"))?;
     }
 
@@ -107,7 +126,10 @@ pub fn run(out: &Path) -> Result<String, String> {
     }
 
     // Cost: a steady run of turning frames at each size.
-    let _ = writeln!(report, "\n每幀成本（畫 + 傳回，持續轉身）：");
+    let _ = writeln!(
+        report,
+        "\nCost a frame of the ray-marched pet (drawn and read back, turning all the time):"
+    );
     for scale in [1.0, 1.5, 2.0] {
         let mut canvas = gpu.canvas(scale);
         let (w, h) = canvas.size();
@@ -125,46 +147,48 @@ pub fn run(out: &Path) -> Result<String, String> {
         // The first frames include warming up the driver.
         times.drain(..5);
         gpu_times.drain(..5);
-        times.sort();
-        gpu_times.sort();
-        let median = times[times.len() / 2];
-        let gpu_median = gpu_times[gpu_times.len() / 2];
+        let wall = median(&mut times);
+        let gpu_median = median(&mut gpu_times);
         let measured = if gpu.times_frames() {
-            format!("，其中 GPU 實際畫 {}", ms(gpu_median))
+            format!(", the GPU drawing for {}", ms(gpu_median))
         } else {
             String::new()
         };
-        let busy = if gpu.times_frames() {
-            gpu_median
-        } else {
-            median
-        };
+        let busy = if gpu.times_frames() { gpu_median } else { wall };
         let _ = writeln!(
             report,
-            "  {:.0}%（{w}×{h}）：中位數 {}{measured}；一隻持續動作（30 fps）約佔這張顯示卡 {:.1}%",
+            "  {:.0}% ({w}×{h}): median {}{measured}; one pet moving all the time (30 fps) \
+             takes about {:.1}% of this GPU",
             scale * 100.0,
-            ms(median),
+            ms(wall),
             busy.as_secs_f64() * 30.0 * 100.0
         );
     }
     if !gpu.times_frames() {
         let _ = writeln!(
             report,
-            "\n（這張卡不能計時：「約佔」把等畫面傳回來的時間也算進去了，實際更少。）"
+            "\n(This GPU cannot time its frames: \"takes about\" counts the wait for the \
+             picture to come back too, so it takes less.)"
         );
     }
 
     mesh_check(&gpu, out, &mut report)?;
+    breakdown_report(&gpu, &mut report)?;
 
     // What pets actually send: most frames come from the cache. Without
     // the budget, to see what they would ask for.
-    let _ = writeln!(report, "\n實際使用（模擬，100% 大小，不設上限）：");
+    let _ = writeln!(
+        report,
+        "\nIn use (simulated, the ray-marched pet, 100% size, no cap):"
+    );
     let model = std::sync::Arc::new(model);
     let gpu: &'static Gpu = Box::leak(Box::new(gpu));
     let budget = gpu.budget();
     gpu.set_budget(1.0);
-    for (label, walking, secs) in [("閒著的寵物", false, 60.0), ("一直走路的寵物", true, 20.0)]
-    {
+    for (label, walking, secs) in [
+        ("A pet idling", false, 60.0),
+        ("A pet walking all the time", true, 20.0),
+    ] {
         let Some(mut r) = GpuRenderer::new(gpu, std::sync::Arc::clone(&model), 1.0, 0.33, 0) else {
             continue;
         };
@@ -189,52 +213,49 @@ pub fn run(out: &Path) -> Result<String, String> {
         let sent = r.frames_sent() as f64 / f64::from(secs);
         let share = if gpu.times_frames() {
             format!(
-                "GPU 實際忙 {:.1}%",
+                "the GPU busy {:.1}%",
                 r.gpu_seconds() / f64::from(secs) * 100.0
             )
         } else {
             format!(
-                "GPU 約忙 {:.1}%（上限，這張卡不能計時）",
+                "the GPU busy about {:.1}% (at most: this GPU cannot time its frames)",
                 busy / f64::from(secs) * 100.0
             )
         };
         let _ = writeln!(
             report,
-            "  {label}：每秒 {:.1} 幀，其中 {sent:.1} 幀交給 GPU；{share}",
+            "  {label}: {:.1} frames a second, {sent:.1} of them sent to the GPU; {share}",
             f64::from(frames) / f64::from(secs),
         );
     }
     gpu.set_budget(budget);
     let _ = writeln!(
         report,
-        "\n寵物的 GPU 用量上限：{:.0}%（超過時動作的幀數會自動降低）",
+        "\nThe pets' share of the GPU is capped at {:.0}% (past it, moving pets show \
+         fewer frames)",
         budget * 100.0
     );
     std::fs::write(out.join("report.txt"), &report).map_err(|e| format!("report: {e}"))?;
     Ok(report)
 }
 
-/// The skinned-mesh spike (mesh.rs, skin.rs): each four-legged pet
-/// walking, a new pose every frame (nothing cached), at each size.
+/// Every mesh pet (mesh.rs, skin.rs) walking, a new pose every frame
+/// (nothing cached), at each size, on the picture it has in the app.
 fn mesh_check(gpu: &Gpu, out: &Path, report: &mut String) -> Result<(), String> {
-    let _ = writeln!(report, "\n網格試驗（走路，每幀都是新姿勢、不用快取）：");
+    let _ = writeln!(
+        report,
+        "\nMesh pets (walking, a new pose every frame, nothing cached):"
+    );
     for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id)?;
         let started = Instant::now();
         let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell)?;
         let baked = started.elapsed();
-        let name = match *id {
-            "fox" => "九尾狐",
-            "munchkin" => "曼赤肯貓",
-            "fold" => "摺耳貓",
-            "chick" => "小雞",
-            "duck" => "小鴨",
-            "owl" => "貓頭鷹",
-            _ => "柴犬",
-        };
         let _ = writeln!(
             report,
-            "  {name}：烘焙網格 {}（{} 個頂點、{} 個三角形、{} 根骨頭；每隻寵物只在開始時做一次）",
+            "  {}: mesh baked in {} ({} vertices, {} triangles, {} bones; once a pet, as \
+             it comes out)",
+            english(id),
             ms(baked),
             mesh.vertices.len(),
             mesh.indices.len() / 3,
@@ -242,10 +263,7 @@ fn mesh_check(gpu: &Gpu, out: &Path, report: &mut String) -> Result<(), String> 
         );
         let face = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
         for scale in [1.0, 1.5, 2.0] {
-            let (w, h) = (
-                (4.5 * PPU * scale).ceil() as u32,
-                (3.3 * PPU * scale).ceil() as u32,
-            );
+            let (w, h) = pixel_size(&model, scale);
             let mut canvas = MeshCanvas::new(gpu, &mesh, w, h, scale);
             let mut pm = Pixmap::new(w, h).ok_or("pixmap")?;
             let mut walker = Mover::new(&sk, 1.0, &model)?;
@@ -263,32 +281,273 @@ fn mesh_check(gpu: &Gpu, out: &Path, report: &mut String) -> Result<(), String> 
             }
             times.drain(..5);
             gpu_times.drain(..5);
-            times.sort();
-            gpu_times.sort();
-            let median = times[times.len() / 2];
-            let gpu_median = gpu_times[gpu_times.len() / 2];
-            let busy = if gpu.times_frames() {
-                gpu_median
-            } else {
-                median
-            };
+            let wall = median(&mut times);
+            let gpu_median = median(&mut gpu_times);
+            let busy = if gpu.times_frames() { gpu_median } else { wall };
             let measured = if gpu.times_frames() {
-                format!("，其中 GPU 實際畫 {}", ms(gpu_median))
+                format!(", the GPU drawing for {}", ms(gpu_median))
             } else {
                 String::new()
             };
             let share = |fps: f64| busy.as_secs_f64() * fps * 100.0;
             let _ = writeln!(
                 report,
-                "    {:.0}%（{w}×{h}）：中位數 {}{measured}；一隻一直走路約佔這張顯示卡 {:.1}%（30 fps）／{:.1}%（60 fps）",
+                "    {:.0}% ({w}×{h}): median {}{measured}; one pet walking all the time \
+                 takes about {:.1}% of this GPU at 30 fps, {:.1}% at 60",
                 scale * 100.0,
-                ms(median),
+                ms(wall),
                 share(30.0),
                 share(60.0)
             );
         }
     }
     Ok(())
+}
+
+/// One way of drawing a pet's frame in [`breakdown`], and what it took.
+#[derive(Clone, Debug)]
+pub struct Way {
+    /// What sets it apart from the first way, for the report.
+    pub label: String,
+    /// The picture, pixels.
+    pub size: (u32, u32),
+    /// The mesh's vertices.
+    pub vertices: usize,
+    /// How long a frame took to draw and come back (median, wall clock).
+    pub wall: Duration,
+    /// The GPU's own time for a frame's pass (median, timestamps), where
+    /// the GPU can time its frames.
+    pub gpu: Option<Duration>,
+}
+
+impl Way {
+    /// What the report weighs: the GPU's time if measured, else the wall
+    /// clock's.
+    pub fn cost(&self) -> Duration {
+        self.gpu.unwrap_or(self.wall)
+    }
+}
+
+/// Where a frame of pet `id` (a mesh pet) at `scale` spends its GPU time
+/// (Roger's thirty-third pass, item 1: his pets' frames took 2.7 ms each,
+/// about three times what seven pets can afford): the same walk, `frames`
+/// new poses, timed seven ways, each with one thing changed from the first:
+///
+/// 0. as pets draw it now, frame after frame;
+/// 1. the same, one frame every 1/30 s as the app sends them (a GPU at rest
+///    between frames may slow its clock, and every frame looks dearer);
+/// 2. without multisampling (one sample a pixel, not four);
+/// 3. without the fur's grain (mesh.wgsl `FUR_NOISE`);
+/// 4. the mesh halved (baked on a grid √2 coarser: half the vertices);
+/// 5. at half the pixels (the picture √2 smaller each way);
+/// 6. the pass alone: cleared, the shadow, no pet (what any frame costs).
+pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<Way>, String> {
+    let (model, sk) = mesh_model(id)?;
+    let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell)?;
+    let halved = bake(&model, &sk, 0, 0.33, model.bake_cell * SQRT_2)?;
+    let size = pixel_size(&model, scale);
+    let small = pixel_size(&model, scale * FRAC_1_SQRT_2);
+    let face = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
+    let plain = Draw::default();
+    let way = |label: String, mesh, size, scale, how, paced| Setup {
+        label,
+        mesh,
+        size,
+        scale,
+        how,
+        paced,
+    };
+    let ways = [
+        way(
+            "as pets draw it now".into(),
+            &mesh,
+            size,
+            scale,
+            plain,
+            false,
+        ),
+        way(
+            "the same, a frame every 1/30 s (as the app sends them)".into(),
+            &mesh,
+            size,
+            scale,
+            plain,
+            true,
+        ),
+        way(
+            "without multisampling (1 sample a pixel, not 4)".into(),
+            &mesh,
+            size,
+            scale,
+            Draw {
+                samples: 1,
+                ..plain
+            },
+            false,
+        ),
+        way(
+            "without the fur's grain".into(),
+            &mesh,
+            size,
+            scale,
+            Draw {
+                fur_noise: false,
+                ..plain
+            },
+            false,
+        ),
+        way(
+            format!("the mesh halved ({} vertices)", halved.vertices.len()),
+            &halved,
+            size,
+            scale,
+            plain,
+            false,
+        ),
+        way(
+            format!("at half the pixels ({}×{})", small.0, small.1),
+            &mesh,
+            small,
+            scale * FRAC_1_SQRT_2,
+            plain,
+            false,
+        ),
+        way(
+            "the pass alone (cleared, the shadow, no pet)".into(),
+            &mesh,
+            size,
+            scale,
+            Draw {
+                pet: false,
+                ..plain
+            },
+            false,
+        ),
+    ];
+    let mut out = Vec::new();
+    for Setup {
+        label,
+        mesh,
+        size: (w, h),
+        scale,
+        how,
+        paced,
+    } in ways
+    {
+        let mut canvas = MeshCanvas::with(gpu, mesh, w, h, scale, how);
+        let mut pm = Pixmap::new(w, h).ok_or("pixmap")?;
+        let mut walker = Mover::new(&sk, 1.0, &model)?;
+        // Paced, the GPU first gets to rest from the frames before, as it
+        // does between a pet's frames, and longer to settle into it.
+        let warm = if paced {
+            std::thread::sleep(Duration::from_secs(1));
+            15
+        } else {
+            5
+        };
+        let tick = Duration::from_secs_f64(1.0 / 30.0);
+        let mut next = Instant::now();
+        let (mut walls, mut gpus) = (Vec::new(), Vec::new());
+        for i in 0..warm + frames {
+            let bones = sk.pose(&walker.step(1.0 / 30.0, true, 1.0));
+            let started = Instant::now();
+            let secs = canvas.draw(gpu, &face, &bones, walker.yaw(), &mut pm)?;
+            if i >= warm {
+                walls.push(started.elapsed());
+                gpus.extend(secs.map(Duration::from_secs_f32));
+            }
+            if paced {
+                next += tick;
+                if let Some(rest) = next.checked_duration_since(Instant::now()) {
+                    std::thread::sleep(rest);
+                }
+            }
+        }
+        out.push(Way {
+            label,
+            size: (w, h),
+            vertices: mesh.vertices.len(),
+            wall: median(&mut walls),
+            gpu: (gpu.times_frames() && !gpus.is_empty()).then(|| median(&mut gpus)),
+        });
+    }
+    Ok(out)
+}
+
+/// One of [`breakdown`]'s ways, before it is timed.
+struct Setup<'a> {
+    label: String,
+    mesh: &'a Mesh,
+    size: (u32, u32),
+    scale: f32,
+    how: Draw,
+    /// A frame every 1/30 s, not one after another.
+    paced: bool,
+}
+
+/// The breakdown's part of the report: each of [`BREAKDOWN`]'s pets at
+/// 100%, each way's time and how far it is from the first.
+fn breakdown_report(gpu: &Gpu, report: &mut String) -> Result<(), String> {
+    let timed = gpu.times_frames();
+    let _ = writeln!(
+        report,
+        "\nWhere a mesh frame's time goes ({BREAKDOWN_FRAMES} frames each way, walking, a new \
+         pose every frame, 100% size; {}, and against the first line):",
+        if timed {
+            "the GPU's own time a frame (median)"
+        } else {
+            "the time a frame takes to draw and come back (median; this GPU cannot time \
+             its frames)"
+        }
+    );
+    for id in BREAKDOWN {
+        let ways = breakdown(gpu, id, 1.0, BREAKDOWN_FRAMES)?;
+        let Some(first) = ways.first() else {
+            continue;
+        };
+        let _ = writeln!(
+            report,
+            "  {} ({}×{}, {} vertices):",
+            english(id),
+            first.size.0,
+            first.size.1,
+            first.vertices
+        );
+        let base = first.cost().as_secs_f64();
+        for (i, way) in ways.iter().enumerate() {
+            let cost = way.cost().as_secs_f64();
+            let against = if i == 0 || base <= 0.0 {
+                String::new()
+            } else {
+                format!("{:+.0}%", (cost / base - 1.0) * 100.0)
+            };
+            let line = format!("    {:<56}{:>9}  {against}", way.label, ms(way.cost()));
+            let _ = writeln!(report, "{}", line.trim_end());
+        }
+    }
+    Ok(())
+}
+
+/// A species' name in the report.
+fn english(id: &str) -> &str {
+    match id {
+        "shiba" => "Shiba",
+        "fox" => "Nine-tailed fox",
+        "munchkin" => "Munchkin",
+        "fold" => "Scottish Fold",
+        "sandcat" => "Sand cat",
+        "redpanda" => "Red panda",
+        "chick" => "Chick",
+        "duck" => "Duckling",
+        "owl" => "Owl",
+        other => other,
+    }
+}
+
+/// The middle of `times` (zero for none).
+fn median(times: &mut [Duration]) -> Duration {
+    times.sort();
+    times.get(times.len() / 2).copied().unwrap_or_default()
 }
 
 fn ms(d: Duration) -> String {

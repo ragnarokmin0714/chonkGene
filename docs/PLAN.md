@@ -652,7 +652,7 @@ How it is built:
 - `chonkgene-render`: `gpu` + `pet.wgsl` port the CPU ray-marcher (two passes: one ray per pixel, four more at edges), so GPU and sprites look alike (`tests/gpu.rs` compares every pose and face). `GpuRenderer` blends poses (`Pose::blend`, `Pose::mirrored`); `Renderer` picks it when `shared_gpu()` finds a real GPU, an integrated one included; otherwise `SpriteRenderer`. `CHONKGENE_RENDERER=sprites|gpu` overrides.
 - Frames that repeat (breathing in place, a steady walk's beats) are cached, so idle pets rarely use the GPU. The app keeps 30 fps while a blend runs.
 - Hit-testing traces one ray on the CPU through the same pose and frame.
-- `chonkgene --gpu-check` (also `--example gpu`) writes a report and sample frames next to the program: the adapter, GPU-vs-CPU difference and cost per frame at 100/150/200%.
+- `chonkgene --gpu-check` (also `--example gpu`) writes a report (in English since 2026-12-04) and sample frames next to the program: the adapter, GPU-vs-CPU difference and cost per frame at 100/150/200%, every mesh pet's walk, and where a mesh frame's GPU time goes (the breakdown, Roger's thirty-third pass).
 
 First numbers from Roger's machine (Intel UHD Graphics 770, 2026-10-27, issue #1): about 9 ms a frame at 100%, of which about 4 ms was waiting for the readback, so one pet moving all the time would have kept the GPU about a quarter busy and stalled the UI thread. Since then:
 - frames are sent without waiting and picked up on a later call (one frame late), so the UI thread never waits on the GPU and a busy GPU skips frames;
@@ -765,7 +765,7 @@ Roger played `feat/mesh-pets` again and reported five things; each is fixed here
 
 ### Queued (2026-11-02)
 
-1. **The GPU check report in English.** `chonkgene --gpu-check` (`crates/chonkgene-render/src/gpu_check.rs`, also `--example gpu`) writes `report.txt` in Chinese (27 lines carry Chinese text: headings, the per-species mesh lines with the species' Chinese names, units and notes). Roger asked for it in English: write every line of the report in English (species by their English names), keep the numbers and the layout, and update anything that reads the report back (tests, the issue #1 notes) to match.
+1. **The GPU check report in English.** *Done (2026-12-04), with the breakdown (the thirty-third pass): every line in English, species by their English names; nothing read the report back.* `chonkgene --gpu-check` (`crates/chonkgene-render/src/gpu_check.rs`, also `--example gpu`) writes `report.txt` in Chinese (27 lines carry Chinese text: headings, the per-species mesh lines with the species' Chinese names, units and notes). Roger asked for it in English: write every line of the report in English (species by their English names), keep the numbers and the layout, and update anything that reads the report back (tests, the issue #1 notes) to match.
 
 ### Roger's fourth pass: more to do and more to see (2026-11-03)
 
@@ -2022,6 +2022,17 @@ Roger asked for my recommendation on what was still open, then 「可以那就�
 - **Snacks**: the red panda keeps its three (竹葉, 蘋果, 葡萄); the giant panda gets three when built (竹子 everyday, 竹筍 liked, 窩窩頭 favourite); the other pets' stay one each for now.
 
 **Order**: (1) the GPU breakdown in `--gpu-check`, for Roger to run; (2) the red panda's one-to-one model with the settings batch (「造型」, 360°, sounds, folding rows); (3) 厭世 and 睏睏 keeping their lids; (4) the red panda's steps 2–4 (threat pose, sleeps, fidgets and the branch) on its one-to-one body, checked on its 「肉肉」 one; (5) the GPU fixes from his report (sooner if it comes); (6) the sand cat and the 曼赤肯 one-to-one, then the 九尾's human face; (7) the next species one-to-one from the start.
+
+**(1) built (2026-12-04): the breakdown in `--gpu-check`.** The report, now all in English (the request queued on 2026-11-02), gains 「Where a mesh frame's time goes」 after the mesh pets: the Shiba (the usual cost) and the fox (the dearest) walking at 100%, 60 new poses each way, the GPU's own time a frame (timestamps, median), each way against the first. Seven ways, the five planned and two more:
+- as pets draw it now, frame after frame;
+- **the same, a frame every 1/30 s, as the app sends them** (added: in his log a Shiba frame took 2.7 ms where the check, drawing frames back to back, had measured 0.94 ms on 2026-10-29 (issue #1), the mesh as big then; an integrated GPU resting between frames may slow its clock so every frame looks dearer, and then the fix lies in how the budget counts, not in the picture; before it the check rests 1 s and warms up on 15 frames);
+- without multisampling (one sample a pixel, not four);
+- without the fur's grain (mesh.wgsl `override FUR_NOISE`, off only here: the normals unbent, the albedo what the grain averages to);
+- the mesh halved (baked on a grid √2 coarser in the check itself, about half the vertices; `tools/meshbake` only simplifies the meshes imported from Blender, so it was not the tool for this);
+- at half the pixels (the picture √2 smaller each way);
+- **the pass alone** (added: cleared, the shadow, no pet: what every frame costs whatever is drawn).
+
+`MeshCanvas::with(.., Draw { samples, fur_noise, pet })`; pets draw with `Draw::default()`, as before (4 samples, the grain, the pet). The mesh pets' lines now use each pet's own picture as the app does (`pixel_size`: the fox's, the sand cat's and the red panda's are bigger than the 4.5 × 3.3 the check used for all), and name the sand cat and the red panda (both printed as 柴犬 before). On this box (llvmpipe: proportions only, a software GPU weighs triangles far more than a real one): the Shiba 18.1 ms as now; paced +5%; one sample −43%; no grain −14%; the mesh halved −40%; half the pixels +28%; the pass alone 0.5 ms. Tests (tests/mesh.rs): `a_canvas_draws_the_pet_without_multisampling_or_the_fur_grain` (one sample: no edge pixel part covered, the outline within 3%; no grain: 60% of the pet changes, by 1.9 on average, the outline not at all; mutation-checked: the constant not passed, nothing changes), `the_pass_alone_draws_the_shadow_and_no_pet`, `the_breakdown_times_a_frame_seven_ways` (the halved mesh about half the vertices, the small picture half the pixels, every way timed). **For Roger**: the Windows build from CI after his push, `chonkgene.exe --gpu-check` once with nothing heavy running, and `report.txt` from the `chonkGene-gpu-check` folder beside the program sent back. Then (5), the fixes, from what it shows (it may jump the queue); meanwhile (2).
 
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 

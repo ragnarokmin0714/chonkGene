@@ -26,6 +26,29 @@ pub const MAX_BONES: usize = 64;
 const GUESS: f32 = 0.004;
 const GUESS_PIXELS: f32 = 261.0 * 192.0;
 
+/// How a canvas draws a frame. The default is what pets use; the rest is
+/// for `--gpu-check`'s breakdown, which times a frame with one part taken
+/// out at a time (PLAN, Roger's thirty-third pass, item 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Draw {
+    /// Samples a pixel: 4 (smooth edges) or 1.
+    pub samples: u32,
+    /// The fur's grain (mesh.wgsl `FUR_NOISE`).
+    pub fur_noise: bool,
+    /// Draw the pet; without it, the pass is the shadow alone.
+    pub pet: bool,
+}
+
+impl Default for Draw {
+    fn default() -> Self {
+        Self {
+            samples: SAMPLES,
+            fur_noise: true,
+            pet: true,
+        }
+    }
+}
+
 /// One pet's mesh on the GPU, and where it draws.
 pub struct MeshCanvas {
     cam: Camera,
@@ -36,8 +59,11 @@ pub struct MeshCanvas {
     count: u32,
     uniforms: wgpu::Buffer,
     bind: wgpu::BindGroup,
-    msaa: wgpu::TextureView,
+    /// Where the samples go before they are resolved into `output`; none
+    /// at one sample a pixel (drawn straight into `output`).
+    msaa: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
+    draw_pet: bool,
     output: wgpu::Texture,
     output_view: wgpu::TextureView,
     readback: wgpu::Buffer,
@@ -93,6 +119,12 @@ pub fn pack_rgb(rgb: [u8; 3]) -> f32 {
 impl MeshCanvas {
     /// A `w` × `h` canvas at `scale` (1.0 = 100%) for `mesh`.
     pub fn new(gpu: &Gpu, mesh: &Mesh, w: u32, h: u32, scale: f32) -> Self {
+        Self::with(gpu, mesh, w, h, scale, Draw::default())
+    }
+
+    /// [`MeshCanvas::new`] drawing as `how` says.
+    pub fn with(gpu: &Gpu, mesh: &Mesh, w: u32, h: u32, scale: f32, how: Draw) -> Self {
+        let samples = how.samples.max(1);
         let device = gpu.device();
         let mut cam = Camera::new(scale);
         (cam.w, cam.h) = (w, h);
@@ -129,6 +161,7 @@ impl MeshCanvas {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &attributes,
         })];
+        let fur = [("FUR_NOISE", if how.fur_noise { 1.0 } else { 0.0 })];
         let pipeline = |vs: &str,
                         fs: &str,
                         buffers: &[Option<wgpu::VertexBufferLayout>],
@@ -147,7 +180,10 @@ impl MeshCanvas {
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some(fs),
-                    compilation_options: Default::default(),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &fur,
+                        ..Default::default()
+                    },
                     targets: &[Some(wgpu::ColorTargetState {
                         format: COLOR,
                         blend,
@@ -174,7 +210,7 @@ impl MeshCanvas {
                     bias: Default::default(),
                 }),
                 multisample: wgpu::MultisampleState {
-                    count: SAMPLES,
+                    count: samples,
                     ..Default::default()
                 },
                 multiview_mask: None,
@@ -239,8 +275,9 @@ impl MeshCanvas {
             })
         };
         let target = wgpu::TextureUsages::RENDER_ATTACHMENT;
-        let msaa = texture(COLOR, SAMPLES, target).create_view(&Default::default());
-        let depth = texture(DEPTH, SAMPLES, target).create_view(&Default::default());
+        let msaa =
+            (samples > 1).then(|| texture(COLOR, samples, target).create_view(&Default::default()));
+        let depth = texture(DEPTH, samples, target).create_view(&Default::default());
         let output = texture(COLOR, 1, target | wgpu::TextureUsages::COPY_SRC);
         let output_view = output.create_view(&Default::default());
         let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -271,6 +308,7 @@ impl MeshCanvas {
             bind,
             msaa,
             depth,
+            draw_pet: how.pet,
             output,
             output_view,
             readback,
@@ -403,13 +441,24 @@ impl MeshCanvas {
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.msaa,
-                    depth_slice: None,
-                    resolve_target: Some(&self.output_view),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Discard,
+                color_attachments: &[Some(match &self.msaa {
+                    Some(msaa) => wgpu::RenderPassColorAttachment {
+                        view: msaa,
+                        depth_slice: None,
+                        resolve_target: Some(&self.output_view),
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Discard,
+                        },
+                    },
+                    None => wgpu::RenderPassColorAttachment {
+                        view: &self.output_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
                     },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
@@ -434,10 +483,12 @@ impl MeshCanvas {
                 pass.set_pipeline(&self.shadow);
                 pass.draw(0..4, 0..1);
             }
-            pass.set_pipeline(&self.pet);
-            pass.set_vertex_buffer(0, self.vertices.slice(..));
-            pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..self.count, 0, 0..1);
+            if self.draw_pet {
+                pass.set_pipeline(&self.pet);
+                pass.set_vertex_buffer(0, self.vertices.slice(..));
+                pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..self.count, 0, 0..1);
+            }
         }
         enc.copy_texture_to_buffer(
             self.output.as_image_copy(),

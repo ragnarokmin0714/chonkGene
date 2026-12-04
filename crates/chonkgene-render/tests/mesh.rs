@@ -3,7 +3,7 @@
 
 use chonkgene_render::gpu::Gpu;
 use chonkgene_render::mesh::bake;
-use chonkgene_render::mesh_gpu::{MAX_BONES, MeshCanvas};
+use chonkgene_render::mesh_gpu::{Draw, MAX_BONES, MeshCanvas};
 use chonkgene_render::raymarch;
 use chonkgene_render::skin::{
     BIPED_SPECIES, QUAD_SPECIES, Skeleton, Walk, human, human_model, mesh_model, quad,
@@ -3344,4 +3344,162 @@ fn her_human_form_has_no_soft_chin() {
         model.parts.iter().filter(|p| p.zone == chin).count() >= 2,
         "her jaw and mouth are her chin"
     );
+}
+
+/// The Shiba at rest drawn as `how` says, its shadow on the floor or not.
+fn drawn_as(gpu: &Gpu, how: Draw, shadow: bool) -> Pixmap {
+    let (model, sk) = shiba();
+    let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
+    let scene = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
+    let (w, h) = chonkgene_render::mesh_pixel_size(&model, 1.0);
+    let mut canvas = MeshCanvas::with(gpu, &mesh, w, h, 1.0, how);
+    canvas.floor_shadow = shadow;
+    let mut pm = Pixmap::new(w, h).unwrap();
+    canvas
+        .draw(gpu, &scene, &sk.pose(&[]), 0.0, &mut pm)
+        .unwrap();
+    pm
+}
+
+/// `--gpu-check`'s breakdown (Roger's thirty-third pass, item 1) times a
+/// frame with one part taken out: each way takes out that part and leaves
+/// the pet otherwise as it was. One sample a pixel leaves no edge pixel
+/// half covered; without the grain, the fur's light and shade change a
+/// little all over the pet and its outline not at all.
+#[test]
+fn a_canvas_draws_the_pet_without_multisampling_or_the_fur_grain() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    let plain = drawn_as(&gpu, Draw::default(), false);
+    let one = drawn_as(
+        &gpu,
+        Draw {
+            samples: 1,
+            ..Draw::default()
+        },
+        false,
+    );
+    let smooth = drawn_as(
+        &gpu,
+        Draw {
+            fur_noise: false,
+            ..Draw::default()
+        },
+        false,
+    );
+    let partly = |pm: &Pixmap| {
+        pm.data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[3] > 0 && p[3] < 255)
+            .count()
+    };
+    let (edges, solid) = (partly(&plain), opaque(&plain));
+    eprintln!("4 samples: {edges} edge pixels part covered, {solid} solid");
+    assert!(edges > 200, "{edges} edge pixels part covered at 4 samples");
+    assert_eq!(partly(&one), 0, "1 sample: edge pixels part covered");
+    let spread = |n: usize| n.abs_diff(solid) as f32 / solid as f32;
+    assert!(spread(opaque(&one)) < 0.03, "1 sample: {}", opaque(&one));
+    assert_eq!(partly(&smooth), edges, "the grain moved the outline");
+    let (mut changed, mut both, mut sum) = (0usize, 0usize, 0u64);
+    for (p, q) in plain
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(smooth.data().as_chunks::<4>().0)
+    {
+        if p[3] == 255 && q[3] == 255 {
+            both += 1;
+            let d: u64 = (0..3).map(|i| u64::from(p[i].abs_diff(q[i]))).sum();
+            sum += d;
+            if d > 3 {
+                changed += 1;
+            }
+        }
+    }
+    let (share, mean) = (changed as f32 / both as f32, sum as f32 / (3 * both) as f32);
+    eprintln!("without the grain: {share:.2} of the pet changed, by {mean:.2} on average");
+    assert!(share > 0.3, "the grain changed only {share:.2} of the pet");
+    assert!(
+        mean < 4.0,
+        "without the grain the pet moved {mean:.1} on average"
+    );
+}
+
+/// The breakdown's last way, the pass alone: the shadow and nothing of the
+/// pet.
+#[test]
+fn the_pass_alone_draws_the_shadow_and_no_pet() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    let pass = drawn_as(
+        &gpu,
+        Draw {
+            pet: false,
+            ..Draw::default()
+        },
+        true,
+    );
+    let alpha: Vec<u8> = pass
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| p[3])
+        .collect();
+    let darkest = alpha.iter().copied().max().unwrap_or(0);
+    let shaded = alpha.iter().filter(|&&a| a > 10).count();
+    eprintln!("the pass alone: {shaded} pixels shaded, darkest alpha {darkest}");
+    assert!(darkest <= 60, "something solid drawn: alpha {darkest}");
+    assert!(shaded > 800, "no shadow: {shaded} pixels");
+}
+
+/// `--gpu-check`'s breakdown times seven ways, each changed as it says:
+/// the halved mesh has about half the vertices, the small picture half the
+/// pixels, and every way a time (the GPU's own where it can tell).
+#[test]
+fn the_breakdown_times_a_frame_seven_ways() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    let ways = chonkgene_render::gpu_check::breakdown(&gpu, "shiba", 1.0, 3).unwrap();
+    assert_eq!(ways.len(), 7);
+    for w in &ways {
+        eprintln!(
+            "{}: {}×{}, {} vertices, wall {:?}, GPU {:?}",
+            w.label, w.size.0, w.size.1, w.vertices, w.wall, w.gpu
+        );
+        assert!(w.cost() > std::time::Duration::ZERO, "{}: no time", w.label);
+        assert_eq!(w.gpu.is_some(), gpu.times_frames(), "{}", w.label);
+    }
+    let first = &ways[0];
+    let px = |w: &chonkgene_render::gpu_check::Way| (w.size.0 * w.size.1) as f32;
+    let halved = ways[4].vertices as f32 / first.vertices as f32;
+    assert!((0.4..0.65).contains(&halved), "halved mesh: {halved:.2}");
+    let small = px(&ways[5]) / px(first);
+    assert!((0.45..0.55).contains(&small), "half the pixels: {small:.2}");
+    for (i, w) in ways.iter().enumerate() {
+        if i != 4 {
+            assert_eq!(w.vertices, first.vertices, "{}", w.label);
+        }
+        if i != 5 {
+            assert_eq!(w.size, first.size, "{}", w.label);
+        }
+    }
 }
