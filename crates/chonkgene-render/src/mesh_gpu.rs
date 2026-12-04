@@ -1,6 +1,6 @@
-//! Skinned-mesh spike: draws a baked mesh (mesh.rs) posed by a skeleton
-//! (skin.rs) in one raster pass with 4× multisampling, its shadow first,
-//! and reads the picture back into a pixmap as gpu.rs does.
+//! Draws a baked mesh (mesh.rs) posed by a skeleton (skin.rs) in one raster
+//! pass with 4× multisampling, its shadow first, and reads the picture back
+//! into a pixmap as gpu.rs does.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -37,6 +37,13 @@ pub struct Draw {
     pub fur_noise: bool,
     /// Draw the pet; without it, the pass is the shadow alone.
     pub pet: bool,
+    /// Leave out the back faces of the closed part of the mesh
+    /// ([`Mesh::closed`]): hidden anyway, but drawn first they were shaded
+    /// and then covered.
+    pub cull: bool,
+    /// Shade the pet; without it, one flat colour (mesh.wgsl `fs_flat`):
+    /// what covering the samples costs by itself.
+    pub shade: bool,
 }
 
 impl Default for Draw {
@@ -45,6 +52,8 @@ impl Default for Draw {
             samples: SAMPLES,
             fur_noise: true,
             pet: true,
+            cull: true,
+            shade: true,
         }
     }
 }
@@ -53,10 +62,15 @@ impl Default for Draw {
 pub struct MeshCanvas {
     cam: Camera,
     pet: wgpu::RenderPipeline,
+    /// The same, its back faces culled: for the closed part of the mesh.
+    pet_culled: wgpu::RenderPipeline,
     shadow: wgpu::RenderPipeline,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     count: u32,
+    /// Indices of the closed part, culled ([`Mesh::closed`]; all of them
+    /// unless [`Draw::cull`] is off).
+    closed: u32,
     uniforms: wgpu::Buffer,
     bind: wgpu::BindGroup,
     /// Where the samples go before they are resolved into `output`; none
@@ -167,7 +181,8 @@ impl MeshCanvas {
                         buffers: &[Option<wgpu::VertexBufferLayout>],
                         strip: bool,
                         blend: Option<wgpu::BlendState>,
-                        depth_write: bool| {
+                        depth_write: bool,
+                        cull: Option<wgpu::Face>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(vs),
                 layout: Some(&pipeline_layout),
@@ -196,6 +211,7 @@ impl MeshCanvas {
                     } else {
                         wgpu::PrimitiveTopology::TriangleList
                     },
+                    cull_mode: cull,
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
@@ -217,7 +233,17 @@ impl MeshCanvas {
                 cache: None,
             })
         };
-        let pet = pipeline("vs_pet", "fs_pet", &buffers, false, None, true);
+        let fs = if how.shade { "fs_pet" } else { "fs_flat" };
+        let pet = pipeline("vs_pet", fs, &buffers, false, None, true, None);
+        let pet_culled = pipeline(
+            "vs_pet",
+            fs,
+            &buffers,
+            false,
+            None,
+            true,
+            Some(wgpu::Face::Back),
+        );
         let shadow = pipeline(
             "vs_shadow",
             "fs_shadow",
@@ -225,6 +251,7 @@ impl MeshCanvas {
             true,
             Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             false,
+            None,
         );
         let buffer = |size: u64, usage: wgpu::BufferUsages| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -300,10 +327,12 @@ impl MeshCanvas {
         Self {
             cam,
             pet,
+            pet_culled,
             shadow,
             vertices,
             indices,
             count: mesh.indices.len() as u32,
+            closed: if how.cull { mesh.closed as u32 } else { 0 },
             uniforms,
             bind,
             msaa,
@@ -484,10 +513,16 @@ impl MeshCanvas {
                 pass.draw(0..4, 0..1);
             }
             if self.draw_pet {
-                pass.set_pipeline(&self.pet);
                 pass.set_vertex_buffer(0, self.vertices.slice(..));
                 pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..self.count, 0, 0..1);
+                if self.closed > 0 {
+                    pass.set_pipeline(&self.pet_culled);
+                    pass.draw_indexed(0..self.closed, 0, 0..1);
+                }
+                if self.closed < self.count {
+                    pass.set_pipeline(&self.pet);
+                    pass.draw_indexed(self.closed..self.count, 0, 0..1);
+                }
             }
         }
         enc.copy_texture_to_buffer(

@@ -22,7 +22,7 @@ use crate::gpu::{Frame, Gpu};
 use crate::mesh::{Mesh, bake};
 use crate::mesh_frames::pixel_size;
 use crate::mesh_gpu::{Draw, MeshCanvas};
-use crate::skin::{BIPED_SPECIES, QUAD_SPECIES, mesh_model};
+use crate::skin::{BIPED_SPECIES, QUAD_SPECIES, Skeleton, mesh_model};
 use crate::sprites::{Variant, render_layer};
 use crate::waddle::Mover;
 use crate::{GpuRenderer, KEYS};
@@ -331,16 +331,27 @@ impl Way {
 /// Where a frame of pet `id` (a mesh pet) at `scale` spends its GPU time
 /// (Roger's thirty-third pass, item 1: his pets' frames took 2.7 ms each,
 /// about three times what seven pets can afford): the same walk, `frames`
-/// new poses, timed seven ways, each with one thing changed from the first:
+/// new poses, timed ten ways, each with one thing changed from the first:
 ///
-/// 0. as pets draw it now, frame after frame;
+/// 0. as pets draw it now (four samples a pixel, back faces culled);
 /// 1. the same, one frame every 1/30 s as the app sends them (a GPU at rest
-///    between frames may slow its clock, and every frame looks dearer);
-/// 2. without multisampling (one sample a pixel, not four);
-/// 3. without the fur's grain (mesh.wgsl `FUR_NOISE`);
-/// 4. the mesh halved (baked on a grid √2 coarser: half the vertices);
-/// 5. at half the pixels (the picture √2 smaller each way);
-/// 6. the pass alone: cleared, the shadow, no pet (what any frame costs).
+///    between frames slows its clock, and every frame looks dearer);
+/// 2. back faces drawn too, as pets drew until 2026-12-04;
+/// 3. the same, one frame every 1/30 s;
+/// 4. one sample a pixel (the edges jagged);
+/// 5. four samples, the pet in one flat colour (covering the samples
+///    without shading them: with 4, what an outline of four samples and
+///    colours shaded once a pixel would cost);
+/// 6. without the fur's grain (mesh.wgsl `FUR_NOISE`);
+/// 7. the mesh halved (baked on a grid √2 coarser: half the vertices);
+/// 8. at half the pixels (the picture √2 smaller each way);
+/// 9. the pass alone: cleared, the shadow, no pet (what any frame costs).
+///
+/// The ways drawn frame after frame take turns, a few frames each, round
+/// after round, so a change in the GPU's clock falls on all of them alike
+/// (Roger's first breakdown, timed a way at a time, had the Shiba's
+/// smaller picture dearer than its whole one). The paced ways come after,
+/// each after a rest, as the GPU rests between a pet's frames.
 pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<Way>, String> {
     let (model, sk) = mesh_model(id)?;
     let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell)?;
@@ -349,8 +360,12 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
     let small = pixel_size(&model, scale * FRAC_1_SQRT_2);
     let face = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
     let plain = Draw::default();
-    let way = |label: String, mesh, size, scale, how, paced| Setup {
-        label,
+    let uncull = Draw {
+        cull: false,
+        ..plain
+    };
+    let way = |label: &str, mesh, size, scale, how, paced| Setup {
+        label: label.to_string(),
         mesh,
         size,
         scale,
@@ -359,7 +374,7 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
     };
     let ways = [
         way(
-            "as pets draw it now".into(),
+            "as pets draw it now (4 samples, back faces culled)",
             &mesh,
             size,
             scale,
@@ -367,7 +382,7 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
             false,
         ),
         way(
-            "the same, a frame every 1/30 s (as the app sends them)".into(),
+            "  the same, a frame every 1/30 s (as the app sends them)",
             &mesh,
             size,
             scale,
@@ -375,7 +390,23 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
             true,
         ),
         way(
-            "without multisampling (1 sample a pixel, not 4)".into(),
+            "back faces drawn too (as until 2026-12-04)",
+            &mesh,
+            size,
+            scale,
+            uncull,
+            false,
+        ),
+        way(
+            "  the same, a frame every 1/30 s",
+            &mesh,
+            size,
+            scale,
+            uncull,
+            true,
+        ),
+        way(
+            "1 sample a pixel (edges jagged)",
             &mesh,
             size,
             scale,
@@ -386,7 +417,18 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
             false,
         ),
         way(
-            "without the fur's grain".into(),
+            "4 samples, the pet one flat colour (not shaded)",
+            &mesh,
+            size,
+            scale,
+            Draw {
+                shade: false,
+                ..plain
+            },
+            false,
+        ),
+        way(
+            "without the fur's grain",
             &mesh,
             size,
             scale,
@@ -397,7 +439,7 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
             false,
         ),
         way(
-            format!("the mesh halved ({} vertices)", halved.vertices.len()),
+            &format!("the mesh halved ({} vertices)", halved.vertices.len()),
             &halved,
             size,
             scale,
@@ -405,7 +447,7 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
             false,
         ),
         way(
-            format!("at half the pixels ({}×{})", small.0, small.1),
+            &format!("at half the pixels ({}×{})", small.0, small.1),
             &mesh,
             small,
             scale * FRAC_1_SQRT_2,
@@ -413,7 +455,7 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
             false,
         ),
         way(
-            "the pass alone (cleared, the shadow, no pet)".into(),
+            "the pass alone (cleared, the shadow, no pet)",
             &mesh,
             size,
             scale,
@@ -424,55 +466,48 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
             false,
         ),
     ];
-    let mut out = Vec::new();
-    for Setup {
-        label,
-        mesh,
-        size: (w, h),
-        scale,
-        how,
-        paced,
-    } in ways
-    {
-        let mut canvas = MeshCanvas::with(gpu, mesh, w, h, scale, how);
-        let mut pm = Pixmap::new(w, h).ok_or("pixmap")?;
-        let mut walker = Mover::new(&sk, 1.0, &model)?;
-        // Paced, the GPU first gets to rest from the frames before, as it
-        // does between a pet's frames, and longer to settle into it.
-        let warm = if paced {
-            std::thread::sleep(Duration::from_secs(1));
-            15
-        } else {
-            5
-        };
-        let tick = Duration::from_secs_f64(1.0 / 30.0);
-        let mut next = Instant::now();
-        let (mut walls, mut gpus) = (Vec::new(), Vec::new());
-        for i in 0..warm + frames {
-            let bones = sk.pose(&walker.step(1.0 / 30.0, true, 1.0));
-            let started = Instant::now();
-            let secs = canvas.draw(gpu, &face, &bones, walker.yaw(), &mut pm)?;
-            if i >= warm {
-                walls.push(started.elapsed());
-                gpus.extend(secs.map(Duration::from_secs_f32));
-            }
-            if paced {
-                next += tick;
-                if let Some(rest) = next.checked_duration_since(Instant::now()) {
-                    std::thread::sleep(rest);
-                }
-            }
-        }
-        out.push(Way {
-            label,
-            size: (w, h),
-            vertices: mesh.vertices.len(),
-            wall: median(&mut walls),
-            gpu: (gpu.times_frames() && !gpus.is_empty()).then(|| median(&mut gpus)),
+    let mut runs = Vec::new();
+    for setup in ways {
+        let (w, h) = setup.size;
+        runs.push(Run {
+            canvas: MeshCanvas::with(gpu, setup.mesh, w, h, setup.scale, setup.how),
+            pm: Pixmap::new(w, h).ok_or("pixmap")?,
+            walker: Mover::new(&sk, 1.0, &model)?,
+            setup,
+            walls: Vec::new(),
+            gpus: Vec::new(),
         });
     }
-    Ok(out)
+    let walk = |run: &mut Run, n: usize, keep: bool| run.frames(gpu, &sk, &face, n, keep);
+    for run in runs.iter_mut().filter(|r| !r.setup.paced) {
+        walk(run, 5, false)?;
+    }
+    let rounds = frames.clamp(1, ROUNDS);
+    for _ in 0..rounds {
+        for run in runs.iter_mut().filter(|r| !r.setup.paced) {
+            let n = frames.div_ceil(rounds).min(frames - run.walls.len());
+            walk(run, n, true)?;
+        }
+    }
+    for run in runs.iter_mut().filter(|r| r.setup.paced) {
+        std::thread::sleep(Duration::from_secs(1));
+        walk(run, 15, false)?;
+        walk(run, frames, true)?;
+    }
+    Ok(runs
+        .into_iter()
+        .map(|mut r| Way {
+            label: r.setup.label,
+            size: r.setup.size,
+            vertices: r.setup.mesh.vertices.len(),
+            wall: median(&mut r.walls),
+            gpu: (gpu.times_frames() && !r.gpus.is_empty()).then(|| median(&mut r.gpus)),
+        })
+        .collect())
 }
+
+/// Rounds the breakdown's ways take turns in.
+const ROUNDS: usize = 6;
 
 /// One of [`breakdown`]'s ways, before it is timed.
 struct Setup<'a> {
@@ -483,6 +518,51 @@ struct Setup<'a> {
     how: Draw,
     /// A frame every 1/30 s, not one after another.
     paced: bool,
+}
+
+/// One of [`breakdown`]'s ways being timed: its canvas, its own walk, and
+/// the times so far.
+struct Run<'a> {
+    setup: Setup<'a>,
+    canvas: MeshCanvas,
+    pm: Pixmap,
+    walker: Mover,
+    walls: Vec<Duration>,
+    gpus: Vec<Duration>,
+}
+
+impl Run<'_> {
+    /// Draw the next `n` frames of its walk, paced if it is, keeping their
+    /// times or not (warming up).
+    fn frames(
+        &mut self,
+        gpu: &Gpu,
+        sk: &Skeleton,
+        face: &Scene,
+        n: usize,
+        keep: bool,
+    ) -> Result<(), String> {
+        let tick = Duration::from_secs_f64(1.0 / 30.0);
+        let mut next = Instant::now();
+        for _ in 0..n {
+            let bones = sk.pose(&self.walker.step(1.0 / 30.0, true, 1.0));
+            let started = Instant::now();
+            let secs = self
+                .canvas
+                .draw(gpu, face, &bones, self.walker.yaw(), &mut self.pm)?;
+            if keep {
+                self.walls.push(started.elapsed());
+                self.gpus.extend(secs.map(Duration::from_secs_f32));
+            }
+            if self.setup.paced {
+                next += tick;
+                if let Some(rest) = next.checked_duration_since(Instant::now()) {
+                    std::thread::sleep(rest);
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The breakdown's part of the report: each of [`BREAKDOWN`]'s pets at
@@ -521,7 +601,7 @@ fn breakdown_report(gpu: &Gpu, report: &mut String) -> Result<(), String> {
             } else {
                 format!("{:+.0}%", (cost / base - 1.0) * 100.0)
             };
-            let line = format!("    {:<56}{:>9}  {against}", way.label, ms(way.cost()));
+            let line = format!("    {:<58}{:>9}  {against}", way.label, ms(way.cost()));
             let _ = writeln!(report, "{}", line.trim_end());
         }
     }

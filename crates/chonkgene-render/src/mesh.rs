@@ -48,6 +48,12 @@ pub struct Mesh {
     /// The vertex at the top of the head (ears and all), where a speech
     /// bubble points.
     pub crown: usize,
+    /// The first `closed` indices are the baked surface: closed, and wound
+    /// counter-clockwise seen from outside, so its back faces need not be
+    /// drawn (mesh_gpu.rs culls them). What is imported after them (the
+    /// fox's human form, made in Blender) may be open, and is drawn from
+    /// both sides.
+    pub closed: usize,
 }
 
 /// Bake `model` at rest (coat `coat`, body value `chonk`) with grid cells
@@ -144,7 +150,16 @@ pub fn bake(
                     if v.contains(&u32::MAX) {
                         continue;
                     }
-                    indices.extend([v[0], v[1], v[2], v[0], v[2], v[3]]);
+                    // Counter-clockwise seen from outside. In the order
+                    // above the quad turns about +x, -y and +z (the
+                    // right-hand rule); outside is up the axis where this
+                    // cell is inside.
+                    let up = axis != 1;
+                    if up == here {
+                        indices.extend([v[0], v[1], v[2], v[0], v[2], v[3]]);
+                    } else {
+                        indices.extend([v[0], v[2], v[1], v[0], v[3], v[2]]);
+                    }
                 }
             }
         }
@@ -213,6 +228,7 @@ pub fn bake(
         shadow,
         zones,
         crown,
+        closed: indices.len(),
         vertices,
         indices,
         eye_r: radii(eyes),

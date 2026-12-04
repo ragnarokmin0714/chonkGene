@@ -326,3 +326,10 @@ fn fs_shadow(i: ShadowOut) -> @location(0) vec4<f32> {
     let a = 0.20 * (1.0 - ss(0.45, 1.25, length(i.at)));
     return vec4<f32>(vec3<f32>(0.25, 0.18, 0.22) * a, a);
 }
+
+// The pet in one flat colour: only `--gpu-check`'s breakdown, to time
+// covering four samples a pixel without shading them (mesh_gpu.rs `Draw`).
+@fragment
+fn fs_flat() -> @location(0) vec4<f32> {
+    return vec4<f32>(1.0, 0.8, 0.6, 1.0);
+}

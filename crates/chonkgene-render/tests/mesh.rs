@@ -2669,6 +2669,7 @@ fn a_mesh_made_elsewhere_joins_the_baked_one() {
         shadow: (0.5, 0.5),
         zones: Vec::new(),
         crown: 0,
+        closed: 0,
     };
     let src = "v 0 1.5 0  0 1 0  hair hairtip 0.5  0.45 0.05 0.9  head 3 hair_b 1\n\
                v 0.1 1.4 0  0 1 0  hair hair 0  0.45 0.05 1  head 1\n\
@@ -3361,13 +3362,20 @@ fn drawn_as(gpu: &Gpu, how: Draw, shadow: bool) -> Pixmap {
     pm
 }
 
-/// `--gpu-check`'s breakdown (Roger's thirty-third pass, item 1) times a
-/// frame with one part taken out: each way takes out that part and leaves
-/// the pet otherwise as it was. One sample a pixel leaves no edge pixel
-/// half covered; without the grain, the fur's light and shade change a
-/// little all over the pet and its outline not at all.
+fn partly(pm: &Pixmap) -> usize {
+    pm.data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] > 0 && p[3] < 255)
+        .count()
+}
+
+/// `--gpu-check`'s breakdown draws a frame at one sample a pixel too: no
+/// edge pixel is left half covered, and the outline is where four samples
+/// put it.
 #[test]
-fn a_canvas_draws_the_pet_without_multisampling_or_the_fur_grain() {
+fn a_canvas_draws_the_pet_at_one_sample_a_pixel() {
     let gpu = match Gpu::new() {
         Ok(g) => g,
         Err(e) => {
@@ -3375,7 +3383,7 @@ fn a_canvas_draws_the_pet_without_multisampling_or_the_fur_grain() {
             return;
         }
     };
-    let plain = drawn_as(&gpu, Draw::default(), false);
+    let four = drawn_as(&gpu, Draw::default(), false);
     let one = drawn_as(
         &gpu,
         Draw {
@@ -3384,29 +3392,48 @@ fn a_canvas_draws_the_pet_without_multisampling_or_the_fur_grain() {
         },
         false,
     );
+    let edges = partly(&four);
+    assert!(edges > 200, "{edges} edge pixels part covered at 4 samples");
+    assert_eq!(partly(&one), 0, "1 sample: edge pixels part covered");
+    let solid = opaque(&four);
+    let spread = opaque(&one).abs_diff(solid) as f32 / solid as f32;
+    assert!(
+        spread < 0.03,
+        "1 sample: {} solid, 4: {solid}",
+        opaque(&one)
+    );
+}
+
+/// `--gpu-check`'s breakdown (Roger's thirty-third pass, item 1) times a
+/// frame with one part taken out: without the grain, the fur's light and
+/// shade change a little all over the pet and its outline not at all.
+#[test]
+fn a_canvas_draws_the_pet_without_the_fur_grain() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    let one = Draw {
+        samples: 1,
+        ..Draw::default()
+    };
+    let plain = drawn_as(&gpu, one, false);
     let smooth = drawn_as(
         &gpu,
         Draw {
             fur_noise: false,
-            ..Draw::default()
+            ..one
         },
         false,
     );
-    let partly = |pm: &Pixmap| {
-        pm.data()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|p| p[3] > 0 && p[3] < 255)
-            .count()
-    };
-    let (edges, solid) = (partly(&plain), opaque(&plain));
-    eprintln!("4 samples: {edges} edge pixels part covered, {solid} solid");
-    assert!(edges > 200, "{edges} edge pixels part covered at 4 samples");
-    assert_eq!(partly(&one), 0, "1 sample: edge pixels part covered");
-    let spread = |n: usize| n.abs_diff(solid) as f32 / solid as f32;
-    assert!(spread(opaque(&one)) < 0.03, "1 sample: {}", opaque(&one));
-    assert_eq!(partly(&smooth), edges, "the grain moved the outline");
+    assert_eq!(
+        opaque(&smooth),
+        opaque(&plain),
+        "the grain moved the outline"
+    );
     let (mut changed, mut both, mut sum) = (0usize, 0usize, 0u64);
     for (p, q) in plain
         .data()
@@ -3466,11 +3493,11 @@ fn the_pass_alone_draws_the_shadow_and_no_pet() {
     assert!(shaded > 800, "no shadow: {shaded} pixels");
 }
 
-/// `--gpu-check`'s breakdown times seven ways, each changed as it says:
+/// `--gpu-check`'s breakdown times ten ways, each changed as it says:
 /// the halved mesh has about half the vertices, the small picture half the
 /// pixels, and every way a time (the GPU's own where it can tell).
 #[test]
-fn the_breakdown_times_a_frame_seven_ways() {
+fn the_breakdown_times_a_frame_ten_ways() {
     let gpu = match Gpu::new() {
         Ok(g) => g,
         Err(e) => {
@@ -3479,7 +3506,7 @@ fn the_breakdown_times_a_frame_seven_ways() {
         }
     };
     let ways = chonkgene_render::gpu_check::breakdown(&gpu, "shiba", 1.0, 3).unwrap();
-    assert_eq!(ways.len(), 7);
+    assert_eq!(ways.len(), 10);
     for w in &ways {
         eprintln!(
             "{}: {}×{}, {} vertices, wall {:?}, GPU {:?}",
@@ -3490,16 +3517,85 @@ fn the_breakdown_times_a_frame_seven_ways() {
     }
     let first = &ways[0];
     let px = |w: &chonkgene_render::gpu_check::Way| (w.size.0 * w.size.1) as f32;
-    let halved = ways[4].vertices as f32 / first.vertices as f32;
+    let halved = ways[7].vertices as f32 / first.vertices as f32;
     assert!((0.4..0.65).contains(&halved), "halved mesh: {halved:.2}");
-    let small = px(&ways[5]) / px(first);
+    let small = px(&ways[8]) / px(first);
     assert!((0.45..0.55).contains(&small), "half the pixels: {small:.2}");
     for (i, w) in ways.iter().enumerate() {
-        if i != 4 {
+        if i != 7 {
             assert_eq!(w.vertices, first.vertices, "{}", w.label);
         }
-        if i != 5 {
+        if i != 8 {
             assert_eq!(w.size, first.size, "{}", w.label);
+        }
+    }
+}
+
+/// The baked surface is wound counter-clockwise seen from outside, so its
+/// back faces are culled (Roger's thirty-fifth pass: the GPU's time a
+/// frame); culled or not, every pet looks the same, standing and mid-step,
+/// her human form too (whose imported parts stay drawn from both sides).
+#[test]
+fn culling_back_faces_leaves_every_pet_as_it_was() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    let mut pets: Vec<(String, Model, Skeleton)> = QUAD_SPECIES
+        .iter()
+        .chain(&BIPED_SPECIES)
+        .map(|id| {
+            let (m, sk) = mesh_model(id).unwrap();
+            (id.to_string(), m, sk)
+        })
+        .collect();
+    let (m, sk) = human("fox", "ponytail", "red").unwrap();
+    pets.push(("fox (human)".into(), m, sk));
+    for (id, model, sk) in &pets {
+        let mesh = bake(model, sk, 0, 0.33, model.bake_cell).unwrap();
+        assert!(mesh.closed > 0 && mesh.closed <= mesh.indices.len(), "{id}");
+        let (w, h) = chonkgene_render::mesh_pixel_size(model, 1.0);
+        let face = Scene::posed(model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
+        let draw = |cull: bool, steps: usize| {
+            let how = Draw {
+                cull,
+                ..Draw::default()
+            };
+            let mut canvas = MeshCanvas::with(&gpu, &mesh, w, h, 1.0, how);
+            let mut walker = Mover::new(sk, 1.0, model).unwrap();
+            let mut bones = sk.pose(&[]);
+            for _ in 0..steps {
+                bones = sk.pose(&walker.step(1.0 / 30.0, true, 1.0));
+            }
+            let mut pm = Pixmap::new(w, h).unwrap();
+            canvas
+                .draw(&gpu, &face, &bones, walker.yaw(), &mut pm)
+                .unwrap();
+            pm
+        };
+        for steps in [0, 9] {
+            let (all, culled) = (draw(false, steps), draw(true, steps));
+            let off = all
+                .data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(culled.data().as_chunks::<4>().0)
+                .filter(|(p, q)| p.iter().zip(q.iter()).any(|(a, b)| a.abs_diff(*b) > 8))
+                .count();
+            let solid = opaque(&all);
+            eprintln!(
+                "{id}, {steps} steps: {off} pixels differ of {solid} solid ({} solid culled)",
+                opaque(&culled)
+            );
+            assert!(solid > 3000, "{id}: nothing drawn");
+            assert!(
+                (off as f32) < 0.005 * solid as f32,
+                "{id}, {steps} steps: {off} pixels differ when culled"
+            );
         }
     }
 }
