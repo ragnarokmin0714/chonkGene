@@ -1,18 +1,64 @@
 //! The skinned-mesh spike: the baked mesh looks like the ray-marched pet,
 //! its weights hold together, and the four-legged walk plants its feet.
 
-use chonkgene_core::species::{Form, Species};
+use chonkgene_core::species::Form;
 use chonkgene_render::gpu::Gpu;
 use chonkgene_render::mesh::bake;
 use chonkgene_render::mesh_gpu::{Draw, MAX_BONES, MeshCanvas};
 use chonkgene_render::raymarch;
-use chonkgene_render::skin::{
-    BIPED_SPECIES, QUAD_SPECIES, Skeleton, Walk, human, human_model, mesh_form, mesh_model, quad,
-};
+use chonkgene_render::skin::{self, BIPED_SPECIES, Skeleton, Walk, human, human_model};
 use chonkgene_render::waddle::Mover;
 use chonkgene_rig::math::{M3, V3, v3};
 use chonkgene_rig::{Layer, Look, Model, Pose, Scene};
 use tiny_skia::Pixmap;
+
+/// Every four-legged model the tests check, by name: each species' usual
+/// one (`skin::QUAD_SPECIES`), then each one-to-one model (its 「原畫」
+/// form, PLAN §8) as `<id>-sheet`, as her human form is `fox-human`.
+fn quads() -> &'static [&'static str] {
+    static ALL: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let sheets = skin::QUAD_SPECIES
+            .iter()
+            .filter(|id| chonkgene_rig::builtin::sheet(id).is_some())
+            .map(|id| &*format!("{id}-sheet").leak());
+        skin::QUAD_SPECIES.iter().copied().chain(sheets).collect()
+    })
+}
+
+/// The species a model's name is of (`redpanda-sheet`: the red panda).
+fn species_of(name: &str) -> &str {
+    name.strip_suffix("-sheet").unwrap_or(name)
+}
+
+/// A four-legged model by its name in [`quads`].
+fn quad(name: &str) -> Result<(Model, Skeleton), String> {
+    match name.strip_suffix("-sheet") {
+        Some(id) => skin::quad_form(id, Form::Sheet),
+        None => skin::quad(name),
+    }
+}
+
+/// A skinned model by its name in [`quads`], or a bird's.
+fn mesh_model(name: &str) -> Result<(Model, Skeleton), String> {
+    match name.strip_suffix("-sheet") {
+        Some(id) => skin::mesh_form(id, Form::Sheet),
+        None => skin::mesh_model(name),
+    }
+}
+
+/// The models checked are every species' usual one and each one-to-one
+/// model (the red panda's).
+#[test]
+fn the_tests_check_every_form_of_every_pet() {
+    for id in skin::QUAD_SPECIES {
+        assert!(quads().contains(&id), "{id}");
+    }
+    assert!(quads().contains(&"redpanda-sheet"));
+    for id in quads() {
+        quad(id).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+}
 
 /// Pixels a world unit at 100%, and the walking pace (chonkgene-core motion).
 const PPU: f32 = 58.0;
@@ -116,7 +162,7 @@ fn the_mesh_draws_the_same_pet_as_the_ray_marcher() {
             return;
         }
     };
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id).unwrap();
         let (mesh, ray) = draw_both(&gpu, &model, &sk);
         // The pet's own pixels (not its shadow) in both: they cover the
@@ -249,16 +295,8 @@ fn a_poke_wobbles_the_belly_and_it_settles() {
 
 #[test]
 fn every_mesh_pet_fits_the_shader_and_has_a_walk_and_a_shadow() {
-    // Each in each of its forms (「造型」): the red panda's one-to-one
-    // model as well as its chubby one.
-    let forms = |id: &&str| Species::from_id(id).map_or(&[Form::Chubby][..], |s| s.forms());
-    let models = QUAD_SPECIES
-        .iter()
-        .chain(&BIPED_SPECIES)
-        .flat_map(|id| forms(id).iter().map(move |&f| (id, f)));
-    for (id, form) in models {
-        let (model, sk) = mesh_form(id, form).unwrap();
-        let id = &format!("{id} {form:?}");
+    for id in quads().iter().chain(&BIPED_SPECIES) {
+        let (model, sk) = mesh_model(id).unwrap();
         assert!(
             sk.names.len() <= MAX_BONES,
             "{id}: {} bones",
@@ -266,7 +304,7 @@ fn every_mesh_pet_fits_the_shader_and_has_a_walk_and_a_shadow() {
         );
         let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
         let (across, along) = mesh.shadow;
-        if !BIPED_SPECIES.iter().any(|b| id.starts_with(b)) {
+        if quads().contains(id) {
             // The shadow covers the four paws (x ±0.3, z 0.5 and −0.6 from
             // the middle) but stays under the pet.
             assert!((0.4..1.0).contains(&across), "{id}: shadow across {across}");
@@ -321,7 +359,7 @@ fn sweep(path: &[V3]) -> f32 {
 
 #[test]
 fn tails_swish_like_a_whip_standing_or_walking() {
-    for id in QUAD_SPECIES {
+    for &id in quads() {
         let (_, sk) = quad(id).unwrap();
         assert!(!sk.tails().is_empty(), "{id} has no tail");
         for walking in [false, true] {
@@ -376,7 +414,7 @@ fn nine_tails_ripple_rather_than_sway_as_one() {
 
 #[test]
 fn a_tail_sways_like_seaweed_with_the_wave_running_root_to_tip() {
-    for id in QUAD_SPECIES {
+    for &id in quads() {
         let (_, sk) = quad(id).unwrap();
         let chain = sk.tails()[0].clone();
         assert!(chain.len() >= 3, "{id}: a tail of {} segments", chain.len());
@@ -413,7 +451,7 @@ fn each_tail_segment_turns_about_its_own_root() {
     // A segment whose pivot is missing turns about the middle of the pet
     // instead, flinging the whole tail around (fox/gen_tails.py output
     // pasted without its PIVOTS once did exactly that).
-    for id in QUAD_SPECIES {
+    for &id in quads() {
         let (model, sk) = quad(id).unwrap();
         for part in &model.parts {
             // The first part on each tail bone, named after it, starts at
@@ -434,7 +472,7 @@ fn each_tail_segment_turns_about_its_own_root() {
 
 #[test]
 fn sitting_brings_the_bottom_down_and_keeps_the_front_paws_planted() {
-    for id in QUAD_SPECIES {
+    for &id in quads() {
         let (_, sk) = quad(id).unwrap();
         let (leg, hips) = (sk.bone("leg_fl").unwrap(), sk.bone("hips").unwrap());
         let paw = v3(0.3, -1.05, 0.5);
@@ -514,7 +552,7 @@ fn a_sitting_fox_fans_all_nine_tails_out_where_they_show() {
 
 #[test]
 fn the_bottom_plops_into_a_sit_and_waddles_on_the_walk() {
-    for id in QUAD_SPECIES {
+    for &id in quads() {
         let (_, sk) = quad(id).unwrap();
         let butt = sk.bone("butt").unwrap();
         let dt = 1.0 / 60.0;
@@ -598,7 +636,7 @@ fn opaque(pm: &Pixmap) -> usize {
 #[test]
 fn the_app_draws_every_mesh_pet_walking_and_answers_clicks() {
     use chonkgene_core::anim::{Act, Expression, PoseParams};
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let Some(mut r) = app_renderer(id) else {
             eprintln!("skipped: no GPU");
             return;
@@ -706,19 +744,16 @@ fn a_turned_pet_turns_round_inside_its_picture() {
         back * 20 < half,
         "once round, as it began: {back} vs {half}"
     );
-    let forms = |id: &&str| Species::from_id(id).map_or(&[Form::Chubby][..], |s| s.forms());
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
-        for &form in forms(id) {
-            let (model, _) = mesh_form(id, form).unwrap();
-            let mut r = model_renderer(model, 0.33).unwrap();
-            for turn in [45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0] {
-                let (pm, _) = shot(&mut r, turn);
-                let m = margins(&pm);
-                assert!(
-                    m[0] > 0 && m[1] > 0 && m[2] > 0,
-                    "{id} {form:?} turned {turn}°: margins {m:?}"
-                );
-            }
+    for id in quads().iter().chain(&BIPED_SPECIES) {
+        let (model, _) = mesh_model(id).unwrap();
+        let mut r = model_renderer(model, 0.33).unwrap();
+        for turn in [45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0] {
+            let (pm, _) = shot(&mut r, turn);
+            let m = margins(&pm);
+            assert!(
+                m[0] > 0 && m[1] > 0 && m[2] > 0,
+                "{id} turned {turn}°: margins {m:?}"
+            );
         }
     }
 }
@@ -956,7 +991,7 @@ fn a_bird_waddles_rolling_onto_each_planted_leg() {
 fn idle_gestures_move_every_mesh_pet() {
     use chonkgene_core::anim::Act;
     use chonkgene_render::skin::Gesture;
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id).unwrap();
         // At rest standing, and sitting (where the gestures done sitting
         // are measured from).
@@ -972,7 +1007,7 @@ fn idle_gestures_move_every_mesh_pet() {
             joints
         };
         // Every gesture its species does at rest, and eating.
-        let species = chonkgene_core::species::Species::from_id(id).unwrap();
+        let species = chonkgene_core::species::Species::from_id(species_of(id)).unwrap();
         let acts = species
             .habits()
             .iter()
@@ -1022,7 +1057,7 @@ fn idle_gestures_move_every_mesh_pet() {
 
 #[test]
 fn asleep_every_mesh_pet_lies_down_and_gets_up_again() {
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id).unwrap();
         let head = sk.bone("head").unwrap();
         let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
@@ -1118,7 +1153,7 @@ fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
     use chonkgene_core::Zone;
     use chonkgene_core::anim::{Animator, Expression};
     use chonkgene_render::skin::SleepPose;
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let Some(mut r) = app_renderer(id) else {
             eprintln!("skipped: no GPU");
             return;
@@ -1161,7 +1196,7 @@ fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
         run(&mut r, &mut a, 3.0, "sitting down", Expression::Neutral);
         a.cheer();
         run(&mut r, &mut a, 1.5, "hopping", Expression::Happy);
-        let species = chonkgene_core::species::Species::from_id(id).unwrap();
+        let species = chonkgene_core::species::Species::from_id(species_of(id)).unwrap();
         for &(g, _) in species.habits() {
             a.gesture(g);
             run(&mut r, &mut a, 3.2, "a gesture", Expression::Neutral);
@@ -1218,7 +1253,7 @@ fn a_paw_stays_planted_while_the_pet_slows_to_a_stop() {
         h: 1000.0,
     };
     let terrain = Terrain::flat(area);
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id).unwrap();
         let (leg, sole) = match sk.bone("leg_l") {
             Some(leg) => {
@@ -1414,7 +1449,7 @@ fn every_mesh_pet_has_a_chin_and_a_tail_to_touch() {
             .position(|z| *z == name)
             .unwrap() as u8
     };
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id).unwrap();
         let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
         let count = |z: u8| mesh.zones.iter().filter(|&&v| v == z).count();
@@ -1437,7 +1472,7 @@ fn every_mesh_pet_has_a_back_a_rump_and_birds_have_wings() {
             .position(|z| *z == name)
             .unwrap() as u8
     };
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id).unwrap();
         let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
         let count = |z: &str| mesh.zones.iter().filter(|&&v| v == zone(z)).count();
@@ -1484,7 +1519,7 @@ fn every_mesh_pet_has_a_back_a_rump_and_birds_have_wings() {
 fn every_pet_has_shoulders_and_feet_apart_from_its_front_paws() {
     use chonkgene_rig::ZONES;
     let zone = |name: &str| ZONES.iter().position(|z| *z == name).unwrap() as u8;
-    let forms = QUAD_SPECIES
+    let forms = quads()
         .iter()
         .chain(&BIPED_SPECIES)
         .map(|id| (id.to_string(), mesh_model(id).unwrap()))
@@ -1560,7 +1595,7 @@ fn feel(mood: chonkgene_render::skin::Mood) -> chonkgene_render::skin::Feel {
 #[test]
 fn a_touched_pet_turns_to_you_and_looks_at_the_finger() {
     use chonkgene_core::Zone;
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id).unwrap();
         let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
         settle(&mut walk, 3.0);
@@ -1677,7 +1712,7 @@ fn patted_on_the_bottom_a_cat_puts_its_rump_up_and_the_shiba_kicks() {
 #[test]
 fn four_legged_pets_sleep_with_their_heads_down() {
     use chonkgene_render::skin::SleepPose;
-    for id in QUAD_SPECIES {
+    for &id in quads() {
         let (model, sk) = mesh_model(id).unwrap();
         let nose = &model.parts[model.part("nose").unwrap()];
         let body = sk.bone("body").unwrap();
@@ -1754,7 +1789,7 @@ fn a_belly_up_sleeper_swells_round_with_each_breath() {
 #[test]
 fn laughing_rolls_a_pet_onto_its_back() {
     use chonkgene_render::skin::Mood;
-    for id in QUAD_SPECIES {
+    for &id in quads() {
         let (model, sk) = mesh_model(id).unwrap();
         let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
         walk.feel(feel(Mood::Laugh));
@@ -1965,11 +2000,7 @@ fn squeezed_cheeks_narrow_the_face_and_spring_back_out() {
         }
         Some((widths, r.hands_in()))
     };
-    for id in QUAD_SPECIES
-        .iter()
-        .chain(&BIPED_SPECIES)
-        .chain(&["fox-human"])
-    {
+    for id in quads().iter().chain(&BIPED_SPECIES).chain(&["fox-human"]) {
         let Some((alone, _)) = trace(id, false) else {
             eprintln!("skipped: no GPU");
             return;
@@ -2047,7 +2078,7 @@ fn no_mesh_pet_ever_stops_dead() {
     let stillest = |id: &str, sitting: bool, feel: Feel, fidgets: bool| -> f32 {
         let (model, sk) = mesh_model(id).unwrap();
         let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
-        walk.set_fidgets(id, 0.5, 0x5EED);
+        walk.set_fidgets(species_of(id), 0.5, 0x5EED);
         if !fidgets {
             walk.still();
         }
@@ -2092,7 +2123,7 @@ fn no_mesh_pet_ever_stops_dead() {
             })
             .fold(f32::MAX, f32::min)
     };
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         for (name, sitting, feel) in poses {
             let least = stillest(id, sitting, feel, true);
             assert!(least > 3.0, "{id} {name}: only {least:.2}° in 1.5 s");
@@ -2109,10 +2140,10 @@ fn no_mesh_pet_ever_stops_dead() {
 fn every_species_fidgets_its_own_way() {
     use chonkgene_render::fidget::Tongue;
     const DT: f32 = 1.0 / 30.0;
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id).unwrap();
         let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
-        walk.set_fidgets(id, 0.5, 0xF1D6);
+        walk.set_fidgets(species_of(id), 0.5, 0xF1D6);
         walk.sit(true);
         let watch: Vec<usize> = ["ear_l", "ear_r", "bell", "wing_l", "wing_r"]
             .iter()
@@ -2140,13 +2171,13 @@ fn every_species_fidgets_its_own_way() {
         for (m, &b) in most.iter().zip(&watch) {
             assert!(*m > 8.0, "{id}: {} only moved {m:.1}°", sk.names[b]);
         }
-        let want: &[Tongue] = match *id {
+        let want: &[Tongue] = match species_of(id) {
             "shiba" => &[Tongue::Pant],
             "munchkin" | "fold" | "fox" | "sandcat" | "redpanda" => &[Tongue::Blep],
             _ => &[],
         };
         assert_eq!(tongues, want, "{id}");
-        if QUAD_SPECIES.contains(id) {
+        if quads().contains(id) {
             assert!(
                 sk.bone("ear_l").is_some() && sk.bone("ear_r").is_some(),
                 "{id} ears"
@@ -2173,8 +2204,8 @@ fn a_lively_pet_keeps_tail_ears_and_wings_going_through_gestures() {
     let stillest = |id: &str, lively: bool| -> f32 {
         let (model, sk) = mesh_model(id).unwrap();
         let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
-        walk.set_fidgets(id, 0.5, 0x11FE);
-        let quad = QUAD_SPECIES.contains(&id);
+        walk.set_fidgets(species_of(id), 0.5, 0x11FE);
+        let quad = quads().contains(&id);
         // Lying gnawing at a bone, or a bird pecking about.
         let act = if quad { Act::Chew } else { Act::Peck };
         walk.rest(quad);
@@ -2209,7 +2240,7 @@ fn a_lively_pet_keeps_tail_ears_and_wings_going_through_gestures() {
             })
             .fold(f32::MAX, f32::min)
     };
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (before, after) = (stillest(id, false), stillest(id, true));
         println!("{id}: {before:.1}° → {after:.1}°");
         assert!(after > 12.0, "{id}: only {after:.1}° in a second, lively");
@@ -2229,10 +2260,10 @@ fn a_dog_pants_after_a_run_and_a_pet_licks_its_nose_after_a_snack() {
     const DT: f32 = 1.0 / 30.0;
     // Frames it takes to start panting.
     const SETTLE: usize = 30;
-    for id in QUAD_SPECIES {
+    for &id in quads() {
         let (model, sk) = mesh_model(id).unwrap();
         let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
-        walk.set_fidgets(id, 0.5, 0x7A57);
+        walk.set_fidgets(species_of(id), 0.5, 0x7A57);
         let mut panting: usize = 0;
         let n = (10.0 / DT) as usize;
         for k in 0..n {
@@ -2246,7 +2277,7 @@ fn a_dog_pants_after_a_run_and_a_pet_licks_its_nose_after_a_snack() {
         assert_eq!(panting, want, "{id}: panting frames");
         // A snack, then a lick.
         let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
-        walk.set_fidgets(id, 0.5, 0x7A57);
+        walk.set_fidgets(species_of(id), 0.5, 0x7A57);
         let mut t = 0.0;
         while t < EAT_SECS {
             walk.gesture(Some(Gesture {
@@ -2380,7 +2411,7 @@ fn every_action_asks_for_frames_enough_to_move_smoothly() {
     // standing still, was booked before anything moved: nothing to go by).
     const JERK: f32 = 10.0;
     let mut slow = Vec::new();
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         // One renderer for the species (each new one bakes its mesh on a
         // thread of its own, which would load the machine for the timed
         // tests running alongside), at rest a while between actions.
@@ -2844,7 +2875,7 @@ fn picking_up_brings_the_mouth_down_to_the_floor() {
     use chonkgene_core::anim::{Act, PICK_GRAB};
     use chonkgene_render::skin::Gesture;
     let mut short = Vec::new();
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id).unwrap();
         let nose = ["nose", "beak", "bill"]
             .iter()
@@ -2975,7 +3006,7 @@ fn hug_edges(
 fn a_pet_held_in_your_arms_is_never_cut_off() {
     use chonkgene_core::anim::{Hug, HugHold};
     let mut short = Vec::new();
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         for chonk in [0.33, 1.0] {
             let Some(mut r) = chubby_renderer(id, chonk) else {
                 eprintln!("skipped: no GPU");
@@ -3049,7 +3080,7 @@ fn a_frame_waited_for_briefly_stays_on_its_way_and_is_taken_later() {
 fn a_pet_hugging_another_is_never_cut_off() {
     use chonkgene_core::anim::Hug;
     let mut short = Vec::new();
-    for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
+    for id in quads().iter().chain(&BIPED_SPECIES) {
         for chonk in [0.33, 1.0] {
             let Some(mut r) = chubby_renderer(id, chonk) else {
                 eprintln!("skipped: no GPU");
@@ -3621,7 +3652,7 @@ fn culling_back_faces_leaves_every_pet_as_it_was() {
             return;
         }
     };
-    let mut pets: Vec<(String, Model, Skeleton)> = QUAD_SPECIES
+    let mut pets: Vec<(String, Model, Skeleton)> = quads()
         .iter()
         .chain(&BIPED_SPECIES)
         .map(|id| {

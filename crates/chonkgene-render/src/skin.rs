@@ -3334,8 +3334,15 @@ mod tests {
             let vb: f32 = b.iter().map(|y| (y - mb).powi(2)).sum();
             cov / (va * vb).sqrt()
         }
-        for id in QUAD_SPECIES {
-            let (_, sk) = quad(id).unwrap();
+        // Every four-legged model, the red panda's one-to-one one too.
+        let skeletons = QUAD_SPECIES
+            .iter()
+            .map(|&id| (id, quad(id).unwrap().1))
+            .chain([(
+                "redpanda-sheet",
+                quad_form("redpanda", Form::Sheet).unwrap().1,
+            )]);
+        for (id, sk) in skeletons {
             for pace in [1.0, 1.5, 1.6, 1.8, 1.9, 2.0, 2.1, 2.2, 3.0] {
                 let mut w = Walk::new(&sk, 1.0).unwrap();
                 w.set_pace(pace);
