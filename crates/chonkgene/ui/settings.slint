@@ -1201,10 +1201,15 @@ export component SettingsWindow inherits Window {
                                         height: bubble-text.preferred-height + 18px;
                                         border-radius: 18px;
                                         background: white;
+                                        // A long line (Japanese, English) wraps
+                                        // inside the bubble, which grows to fit.
                                         bubble-text := Text {
+                                            x: 12px;
+                                            width: parent.width - 24px;
                                             text: root.preview-line;
                                             color: Theme.ink;
                                             font-size: 17px;
+                                            wrap: word-wrap;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                         }
@@ -1238,7 +1243,7 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
                                     Text { text: root.pet-name; color: Theme.ink; font-size: 22px; horizontal-alignment: center; }
-                                    Text { text: root.species-label + @tr("・") + root.level-text; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
+                                    Text { text: root.species-label + @tr("・") + root.level-text; color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
                                 }
                             }
                             HorizontalLayout {

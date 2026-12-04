@@ -980,7 +980,7 @@ msgstr "Pick one for your desktop; click it to choose a coat."
 
 #: crates/chonkgene/ui/settings.slint:1217
 msgid "・"
-msgstr " ·"
+msgstr " · "
 
 #: crates/chonkgene/ui/settings.slint:1223
 msgid "轉一圈"

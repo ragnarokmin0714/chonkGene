@@ -190,7 +190,9 @@
 帶牠回家 → Take it home
 ＋ 領養新寵物 → ＋ Adopt a pet
 挑一隻帶回你的桌面吧，點牠還能選毛色。 → Pick one for your desktop; click it to choose a coat.
-・ →  ·
+# 「・」 between words: a non-breaking space either side (a plain
+# trailing space does not survive editors; it read 「Red panda ·Bond」).
+・ →  · 
 確定要和{}說再見嗎？ → Say goodbye to {}?
 牠的名字和親密度會一起消失。 → Its name and bond will be gone for good.
 再想想 → Wait
