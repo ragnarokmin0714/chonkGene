@@ -2022,6 +2022,7 @@ Roger asked for my recommendation on what was still open, then 「可以那就�
 - **Snacks**: the red panda keeps its three (竹葉, 蘋果, 葡萄); the giant panda gets three when built (竹子 everyday, 竹筍 liked, 窩窩頭 favourite); the other pets' stay one each for now.
 
 **Order**: (1) the GPU breakdown in `--gpu-check`, for Roger to run; (2) the red panda's one-to-one model with the settings batch (「造型」, 360°, sounds, folding rows); (3) 厭世 and 睏睏 keeping their lids; (4) the red panda's steps 2–4 (threat pose, sleeps, fidgets and the branch) on its one-to-one body, checked on its 「肉肉」 one; (5) the GPU fixes from his report (sooner if it comes); (6) the sand cat and the 曼赤肯 one-to-one, then the 九尾's human face; (7) the next species one-to-one from the start.
+(2026-12-04: her human form's turn in (6) also takes her tails and her sleep, the thirty-fifth pass's items 4 and 5, as Roger settled.)
 
 **(1) built (2026-12-04): the breakdown in `--gpu-check`.** The report, now all in English (the request queued on 2026-11-02), gains 「Where a mesh frame's time goes」 after the mesh pets: the Shiba (the usual cost) and the fox (the dearest) walking at 100%, 60 new poses each way, the GPU's own time a frame (timestamps, median), each way against the first. Seven ways, the five planned and two more:
 - as pets draw it now, frame after frame;
@@ -2065,6 +2066,7 @@ His notes on b151b49, with `inbox/report.txt` (the `--gpu-check` breakdown, UHD 
    4. **Lying, she is her sitting figure tipped over**: rotated 90° whole, legs out, the tails bunched to one side, like a toy knocked over.
    5. Her hands clasped tidily in front of her in both, not slack.
    **Proposed** (her sleep, built with her tails, item 4): she keeps the sleep she fell asleep in (no sitting up asleep; turning over only within lying, as a roll: hips, then shoulders, the head last, over about two seconds); dozing sitting up is a real slump (back rounded over her waist, chest and neck, shoulders dropped, her head fallen to one side and resting, now and then the slow nod-and-catch of 打瞌睡, hands slack in her lap); lying is a pose of its own (on her side, knees drawn up, her lower arm under her cheek, the upper over her front); asleep, her tails wrap round her as a blanket (round her lap sitting, round her body lying, the beast fox's tail over its nose), out of the breathing's lever, and kept out of one another. **Asked**: now, or with her human form's turn as settled (after the two cats one-to-one).
+   **Roger, same day: 「照原本排定的順序」.** Settled: items 4 and 5 (her tails, her sleep) are built with her human form's turn, the settled order's (6), after the two cats one-to-one, beside her face.
 
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 
