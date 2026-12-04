@@ -53,7 +53,7 @@ pub const SCENES: [&str; 7] = [
     mark("追蝴蝶"),
     mark("啃骨頭"),
     mark("啄種子"),
-    mark("飛上樹枝"),
+    mark("上樹枝"),
     mark("狐火"),
 ];
 

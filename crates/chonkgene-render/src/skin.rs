@@ -856,15 +856,22 @@ pub(crate) const HUG_YAW: f32 = 58.0;
 /// back up this far against the tip, to lie back along the floor as a
 /// prop; it bobs on its toes this high (a share of its legs' length)
 /// twice a second, turned to face you.
-const REAR_PITCH: f32 = 62.0;
+const REAR_PITCH: f32 = 56.0;
 const REAR_ARMS: f32 = 135.0;
 const REAR_SPREAD: f32 = 50.0;
 const REAR_TAIL: f32 = 30.0;
-const REAR_BOB: f32 = 0.06;
+const REAR_BOB: f32 = 0.04;
 /// Rearing, the front legs come out higher up the chest and wider (world
 /// units in the body's frame: forward, which is now up, and out), so short
 /// legs raised show past its sides rather than in front of its belly.
 const REAR_SHOULDER: (f32, f32) = (0.26, 0.1);
+/// A paw licked (`Kind::PawLick`): the front leg swings this far forward
+/// and up (degrees), the head bows this far to meet it. Wiped over the
+/// face (`Kind::FaceWipe`), from there the paw goes out and up along the
+/// cheek this far (world units, body frame: out, up, back).
+const PAW_LIFT: f32 = 100.0;
+const LICK_BOW: f32 = 34.0;
+const WIPE: (f32, f32, f32) = (0.36, 0.14, 0.12);
 pub(crate) const REAR_YAW: f32 = 10.0;
 
 /// Sitting: the body tips back this far (degrees) about the front paws,
@@ -1247,6 +1254,14 @@ pub struct Walk {
     /// The middle of the hind legs' tops (the hips): rearing, the body
     /// tips back about it, so the legs stay straight over their paws.
     hips_at: V3,
+    /// The front legs' tops (their middle) and the head's pivot, rest pose.
+    shoulders: V3,
+    head_at: V3,
+    /// How far a front leg's top moves (body frame) for its paw to reach
+    /// the mouth, the head bowed to it (licked; wiped, it starts there):
+    /// see [`Walk::set_mouth`]. Short legs set low on the chest, under a
+    /// head far out in front (the red panda's), need it.
+    paw_to_mouth: V3,
     gesture: Option<Gesture>,
     /// Its part in a hug, for [`Act::Hug`](chonkgene_core::anim::Act::Hug).
     pub(crate) hug: Hug,
@@ -1345,6 +1360,10 @@ impl Walk {
         let hind = legs.iter().filter(|l| !l.2).map(|l| sk.pivots[l.0]);
         let hips_at = hind.fold(V3::ZERO, |a, p| a + p) * 0.5;
         let hips_at = v3(0.0, hips_at.y, hips_at.z);
+        let fronts = legs.iter().filter(|l| l.2).map(|l| sk.pivots[l.0]);
+        let shoulders = fronts.fold(V3::ZERO, |a, p| a + p) * 0.5;
+        let shoulders = v3(0.0, shoulders.y, shoulders.z);
+        let head_at = sk.pivots[need("head")?];
         let swing = SWING * (LEG_REF / leg_len.max(0.2)).clamp(0.8, 2.0);
         // Several tails swish out of step, so they ripple rather than
         // sway as one.
@@ -1379,6 +1398,9 @@ impl Walk {
             legs,
             leg_side,
             hips_at,
+            shoulders,
+            head_at,
+            paw_to_mouth: V3::ZERO,
             gesture: None,
             hug: Hug::default(),
             travel: Travel::None,
@@ -1432,6 +1454,18 @@ impl Walk {
             curl_yaw: CURL_YAW,
             ate: false,
         })
+    }
+
+    /// Where its nose is (rest pose, model space): a paw licked or wiped
+    /// over its face is brought to it (the leg's top moved so the paw, the
+    /// leg swung up `PAW_LIFT`, comes in front of the mouth with the head
+    /// bowed `LICK_BOW`).
+    pub fn set_mouth(&mut self, nose: V3) {
+        let lift = PAW_LIFT.to_radians();
+        let along = v3(0.0, -lift.cos(), lift.sin()) * self.leg_len;
+        let bowed = self.head_at + M3::rot_x(LICK_BOW.to_radians()).apply(nose - self.head_at);
+        let top = bowed + v3(0.0, -0.08, -0.12) - along;
+        self.paw_to_mouth = v3(0.0, top.y - self.shoulders.y, top.z - self.shoulders.z);
     }
 
     /// The species it is: dogs kick a hind leg when scratched; each has its
@@ -2213,17 +2247,28 @@ impl Walk {
                 // licked (little nods), then wipes over the face (the head
                 // turning into it).
                 Act::Groom => {
+                    // The paw brought to the mouth, the head bowed to it
+                    // (`set_mouth`: it once stopped at the chest, and under
+                    // the red panda's head out in front it hid), licked;
+                    // then wiped to and fro out along the cheek, the cheek
+                    // leaned into it (turning the head to it hid the paw).
                     let wipe = (g.t / 1.5 - 1.0).clamp(0.0, 1.0);
                     let lick = (TAU * 3.0 * g.t).sin();
                     let swipe = (TAU * 1.6 * g.t).sin();
-                    if let Some(&(leg, ..)) = self.legs.iter().find(|l| l.1 == 0.25) {
-                        j[leg].rot.x -= e * (95.0 + 12.0 * wipe * swipe);
-                        j[leg].rot.z -= e * 16.0;
-                        j[leg].shift.y += e * 0.2;
+                    if let Some((&(leg, ..), side)) = self
+                        .legs
+                        .iter()
+                        .zip(self.leg_side)
+                        .find(|(l, _)| l.1 == 0.25)
+                    {
+                        j[leg].rot.x -= e * (PAW_LIFT + 12.0 * wipe * swipe);
+                        j[leg].rot.z += e * side * (-16.0 + 40.0 * wipe);
+                        let out = v3(side * WIPE.0, WIPE.1, -WIPE.2) * (wipe * (0.7 + 0.3 * swipe));
+                        j[leg].shift = j[leg].shift + (self.paw_to_mouth + out) * e;
+                        j[b.head].rot.z -= e * side * 12.0 * wipe;
                     }
-                    j[b.head].rot.x += e * (24.0 * (1.0 - wipe) + 6.0 * lick * (1.0 - wipe));
-                    j[b.head].rot.y -= e * wipe * (10.0 + 8.0 * swipe);
-                    j[b.head].rot.z -= e * wipe * 8.0;
+                    j[b.head].rot.x +=
+                        e * (LICK_BOW * (1.0 - 0.5 * wipe) + 6.0 * lick * (1.0 - wipe));
                 }
                 // Its cheeks just squeezed, on a cheek it loves (PLAN §8,
                 // Roger's twenty-seventh pass, item 6 (a)): it rubs its face
@@ -2795,6 +2840,11 @@ impl Walk {
             return;
         };
         let (e, t, side) = (run.e(), run.t, run.side);
+        // A gesture starting takes the front legs over as it comes in: a
+        // fidget fading out under it (licking a paw as the red panda rears)
+        // must not lift them further still (it reached the top of its
+        // picture).
+        let paws = firm * (1.0 - self.gesture.map_or(0.0, |g| g.e));
         let front = |side: f32| {
             // The left front leg (+x) comes second in the step cycle.
             let at = if side > 0.0 { 0.25 } else { 0.75 };
@@ -2842,9 +2892,9 @@ impl Walk {
                 // Sitting, a front paw comes up to the cheek or chest and
                 // scratches; the head leans into it.
                 if let Some(leg) = front(side) {
-                    j[leg].rot.x -= firm * e * (78.0 + 10.0 * (TAU * 6.0 * t).sin());
-                    j[leg].rot.z += firm * e * side * 14.0;
-                    j[leg].shift.y += firm * e * 0.16;
+                    j[leg].rot.x -= paws * e * (78.0 + 10.0 * (TAU * 6.0 * t).sin());
+                    j[leg].rot.z += paws * e * side * 14.0;
+                    j[leg].shift.y += paws * e * 0.16;
                 }
                 j[b.head].rot.z -= side * 12.0 * e;
                 j[b.head].rot.x += 8.0 * e;
@@ -2855,9 +2905,9 @@ impl Walk {
                     if run.kind == Kind::Dream {
                         j[leg].rot.x += e * 9.0 * (TAU * 5.0 * t).sin();
                     } else {
-                        j[leg].rot.x -= firm * 30.0 * e;
-                        j[leg].shift.y += firm * 0.08 * e;
-                        j[b.body].rot.z -= side * 2.0 * e * firm;
+                        j[leg].rot.x -= paws * 30.0 * e;
+                        j[leg].shift.y += paws * 0.08 * e;
+                        j[b.body].rot.z -= side * 2.0 * e * paws;
                         // Lying about (melted, rolled over), the paw only
                         // twitches.
                         j[leg].rot.x += (1.0 - firm) * e * 9.0 * (TAU * 5.0 * t).sin();
@@ -2874,10 +2924,10 @@ impl Walk {
                     }
                     let p = (TAU * hz * t + std::f32::consts::PI * k).sin();
                     if run.kind == Kind::Knead {
-                        j[leg].rot.x -= firm * e * 16.0 * p.max(0.0);
-                        j[leg].shift.y += firm * e * 0.05 * p.max(0.0);
+                        j[leg].rot.x -= paws * e * 16.0 * p.max(0.0);
+                        j[leg].shift.y += paws * e * 0.05 * p.max(0.0);
                     } else {
-                        j[leg].rot.x += firm * e * 14.0 * p;
+                        j[leg].rot.x += paws * e * 14.0 * p;
                     }
                     j[leg].rot.x += (1.0 - firm) * e * 7.0 * p;
                     k += 1.0;
@@ -2898,6 +2948,33 @@ impl Walk {
                 self.belly.v += 6.0 * pant * e * dt;
             }
             Kind::Lick => j[b.head].rot.x += 8.0 * e,
+            // A front paw up to the mouth, the head bowed to it, licking
+            // (the tongue shows: the face's).
+            Kind::PawLick => {
+                if let Some(leg) = front(side) {
+                    j[leg].rot.x -= paws * e * PAW_LIFT;
+                    j[leg].rot.z -= paws * e * side * 16.0;
+                    j[leg].shift = j[leg].shift + self.paw_to_mouth * (paws * e);
+                }
+                j[b.head].rot.x += e * (LICK_BOW + 5.0 * (TAU * 3.0 * t).sin());
+                j[b.head].rot.y += e * side * 6.0;
+            }
+            // The paw from the mouth out and up along the cheek, the head
+            // leaning its cheek into it (wiping its face). (A paw aimed at
+            // the cheek itself went inside the head: the cheek's surface is
+            // out to the side, the paw has to go round it.)
+            Kind::FaceWipe => {
+                let along = (t / run.len).clamp(0.0, 1.0);
+                let sweep = along * along * (3.0 - 2.0 * along);
+                if let Some(leg) = front(side) {
+                    j[leg].rot.x -= paws * e * PAW_LIFT;
+                    j[leg].rot.z += paws * e * side * (-16.0 + 40.0 * sweep);
+                    let wipe = v3(side * WIPE.0, WIPE.1, -WIPE.2) * sweep;
+                    j[leg].shift = j[leg].shift + (self.paw_to_mouth + wipe) * (paws * e);
+                }
+                j[b.head].rot.x += e * LICK_BOW * (1.0 - 0.5 * sweep);
+                j[b.head].rot.z -= e * side * 12.0 * sweep;
+            }
             // A blep comes with a slow, silly tilt of the head.
             Kind::Blep => {
                 j[b.head].rot.z += e * (side * 8.0 + 6.0 * (TAU * 0.6 * t).sin());

@@ -1639,6 +1639,42 @@ fn a_touched_pet_turns_to_you_and_looks_at_the_finger() {
     }
 }
 
+/// Washing (`Act::Groom`), the paw is brought to the mouth with the head
+/// bowed to it, on any four-legged model: it once stopped at the chest,
+/// and under the red panda's head, far out in front, it never showed.
+#[test]
+fn a_groomed_paw_comes_to_the_mouth() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_render::skin::Gesture;
+    const DT: f32 = 1.0 / 60.0;
+    for &id in quads() {
+        let (model, sk) = mesh_model(id).unwrap();
+        let Some(nose) = model.part("nose").map(|n| &model.parts[n]) else {
+            continue;
+        };
+        let leg = sk.bone("leg_fl").unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.sit(true);
+        settle(&mut walk, 2.0);
+        let mut j = Vec::new();
+        // In the licking, before the wiping (1.5 s on).
+        for k in 0..(0.9 / DT) as usize {
+            walk.gesture(Some(Gesture {
+                act: Act::Groom,
+                e: 1.0,
+                t: k as f32 * DT,
+            }));
+            j = walk.step(DT, false, 1.0);
+        }
+        let bones = sk.pose(&j);
+        let p = sk.pivots[leg];
+        let paw = bones[leg].apply(v3(p.x, chonkgene_rig::FLOOR, p.z));
+        let mouth = bones[nose.bone].apply(nose.at);
+        let d = (paw - mouth).length();
+        assert!(d < 0.45, "{id}: the paw {d:.2} from the nose");
+    }
+}
+
 /// The threat pose (威嚇站立, the red panda's; PLAN §8), on any
 /// four-legged model: up on its hind legs, the head far higher than
 /// standing, the hind paws where they stood, the front paws up past where

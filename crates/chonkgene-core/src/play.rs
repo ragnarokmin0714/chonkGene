@@ -714,9 +714,9 @@ impl Species {
             Species::Chick => &[Scene::Seeds],
             Species::Duck => &[Scene::Pond],
             Species::Owl => &[Scene::Perch],
-            // Sunning itself for now; the owl's branch, draped over it,
-            // comes with its build's step 4 (PLAN §8).
-            Species::RedPanda => &[Scene::Sunbeam],
+            // Out along the owl's branch, draped over it (PLAN §8; it
+            // climbs, the owl flies).
+            Species::RedPanda => &[Scene::Perch],
         }
     }
 
@@ -1156,6 +1156,9 @@ mod tests {
         }
         assert_eq!(Species::Duck.menu_scenes(), [Scene::Pond, Scene::Sunbeam]);
         assert!(!Species::Shiba.can_call(Scene::Perch));
+        // The red panda climbs out along the owl's branch (PLAN §8).
+        assert_eq!(Species::RedPanda.scenes(), [Scene::Perch]);
+        assert!(Species::RedPanda.can_call(Scene::Sunbeam));
     }
 
     #[test]

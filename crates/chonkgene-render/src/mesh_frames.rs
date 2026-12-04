@@ -717,7 +717,14 @@ impl MeshRenderer {
         self.walk.swim(params.posture == Posture::Swim);
         self.sleep_pose(asleep, params.ledge, params.clock);
         if resting {
-            self.walk.sleep_pose(SleepPose::Chin);
+            // Lying awake on a narrow edge (the branch), one that drapes
+            // itself over it does so, head up.
+            let draped = params.ledge && SleepPose::drapes(&self.model.species);
+            self.walk.sleep_pose(if draped {
+                SleepPose::Drape
+            } else {
+                SleepPose::Chin
+            });
         }
         let feel = self.feel(params, expression);
         self.walk.feel(feel);

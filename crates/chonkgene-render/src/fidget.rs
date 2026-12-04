@@ -80,6 +80,12 @@ pub enum Kind {
     /// Fiddling with her fingers in front of her, looking down a little
     /// (the fox's human form).
     Fiddle,
+    /// A front paw lifted to the mouth and licked, the tongue showing (the
+    /// red panda's: PLAN §8, its build's step 4).
+    PawLick,
+    /// A front paw drawn down over the face, from the ear to the nose (the
+    /// red panda's, after a lick).
+    FaceWipe,
 }
 
 impl Kind {
@@ -114,6 +120,8 @@ impl Kind {
             Self::HandsBehind => (2.0, 3.2),
             Self::ArmSwing => (1.4, 2.2),
             Self::Fiddle => (1.4, 2.2),
+            Self::PawLick => (1.4, 2.2),
+            Self::FaceWipe => (1.0, 1.4),
         }
     }
 
@@ -152,7 +160,7 @@ impl Kind {
     /// Shows the tongue (the face draws it).
     pub fn tongue(self) -> Option<Tongue> {
         match self {
-            Self::Blep | Self::Lick => Some(Tongue::Blep),
+            Self::Blep | Self::Lick | Self::PawLick => Some(Tongue::Blep),
             Self::Pant => Some(Tongue::Pant),
             _ => None,
         }
@@ -209,16 +217,19 @@ fn kit(species: &str) -> (Kit, Kit) {
             ],
             &[(TipFlick, 2), (Dream, 2)],
         ),
-        // The red panda: licking a paw, sniffing, its head on one side,
-        // shifting its weight; dozing (its face-wiping comes with its
-        // build's step 4).
+        // The red panda (PLAN §8, its build's step 4): licking a front
+        // paw and wiping its face with it, sniffing, its head on one side,
+        // shifting its weight (its ears turn on their own clock, as every
+        // pet's); dozing.
         "redpanda" => (
             &[
-                (Lick, 5),
+                (PawLick, 5),
+                (FaceWipe, 3),
                 (Sniff, 3),
-                (HeadTilt, 3),
+                (HeadTilt, 2),
                 (TipFlick, 2),
                 (WeightShift, 3),
+                (Lick, 1),
             ],
             &[(TipFlick, 1), (Dream, 3)],
         ),
@@ -671,6 +682,21 @@ pub fn ear_flick(t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The red panda licks a front paw and wipes its face with it (PLAN
+    /// §8, its build's step 4), and only it: the paw lick shows the tongue.
+    #[test]
+    fn the_red_panda_licks_its_paws_and_wipes_its_face() {
+        let has = |species: &str, kind: Kind| kit(species).0.iter().any(|(k, _)| *k == kind);
+        for kind in [Kind::PawLick, Kind::FaceWipe] {
+            assert!(has("redpanda", kind), "{kind:?}");
+            for other in ["shiba", "fold", "munchkin", "sandcat", "fox"] {
+                assert!(!has(other, kind), "{other} {kind:?}");
+            }
+        }
+        assert_eq!(Kind::PawLick.tongue(), Some(Tongue::Blep));
+        assert_eq!(Kind::FaceWipe.tongue(), None);
+    }
 
     const DT: f32 = 1.0 / 30.0;
 

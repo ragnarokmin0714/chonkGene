@@ -545,7 +545,8 @@ struct App {
     /// `settings-quit`: the settings opened on the first pet, then 結束肉肉
     /// 賴桌 5 s later (the settings window closes too); `hug-other`: the
     /// first pet asked to go and hug the second (叫牠… › 去抱抱…);
-    /// `morph`: the fox 變身 from her menu, and back 10 s later.
+    /// `morph`: the fox 變身 from her menu, and back 10 s later; `branch`:
+    /// the red panda's branch scene (up it, draped over it, down).
     stage_test: String,
     sounds: Sounds,
     tray: Option<Tray>,
@@ -2494,7 +2495,7 @@ fn scene_label(scene: Scene) -> &'static str {
         Scene::Butterfly => tr("追蝴蝶"),
         Scene::Bone => tr("啃骨頭"),
         Scene::Seeds => tr("啄種子"),
-        Scene::Perch => tr("飛上樹枝"),
+        Scene::Perch => tr("上樹枝"),
         Scene::Foxfire => tr("狐火"),
         Scene::Dance => tr("跳舞"),
     }
@@ -5117,6 +5118,12 @@ impl ApplicationHandler<UserEvent> for App {
                 if let Some(shiba) = shiba.map(|p| p.save.id) {
                     self.start_scene(el, shiba, Scene::Bone, world, now);
                     diag!("CHONKGENE_STAGE=bone: the Shiba's bone");
+                }
+            } else if self.stage_test == "branch" {
+                let panda = self.pets.iter().find(|p| p.species == Species::RedPanda);
+                if let Some(panda) = panda.map(|p| p.save.id) {
+                    self.start_scene(el, panda, Scene::Perch, world, now);
+                    diag!("CHONKGENE_STAGE=branch: the red panda up its branch");
                 }
             } else if self.stage_test == "pond" || self.stage_test == "beach" {
                 let duck = self.pets.iter().find(|p| p.species == Species::Duck);

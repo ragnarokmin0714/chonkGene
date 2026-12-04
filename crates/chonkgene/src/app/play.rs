@@ -2607,6 +2607,17 @@ pub(super) fn start_scene(
     let mut spot = beside;
     if let Some(thing) = scene.thing() {
         let at = match scene {
+            // One that climbs (the red panda; PLAN §8): the branch low
+            // beside it, within a hop, its near end where it lands; it goes
+            // out along it once up.
+            Scene::Perch if climbs(p.species) => {
+                let bw = thing.size().0 * s;
+                let h = p.body.size.1;
+                let x =
+                    (fx + side * (0.5 * bw + 0.3 * w)).clamp(a.x + 0.5 * bw, a.x + a.w - 0.5 * bw);
+                spot = x - side * (0.5 * bw - 0.4 * w);
+                (x, fy - BRANCH_HOP * h)
+            }
             Scene::Perch => {
                 // Out from the nearer edge of the screen, well up; the owl
                 // lands far enough out for all of it to stay on the screen.
@@ -2795,6 +2806,15 @@ fn free_spot(
         })
 }
 
+/// How high a climber's branch is put (its picture's heights over the
+/// floor): within a hop up.
+const BRANCH_HOP: f32 = 0.7;
+
+/// It climbs to a branch rather than flies (the red panda; the owl flies).
+fn climbs(species: Species) -> bool {
+    species != Species::Owl
+}
+
 /// A scene under way, phase by phase.
 fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
     let now = ctx.world.now;
@@ -2846,7 +2866,8 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
     match (run.scene, run.phase) {
         // Off to the thing.
         (Scene::Perch, 0) => {
-            // Once the branch is in the terrain, fly up to it.
+            // Once the branch is in the terrain, fly up to it (a climber
+            // hops up onto its near end).
             let Some((id, y, ..)) = ground.perch else {
                 return end(ground, p, &run);
             };
@@ -2855,10 +2876,55 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
                 .ledges()
                 .iter()
                 .any(|l| l.on == chonkgene_core::terrain::Support::Perch(id));
-            if ready && p.body.motion != Motion::Fly {
+            let grounded = matches!(p.body.motion, Motion::Idle | Motion::Walk);
+            if ready && climbs(p.species) && grounded {
+                p.stop();
+                p.body.leap(run.spot, y);
+                p.anim.land(500.0);
+                run.phase = 1;
+            } else if ready && !climbs(p.species) && p.body.motion != Motion::Fly {
                 p.stop();
                 p.body.fly_to(run.spot, y);
                 run.phase = 1;
+            }
+        }
+        // Up on the branch, a climber goes out along it to the middle and
+        // lies over it, legs hanging (draped, as on a window's top), head
+        // up, looking about; then hops down to where it was.
+        (Scene::Perch, 1) if climbs(p.species) => {
+            let on_branch = matches!(p.body.on, Some(chonkgene_core::terrain::Support::Perch(_)));
+            if p.body.motion == Motion::Fall || !on_branch {
+                // Still in the air; or it missed (nothing under it): over.
+                if p.body.motion != Motion::Fall {
+                    return end(ground, p, &run);
+                }
+                p.fun.scene = Some(run);
+                return;
+            }
+            let Some((_, _, x0, x1)) = ground.perch else {
+                return end(ground, p, &run);
+            };
+            // (`count` 1: out in the middle, lying; the posture is set
+            // afresh every frame, as for the sunbeam.)
+            if now >= run.until {
+                p.anim.posture = Posture::Free;
+                p.stop();
+                p.body.leap(run.home.0, run.home.1);
+                run.phase = 2;
+            } else if run.count == 0 {
+                if p.walk_to(0.5 * (x0 + x1), 0.8, ctx.terrain) != Heading::Going {
+                    p.stop();
+                    run.count = 1;
+                }
+            } else {
+                p.anim.posture = Posture::Lie;
+                p.fun.hold_until = now + 0.5;
+            }
+        }
+        (Scene::Perch, _) if climbs(p.species) => {
+            // Down again: over once it has landed.
+            if p.body.motion != Motion::Fall {
+                return end(ground, p, &run);
             }
         }
         (Scene::Perch, 1) => {

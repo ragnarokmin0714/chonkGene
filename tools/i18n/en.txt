@@ -97,7 +97,7 @@
 追蝴蝶 → Chase a butterfly
 啃骨頭 → Chew a bone
 啄種子 → Peck seeds
-飛上樹枝 → Fly to a branch
+上樹枝 → Up a branch
 水池 → pond
 陽光 → sunbeam
 蝴蝶 → butterfly
