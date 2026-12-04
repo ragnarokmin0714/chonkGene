@@ -4,6 +4,9 @@
 //! `cargo run --release -p chonkgene-render --example mesh -- peek <species> <out dir>`
 //! ray-marches the model from a few angles, to check its shape.
 //!
+//! `QUAD_RON=<file>` reads a four-legged model from that file instead of
+//! the species' own (a form being built).
+//!
 //! `... -- walk|sit|lie|look|<gesture> <species> <out dir> [scale] [coat]`
 //! bakes the mesh, then writes `<mode>-<frame>.png` at 30 fps. `walk`:
 //! walking right, turning, walking left, stopping, and a poke in the belly.
@@ -367,7 +370,21 @@ fn main() {
                 Err(_) => human(id, &env("STYLE"), &env("HAIR")),
             }
         }
-        None => mesh_model(id),
+        // `QUAD_RON=<file>`: a four-legged model read from that file (a
+        // form being built, before the app knows it).
+        None => match std::env::var("QUAD_RON") {
+            Ok(file) => std::fs::read_to_string(&file)
+                .map_err(|e| format!("{file}: {e}"))
+                .and_then(|src| {
+                    Model::parse(&src, chonkgene_rig::builtin::POSES)
+                        .map_err(|e| format!("{file}: {e}"))
+                })
+                .map(|m| {
+                    let sk = Skeleton::new(&m);
+                    (m, sk)
+                }),
+            Err(_) => mesh_model(id),
+        },
     }
     .unwrap_or_else(|e| panic!("{e}"));
     let coat = args
