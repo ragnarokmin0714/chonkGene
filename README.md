@@ -40,6 +40,18 @@ Download the archive for your system from [Releases](https://github.com/ragnarok
 - Right-click a pet for its menu: hug, pat, snacks, sleep; things to ask it (the fox's spells among them) and things to play (hide-and-seek, its scenes, toys); settings opened on that pet (name, look, goodbye). Everyone's size is in the settings.
 - Ctrl+Alt+P hides every pet; press it again to bring them back.
 
+### Command-line options
+
+| Option | What it does |
+|---|---|
+| `-g`, `--gpu-check` | Measures how fast your GPU draws the pets, writes `report.txt` and sample frames into a `chonkGene-gpu-check` folder next to the program, then opens that folder. If the pets look slow or choppy, send `report.txt` along with your report. |
+| `--data DIR` | Keeps settings and pets in `DIR` instead of `chonkGene-data`. |
+| `--stats` | Prints CPU and memory use to the terminal every 5 seconds (Linux: the Windows build has no console). |
+| `--menu-entry`, `--no-menu-entry` | Linux: puts 肉肉賴桌 with its icon in the desktop's app menu, or takes it out again. |
+| `-h`, `--help` | Lists these options in the terminal (Linux, as `--stats`). |
+
+For example, `chonkGene.exe -g` on Windows, `./chonkgene -g` on Linux.
+
 Building from source: `cargo run --release -p chonkgene`. The pets are 3D models in `assets/species/<id>/model.ron`; `cargo run --release -p chonkgene-render --example sprites -- shiba out` renders every pose of one into `out/` for a look.
 
 ## Platforms
