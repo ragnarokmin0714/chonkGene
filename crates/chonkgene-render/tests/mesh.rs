@@ -1231,6 +1231,10 @@ fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
             run(&mut r, &mut a, 1.0, "let go", Expression::Neutral);
         }
         for pose in SleepPose::ALL {
+            // Draped over an edge: only those that drape (the red panda).
+            if pose == SleepPose::Drape && !SleepPose::drapes(species_of(id)) {
+                continue;
+            }
             r.sleep_in(Some(pose));
             run(&mut r, &mut a, 4.0, "asleep", Expression::Asleep);
             run(&mut r, &mut a, 2.0, "waking", Expression::Neutral);
@@ -1798,7 +1802,7 @@ fn four_legged_pets_sleep_with_their_heads_down() {
         };
         let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
         let standing = nose_up(&settle(&mut walk, 2.0));
-        let weights = chonkgene_render::skin::SleepPose::weights(id);
+        let weights = chonkgene_render::skin::SleepPose::weights(species_of(id));
         for (k, pose) in SleepPose::ALL.into_iter().enumerate() {
             if weights[k] == 0 {
                 continue;
@@ -1821,9 +1825,126 @@ fn four_legged_pets_sleep_with_their_heads_down() {
                     let least = if pose == SleepPose::Side { 70.0 } else { 140.0 };
                     assert!(tipped > least, "{id} {pose:?}: rolled only {tipped:.0}°");
                 }
+                // Never picked at random (see the next test).
+                SleepPose::Drape => {}
             }
         }
     }
+}
+
+/// Draped asleep over a narrow edge (the red panda on a window's top or
+/// the branch; PLAN §8): raised in its picture by `DRAPE_ROOM`, the edge
+/// as high again; its belly on the edge, its four paws and its tail's tip
+/// hanging below it, its head resting on it.
+#[test]
+fn draped_over_an_edge_its_legs_and_tail_hang_below_it() {
+    use chonkgene_render::skin::{DRAPE_ROOM, SleepPose};
+    for id in ["redpanda", "redpanda-sheet"] {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.sleep_pose(SleepPose::Drape);
+        walk.lie(true);
+        let joints = settle(&mut walk, 6.0);
+        assert!(
+            (walk.raised() - DRAPE_ROOM).abs() < 0.02,
+            "{id}: raised {}",
+            walk.raised()
+        );
+        let edge = chonkgene_rig::FLOOR + walk.raised();
+        let bones = sk.pose(&joints);
+        let at = |b: usize, p: V3| bones[b].apply(p);
+        for leg in ["leg_fl", "leg_fr", "leg_bl", "leg_br"] {
+            let b = sk.bone(leg).unwrap();
+            let p = sk.pivots[b];
+            let paw = at(b, v3(p.x, chonkgene_rig::FLOOR, p.z));
+            assert!(
+                paw.y < edge - 0.15,
+                "{id}: {leg}'s paw at {:.2}, edge {edge:.2}",
+                paw.y
+            );
+        }
+        let tip = *sk.tails()[0].last().unwrap();
+        let tip_at = at(tip, sk.pivots[tip]);
+        assert!(tip_at.y < edge - 0.4, "{id}: tail tip at {:.2}", tip_at.y);
+        let belly = model.part("belly").or_else(|| model.part("chest")).unwrap();
+        let belly = &model.parts[belly];
+        let low = at(belly.bone, belly.at).y;
+        assert!(
+            (low - edge).abs() < 0.5,
+            "{id}: belly at {low:.2}, edge {edge:.2}"
+        );
+        let head = sk.bone("head").unwrap();
+        let head_at = at(head, sk.pivots[head]).y;
+        assert!(
+            head_at - edge < 0.6,
+            "{id}: the head up at {:.2} over the edge",
+            head_at - edge
+        );
+    }
+}
+
+/// Curled up asleep, the red panda lays its long tail round its face
+/// (PLAN §8): the tail's far end close in front of its nose, where a cat's
+/// curled tail stays further off.
+#[test]
+fn a_curled_red_panda_lays_its_tail_round_its_face() {
+    use chonkgene_render::skin::SleepPose;
+    let reach = |id: &str| {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.sleep_pose(SleepPose::Curl);
+        walk.lie(true);
+        let bones = sk.pose(&settle(&mut walk, 6.0));
+        let nose = &model.parts[model.part("nose").unwrap()];
+        let nose = bones[nose.bone].apply(nose.at);
+        let chain = &sk.tails()[0];
+        // The nearest of the tail's last third to the nose.
+        chain[chain.len() * 2 / 3..]
+            .iter()
+            .map(|&b| (bones[b].apply(sk.pivots[b]) - nose).length())
+            .fold(f32::MAX, f32::min)
+    };
+    let cat = reach("fold");
+    for id in ["redpanda", "redpanda-sheet"] {
+        let d = reach(id);
+        eprintln!("{id}: tail end {d:.2} from the nose (the Fold's {cat:.2})");
+        assert!(d < 0.75, "{id}: tail end {d:.2} from the nose");
+        assert!(d < cat, "{id}: no nearer than a cat's ({d:.2} vs {cat:.2})");
+    }
+}
+
+/// Falling asleep on a narrow edge (a window's top, the branch: the app
+/// says so with `ledge`), the red panda drapes itself over it, its window
+/// to go down by what it is raised; on a floor it sleeps as ever. The
+/// Shiba on an edge sleeps as ever too, and no shadow is drawn under a
+/// draped one (there is no floor there).
+#[test]
+fn the_red_panda_drapes_itself_over_an_edge_it_falls_asleep_on() {
+    use chonkgene_core::anim::{Act, PoseParams};
+    let raised = |id: &str, ledge: bool| -> Option<f32> {
+        let mut r = app_renderer(id)?;
+        r.finish();
+        let mut clock = 0.0;
+        while clock < 5.0 {
+            clock += 1.0 / 30.0;
+            let p = PoseParams {
+                clock,
+                act: Act::Rest,
+                ledge,
+                ..Default::default()
+            };
+            r.render_asleep(&p, clock);
+            r.finish();
+        }
+        Some(r.raised_px())
+    };
+    let Some(on_edge) = raised("redpanda", true) else {
+        eprintln!("skipped: no GPU");
+        return;
+    };
+    assert!(on_edge > 50.0, "raised {on_edge:.0} px");
+    assert_eq!(raised("redpanda", false), Some(0.0));
+    assert_eq!(raised("shiba", true), Some(0.0));
 }
 
 /// Asleep on its back, the belly swells round with each breath (Roger's

@@ -715,7 +715,7 @@ impl MeshRenderer {
             _ => Travel::None,
         });
         self.walk.swim(params.posture == Posture::Swim);
-        self.sleep_pose(asleep, params.clock);
+        self.sleep_pose(asleep, params.ledge, params.clock);
         if resting {
             self.walk.sleep_pose(SleepPose::Chin);
         }
@@ -754,11 +754,13 @@ impl MeshRenderer {
             self.licks = params.licks;
             self.walk.lick();
         }
-        // In the water or the air there is no floor under it to shade.
-        self.floor_shadow = !matches!(
-            params.posture,
-            Posture::Swim | Posture::Fly | Posture::Glide
-        );
+        // In the water or the air there is no floor under it to shade, nor
+        // draped over an edge.
+        self.floor_shadow = self.walk.raised() < 0.05 * crate::skin::DRAPE_ROOM
+            && !matches!(
+                params.posture,
+                Posture::Swim | Posture::Fly | Posture::Glide
+            );
         self.glow = params.glow;
         self.walk.set_glow(params.glow);
         self.rosy = params.touch.rosy;
@@ -1224,7 +1226,7 @@ impl MeshRenderer {
 
     /// Asleep, pick how to lie (by the species' liking), and now and then
     /// another; awake, forget it.
-    fn sleep_pose(&mut self, asleep: bool, clock: f32) {
+    fn sleep_pose(&mut self, asleep: bool, ledge: bool, clock: f32) {
         if !asleep {
             self.sleep = None;
             return;
@@ -1232,6 +1234,17 @@ impl MeshRenderer {
         if let Some(pose) = self.sleep_in {
             self.walk.sleep_pose(pose);
             return;
+        }
+        // On a narrow edge (a window's top, the branch) a pet that drapes
+        // itself over one sleeps so, and only there.
+        let drapes = SleepPose::drapes(&self.model.species);
+        if drapes && ledge {
+            self.sleep = Some((SleepPose::Drape, f32::MAX));
+            self.walk.sleep_pose(SleepPose::Drape);
+            return;
+        }
+        if self.sleep.is_some_and(|(pose, _)| pose == SleepPose::Drape) {
+            self.sleep = None;
         }
         let due = self.sleep.is_none_or(|(_, until)| clock >= until);
         if !due {
@@ -1752,6 +1765,13 @@ impl MeshRenderer {
             return 0.0;
         }
         dx.atan2(-dy)
+    }
+
+    /// How far down its window is to go, pixels: draped asleep over an
+    /// edge it is raised in its picture so what hangs below the edge
+    /// shows (see `Walk::raised`); 0 otherwise.
+    pub fn raised_px(&self) -> f32 {
+        self.walk.raised() * PPU * self.scale
     }
 
     /// Where a speech bubble points: the top of the head (the middle of

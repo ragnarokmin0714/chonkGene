@@ -241,6 +241,15 @@ impl Mover {
         }
     }
 
+    /// How far it is raised in its picture this frame, its window to be
+    /// lowered as much (see [`Walk::raised`]; birds never drape).
+    pub fn raised(&self) -> f32 {
+        match self {
+            Self::Quad(w) => w.raised(),
+            Self::Biped(_) => 0.0,
+        }
+    }
+
     /// How far to settle the pet onto the floor, and flatten it, this
     /// frame (see [`Walk::ground`]).
     pub fn ground(&self) -> f32 {

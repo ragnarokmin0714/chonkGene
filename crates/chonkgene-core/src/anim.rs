@@ -569,6 +569,9 @@ pub struct PoseParams {
     /// held up by a spell): the picture has to keep up with it every frame
     /// (Roger: the owl's flight up to its perch lagged). Set by the app.
     pub travelling: bool,
+    /// Standing on a narrow edge (a window's top, the branch), not a
+    /// floor: the red panda falls asleep draped over it. Set by the app.
+    pub ledge: bool,
     /// The fox casting: its forehead and eyes glow and seal lines grow over
     /// its face, 0 … 1 (Roger's thirteenth pass). Set by the app.
     pub glow: f32,
@@ -604,6 +607,7 @@ impl Default for PoseParams {
             grin: false,
             licks: 0,
             travelling: false,
+            ledge: false,
             glow: 0.0,
             hug: Hug::default(),
             turn: 0.0,
@@ -1453,6 +1457,7 @@ impl Animator {
             grin: self.grin && self.expression != Expression::Asleep,
             licks: self.licks,
             travelling: false,
+            ledge: false,
             glow: 0.0,
             hug: self.hug,
             turn: 0.0,

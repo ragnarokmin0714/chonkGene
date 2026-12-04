@@ -2512,7 +2512,9 @@ mod tests {
 
     /// The fox's colour rows open folded; a tap opens one (the one open
     /// before folds, its picker closed), a second tap folds it; folded, a
-    /// row shows what is picked by name.
+    /// row shows what is picked (its dot's colour and name; checked by the
+    /// colour: the language is the whole program's, and tests running
+    /// alongside change it).
     #[test]
     fn the_foxs_colour_rows_fold_and_open_one_at_a_time() {
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -2533,14 +2535,21 @@ mod tests {
         };
         assert!(slint::Model::row_count(&ui.get_paint_rows()) >= 4);
         assert_eq!(ui.get_paint_unfolded(), -1, "all folded at first");
-        assert_eq!(row(&ui, 0).now_label, tr("跟毛色"));
+        let first = |r: &PaintRow| slint::Model::row_data(&r.dots, 0).unwrap();
+        let r0 = row(&ui, 0);
+        assert_eq!(
+            (r0.now_main, r0.now_light),
+            (first(&r0).main, first(&r0).light)
+        );
+        assert!(!r0.now_label.is_empty());
         ui.invoke_paint_toggle(0);
         assert_eq!(ui.get_paint_unfolded(), 0);
         ui.invoke_paint_toggle(2);
         assert_eq!(ui.get_paint_unfolded(), 2, "one open at a time");
         ui.invoke_paint_own(2);
         assert_eq!(ui.get_paint_open(), 2, "her own colour's picker");
-        assert_eq!(row(&ui, 2).now_label, tr("自訂"));
+        let r2 = row(&ui, 2);
+        assert_eq!((r2.now_main, r2.now_light), (r2.own, r2.own_light), "自訂");
         ui.invoke_paint_toggle(1);
         assert_eq!(
             (ui.get_paint_unfolded(), ui.get_paint_open()),
@@ -2553,7 +2562,7 @@ mod tests {
             .find(|d| d.id == "gold")
             .unwrap();
         ui.invoke_paint_picked(1, "gold".into());
-        assert_eq!(row(&ui, 1).now_label, gold.label);
+        assert_eq!(row(&ui, 1).now_main, gold.main);
         assert_eq!(ui.get_paint_unfolded(), 1, "still open after a pick");
         ui.invoke_paint_toggle(1);
         assert_eq!(ui.get_paint_unfolded(), -1);

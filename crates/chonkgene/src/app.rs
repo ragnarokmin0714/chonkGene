@@ -16,7 +16,7 @@ use chonkgene_core::shake::ShakeDetector;
 use chonkgene_core::skit::{Actor, Awe, Cmd, Director, Spell};
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Fondness, Grumpiness, Play, Snack, Species, Treat};
-use chonkgene_core::terrain::{Terrain, Win};
+use chonkgene_core::terrain::{Support, Terrain, Win};
 use chonkgene_platform::tray::{Tray, TrayCommand};
 use chonkgene_platform::{Presenter, Shared, autostart, hotkey};
 use chonkgene_render::cursor::{self, Hand};
@@ -4269,11 +4269,14 @@ impl Pet {
         }
 
         // In a pond it stands in the water, further in than its feet; on
-        // a dune, up on the sand.
+        // a dune, up on the sand. Draped asleep over an edge, its picture
+        // has it raised for what hangs below the edge: the window lower by
+        // as much (as last drawn).
         let placed = (
             self.body.pos.0.round() as i32,
-            (self.body.pos.1 - self.fun.pond_lift() - self.fun.hug_lift(t) - self.fun.dune_lift)
-                .round() as i32,
+            (self.body.pos.1 - self.fun.pond_lift() - self.fun.hug_lift(t) - self.fun.dune_lift
+                + self.renderer.raised_px())
+            .round() as i32,
         );
         if placed != self.placed {
             self.window
@@ -4306,6 +4309,7 @@ impl Pet {
         self.renderer.poll();
         let mut params = self.anim.params();
         params.travelling = self.travelling();
+        params.ledge = matches!(self.body.on, Some(Support::Window(_) | Support::Perch(_)));
         params.glow = self.glow_at(t);
         // Your hands in a hug, or squeezing its cheeks: found on its last
         // picture, pressing in on this one, drawn over it (`compose`).

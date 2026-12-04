@@ -479,6 +479,15 @@ impl Renderer {
         }
     }
 
+    /// How far down its window is to go this frame, pixels (draped asleep
+    /// over an edge, see `MeshRenderer::raised_px`); sprites never drape.
+    pub fn raised_px(&self) -> f32 {
+        match self {
+            Self::Mesh(r) => r.raised_px(),
+            _ => 0.0,
+        }
+    }
+
     /// Where a speech bubble points, in pixmap pixels: over the top of the
     /// head, or over the top of the whole picture where that is higher
     /// (rolled over or lying, the head is low down and the bubble would

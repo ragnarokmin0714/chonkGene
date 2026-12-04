@@ -354,26 +354,43 @@ pub enum SleepPose {
     Side,
     /// On its back, paws in the air.
     BellyUp,
+    /// Draped over a narrow edge on its belly, legs and tail hanging down
+    /// (the red panda on a window's top or the branch; PLAN §8): only
+    /// there, never picked at random.
+    Drape,
 }
 
 impl SleepPose {
-    pub const ALL: [SleepPose; 4] = [Self::Chin, Self::Curl, Self::Side, Self::BellyUp];
+    pub const ALL: [SleepPose; 5] = [
+        Self::Chin,
+        Self::Curl,
+        Self::Side,
+        Self::BellyUp,
+        Self::Drape,
+    ];
+
+    /// It drapes itself over a narrow edge it falls asleep on (a window's
+    /// top, the branch): the red panda, as in the trees.
+    pub fn drapes(species: &str) -> bool {
+        species == "redpanda"
+    }
 
     /// The poses a species sleeps in, with weights: dogs flop over, cats
     /// curl up, the fox curls under its tails (on its side or back they
-    /// would fan out flat), the Munchkin sleeps belly-up.
-    pub fn weights(species: &str) -> [u32; 4] {
+    /// would fan out flat), the Munchkin sleeps belly-up. Draped, never
+    /// (see [`Self::drapes`]).
+    pub fn weights(species: &str) -> [u32; 5] {
         match species {
-            "shiba" => [3, 2, 3, 2],
-            "fox" => [2, 5, 0, 0],
-            "munchkin" => [2, 3, 1, 3],
-            "fold" => [2, 4, 1, 1],
+            "shiba" => [3, 2, 3, 2, 0],
+            "fox" => [2, 5, 0, 0, 0],
+            "munchkin" => [2, 3, 1, 3, 0],
+            "fold" => [2, 4, 1, 1, 0],
             // Curled up in its hole, or flat out on its side in the heat.
-            "sandcat" => [2, 4, 2, 0],
-            // Curled up, its tail round it (round its face: its build's
-            // step 3); now and then chin down on its paws.
-            "redpanda" => [1, 5, 1, 0],
-            _ => [1, 0, 0, 0],
+            "sandcat" => [2, 4, 2, 0, 0],
+            // Curled up, its tail round its face; now and then chin down on
+            // its paws.
+            "redpanda" => [1, 5, 1, 0, 0],
+            _ => [1, 0, 0, 0, 0],
         }
     }
 }
@@ -882,10 +899,30 @@ const BLANKET_DROOP: f32 = 16.0;
 /// a little to the side.
 const CURL: f32 = 34.0;
 pub(crate) const CURL_YAW: f32 = 50.0;
+/// Draped over a narrow edge asleep (`SleepPose::Drape`): side-on to you
+/// (degrees from facing you); its legs hang down splayed this far from
+/// straight (front legs forward, hind back); the head turns your way this
+/// far; the tail tips down this far; the body sinks this share of the legs'
+/// length further than lying (onto the edge, the legs below it); and it is
+/// raised this far (world units) in its picture, its window lowered as
+/// much, so what hangs below the edge shows.
+pub(crate) const DRAPE_YAW: f32 = 90.0;
+const DRAPE_SPLAY: f32 = 24.0;
+const DRAPE_HEAD: f32 = 40.0;
+const DRAPE_TAIL: f32 = 75.0;
+const DRAPE_SINK: f32 = 0.62;
+pub const DRAPE_ROOM: f32 = 1.5;
+
 /// Curled up, a single tail tips down this far (degrees, times how upright
 /// it is held) and bends this far in all round toward the front.
 const CURL_TAIL_DOWN: f32 = 70.0;
 const CURL_TAIL_WRAP: f32 = 110.0;
+/// Curled up, the tails turn out this far at the root (degrees).
+const CURL_TAIL_ROOT: f32 = 40.0;
+/// The red panda's tail curled round its face asleep (PLAN §8, its build's
+/// step 3): out at the root, then in all along it.
+const REDPANDA_CURL_TAIL: (f32, f32) = (-120.0, -60.0);
+const REDPANDA_CURL_YAW: f32 = 110.0;
 /// Asleep on its back, the belly swells round with each breath: grown this
 /// much bigger at the top of a breath, about a middle this far inside the
 /// body beyond the belly's soft spot (world units), so it rises as a dome.
@@ -1233,7 +1270,7 @@ pub struct Walk {
     /// How it sleeps, and each pose's share (eased, so it can change pose
     /// in its sleep).
     sleep_pose: SleepPose,
-    sleep_w: [Spring; 4],
+    sleep_w: [Spring; 5],
     /// Rolled over about its length, degrees (on its back 180).
     roll: Spring,
     /// Cradled on its back in your hands (搖搖抱), 0 … 1, eased.
@@ -1267,6 +1304,18 @@ pub struct Walk {
     /// A weight shift's lean last frame: shifting wobbles the belly.
     shift: f32,
     tail_style: TailStyle,
+    /// Out: how far it is raised in its picture this frame (world units),
+    /// for what hangs over an edge (draped asleep), the window to be
+    /// lowered as much.
+    raised: f32,
+    /// Curled up asleep, how far its single tail turns out at the root and
+    /// then bends back in round toward the front (degrees, all along it):
+    /// `CURL_TAIL_ROOT` and [`CURL_TAIL_WRAP`]; the red panda's long tail
+    /// comes round along its side and over its face.
+    curl_tail: (f32, f32),
+    /// Curled up, how far it turns from facing you ([`CURL_YAW`]; the red
+    /// panda further, so its face shows in its tail).
+    curl_yaw: f32,
     /// Eating last frame: a snack finished, it licks its nose.
     ate: bool,
 }
@@ -1359,6 +1408,7 @@ impl Walk {
                 Spring::default(),
                 Spring::default(),
                 Spring::default(),
+                Spring::default(),
             ],
             roll: Spring::default(),
             cradle_w: Spring::default(),
@@ -1377,6 +1427,9 @@ impl Walk {
             breath: 0.0,
             shift: 0.0,
             tail_style: TailStyle::Wag,
+            raised: 0.0,
+            curl_tail: (CURL_TAIL_ROOT, CURL_TAIL_WRAP),
+            curl_yaw: CURL_YAW,
             ate: false,
         })
     }
@@ -1395,6 +1448,11 @@ impl Walk {
             "fold" | "munchkin" | "sandcat" | "redpanda" => TailStyle::Curl,
             "fox" => TailStyle::Ripple,
             _ => TailStyle::Wag,
+        };
+        (self.curl_tail, self.curl_yaw) = if id == "redpanda" {
+            (REDPANDA_CURL_TAIL, REDPANDA_CURL_YAW)
+        } else {
+            ((CURL_TAIL_ROOT, CURL_TAIL_WRAP), CURL_YAW)
         };
     }
 
@@ -1440,6 +1498,12 @@ impl Walk {
     /// The pose to sleep in (eased into, even mid-sleep).
     pub fn sleep_pose(&mut self, pose: SleepPose) {
         self.sleep_pose = pose;
+    }
+
+    /// How far it is raised in its picture this frame (world units, see
+    /// the field): its window is to be lowered as much.
+    pub fn raised(&self) -> f32 {
+        self.raised
     }
 
     /// How far to settle the pet onto the floor this frame (0 … 1), and
@@ -1550,7 +1614,7 @@ impl Walk {
         );
         self.fidget = f;
         // How it sleeps, eased from one pose to the next.
-        let mut sw = [0.0; 4];
+        let mut sw = [0.0; 5];
         for (k, w) in self.sleep_w.iter_mut().enumerate() {
             let goal = if SleepPose::ALL[k] == self.sleep_pose {
                 1.0
@@ -1613,7 +1677,9 @@ impl Walk {
                 } else if touched {
                     ATTEND_YAW
                 } else if self.lying && self.sleep_pose == SleepPose::Curl {
-                    CURL_YAW
+                    self.curl_yaw
+                } else if self.lying && self.sleep_pose == SleepPose::Drape {
+                    DRAPE_YAW
                 } else if self.lying && self.sleep_pose == SleepPose::Chin {
                     CHIN_YAW
                 } else if self.sitting || self.lying || eating {
@@ -1945,6 +2011,7 @@ impl Walk {
         // Lying down (asleep): the body sinks until the belly rests on the
         // floor, the front legs reach forward along it, the hind legs fold
         // under, and the head drops onto the paws.
+        self.raised = 0.0;
         if lie > 0.0 {
             j[0].shift.y -= LIE_DROP * self.leg_len * lie;
             for &(leg, _, front) in &self.legs {
@@ -1952,7 +2019,7 @@ impl Walk {
             }
             j[b.head].rot.x += 16.0 * lie;
             j[b.head].shift.y -= 0.06 * lie;
-            let [chin, curl, side, up] = sw.map(|w| w * lie);
+            let [chin, curl, side, up, drape] = sw.map(|w| w * lie);
             // Chin down on its paws: the head sinks more than it tips, so
             // the face still shows.
             j[b.head].rot.x += 12.0 * chin;
@@ -1972,19 +2039,55 @@ impl Walk {
             let one_tail = self.tails.len() == 1;
             for tail in &self.tails {
                 if let Some(&root) = tail.bones.first() {
-                    j[root].rot.y += c * 40.0 * curl;
+                    let (out, wrap) = if one_tail {
+                        self.curl_tail
+                    } else {
+                        (CURL_TAIL_ROOT, 0.0)
+                    };
+                    j[root].rot.y += c * out * curl;
                     // One tail lies down and wraps round toward the nose,
                     // as a cat's does (Roger: the Munchkin's raised tail,
                     // twisted with the hips, looked cut off).
                     if one_tail {
                         j[root].rot.x -= CURL_TAIL_DOWN * tail.swish_axes.0 * curl;
-                        let wrap = CURL_TAIL_WRAP / (tail.bones.len() - 1).max(1) as f32;
+                        let wrap = wrap / (tail.bones.len() - 1).max(1) as f32;
                         for &bone in &tail.bones[1..] {
                             j[bone].rot.y -= c * wrap * curl;
                         }
                     }
                 }
             }
+            // Draped over a narrow edge (a window's top, the branch): on
+            // its belly along it, side-on, the legs not folded under but
+            // hanging straight down either side of it, a little splayed,
+            // the head resting on it turned your way, the tail hanging
+            // down behind; all of it raised in its picture by
+            // `DRAPE_ROOM` for what hangs, the window lowered as much
+            // (`raised`).
+            if drape > 0.0 {
+                for &(leg, _, front) in &self.legs {
+                    j[leg].rot.x += if front {
+                        80.0 - DRAPE_SPLAY
+                    } else {
+                        -SIT_HIND + DRAPE_SPLAY
+                    } * drape;
+                }
+                // Chin down on the edge, as on its paws lying.
+                let c = -facing;
+                j[b.head].rot.y += c * DRAPE_HEAD * drape;
+                j[b.head].rot.z += c * 0.5 * DRAPE_HEAD * drape;
+                j[b.head].rot.x += 12.0 * drape;
+                j[b.head].shift.y -= 0.17 * drape;
+                for tail in &self.tails {
+                    if let Some(&root) = tail.bones.first() {
+                        j[root].rot.x -= DRAPE_TAIL * drape;
+                    }
+                }
+                // Lying, the folded legs bring the belly to the floor; hanging
+                // straight, it sinks the rest of their length onto the edge.
+                j[0].shift.y += (DRAPE_ROOM - DRAPE_SINK * self.leg_len) * drape;
+            }
+            self.raised = DRAPE_ROOM * drape;
             // On its side, legs out; on its back, paws folded in the air
             // and the head tipped back: the roll comes below.
             for &(leg, _, front) in &self.legs {
@@ -2922,7 +3025,7 @@ impl Walk {
         facing: f32,
         yaw: f32,
         lie: f32,
-        sw: &[f32; 4],
+        sw: &[f32; 5],
     ) {
         use std::f32::consts::TAU;
         self.ground = 0.0;
