@@ -323,3 +323,8 @@
 喜歡 → likes it
 最愛・一天一顆 → favourite · one a day
 明天再吃 → tomorrow
+# The 「造型」 row (PLAN §8, the red panda one-to-one, 2026-12-04).
+造型 → Look
+原畫 → As drawn
+肉肉 → Chubby
+原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。 → As drawn follows the original art; Chubby is the round, big-headed one. Moves, coat and eyes stay the same.

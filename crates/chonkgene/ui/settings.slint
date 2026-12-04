@@ -34,6 +34,14 @@ export struct GazeRow {
     face: image,
 }
 
+// One 「造型」 a pet can be built in (PLAN §8): its id in a save, what it
+// is called, and the pet itself in it, in its colours.
+export struct FormRow {
+    id: string,
+    label: string,
+    picture: image,
+}
+
 // One of the fox's colour rows (髮色, 尾巴, 咒印, 法術, 護體魔力): its
 // dots (「跟毛色」 first, then each preset), what is picked ("custom" for
 // her own), and her own colour for the 「自訂」 dot, if one was made.
@@ -848,6 +856,11 @@ export component SettingsWindow inherits Window {
     in property <[GazeRow]> gazes;
     in-out property <string> gaze;
     callback gaze-picked(string);
+    // Its 「造型」 (原畫, 肉肉), for a species with more than one; `form`
+    // the one it is in.
+    in property <[FormRow]> forms;
+    in-out property <string> form;
+    callback form-picked(string);
     in-out property <float> chonk;
     in-out property <float> size;
     in-out property <float> ticklish;
@@ -1288,6 +1301,40 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             Hint { text: @tr("牠平常的眼神；開心或生氣的時候，表情還是會變。"); }
+
+                            // Its 「造型」, where its species has two.
+                            if root.forms.length > 1: VerticalLayout {
+                                spacing: 12px;
+                                Label { text: @tr("造型"); }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    alignment: start;
+                                    for f in root.forms: VerticalLayout {
+                                        spacing: 4px;
+                                        width: 92px;
+                                        alignment: start;
+                                        Rectangle {
+                                            width: 92px;
+                                            height: 76px;
+                                            border-radius: 16px;
+                                            background: f.id == root.form ? Theme.hover : Theme.side;
+                                            border-width: f.id == root.form ? 3px : 0px;
+                                            border-color: Theme.accent;
+                                            Image {
+                                                x: 6px; y: 4px; width: 80px; height: 68px;
+                                                source: f.picture;
+                                                image-fit: contain;
+                                            }
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.form-picked(f.id); }
+                                            }
+                                        }
+                                        Text { text: f.label; color: f.id == root.form ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
+                                    }
+                                }
+                                Hint { text: @tr("原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。"); }
+                            }
 
                             // Her human form: whether she changes by
                             // herself, and how she looks in it.

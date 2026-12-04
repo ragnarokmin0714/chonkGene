@@ -193,6 +193,7 @@ fn repaint(ui: &SettingsWindow, st: &mut State, settled: bool, f: impl FnOnce(&m
     };
     if settled {
         show_gazes(ui, st, &p);
+        show_forms(ui, st, &p);
     }
     let mesh = pet_mesh(st, &p).map(|(m, _)| m);
     let painted = st
@@ -410,6 +411,8 @@ fn set_portrait(ui: &SettingsWindow, st: &State, s: Species, coat: usize) {
 
 struct Preview {
     pet: u64,
+    /// The 「造型」 it was made in.
+    form: Form,
     renderer: Renderer,
     anim: Animator,
     /// When the last frame was drawn: the animator steps by the time
@@ -442,13 +445,10 @@ struct State {
     paint: Vec<Row>,
     paint_open: Option<Row>,
     pick: (f32, f32),
-    /// The 眼神 chips drawn (by `gaze_key`), and the ones being drawn on
-    /// another thread.
-    gaze_faces: HashMap<String, Vec<Image>>,
-    gaze_job: Option<(
-        String,
-        std::sync::mpsc::Receiver<Vec<Option<tiny_skia::Pixmap>>>,
-    )>,
+    /// The 眼神 chips' faces (by `gaze_key`) and the 「造型」 chips'
+    /// pictures (by `form_key`).
+    gaze_chips: Chips,
+    form_chips: Chips,
 }
 
 impl State {
@@ -743,32 +743,89 @@ fn gaze_label(gaze: Gaze) -> &'static str {
 /// settings.slint, sharp on a screen at 200%).
 const GAZE_CHIP: (u32, u32) = (104, 88);
 
+/// Chip pictures drawn on another thread, kept by what they were drawn
+/// from: drawn here, the fox's six 眼神 faces took 1.5 s, the window frozen
+/// meanwhile (the click before a double-click held it up and her 常駐
+/// never took, Roger's report of 2026-12-03).
+#[derive(Default)]
+struct Chips {
+    drawn: HashMap<String, Vec<Image>>,
+    job: Option<(
+        String,
+        std::sync::mpsc::Receiver<Vec<Option<tiny_skia::Pixmap>>>,
+    )>,
+}
+
+impl Chips {
+    /// The pictures for `key`, if drawn.
+    fn get(&self, key: &str) -> Option<&[Image]> {
+        self.drawn.get(key).map(Vec::as_slice)
+    }
+
+    /// Starts drawing the pictures for `key` on another thread with `draw`
+    /// (made only then: it may cost), unless they are being drawn.
+    fn draw<F>(&mut self, key: String, draw: impl FnOnce() -> F)
+    where
+        F: FnOnce() -> Vec<Option<tiny_skia::Pixmap>> + Send + 'static,
+    {
+        if self.job.as_ref().is_some_and(|(k, _)| *k == key) {
+            return;
+        }
+        let draw = draw();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(draw());
+        });
+        self.job = Some((key, rx));
+    }
+
+    /// Takes in the pictures being drawn, if they have landed: the key
+    /// they were drawn for.
+    fn take(&mut self) -> Option<String> {
+        let pictures = self.job.as_ref()?.1.try_recv().ok()?;
+        let (key, _) = self.job.take()?;
+        let pictures = pictures
+            .iter()
+            .map(|pm| pm.as_ref().map(image).unwrap_or_default())
+            .collect();
+        self.drawn.insert(key.clone(), pictures);
+        Some(key)
+    }
+
+    #[cfg(test)]
+    fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+}
+
+/// Threads to draw chips with, leaving one for the window.
+fn chip_threads() -> usize {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    threads.saturating_sub(1).max(1)
+}
+
 /// The 眼神 row for pet `p`: 「跟物種一樣」 (its species' own) first, then
-/// the five, each a picture of its own face, in its colours, wearing it.
+/// the five, each a picture of its own face, in its colours, wearing it;
+/// shown empty until they are drawn (`take_chips`).
 fn show_gazes(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
     let Some(species) = p.species() else {
         return;
     };
     let key = gaze_key(p);
-    if let Some(faces) = st.gaze_faces.get(&key) {
+    if let Some(faces) = st.gaze_chips.get(&key) {
         ui.set_gazes(gaze_rows(faces));
     } else {
-        // Drawn on another thread (the fox's six took 1.5 s, the window
-        // frozen meanwhile: the click before a double-click held it up
-        // and her 常駐 never took, Roger's report of 2026-12-03); shown
-        // empty until they land (`take_gaze_faces`).
         ui.set_gazes(gaze_rows(&[]));
-        if st.gaze_job.as_ref().is_none_or(|(k, _)| *k != key) {
-            let model = colors::painted(p, &st.kinds.get(species, p.form()).model);
+        let kinds = &st.kinds;
+        st.gaze_chips.draw(key, || {
+            let model = colors::painted(p, &kinds.get(species, p.form()).model);
             let coat = model.coat(&p.coat).unwrap_or(0);
-            let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-            let threads = threads.saturating_sub(1).max(1);
             let order: Vec<Gaze> = std::iter::once(species_gaze(species))
                 .chain(Gaze::ALL)
                 .collect();
-            let (tx, rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let faces: Vec<Option<tiny_skia::Pixmap>> = order
+            move || {
+                let threads = chip_threads();
+                order
                     .into_iter()
                     .map(|g| {
                         let chip = chonkgene_render::sprites::face_chip(
@@ -779,30 +836,25 @@ fn show_gazes(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
                             pm
                         })
                     })
-                    .collect();
-                let _ = tx.send(faces);
-            });
-            st.gaze_job = Some((key, rx));
-        }
+                    .collect()
+            }
+        });
     }
     ui.set_gaze(p.gaze.clone().into());
 }
 
-/// What a pet's 眼神 chips are drawn from: its species and its colours
-/// (its coat, the fox's own colours).
-fn gaze_key(p: &PetSave) -> String {
+/// What a pet's chips are drawn in: its species and its colours (its
+/// coat, the fox's own colours).
+fn colours_key(p: &PetSave) -> String {
     format!(
-        "{}|{}|{}|{}|{}|{}|{}|{}|{:?}",
-        p.species,
-        p.form().id(),
-        p.coat,
-        p.hair,
-        p.tails,
-        p.seal,
-        p.spell,
-        p.aura,
-        p.custom
+        "{}|{}|{}|{}|{}|{}|{}|{:?}",
+        p.species, p.coat, p.hair, p.tails, p.seal, p.spell, p.aura, p.custom
     )
+}
+
+/// What a pet's 眼神 chips are drawn from: its colours, in its 「造型」.
+fn gaze_key(p: &PetSave) -> String {
+    format!("{}|{}", colours_key(p), p.form().id())
 }
 
 /// The 眼神 row: 「跟物種一樣」 (its species' own) first, then the five;
@@ -822,24 +874,128 @@ fn gaze_rows(faces: &[Image]) -> ModelRc<GazeRow> {
     ModelRc::new(VecModel::from(rows))
 }
 
-/// Takes in the 眼神 chips drawn on another thread, if they have landed,
-/// and shows them if they are still the picked pet's.
-fn take_gaze_faces(ui: &SettingsWindow, st: &mut State) {
-    let Some((key, rx)) = &st.gaze_job else {
+/// A 「造型」's name in its row.
+fn form_label(form: Form) -> &'static str {
+    match form {
+        Form::Sheet => tr("原畫"),
+        Form::Chubby => tr("肉肉"),
+    }
+}
+
+/// How big a 「造型」 chip's pet is drawn (its picture is then cut to the
+/// pet, shown at most 80 × 68 in settings.slint; this is about twice
+/// that, sharp on a screen at 200%).
+const FORM_CHIP_SCALE: f32 = 1.1;
+
+/// The 「造型」 row for pet `p`, for a species with more than one: a chip
+/// for each, the pet itself in it, in its colours and 眼神; empty for
+/// the rest (the row hides). Pictures shown once drawn, as `show_gazes`.
+fn show_forms(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
+    let Some(species) = p.species() else {
         return;
     };
-    let Ok(faces) = rx.try_recv() else {
+    let forms = species.forms();
+    ui.set_form(p.form().id().into());
+    if forms.len() < 2 {
+        ui.set_forms(ModelRc::default());
         return;
-    };
-    let key = key.clone();
-    st.gaze_job = None;
-    let faces: Vec<Image> = faces
+    }
+    let key = form_key(p);
+    if let Some(pictures) = st.form_chips.get(&key) {
+        ui.set_forms(form_rows(forms, pictures));
+        return;
+    }
+    ui.set_forms(form_rows(forms, &[]));
+    let kinds = &st.kinds;
+    st.form_chips.draw(key, || {
+        let models: Vec<(Arc<Model>, usize)> = forms
+            .iter()
+            .map(|&f| {
+                let model = colors::painted(p, &kinds.get(species, f).model);
+                let coat = model.coat(&p.coat).unwrap_or(0);
+                (model, coat)
+            })
+            .collect();
+        let gaze = p.gaze();
+        move || {
+            let threads = chip_threads();
+            models
+                .iter()
+                .map(|(model, coat)| {
+                    let variant = Variant {
+                        coat: *coat,
+                        chonk: 0.33,
+                        scale: FORM_CHIP_SCALE,
+                        gaze,
+                    };
+                    let s = render_one(model, variant, KEYS[0], threads);
+                    let size = tiny_skia::IntSize::from_wh(s.width, s.height)?;
+                    trimmed(&tiny_skia::Pixmap::from_vec(s.rgba, size)?, 6)
+                })
+                .collect()
+        }
+    });
+}
+
+/// What a pet's 「造型」 chips are drawn from: its colours and its 眼神
+/// (its body drawn at the usual 0.33: the chips show the build, not how
+/// fat it is set, and a slider dragged would draw them over and over).
+fn form_key(p: &PetSave) -> String {
+    format!("{}|{}", colours_key(p), p.gaze().name())
+}
+
+/// The 「造型」 row: a chip for each of `forms`, `pictures` theirs in that
+/// order, or none yet.
+fn form_rows(forms: &[Form], pictures: &[Image]) -> ModelRc<FormRow> {
+    let rows: Vec<FormRow> = forms
         .iter()
-        .map(|pm| pm.as_ref().map(image).unwrap_or_default())
+        .enumerate()
+        .map(|(k, &f)| FormRow {
+            id: f.id().into(),
+            label: form_label(f).into(),
+            picture: pictures.get(k).cloned().unwrap_or_default(),
+        })
         .collect();
-    st.gaze_faces.insert(key.clone(), faces);
-    if st.pet().is_some_and(|p| gaze_key(p) == key) {
-        ui.set_gazes(gaze_rows(&st.gaze_faces[&key]));
+    ModelRc::new(VecModel::from(rows))
+}
+
+/// `pm` cut to what is drawn on it (alpha past a trace), with `margin`
+/// pixels round; none if nothing is.
+fn trimmed(pm: &tiny_skia::Pixmap, margin: u32) -> Option<tiny_skia::Pixmap> {
+    let (w, h) = (pm.width(), pm.height());
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for y in 0..h {
+        for x in 0..w {
+            if pm.pixel(x, y).is_some_and(|px| px.alpha() > 8) {
+                (x0, y0) = (x0.min(x), y0.min(y));
+                (x1, y1) = (x1.max(x + 1), y1.max(y + 1));
+            }
+        }
+    }
+    if x0 >= x1 {
+        return None;
+    }
+    let (x0, y0) = (x0.saturating_sub(margin), y0.saturating_sub(margin));
+    let (x1, y1) = ((x1 + margin).min(w), (y1 + margin).min(h));
+    let rect = tiny_skia::IntRect::from_xywh(x0 as i32, y0 as i32, x1 - x0, y1 - y0)?;
+    pm.clone_rect(rect)
+}
+
+/// Takes in chips drawn on another thread, if they have landed, and shows
+/// them if they are still the picked pet's.
+fn take_chips(ui: &SettingsWindow, st: &mut State) {
+    let pet = st.pet().cloned();
+    if let Some(key) = st.gaze_chips.take()
+        && pet.as_ref().is_some_and(|p| gaze_key(p) == key)
+    {
+        ui.set_gazes(gaze_rows(st.gaze_chips.get(&key).unwrap_or_default()));
+    }
+    if let Some(key) = st.form_chips.take()
+        && let Some(p) = pet.filter(|p| form_key(p) == key)
+        && let Some(species) = p.species()
+    {
+        let pictures = st.form_chips.get(&key).unwrap_or_default();
+        ui.set_forms(form_rows(species.forms(), pictures));
     }
 }
 
@@ -922,6 +1078,7 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     ui.set_coats(coat_rows(st.coats(species, p.form())));
     ui.set_coat(p.coat.clone().into());
     show_gazes(ui, st, &p);
+    show_forms(ui, st, &p);
     let human = has_human(species);
     ui.set_has_human(human);
     if human {
@@ -988,6 +1145,7 @@ fn make_preview(st: &mut State, p: &PetSave) {
         renderer.set_eager(true);
         st.preview = Some(Preview {
             pet: p.id,
+            form: p.form(),
             drawn: Instant::now(),
             renderer,
             anim: Animator::new(p.id, p.chonk, species.waddle())
@@ -1104,13 +1262,16 @@ fn edit(ui: &SettingsWindow, st: &mut State, f: impl FnOnce(&mut PetSave)) {
     let Some(p) = st.pet_mut() else {
         return;
     };
-    let form = p.form();
     f(p);
     p.sanitise();
     let p = p.clone();
     st.pet_dirty = true;
-    if p.form() != form {
-        // Another model: the preview made afresh in it.
+    if st
+        .preview
+        .as_ref()
+        .is_some_and(|pv| pv.pet == p.id && pv.form != p.form())
+    {
+        // Another 「造型」, another model: the preview made afresh in it.
         make_preview(st, &p);
     }
     if let Some(species) = p.species() {
@@ -1168,8 +1329,8 @@ fn setup(
         paint: Vec::new(),
         paint_open: None,
         pick: (0.0, 0.5),
-        gaze_faces: HashMap::new(),
-        gaze_job: None,
+        gaze_chips: Chips::default(),
+        form_chips: Chips::default(),
         preview: None,
     }));
 
@@ -1347,12 +1508,28 @@ fn setup(
         show_paint(&ui, st);
         if let Some(p) = st.pet().cloned() {
             show_gazes(&ui, st, &p);
+            show_forms(&ui, st, &p);
         }
     });
-    // Its 眼神, saved and shown at once.
+    // Its 眼神, saved and shown at once (its 「造型」 chips wear it).
     on!(on_gaze_picked, |ui, st, id: SharedString| {
         ui.set_gaze(id.clone());
         edit(&ui, st, |p| p.gaze = id.to_string());
+        if let Some(p) = st.pet().cloned() {
+            show_forms(&ui, st, &p);
+        }
+    });
+    // Its 「造型」, saved at once and the preview made in it (`edit`);
+    // its coat dots and 眼神 faces in that form's colours.
+    on!(on_form_picked, |ui, st, id: SharedString| {
+        ui.set_form(id.clone());
+        edit(&ui, st, |p| p.form = id.to_string());
+        let Some(p) = st.pet().cloned() else { return };
+        if let Some(species) = p.species() {
+            ui.set_coats(coat_rows(st.coats(species, p.form())));
+        }
+        show_paint(&ui, st);
+        show_gazes(&ui, st, &p);
     });
     // Her human form: kept in one form (she takes it at once), or free;
     // her hairdo and hair colour (seen in the preview if she is in it).
@@ -1641,7 +1818,7 @@ fn setup(
         preview_timer.start(TimerMode::Repeated, PREVIEW_TICK, move || {
             if let Some(ui) = weak.upgrade() {
                 let mut st = st.borrow_mut();
-                take_gaze_faces(&ui, &mut st);
+                take_chips(&ui, &mut st);
                 tick_preview(&ui, &mut st);
             }
         });
@@ -1938,6 +2115,32 @@ mod tests {
         }
     }
 
+    /// The 「造型」 row's words are there in Japanese and English.
+    #[test]
+    fn the_form_row_speaks_every_language() {
+        let words = ["造型", "原畫", "肉肉"];
+        for zh in words {
+            for lang in [Lang::En, Lang::Ja] {
+                assert_ne!(i18n::tr_in(lang, zh), zh, "{zh} in {lang:?}");
+            }
+        }
+        for f in Form::ALL {
+            assert!(!form_label(f).is_empty());
+        }
+    }
+
+    /// A picture is cut to what is drawn on it, a margin round.
+    #[test]
+    fn a_form_chip_is_cut_to_the_pet() {
+        let mut pm = tiny_skia::Pixmap::new(50, 40).unwrap();
+        let paint = tiny_skia::Paint::default();
+        let rect = tiny_skia::Rect::from_xywh(20.0, 10.0, 8.0, 5.0).unwrap();
+        pm.fill_rect(rect, &paint, tiny_skia::Transform::identity(), None);
+        let cut = trimmed(&pm, 2).unwrap();
+        assert_eq!((cut.width(), cut.height()), (12, 9));
+        assert!(trimmed(&tiny_skia::Pixmap::new(5, 5).unwrap(), 2).is_none());
+    }
+
     #[test]
     fn a_gaze_chip_has_round_corners() {
         let mut pm = tiny_skia::Pixmap::new(40, 40).unwrap();
@@ -2041,15 +2244,15 @@ mod tests {
         let took = start.elapsed();
         eprintln!("the fox's page took {took:?}");
         assert!(
-            st.borrow().gaze_job.is_some(),
+            st.borrow().gaze_chips.busy(),
             "her chips are being drawn elsewhere"
         );
         assert!(faces(&ui).iter().all(|w| *w == 0), "shown empty meanwhile");
         // They land.
         let until = Instant::now() + Duration::from_secs(60);
-        while st.borrow().gaze_job.is_some() && Instant::now() < until {
+        while st.borrow().gaze_chips.busy() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
-            take_gaze_faces(&ui, &mut st.borrow_mut());
+            take_chips(&ui, &mut st.borrow_mut());
         }
         let got = faces(&ui);
         assert_eq!(got.len(), 6);
@@ -2062,6 +2265,65 @@ mod tests {
         // And her name's double-click makes her 常駐, as anyone's.
         ui.invoke_pin_pet("2".into());
         assert!(st.borrow().pets.pets[1].pinned, "the fox 常駐");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A red panda's page has the 「造型」 row, 原畫 (its default) picked,
+    /// each chip a picture of it once drawn (on another thread); 肉肉
+    /// picked is saved at once and the preview made in it. A Shiba, with
+    /// one look, has no row.
+    #[test]
+    fn a_red_panda_picks_its_look_and_a_shiba_has_none() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-form-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut rng = fastrand::Rng::with_seed(6);
+        let mut pets = Pets::default();
+        for (i, (s, coat)) in [(Species::Shiba, "red"), (Species::RedPanda, "pale")]
+            .into_iter()
+            .enumerate()
+        {
+            pets.pets
+                .push(PetSave::adopt(i as u64 + 1, s, coat, &mut rng));
+        }
+        pets.next_id = 3;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let rows = |ui: &SettingsWindow| -> Vec<(String, u32)> {
+            let rows = ui.get_forms();
+            (0..slint::Model::row_count(&rows))
+                .map(|i| {
+                    let r = slint::Model::row_data(&rows, i).unwrap();
+                    (r.id.to_string(), r.picture.size().width)
+                })
+                .collect()
+        };
+        assert!(rows(&ui).is_empty(), "the Shiba has one look");
+        ui.invoke_select_pet("2".into());
+        assert_eq!(ui.get_form(), "sheet");
+        let ids: Vec<String> = rows(&ui).into_iter().map(|r| r.0).collect();
+        assert_eq!(ids, ["sheet", "chubby"]);
+        let until = Instant::now() + Duration::from_secs(120);
+        while st.borrow().form_chips.busy() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+            take_chips(&ui, &mut st.borrow_mut());
+        }
+        assert!(rows(&ui).iter().all(|r| r.1 > 0), "{:?}", rows(&ui));
+        assert_eq!(st.borrow().preview.as_ref().unwrap().form, Form::Sheet);
+        ui.invoke_form_picked("chubby".into());
+        {
+            let st = st.borrow();
+            assert_eq!(st.pets.pets[1].form, "chubby");
+            assert!(st.pet_dirty, "sent to the pets");
+            let pv = st.preview.as_ref().unwrap();
+            assert_eq!((pv.pet, pv.form), (2, Form::Chubby));
+        }
+        assert_eq!(ui.get_form(), "chubby");
+        // Its chips stay drawn: they do not depend on the form picked.
+        assert!(rows(&ui).iter().all(|r| r.1 > 0));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2437,6 +2699,8 @@ mod tests {
             // An eighth, resting in 寵物窩: one more than the desktop
             // holds, so 「一直待在桌面上」 shows.
             (Species::Shiba, "black"),
+            // A ninth, resting too: the red panda, for its 「造型」 row.
+            (Species::RedPanda, "maple"),
         ]
         .into_iter()
         .enumerate()
@@ -2447,7 +2711,7 @@ mod tests {
             p.on_desktop = i < 7;
             pets.pets.push(p);
         }
-        pets.next_id = 9;
+        pets.next_id = 10;
         store::save(&data.pets(), &pets).unwrap();
 
         let ui = SettingsWindow::new().unwrap();
@@ -2481,6 +2745,8 @@ mod tests {
             // The duckling's card down to its 眼神 row (dot eyes, its own
             // gaze 厭世).
             ("pets-gaze", 0, false),
+            // The red panda's card down to its 「造型」 row (原畫 picked).
+            ("pets-form", 0, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -2490,7 +2756,9 @@ mod tests {
                 ui.invoke_language_picked(pick);
             }
             let tall = name == "pets-fox" || name == "pets-gaze";
-            let (w, h) = if tall {
+            let (w, h) = if name == "pets-form" {
+                (w, 1320)
+            } else if tall {
                 (w, 1180)
             } else if name.ends_with("-narrow") {
                 (760, h)
@@ -2501,14 +2769,20 @@ mod tests {
             let pet = match name {
                 "pets-fox" => "7",
                 "pets-gaze" => "3",
+                "pets-form" => "9",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
-            // Its 眼神 chips, drawn on another thread, in the picture.
+            // Its 眼神 and 「造型」 chips, drawn on another thread, in the
+            // picture.
             let until = Instant::now() + Duration::from_secs(60);
-            while st.borrow().gaze_job.is_some() && Instant::now() < until {
+            let busy = || {
+                let st = st.borrow();
+                st.gaze_chips.busy() || st.form_chips.busy()
+            };
+            while busy() && Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(20));
-                take_gaze_faces(&ui, &mut st.borrow_mut());
+                take_chips(&ui, &mut st.borrow_mut());
             }
             ui.set_tab(tab);
             ui.set_adopting(adopting);
