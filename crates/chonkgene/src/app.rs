@@ -469,12 +469,8 @@ struct Ctx<'a> {
 /// too).
 fn line_sound(line: Line, species: Species) -> Sound {
     match line {
-        Line::Pat | Line::PatLove | Line::ChinScratch
-            if matches!(species, Species::Munchkin | Species::Fold) =>
-        {
-            Sound::Purr
-        }
-        Line::Hugged if matches!(species, Species::Munchkin | Species::Fold) => Sound::Purr,
+        Line::Pat | Line::PatLove | Line::ChinScratch if species.purrs() => Sound::Purr,
+        Line::Hugged if species.purrs() => Sound::Purr,
         Line::PatLove | Line::ChinScratch | Line::Hug | Line::Hugged => Sound::Greet,
         Line::BearHugged => Sound::Laugh,
         Line::Dislike => Sound::Grumpy,
@@ -3764,7 +3760,7 @@ impl Pet {
             self.fun
                 .effect(chonkgene_render::props::Fx::Hearts, ctx.world.now);
             let sound = match self.species {
-                Species::Munchkin | Species::Fold => Some(Sound::Purr),
+                s if s.purrs() => Some(Sound::Purr),
                 Species::Shiba | Species::Fox => Some(Sound::Pant),
                 _ => None,
             };
@@ -3794,7 +3790,7 @@ impl Pet {
         if self.anim.params().touch.scratch > 0.5 && t >= self.purr_at {
             self.purr_at = t + 2.6;
             let sound = match self.species {
-                Species::Munchkin | Species::Fold => Some(Sound::Purr),
+                s if s.purrs() => Some(Sound::Purr),
                 Species::Shiba | Species::Fox => Some(Sound::Pant),
                 _ => None,
             };
@@ -5189,6 +5185,19 @@ impl ApplicationHandler<UserEvent> for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every cat purrs when patted, its chin scratched or hugged (the sand
+    /// cat was left out until 2026-12-04); no one else does.
+    #[test]
+    fn every_cat_purrs_when_patted() {
+        for s in Species::ALL {
+            for line in [Line::Pat, Line::ChinScratch, Line::Hugged] {
+                let purr = line_sound(line, s) == Sound::Purr;
+                assert_eq!(purr, s.purrs(), "{s:?} {line:?}");
+            }
+        }
+        assert!(Species::SandCat.purrs());
+    }
 
     /// Thrown up, falling, gliding down or sliding on its belly, its window
     /// moves by itself and its frames keep up (Roger, 2026-11-26: the glide
