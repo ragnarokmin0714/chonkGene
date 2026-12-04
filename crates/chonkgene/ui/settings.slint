@@ -51,7 +51,8 @@ export struct SoundRow {
 
 // One of the fox's colour rows (髮色, 尾巴, 咒印, 法術, 護體魔力): its
 // dots (「跟毛色」 first, then each preset), what is picked ("custom" for
-// her own), and her own colour for the 「自訂」 dot, if one was made.
+// her own), her own colour for the 「自訂」 dot, if one was made, and the
+// colour picked now with its name (shown while the row is folded).
 export struct PaintRow {
     label: string,
     dots: [CoatRow],
@@ -59,6 +60,9 @@ export struct PaintRow {
     own: color,
     own-light: color,
     has-own: bool,
+    now-label: string,
+    now-main: color,
+    now-light: color,
 }
 
 export struct SpeciesRow {
@@ -730,10 +734,14 @@ component ColourPicker inherits Rectangle {
     }
 }
 
-/// One of the fox's colour rows: its name and 「恢復預設」 (when not on
-/// 「跟毛色」), its dots and 「自訂」, and the picker under it when open.
-component PaintRowView inherits VerticalLayout {
+/// One of the fox's colour rows, in a card (PLAN §8, Roger's thirty-third
+/// pass, item 4: they fold away). Folded, one line: its name, the colour
+/// picked (its name and a dot) and a ›; tapped, it opens to its dots and
+/// 「自訂」 (「恢復預設」 by its name when not on 「跟毛色」), the picker under
+/// them when 「自訂」 is being made; tapped again on its name, it folds.
+component PaintRowView inherits Rectangle {
     in property <PaintRow> paint;
+    in property <bool> unfolded;
     in property <bool> open;
     in property <[color]> swatches-a;
     in property <[color]> swatches-b;
@@ -742,56 +750,103 @@ component PaintRowView inherits VerticalLayout {
     in property <color> dark;
     in property <color> mid;
     in property <color> pale;
+    callback toggle();
     callback picked(string);
     callback own();
     callback reset();
     callback swatch(int);
     callback strip(float, float, bool);
-    spacing: 8px;
-    HorizontalLayout {
-        alignment: space-between;
-        Label { text: root.paint.label; }
-        if root.paint.picked != "": Text {
-            text: @tr("恢復預設");
-            color: Theme.accent;
-            font-size: 13px;
-            vertical-alignment: center;
-            TouchArea {
+    border-radius: 16px;
+    background: head-ta.has-hover && !root.unfolded ? Theme.hover : Theme.card;
+    border-width: 1.5px;
+    border-color: root.unfolded ? Theme.peach : Theme.line;
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 12px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 10px;
+        Rectangle {
+            height: 30px;
+            // Under the line, so 「恢復預設」 takes its own taps.
+            head-ta := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { root.reset(); }
+                clicked => { root.toggle(); }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Label { text: root.paint.label; }
+                Rectangle { horizontal-stretch: 1; }
+                if !root.unfolded: Text {
+                    text: root.paint.now-label;
+                    color: Theme.muted;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                if !root.unfolded: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 22px; height: 22px; border-radius: 11px;
+                        background: root.paint.now-main;
+                        border-width: 1px; border-color: #00000018;
+                        clip: true;
+                        Rectangle { y: 15px; height: 7px; background: root.paint.now-light; }
+                    }
+                }
+                if root.unfolded && root.paint.picked != "": Text {
+                    text: @tr("恢復預設");
+                    color: Theme.accent;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.reset(); }
+                    }
+                }
+                // A chevron: › folded, ⌄ open.
+                VerticalLayout {
+                    alignment: center;
+                    Path {
+                        width: 12px; height: 12px;
+                        viewbox-width: 12; viewbox-height: 12;
+                        stroke: Theme.muted;
+                        stroke-width: 1.8px;
+                        commands: root.unfolded ? "M 1 4 L 6 9 L 11 4" : "M 4 1 L 9 6 L 4 11";
+                    }
+                }
             }
         }
-    }
-    HorizontalLayout {
-        spacing: 10px;
-        alignment: start;
-        for c in root.paint.dots: ColourDot {
-            main: c.main;
-            light: c.light;
-            label: c.label;
-            picked: c.id == root.paint.picked;
-            clicked => { root.picked(c.id); }
+        if root.unfolded: HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            for c in root.paint.dots: ColourDot {
+                main: c.main;
+                light: c.light;
+                label: c.label;
+                picked: c.id == root.paint.picked;
+                clicked => { root.picked(c.id); }
+            }
+            ColourDot {
+                main: root.paint.own;
+                light: root.paint.own-light;
+                label: @tr("自訂");
+                picked: root.paint.picked == "custom";
+                rainbow: !root.paint.has-own;
+                clicked => { root.own(); }
+            }
         }
-        ColourDot {
-            main: root.paint.own;
-            light: root.paint.own-light;
-            label: @tr("自訂");
-            picked: root.paint.picked == "custom";
-            rainbow: !root.paint.has-own;
-            clicked => { root.own(); }
+        if root.unfolded && root.open: ColourPicker {
+            swatches-a: root.swatches-a;
+            swatches-b: root.swatches-b;
+            hue: root.hue;
+            light: root.light;
+            now: root.paint.own;
+            dark: root.dark;
+            mid: root.mid;
+            pale: root.pale;
+            swatch(k) => { root.swatch(k); }
+            strip(h, l, done) => { root.strip(h, l, done); }
         }
-    }
-    if root.open: ColourPicker {
-        swatches-a: root.swatches-a;
-        swatches-b: root.swatches-b;
-        hue: root.hue;
-        light: root.light;
-        now: root.paint.own;
-        dark: root.dark;
-        mid: root.mid;
-        pale: root.pale;
-        swatch(k) => { root.swatch(k); }
-        strip(h, l, done) => { root.strip(h, l, done); }
     }
 }
 
@@ -909,6 +964,9 @@ export component SettingsWindow inherits Window {
     // the one whose picker is open (-1: none), and the picker's state.
     in property <[PaintRow]> paint-rows;
     in property <int> paint-open: -1;
+    // The colour row opened to its dots (-1: all folded).
+    in property <int> paint-unfolded: -1;
+    callback paint-toggle(int);
     in property <[color]> swatches-a;
     in property <[color]> swatches-b;
     in property <float> pick-hue;
@@ -1460,6 +1518,7 @@ export component SettingsWindow inherits Window {
                             // seal, magic and her light while casting.
                             for r[i] in root.paint-rows: PaintRowView {
                                 paint: r;
+                                unfolded: root.paint-unfolded == i;
                                 open: root.paint-open == i;
                                 swatches-a: root.swatches-a;
                                 swatches-b: root.swatches-b;
@@ -1468,6 +1527,7 @@ export component SettingsWindow inherits Window {
                                 dark: root.pick-dark;
                                 mid: root.pick-mid;
                                 pale: root.pick-pale;
+                                toggle() => { root.paint-toggle(i); }
                                 picked(id) => { root.paint-picked(i, id); }
                                 own() => { root.paint-own(i); }
                                 reset() => { root.paint-reset(i); }

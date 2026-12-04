@@ -146,7 +146,11 @@ fn show_paint(ui: &SettingsWindow, st: &mut State) {
         return;
     };
     let rows = paint_rows(st, &p);
-    if st.paint_open.is_some_and(|r| !rows.contains(&r)) {
+    if st.paint_unfolded.is_some_and(|r| !rows.contains(&r)) {
+        st.paint_unfolded = None;
+    }
+    // The picker shows only inside the row opened.
+    if st.paint_open != st.paint_unfolded {
         st.paint_open = None;
     }
     let shown: Vec<PaintRow> = rows
@@ -171,17 +175,35 @@ fn show_paint(ui: &SettingsWindow, st: &mut State) {
             let picked = row.picked(&p);
             let known = picked == CUSTOM || dots.iter().any(|d| d.id.as_str() == picked);
             let own = row.own(&p).map(|c| row.worked_out(c));
+            let picked = if known { picked } else { "" };
+            // What it shows folded: the dot picked, or her own colour.
+            let (now_label, now_main, now_light) = match own.filter(|_| picked == CUSTOM) {
+                Some(c) => (tr("自訂").into(), color(c[0]), color(c[1])),
+                None => dots
+                    .iter()
+                    .find(|d| d.id.as_str() == picked)
+                    .map(|d| (d.label.clone(), d.main, d.light))
+                    .unwrap_or_default(),
+            };
             Some(PaintRow {
                 label: row_label(row).into(),
                 dots: ModelRc::new(VecModel::from(dots)),
-                picked: if known { picked } else { "" }.into(),
+                picked: picked.into(),
                 own: color(own.map_or([0; 4], |c| c[0])),
                 own_light: color(own.map_or([0; 4], |c| c[1])),
                 has_own: own.is_some(),
+                now_label,
+                now_main,
+                now_light,
             })
         })
         .collect();
     ui.set_paint_rows(ModelRc::new(VecModel::from(shown)));
+    let index = |r: Option<Row>| {
+        r.and_then(|r| rows.iter().position(|&x| x == r))
+            .map_or(-1, |i| i as i32)
+    };
+    ui.set_paint_unfolded(index(st.paint_unfolded));
     ui.set_paint_open(
         st.paint_open
             .and_then(|r| rows.iter().position(|&x| x == r))
@@ -460,9 +482,12 @@ struct State {
     /// (by name, coat, 常駐 and scale).
     face: chonkgene_render::text::Face,
     chips: HashMap<String, (Image, i32)>,
-    /// The fox's colour rows shown, in order; the one whose picker is
-    /// open; where the picker stands (hue, lightness, 0 … 1).
+    /// The fox's colour rows shown, in order; the one opened to its dots
+    /// (the rest folded, PLAN §8, Roger's thirty-third pass, item 4); the
+    /// one whose picker is open (always the one opened); where the picker
+    /// stands (hue, lightness, 0 … 1).
     paint: Vec<Row>,
+    paint_unfolded: Option<Row>,
     paint_open: Option<Row>,
     pick: (f32, f32),
     /// The 眼神 chips' faces (by `gaze_key`) and the 「造型」 chips'
@@ -1396,6 +1421,7 @@ fn setup(
         face: chonkgene_render::text::Face::ui(),
         chips: HashMap::new(),
         paint: Vec::new(),
+        paint_unfolded: None,
         paint_open: None,
         pick: (0.0, 0.5),
         gaze_chips: Chips::default(),
@@ -1492,6 +1518,9 @@ fn setup(
         }
         st.selected = id;
         ui.set_adopting(false);
+        // Another pet's page opens with its colour rows folded.
+        st.paint_unfolded = None;
+        st.paint_open = None;
         show_pet(&ui, st);
     });
     on!(on_start_adopting, |ui, st| {
@@ -1663,6 +1692,15 @@ fn setup(
         if let Some(p) = st.pet().cloned().filter(|p| p.human) {
             make_preview(st, &p);
         }
+    });
+    // A colour row tapped on its line: opened to its dots (the one open
+    // before folds, its picker closed), or folded if it was the one open.
+    on!(on_paint_toggle, |ui, st, i: i32| {
+        let Some(&row) = st.paint.get(i as usize) else {
+            return;
+        };
+        st.paint_unfolded = (st.paint_unfolded != Some(row)).then_some(row);
+        show_paint(&ui, st);
     });
     // Her colours: a dot picked (her own colour kept), 「恢復預設」, or
     // 「自訂」: her own colour picked and the picker opened under the row
@@ -2472,6 +2510,56 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The fox's colour rows open folded; a tap opens one (the one open
+    /// before folds, its picker closed), a second tap folds it; folded, a
+    /// row shows what is picked by name.
+    #[test]
+    fn the_foxs_colour_rows_fold_and_open_one_at_a_time() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-fold-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut pets = Pets::default();
+        let mut rng = fastrand::Rng::with_seed(9);
+        pets.pets
+            .push(PetSave::adopt(1, Species::Fox, "white", &mut rng));
+        pets.next_id = 2;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (_st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let row = |ui: &SettingsWindow, i: usize| {
+            slint::Model::row_data(&ui.get_paint_rows(), i).unwrap()
+        };
+        assert!(slint::Model::row_count(&ui.get_paint_rows()) >= 4);
+        assert_eq!(ui.get_paint_unfolded(), -1, "all folded at first");
+        assert_eq!(row(&ui, 0).now_label, tr("跟毛色"));
+        ui.invoke_paint_toggle(0);
+        assert_eq!(ui.get_paint_unfolded(), 0);
+        ui.invoke_paint_toggle(2);
+        assert_eq!(ui.get_paint_unfolded(), 2, "one open at a time");
+        ui.invoke_paint_own(2);
+        assert_eq!(ui.get_paint_open(), 2, "her own colour's picker");
+        assert_eq!(row(&ui, 2).now_label, tr("自訂"));
+        ui.invoke_paint_toggle(1);
+        assert_eq!(
+            (ui.get_paint_unfolded(), ui.get_paint_open()),
+            (1, -1),
+            "the picker went with its row"
+        );
+        let gold = row(&ui, 1).dots;
+        let gold = (0..slint::Model::row_count(&gold))
+            .map(|k| slint::Model::row_data(&gold, k).unwrap())
+            .find(|d| d.id == "gold")
+            .unwrap();
+        ui.invoke_paint_picked(1, "gold".into());
+        assert_eq!(row(&ui, 1).now_label, gold.label);
+        assert_eq!(ui.get_paint_unfolded(), 1, "still open after a pick");
+        ui.invoke_paint_toggle(1);
+        assert_eq!(ui.get_paint_unfolded(), -1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A red panda's page has the 「造型」 row, 原畫 (its default) picked,
     /// each chip a picture of it once drawn (on another thread); 肉肉
     /// picked is saved at once and the preview made in it. A Shiba, with
@@ -2951,6 +3039,9 @@ mod tests {
             ("pets-gaze", 0, false),
             // The red panda's card down to its 「造型」 row (原畫 picked).
             ("pets-form", 0, false),
+            // The fox's colour rows, one opened with its picker (her own
+            // colour being made); the rest folded.
+            ("pets-fox-open", 0, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -2962,6 +3053,8 @@ mod tests {
             let tall = name == "pets-fox" || name == "pets-gaze";
             let (w, h) = if name == "pets-form" {
                 (w, 1320)
+            } else if name == "pets-fox-open" {
+                (w, 1700)
             } else if tall {
                 (w, 1180)
             } else if name.ends_with("-narrow") {
@@ -2974,9 +3067,14 @@ mod tests {
                 "pets-fox" => "7",
                 "pets-gaze" => "3",
                 "pets-form" => "9",
+                "pets-fox-open" => "7",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
+            if name == "pets-fox-open" {
+                ui.invoke_paint_toggle(1);
+                ui.invoke_paint_own(1);
+            }
             // Its 眼神 and 「造型」 chips, drawn on another thread, in the
             // picture.
             let until = Instant::now() + Duration::from_secs(60);
