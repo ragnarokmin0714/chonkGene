@@ -517,6 +517,24 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
         // peeps a little lower and cut short, until a CC0 red panda is
         // found.
         RedPanda => Clip::ChickPeep,
+        // An emperor chick whistles for its parents (a two-note trill):
+        // the chick's peeps lower and drawn out, until a CC0 one is found.
+        Penguin => Clip::ChickPeep,
+        // A tit's 「啾哩哩」: the chick's peeps higher and quicker, until a
+        // CC0 one is found.
+        LongTail => Clip::ChickPeep,
+        // A guinea pig's wheek (「噗依噗依！」): the chick's peeps drawn out
+        // and rising, until a CC0 one is found.
+        GuineaPig => Clip::ChickPeep,
+        // A capybara's long contented 「嗯——」: the owl's hoot higher and
+        // softer, until a CC0 one is found.
+        Capybara => Clip::OwlHoot,
+        // A panda bleats (soft, goat-like, not a roar): the Fold's meow
+        // well down and drawn out, until a CC0 panda is found.
+        Panda => Clip::FoldMeow,
+        // A black bear's huff: the Shiba's bark well down and cut short,
+        // until a CC0 one is found.
+        BlackBear => Clip::ShibaBark,
     };
     let cat = matches!(species, Fold | Munchkin | SandCat);
     // The Munchkin's trill a little higher than the Fold's, the tiny sand
@@ -573,6 +591,57 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                         (0.88, 0.35, 0.75),
                     ][..n],
                     &[0.035, 0.05, 0.04],
+                )
+            }
+            // A thin trill: four quick high peeps, the last falling.
+            LongTail => row(
+                b,
+                call,
+                &[
+                    (1.38, 0.4, 0.9),
+                    (1.45, 0.38, 0.95),
+                    (1.42, 0.38, 0.9),
+                    (1.3, 0.45, 0.8),
+                ],
+                &[0.025, 0.03, 0.025],
+            ),
+            // Wheeks: three or four, each rising.
+            GuineaPig => {
+                let n = 3 + take as usize % 2;
+                row(
+                    b,
+                    call,
+                    &[
+                        (1.12, 0.9, 0.9),
+                        (1.2, 0.9, 1.0),
+                        (1.26, 0.85, 0.95),
+                        (1.3, 0.8, 0.85),
+                    ][..n],
+                    &[0.04, 0.05, 0.04],
+                )
+            }
+            // One long, low hum.
+            Capybara => row(b, call, &[(1.3, 1.2, 0.75)], &[]),
+            // A soft bleat, wavering: two, the second lower.
+            Panda => row(b, call, &[(0.72, 1.2, 0.8), (0.68, 1.3, 0.7)], &[0.08]),
+            // A huff or two, low and short.
+            BlackBear => {
+                let n = 1 + take as usize % 2;
+                row(
+                    b,
+                    call,
+                    &[(0.62, 0.6, 1.0), (0.58, 0.55, 0.85)][..n],
+                    &[0.09],
+                )
+            }
+            // A whistle going up, two notes or three.
+            Penguin => {
+                let n = 2 + take as usize % 2;
+                row(
+                    b,
+                    call,
+                    &[(0.76, 1.3, 1.0), (0.86, 1.15, 0.92), (0.8, 1.2, 0.85)][..n],
+                    &[0.05, 0.07],
                 )
             }
             Chick => {
@@ -660,6 +729,12 @@ fn kind_of(s: Species) -> (Kind, f32) {
         Species::Duck => (Kind::Quack, 1.0),
         Species::SandCat => (Kind::Bark, 1.6),
         Species::RedPanda => (Kind::Chirp, 0.85),
+        Species::Penguin => (Kind::Chirp, 0.78),
+        Species::LongTail => (Kind::Chirp, 1.4),
+        Species::GuineaPig => (Kind::Chirp, 1.2),
+        Species::Capybara => (Kind::Hoot, 1.3),
+        Species::Panda => (Kind::Meow, 0.72),
+        Species::BlackBear => (Kind::Bark, 0.62),
     }
 }
 

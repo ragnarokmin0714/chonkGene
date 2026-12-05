@@ -39,6 +39,13 @@ pub mod builtin {
             "fox" => include_str!("../../../assets/species/fox/quad.ron"),
             "sandcat" => include_str!("../../../assets/species/sandcat/quad.ron"),
             "redpanda" => include_str!("../../../assets/species/redpanda/quad.ron"),
+            "guineapig" => include_str!("../../../assets/species/guineapig/quad.ron"),
+            "capybara" => include_str!("../../../assets/species/capybara/quad.ron"),
+            "panda" => include_str!("../../../assets/species/panda/quad.ron"),
+            "blackbear" => include_str!("../../../assets/species/blackbear/quad.ron"),
+            // A bird drawn as the skinned mesh only.
+            "penguin" => include_str!("../../../assets/species/penguin/biped.ron"),
+            "longtail" => include_str!("../../../assets/species/longtail/biped.ron"),
             _ => return None,
         })
     }

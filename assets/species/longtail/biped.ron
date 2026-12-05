@@ -1,0 +1,123 @@
+// Long-tailed tit, the Hokkaido one (銀喉長尾山雀, シマエナガ), one-to-one
+// with Roger's concept sheet (PLAN §8, the thirty-fourth pass): a round
+// white puff, head and body one snowball, two small black bead eyes set
+// wide, a tiny black beak between them, a rust patch and black and white
+// bands on its wings, a long black tail edged in white, thin black legs.
+// Smaller than any pet so far (the sheet's ball measured at 143 px a
+// unit). The floor at y = -1.1, +z faces the camera. A bird: a bone for
+// each leg and wing, so the legs step in turn and the wings swing.
+(
+    species: "longtail",
+    slots: ["down", "shade", "wing", "rust", "dark", "tail", "edge", "eye", "beak", "foot", "blush", "brow"],
+    coats: [
+        // The sheet's: snow white, its wings marked.
+        (name: "snow", colors: {
+            "down": "#F6F8FC", "shade": "#DCE1EA", "wing": "#EEF1F6", "rust": "#C98B5E",
+            "dark": "#2A2A30", "tail": "#26262C", "edge": "#EEF1F6", "eye": "#141418",
+            "beak": "#1E1E23", "foot": "#2A2A30", "blush": "#FFB2BA", "brow": "#00000000",
+        }),
+        // A little warmer, as in the evening sun.
+        (name: "cream", colors: {
+            "down": "#FFF8EE", "shade": "#F0E4D4", "wing": "#F8EEE2", "rust": "#C98B5E",
+            "dark": "#2A2A30", "tail": "#26262C", "edge": "#F8EEE2", "eye": "#141418",
+            "beak": "#1E1E23", "foot": "#2A2A30", "blush": "#FFB2BA", "brow": "#00000000",
+        }),
+        // Its cousins further south: a black band over each eye.
+        (name: "brow", colors: {
+            "down": "#F6F8FC", "shade": "#DCE1EA", "wing": "#EEF1F6", "rust": "#C98B5E",
+            "dark": "#2A2A30", "tail": "#26262C", "edge": "#EEF1F6", "eye": "#141418",
+            "beak": "#1E1E23", "foot": "#2A2A30", "blush": "#FFB2BA", "brow": "#2E2E34",
+        }),
+    ],
+    pivots: {
+        "body": (0, -1.1, 0),
+        "head": (0, -0.25, 0.04),
+        "leg_l": (0.16, -0.92, 0.18),
+        "leg_r": (-0.16, -0.92, 0.18),
+        "wing_l": (0.5, -0.2, -0.05),
+        "wing_r": (-0.5, -0.2, -0.05),
+        "tail": (0, -0.62, -0.5),
+    },
+    // The body carries the head, the wings and the tail; the legs hang
+    // from the whole pet, so a planted foot stays on the floor as the body
+    // rolls.
+    parents: {
+        "head": "body",
+        "wing_l": "body",
+        "wing_r": "body",
+        "tail": "body",
+    },
+    // Soft spots that wobble: the round belly, the bottom, the chin.
+    jiggles: [
+        (name: "belly", parent: "body", at: (0, -0.5, 0.4), radius: 0.45, share: 0.85),
+        (name: "butt", parent: "body", at: (0, -0.5, -0.45), radius: 0.4, share: 0.8),
+        (name: "chin", parent: "head", at: (0, -0.12, 0.48), radius: 0.32, share: 0.8),
+    ],
+    parts: [
+        // One snowball: the body, the head melted into it.
+        (name: "body", bone: "body", shape: Ellipsoid((0.64, 0.56, 0.58)), at: (0, -0.48, 0),
+            color: "down", chonk: 0.6, zone: "bottom",
+            marks: [(at: (0, -0.45, 0.1), radii: (0.55, 0.25, 0.55), color: "shade", soft: 0.6, zone: Some("belly"))]),
+        (name: "head", bone: "head", shape: Ellipsoid((0.5, 0.42, 0.48)), at: (0, 0.1, 0.1),
+            blend: 0.35, color: "down", zone: "head",
+            marks: [
+                (at: (0.3, -0.12, 0.3), radii: (0.16, 0.13, 0.2), color: "down", soft: 0.4, zone: Some("cheek"), mirror: true),
+                // The southern cousins' brow bands (clear in the other
+                // coats, so nothing is drawn).
+                (at: (0.26, 0.08, 0.32), radii: (0.2, 0.05, 0.2), color: "brow", soft: 0.1, mirror: true),
+            ]),
+        (name: "wing_l", bone: "wing_l", shape: Ellipsoid((0.12, 0.3, 0.34)), at: (0.62, -0.42, -0.1),
+            rot: (0, 0, 14), blend: 0.08, color: "wing", chonk: 0.7, zone: "bottom",
+            marks: [
+                (at: (0.05, 0.17, -0.04), radii: (0.14, 0.09, 0.24), color: "rust", soft: 0.4),
+                (at: (0.06, -0.06, -0.14), radii: (0.14, 0.18, 0.06), color: "dark", soft: 0.15),
+                (at: (0.06, -0.1, -0.26), radii: (0.14, 0.16, 0.04), color: "dark", soft: 0.15),
+            ]),
+        (name: "wing_r", bone: "wing_r", shape: Ellipsoid((0.12, 0.3, 0.34)), at: (-0.62, -0.42, -0.1),
+            rot: (0, -0, -14), blend: 0.08, color: "wing", chonk: 0.7, zone: "bottom",
+            marks: [
+                (at: (-0.05, 0.17, -0.04), radii: (0.14, 0.09, 0.24), color: "rust", soft: 0.4),
+                (at: (-0.06, -0.06, -0.14), radii: (0.14, 0.18, 0.06), color: "dark", soft: 0.15),
+                (at: (-0.06, -0.1, -0.26), radii: (0.14, 0.16, 0.04), color: "dark", soft: 0.15),
+            ]),
+        // The long tail: two feathers side by side, black edged in white,
+        // held out behind and a little up.
+        (name: "tail_l", bone: "tail", shape: Ellipsoid((0.075, 0.024, 0.5)), at: (0.06, -0.58, -0.98),
+            rot: (-12, 4, 0), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (0.06, 0, 0.05), radii: (0.03, 0.05, 0.5), color: "edge", soft: 0.2)]),
+        (name: "tail_r", bone: "tail", shape: Ellipsoid((0.075, 0.024, 0.5)), at: (-0.06, -0.58, -0.98),
+            rot: (-12, -4, 0), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (-0.06, 0, 0.05), radii: (0.03, 0.05, 0.5), color: "edge", soft: 0.2)]),
+        (name: "tail_root", bone: "tail", shape: Ellipsoid((0.14, 0.08, 0.16)), at: (0, -0.6, -0.5),
+            rot: (-12, 0, 0), blend: 0.1, color: "down", zone: "bottom"),
+        // Thin black legs and toes, so the toes stay on as they step.
+        (name: "leg_l", bone: "leg_l", shape: Capsule(to: (0.0, -0.13, 0.03), r: 0.028), at: (0.16, -0.93, 0.18),
+            blend: 0.02, color: "foot", fuzz: 0.0, chonk: 0.4, zone: "paw"),
+        (name: "leg_r", bone: "leg_r", shape: Capsule(to: (0.0, -0.13, 0.03), r: 0.028), at: (-0.16, -0.93, 0.18),
+            blend: 0.02, color: "foot", fuzz: 0.0, chonk: 0.4, zone: "paw"),
+        (name: "toe_l", bone: "leg_l", shape: Ellipsoid((0.03, 0.025, 0.08)), at: (0.16, -1.07, 0.26),
+            blend: 0.02, color: "foot", fuzz: 0.0, chonk: 0.4, zone: "paw"),
+        (name: "toe_r", bone: "leg_r", shape: Ellipsoid((0.03, 0.025, 0.08)), at: (-0.16, -1.07, 0.26),
+            blend: 0.02, color: "foot", fuzz: 0.0, chonk: 0.4, zone: "paw"),
+        (name: "toe_out_l", bone: "leg_l", shape: Ellipsoid((0.03, 0.025, 0.07)), at: (0.24, -1.07, 0.23),
+            rot: (0, 30, 0), blend: 0.02, color: "foot", fuzz: 0.0, chonk: 0.4, zone: "paw"),
+        (name: "toe_out_r", bone: "leg_r", shape: Ellipsoid((0.03, 0.025, 0.07)), at: (-0.24, -1.07, 0.23),
+            rot: (0, -30, -0), blend: 0.02, color: "foot", fuzz: 0.0, chonk: 0.4, zone: "paw"),
+        (name: "toe_back_l", bone: "leg_l", shape: Ellipsoid((0.025, 0.022, 0.06)), at: (0.16, -1.07, 0.1),
+            blend: 0.02, color: "foot", fuzz: 0.0, chonk: 0.4, zone: "paw"),
+        (name: "toe_back_r", bone: "leg_r", shape: Ellipsoid((0.025, 0.022, 0.06)), at: (-0.16, -1.07, 0.1),
+            blend: 0.02, color: "foot", fuzz: 0.0, chonk: 0.4, zone: "paw"),
+        // A tiny beak between the eyes.
+        (name: "beak", bone: "head", shape: Cone(r1: 0.075, r2: 0.016, h: 0.13, flat: 1.2), at: (0, 0.05, 0.53),
+            rot: (96, 0, 0), blend: 0.02, color: "beak", gloss: 0.5, fuzz: 0.0, zone: "head"),
+    ],
+    // Quick little steps, the body hardly rolling, the head bobbing.
+    gait: (swing: 32, lift: 0.07, roll: 4, twist: 0, nod: 7, diagonal: false, neck: 0.4, tuck: 1.0),
+    face: (
+        on: "head",
+        nose: (0.04, -0.1, 0.5),
+        ink: "eye",
+        eye: (at: (0.36, 0.0), r: (0.1, 0.11)),
+        blush: (at: (0.56, -0.2), r: (0.12, 0.06), color: "blush"),
+    ),
+)

@@ -233,10 +233,16 @@ fn scene(id: &str) -> (f32, Script) {
         Species::Munchkin | Species::Fold | Species::SandCat | Species::RedPanda => {
             (Posture::Lie, None)
         }
-        Species::Duck => (Posture::Swim, None),
+        Species::Duck | Species::Penguin => (Posture::Swim, None),
         Species::Chick => (Posture::Free, Some(Act::Peck)),
         Species::Fox => (Posture::Free, Some(Act::Swish)),
-        Species::Owl => (Posture::Free, None),
+        Species::Owl | Species::LongTail => (Posture::Free, None),
+        // Lying in the sun, chewing; lying in its hot spring.
+        Species::GuineaPig => (Posture::Lie, Some(Act::Chew)),
+        Species::Capybara => (Posture::Lie, None),
+        // Flat out in the sun; off for a swim.
+        Species::Panda => (Posture::Lie, Some(Act::Chew)),
+        Species::BlackBear => (Posture::Free, None),
     };
     anim.posture = posture;
     anim.lively = std::env::var_os("NOLIVE").is_none();

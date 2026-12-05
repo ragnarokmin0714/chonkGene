@@ -752,7 +752,10 @@ impl MeshRenderer {
         self.walk.set_hug(params.hug);
         self.walk.breathe(params.breath);
         // A bird held on a spot it loves fluffs up, pleased.
-        let bird = matches!(self.model.species.as_str(), "owl" | "chick" | "duck");
+        let bird = matches!(
+            self.model.species.as_str(),
+            "owl" | "chick" | "duck" | "penguin" | "longtail"
+        );
         let fluffed = bird
             && params.touch.fond == Some(Fondness::Loves)
             && params.touch.held.is_some_and(|(.., secs)| secs > 0.5);

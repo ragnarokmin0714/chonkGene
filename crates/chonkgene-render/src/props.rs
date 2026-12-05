@@ -2648,6 +2648,14 @@ pub enum Build {
     Cat { short: bool },
     /// The chick, the duckling, the owl: kept upright, wings in.
     Bird,
+    /// A low loaf on short legs, no tail (PLAN §8 "New species"): the
+    /// guinea pig small, held in both hands cupped from below; the capybara
+    /// `big`, too heavy for that, held round its middle.
+    Rodent { big: bool },
+    /// Round and heavy on short legs, a stub of a tail (the giant panda,
+    /// the Formosan black bear; PLAN §8 "New species"): held round its
+    /// middle as the capybara, too heavy to lift by the armpits.
+    Bear,
 }
 
 impl Build {
@@ -2659,6 +2667,9 @@ impl Build {
             "munchkin" => Build::Cat { short: true },
             // Held as a cat is (a red panda is about the size of one).
             "fold" | "sandcat" | "redpanda" => Build::Cat { short: false },
+            "guineapig" => Build::Rodent { big: false },
+            "capybara" => Build::Rodent { big: true },
+            "panda" | "blackbear" => Build::Bear,
             _ => Build::Bird,
         }
     }
@@ -2668,8 +2679,12 @@ impl Build {
     /// cover it.
     pub fn chin_hand(self) -> f32 {
         match self {
-            Build::Bird => 0.75,
-            Build::Dog | Build::Fox | Build::Cat { .. } => 1.0,
+            Build::Bird | Build::Rodent { big: false } => 0.75,
+            Build::Dog
+            | Build::Fox
+            | Build::Cat { .. }
+            | Build::Rodent { big: true }
+            | Build::Bear => 1.0,
         }
     }
 }
@@ -2858,7 +2873,7 @@ pub fn hug_hands(
         ])
     };
     let hands = match (hold, build) {
-        (HugHold::Wrap, Build::Dog | Build::Fox) => {
+        (HugHold::Wrap, Build::Dog | Build::Fox | Build::Bear) => {
             // Under the chest, behind the front legs.
             let row = chest + 0.35 * (belly - chest);
             [back(row, 1.12, 0)?, back(row, 1.12, 1)?]
@@ -2866,6 +2881,18 @@ pub fn hug_hands(
         (HugHold::Wrap, Build::Cat { short }) => {
             let row = belly + if short { 0.12 * l } else { 0.0 };
             [back(row, 1.1, 0)?, back(row, 1.1, 1)?]
+        }
+        // Round its middle, low (its legs are nearly hidden).
+        (HugHold::Wrap, Build::Rodent { .. }) => {
+            let row = belly + 0.08 * l;
+            [back(row, 1.1, 0)?, back(row, 1.1, 1)?]
+        }
+        // The guinea pig in both hands cupped under it, as a bird.
+        (HugHold::Carry | HugHold::Cradle, Build::Rodent { big: false }) => cups_under(belly, 0.5)?,
+        // The capybara and the bears: hands round its middle, thumbs on
+        // its sides.
+        (HugHold::Carry, Build::Rodent { big: true } | Build::Bear) => {
+            [thumb(belly, -1.0, 0)?, thumb(belly, 1.0, 1)?]
         }
         // Over the folded wings, the fingers across the breast, not
         // crossing.
@@ -2880,7 +2907,10 @@ pub fn hug_hands(
         (HugHold::Carry | HugHold::Cradle, Build::Bird) => cups_under(belly, 0.42)?,
         // On its back: one hand under its head and shoulders, the other
         // under its bottom.
-        (HugHold::Cradle, Build::Dog | Build::Cat { .. }) => {
+        (
+            HugHold::Cradle,
+            Build::Dog | Build::Cat { .. } | Build::Rodent { big: true } | Build::Bear,
+        ) => {
             let (mid, half) = width(belly)?;
             let head = cup(mid + facing * 0.6 * half, facing, 0)?;
             let tail = cup(mid - facing * 0.6 * half, -facing, 1)?;
@@ -4028,6 +4058,9 @@ mod tests {
             Build::Cat { short: true },
             Build::Fox,
             Build::Bird,
+            Build::Rodent { big: false },
+            Build::Rodent { big: true },
+            Build::Bear,
         ] {
             let h = hold(build, HugHold::Cradle);
             assert_eq!(grips(&h), [Grip::Cup, Grip::Cup], "{build:?}");

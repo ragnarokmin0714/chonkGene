@@ -255,10 +255,18 @@ impl Species {
             Species::Fold | Species::SandCat => Move::SwatTurn,
             Species::RedPanda => Move::Rear,
             Species::Munchkin => Move::RollStuck,
-            Species::Chick => Move::PeckHop,
+            Species::Chick | Species::Penguin | Species::LongTail => Move::PeckHop,
             Species::Duck => Move::QuackFlee,
             Species::Owl => Move::PuffStare,
             Species::Fox => Move::TailSwat,
+            // Startled, it squeals and scurries off.
+            Species::GuineaPig => Move::QuackFlee,
+            // It sits through it, unmoved, and stares.
+            Species::Capybara => Move::PuffStare,
+            // Over it rolls, clumsily, and stays there (its tumbling).
+            Species::Panda => Move::RollStuck,
+            // Up on its hind legs at it, with a huff.
+            Species::BlackBear => Move::Rear,
         }
     }
 }

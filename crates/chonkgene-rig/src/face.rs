@@ -97,7 +97,8 @@ pub(crate) fn seal_marks(uv: P, aa: f32, eye: (f32, f32, f32, f32)) -> f32 {
             0.045,
         ));
         let cc = ((ex + 0.2 * rx) * side, ey - 1.3 * ry);
-        pale = pale.min((len(sub(uv, cc)) - 0.075).max(-(len(sub(uv, (cc.0, cc.1 + 0.03))) - 0.072)));
+        pale =
+            pale.min((len(sub(uv, cc)) - 0.075).max(-(len(sub(uv, (cc.0, cc.1 + 0.03))) - 0.072)));
     }
     ink(d, aa).max(0.75 * ink(pale, aa))
 }

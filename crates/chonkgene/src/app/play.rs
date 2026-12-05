@@ -1295,7 +1295,7 @@ impl Pet {
         // Flying (Roger's eighteenth pass): the fox on her fox-fire, the
         // four-legged ones under balloons or a bamboo-copter; birds flap.
         let flying = self.body.motion == Motion::Fly;
-        let bird = matches!(self.species, Species::Owl | Species::Chick | Species::Duck);
+        let bird = self.species.flies();
         let fire = self
             .fun
             .scene
@@ -2536,7 +2536,7 @@ fn smell_nip(ground: &Playground, p: &mut Pet, now: f64) {
 
 fn sniff_act(species: Species) -> Act {
     match species {
-        Species::Chick | Species::Duck | Species::Owl => Act::Peck,
+        s if s.bird() => Act::Peck,
         _ => Act::Sniff,
     }
 }
@@ -2812,7 +2812,7 @@ const BRANCH_HOP: f32 = 0.7;
 
 /// It climbs to a branch rather than flies (the red panda; the owl flies).
 fn climbs(species: Species) -> bool {
-    species != Species::Owl
+    !species.flies()
 }
 
 /// A scene under way, phase by phase.
@@ -3498,7 +3498,7 @@ fn water_fight(ground: &mut Playground, pets: &mut [Pet], ctx: &mut Ctx) {
     } else {
         let act = match p.species {
             Species::Fox => Act::Swish,
-            Species::Chick | Species::Duck | Species::Owl => Act::Flap,
+            s if s.bird() => Act::Flap,
             _ => Act::Dig,
         };
         p.try_gesture(act);
@@ -3775,7 +3775,17 @@ fn curiosity(species: Species, energy: f32) -> f32 {
         Species::Fox | Species::Shiba => 0.6,
         // Sleepy: it looks round when it is awake enough to.
         Species::RedPanda => 0.55,
-        Species::Chick | Species::Duck => 0.5,
+        Species::Chick | Species::Duck | Species::Penguin => 0.5,
+        // Nosy little thing.
+        Species::LongTail => 0.7,
+        // Wary: it notices, and freezes as often as it comes.
+        Species::GuineaPig => 0.6,
+        // It can hardly be bothered.
+        Species::Capybara => 0.3,
+        // Too lazy to look, mostly.
+        Species::Panda => 0.3,
+        // It stands up to look about at anything new.
+        Species::BlackBear => 0.65,
     };
     (base + 0.3 * (energy - 0.5)).clamp(0.2, 0.95)
 }

@@ -29,9 +29,43 @@ use crate::skin::{JIGGLE, JIGGLE_MOST, Tail, Travel, aim, drift, hold};
 pub(crate) use human::hands;
 
 /// How far a bird tips its body and head down for
-/// [`Act::Pick`](chonkgene_core::anim::Act::Pick), degrees.
+/// [`Act::Pick`](chonkgene_core::anim::Act::Pick), degrees: the body at
+/// least this far, further for a tall bird (see [`pick_tip`]).
 const PICK_BODY: f32 = 40.0;
 const PICK_HEAD: f32 = 42.0;
+/// Picking up, how high over the floor a bird's mouth comes (world units),
+/// how far under its beak the mouth is (in the head), and the most its
+/// body tips over for it, degrees (the penguin chick, tall, bends right
+/// over as onto its belly).
+const PICK_REACH: f32 = 0.08;
+const MOUTH_BELOW_BEAK: f32 = 0.12;
+const PICK_BODY_MOST: f32 = 80.0;
+
+/// How far a bird tips its body over to pick a thing up (see
+/// [`PICK_BODY`]): enough for its mouth, under its beak (or nose), to come
+/// down to [`PICK_REACH`] over the floor with its head bowed
+/// [`PICK_HEAD`], worked out on its skeleton.
+fn pick_tip(sk: &Skeleton, model: &Model, body: usize, head: usize) -> f32 {
+    let Some(beak) = ["beak", "bill", "nose"]
+        .iter()
+        .find_map(|n| model.part(n))
+        .map(|i| &model.parts[i])
+    else {
+        return PICK_BODY;
+    };
+    let mouth = beak.at - v3(0.0, MOUTH_BELOW_BEAK, 0.0);
+    let mut j = vec![Joint::default(); sk.names.len()];
+    j[head].rot.x = PICK_HEAD;
+    let mut tip = PICK_BODY;
+    while tip < PICK_BODY_MOST {
+        j[body].rot.x = tip;
+        if sk.pose(&j)[beak.bone].apply(mouth).y - FLOOR <= PICK_REACH {
+            break;
+        }
+        tip += 1.0;
+    }
+    tip
+}
 
 /// The pace the pet's window moves at, world units a second (60 px/s at
 /// 100%): a planted foot slides back at this speed.
@@ -271,7 +305,7 @@ impl Mover {
     /// needed: the fox's human form sitting on her heels, her skirt flared.
     pub fn lift(&self) -> f32 {
         match self {
-            Self::Quad(_) => 0.0,
+            Self::Quad(w) => w.lift(),
             Self::Biped(w) => w.floor_lift,
         }
     }
@@ -442,6 +476,8 @@ pub struct Waddle {
     tail: Option<usize>,
     body: usize,
     head: usize,
+    /// How far its body tips over to pick a thing up, degrees.
+    pick_body: f32,
     soft: [Option<usize>; 3],
     /// Leg swing (degrees), lift (world units), roll of the body (degrees),
     /// the head's nod (degrees), and steps a second at full pace.
@@ -564,6 +600,7 @@ impl Waddle {
             tail: sk.bone("tail"),
             body: need("body")?,
             head: need("head")?,
+            pick_body: pick_tip(sk, model, need("body")?, need("head")?),
             soft: [sk.bone("belly"), sk.bone("butt"), sk.bone("chin")],
             swing: g.swing,
             lift: g.lift,
@@ -1085,7 +1122,7 @@ impl Waddle {
                 // Beak down to the thing on the floor, held while it takes
                 // it, and back up.
                 Act::Pick => {
-                    j[self.body].rot.x += e * PICK_BODY;
+                    j[self.body].rot.x += e * self.pick_body;
                     j[self.head].rot.x += e * PICK_HEAD;
                 }
                 // Beak down at the floor, poking about.

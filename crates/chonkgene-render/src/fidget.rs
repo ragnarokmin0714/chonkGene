@@ -233,6 +233,37 @@ fn kit(species: &str) -> (Kit, Kit) {
             ],
             &[(TipFlick, 1), (Dream, 3)],
         ),
+        // The guinea pig (PLAN §8 "New species"): its head on one side,
+        // shifting its weight, a scratch, a lick of the nose; no tail to
+        // flick, and no nose-up sniff (it keeps its head low, chewing, see
+        // its habits). Dozing, its paws twitch.
+        "guineapig" => (
+            &[(HeadTilt, 3), (WeightShift, 3), (PawScratch, 3), (Lick, 3)],
+            &[(Dream, 3)],
+        ),
+        // The capybara: hardly anything, slowly (PLAN §8 "New species").
+        "capybara" => (
+            &[(Sniff, 2), (HeadTilt, 2), (WeightShift, 4), (Lick, 1)],
+            &[(Dream, 2)],
+        ),
+        // The giant panda: a lazy scratch, its weight shifted, its head on
+        // one side; no tail to flick. Dozing, it dreams.
+        "panda" => (
+            &[(WeightShift, 4), (PawScratch, 3), (HeadTilt, 2), (Lick, 2)],
+            &[(Dream, 3)],
+        ),
+        // The black bear: nose up into the air, looking about, licking a
+        // paw; no tail to flick.
+        "blackbear" => (
+            &[
+                (Sniff, 4),
+                (HeadTilt, 3),
+                (WeightShift, 3),
+                (PawLick, 3),
+                (PawScratch, 2),
+            ],
+            &[(Dream, 2)],
+        ),
         "munchkin" => (
             &[
                 (TipFlick, 4),
@@ -274,6 +305,32 @@ fn kit(species: &str) -> (Kit, Kit) {
                 (FootScratch, 3),
                 (Ruffle, 2),
                 (WingShift, 2),
+            ],
+            &[(Ruffle, 2), (WingShift, 1)],
+        ),
+        // The long-tailed tit: its head cocked this way and that, its wings
+        // fluttering, its long tail flicking, its feathers ruffled.
+        "longtail" => (
+            &[
+                (HeadTilt, 5),
+                (Flutter, 4),
+                (Waggle, 3),
+                (Ruffle, 3),
+                (WingShift, 2),
+                (HeadShake, 2),
+            ],
+            &[(Ruffle, 2), (WingShift, 1)],
+        ),
+        // The penguin chick: its down fluffed and shaken out, its flippers
+        // fluttering for balance and shifting, its head on one side.
+        "penguin" => (
+            &[
+                (Ruffle, 4),
+                (Flutter, 4),
+                (HeadTilt, 4),
+                (HeadShake, 3),
+                (WingShift, 3),
+                (FootScratch, 1),
             ],
             &[(Ruffle, 2), (WingShift, 1)],
         ),
@@ -703,7 +760,20 @@ mod tests {
     #[test]
     fn awake_one_fidget_follows_another_with_short_gaps() {
         for species in [
-            "shiba", "fold", "munchkin", "sandcat", "fox", "owl", "chick", "duck",
+            "shiba",
+            "fold",
+            "munchkin",
+            "sandcat",
+            "fox",
+            "owl",
+            "chick",
+            "duck",
+            "penguin",
+            "longtail",
+            "guineapig",
+            "capybara",
+            "panda",
+            "blackbear",
         ] {
             let mut f = Fidgets::new(species, 7);
             f.set_energy(0.0);
@@ -813,7 +883,21 @@ mod tests {
         }
         assert!(out.calm > 0.95 && out.lively > 0.95, "{out:?}");
         assert_eq!(out.tongue(), Some(Tongue::Pant));
-        for species in ["fold", "munchkin", "sandcat", "fox", "owl", "chick", "duck"] {
+        for species in [
+            "fold",
+            "munchkin",
+            "sandcat",
+            "fox",
+            "owl",
+            "chick",
+            "duck",
+            "penguin",
+            "longtail",
+            "guineapig",
+            "capybara",
+            "panda",
+            "blackbear",
+        ] {
             let mut f = Fidgets::new(species, 2);
             f.set_mood(true, true);
             for _ in 0..(3.0 / DT) as usize {

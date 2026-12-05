@@ -19,6 +19,24 @@ pub enum Species {
     /// The red panda (小貓熊, PLAN §8 "New species", planned 2026-12-03):
     /// a sleepy tree-dweller with a ringed tail, fierce over nothing.
     RedPanda,
+    /// The emperor penguin chick (帝王企鵝幼崽, PLAN §8 "New species"), in
+    /// its grey down: waddles, toboggans on its belly, topples over.
+    Penguin,
+    /// The long-tailed tit of Hokkaido (銀喉長尾山雀, PLAN §8 "New
+    /// species"): a tiny white puff on a long tail, up with the sun.
+    LongTail,
+    /// The guinea pig (天竺鼠, PLAN §8 "New species"): a round tricolour
+    /// loaf, startled into stillness, popcorning when happy.
+    GuineaPig,
+    /// The capybara (水豚, PLAN §8 "New species"): the calmest of all, a
+    /// yuzu on its head.
+    Capybara,
+    /// The giant panda (熊貓, PLAN §8 "New species"): lazy at heart, flat
+    /// on its back at the least excuse, up only for bamboo.
+    Panda,
+    /// The Formosan black bear (台灣黑熊, PLAN §8 "New species"): the white
+    /// V on its chest, up on its hind legs to look about.
+    BlackBear,
 }
 
 /// A look a pet can be built in (its 「造型」, PLAN §8, Roger on the cats,
@@ -77,6 +95,10 @@ pub enum Grumpiness {
     /// Rears up on its hind legs, paws up, to scare you (the red panda's
     /// threat pose, [`crate::anim::Act::Rear`]).
     Rear,
+    /// Freezes stock-still where it is, eyes wide (the guinea pig).
+    Freeze,
+    /// Does not mind at all: a look, and back to sleep (the capybara).
+    Unbothered,
 }
 
 /// What a light pat on the bottom gets (see [`Species::bottom_pat`]).
@@ -199,6 +221,20 @@ impl Species {
             // Cheeks and chin, yes; the belly is where it rears up; its
             // tail is its pride, hands off.
             Species::RedPanda => [Yes, Love, Love, No, No, Ok, No],
+            // Its round fluffy front is the best of it; flippers, no.
+            Species::Penguin => [Love, Yes, Yes, Love, No, Yes, Ok],
+            // Its cheeks and head; its long tail is its pride.
+            Species::LongTail => [Love, Yes, Love, Ok, No, Yes, No],
+            // Head and cheeks; picked up by its middle or its feet, no.
+            Species::GuineaPig => [Love, Yes, Love, No, No, Yes, Ok],
+            // It loves nearly everything, a good scratch most of all; only
+            // its feet it keeps to itself.
+            Species::Capybara => [Love, Love, Yes, Love, No, Love, Ok],
+            // Its round belly, flat on its back, is the best of it; its
+            // paws hold bamboo, hands off.
+            Species::Panda => [Love, Yes, Love, Love, No, Yes, Ok],
+            // Head and back; its chest is its pride, its paws its own.
+            Species::BlackBear => [Love, Love, Yes, Ok, No, Love, Ok],
         };
         row[match zone {
             Head => 0,
@@ -218,13 +254,19 @@ impl Species {
         match self {
             Species::Munchkin | Species::Fold | Species::SandCat => BottomPat::ButtUp,
             Species::Shiba => BottomPat::Kick,
-            Species::Chick => BottomPat::Hop,
+            Species::Chick | Species::Penguin | Species::LongTail => BottomPat::Hop,
             Species::Duck => BottomPat::HopAway,
             Species::Owl => BottomPat::LookRound,
             Species::Fox => BottomPat::Swat,
             // Patted from behind, it looks round over its shoulder and
             // stares, as the owl does.
             Species::RedPanda => BottomPat::LookRound,
+            // Startled: a hop forward.
+            Species::GuineaPig => BottomPat::Hop,
+            // A slow look round, unbothered.
+            Species::Capybara => BottomPat::LookRound,
+            // A slow look round over its shoulder, as the owl does.
+            Species::Panda | Species::BlackBear => BottomPat::LookRound,
         }
     }
 
@@ -236,12 +278,19 @@ impl Species {
             Species::Munchkin => ChinScratch::Knuckles,
             Species::Fold => ChinScratch::Topple,
             Species::Owl => ChinScratch::Round,
-            Species::Chick => ChinScratch::Puff,
+            Species::Chick | Species::Penguin | Species::LongTail => ChinScratch::Puff,
             Species::Duck => ChinScratch::Nibble,
             Species::Fox => ChinScratch::Hook,
             Species::SandCat => ChinScratch::Bliss,
             // The chin up, eyes half shut, the head following the finger.
             Species::RedPanda => ChinScratch::Knuckles,
+            Species::GuineaPig => ChinScratch::Knuckles,
+            // Scratched, a capybara slowly keels over in bliss.
+            Species::Capybara => ChinScratch::Topple,
+            // Over it goes, in a heap (its tumbling).
+            Species::Panda => ChinScratch::Topple,
+            // The chin up, the head following the finger.
+            Species::BlackBear => ChinScratch::Knuckles,
         }
     }
 
@@ -251,7 +300,7 @@ impl Species {
         (self == Species::Munchkin).then_some(3.0)
     }
 
-    pub const ALL: [Species; 9] = [
+    pub const ALL: [Species; 15] = [
         Species::Shiba,
         Species::Munchkin,
         Species::Fold,
@@ -261,6 +310,12 @@ impl Species {
         Species::Fox,
         Species::SandCat,
         Species::RedPanda,
+        Species::Penguin,
+        Species::LongTail,
+        Species::GuineaPig,
+        Species::Capybara,
+        Species::Panda,
+        Species::BlackBear,
     ];
 
     /// Stable id used in rigs, saves and line tables.
@@ -275,6 +330,12 @@ impl Species {
             Species::Fox => "fox",
             Species::SandCat => "sandcat",
             Species::RedPanda => "redpanda",
+            Species::Penguin => "penguin",
+            Species::LongTail => "longtail",
+            Species::GuineaPig => "guineapig",
+            Species::Capybara => "capybara",
+            Species::Panda => "panda",
+            Species::BlackBear => "blackbear",
         }
     }
 
@@ -313,7 +374,14 @@ impl Species {
             Species::RedPanda => 0.5,
             Species::Munchkin => 0.55,
             Species::Owl => 0.7,
-            Species::Chick | Species::Duck => 1.0,
+            Species::Chick | Species::Duck | Species::Penguin => 1.0,
+            // It hops along more than it waddles.
+            Species::LongTail => 0.6,
+            // Short legs under a round loaf: a scurry, a rocking amble.
+            Species::GuineaPig => 0.45,
+            Species::Capybara => 0.4,
+            // A heavy bear's amble.
+            Species::Panda | Species::BlackBear => 0.5,
         }
     }
 
@@ -324,12 +392,33 @@ impl Species {
     /// the Fold 睏睏, the owl's stare 厭世.
     pub fn gaze(self) -> &'static str {
         match self {
-            Species::Chick | Species::Munchkin | Species::SandCat | Species::RedPanda => "innocent",
+            Species::Chick
+            | Species::Munchkin
+            | Species::SandCat
+            | Species::RedPanda
+            | Species::Penguin
+            | Species::LongTail
+            | Species::GuineaPig
+            | Species::BlackBear => "innocent",
             Species::Duck | Species::Owl => "jaded",
             Species::Fox => "sly",
             Species::Shiba => "dopey",
-            Species::Fold => "sleepy",
+            Species::Fold | Species::Capybara | Species::Panda => "sleepy",
         }
+    }
+
+    /// A bird: it flaps, pecks, preens and glides down on its wings.
+    pub fn bird(self) -> bool {
+        matches!(
+            self,
+            Species::Owl | Species::Chick | Species::Duck | Species::Penguin | Species::LongTail
+        )
+    }
+
+    /// A bird that flies on its own wings (the penguin chick flaps its
+    /// flippers but goes up under balloons, as the four-legged ones do).
+    pub fn flies(self) -> bool {
+        self.bird() && self != Species::Penguin
     }
 
     /// It purrs when content (patted, its chin scratched, loved): the cats.
@@ -354,7 +443,14 @@ impl Species {
             Species::Fox => 0.9,
             Species::RedPanda => 0.6,
             Species::Shiba => 0.8,
-            Species::Chick | Species::Duck => 0.5,
+            Species::Chick | Species::Duck | Species::Penguin => 0.5,
+            Species::LongTail => 0.7,
+            Species::GuineaPig => 0.4,
+            // It watches it go by.
+            Species::Capybara => 0.1,
+            // Too much trouble.
+            Species::Panda => 0.2,
+            Species::BlackBear => 0.6,
             Species::Owl => 0.0,
         }
     }
@@ -365,8 +461,18 @@ impl Species {
     pub fn plays_like(self) -> Play {
         match self {
             Species::Munchkin | Species::Fold | Species::SandCat => Play::Stalk,
-            Species::Shiba | Species::Fox | Species::RedPanda => Play::Pounce,
-            Species::Chick | Species::Duck | Species::Owl => Play::Peck,
+            Species::Shiba
+            | Species::Fox
+            | Species::RedPanda
+            | Species::GuineaPig
+            | Species::Capybara
+            | Species::Panda
+            | Species::BlackBear => Play::Pounce,
+            Species::Chick
+            | Species::Duck
+            | Species::Owl
+            | Species::Penguin
+            | Species::LongTail => Play::Peck,
         }
     }
 
@@ -464,6 +570,76 @@ impl Species {
                 (Act::Flap, 10),
                 (Act::Shake, 10),
             ],
+            // The penguin chick preens its down and shakes it out (tufts
+            // come loose), flaps its flippers, waves one at you.
+            Species::Penguin => &[
+                (Act::LookLeft, 12),
+                (Act::LookRight, 12),
+                (Act::Stretch, 8),
+                (Act::Yawn, 8),
+                (Act::Wave, 8),
+                (Act::Preen, 18),
+                (Act::Flap, 16),
+                (Act::Peck, 6),
+                (Act::Shake, 12),
+            ],
+            // The tit never keeps still: glancing about, pecking, flapping.
+            Species::LongTail => &[
+                (Act::LookLeft, 16),
+                (Act::LookRight, 16),
+                (Act::Stretch, 6),
+                (Act::Yawn, 4),
+                (Act::Wave, 6),
+                (Act::Peck, 18),
+                (Act::Preen, 14),
+                (Act::Flap, 14),
+                (Act::Shake, 8),
+            ],
+            // The guinea pig never stops chewing, sniffs and glances about
+            // (it startles easily), washes its face with its paws.
+            Species::GuineaPig => &[
+                (Act::LookLeft, 14),
+                (Act::LookRight, 14),
+                (Act::Stretch, 6),
+                (Act::Yawn, 6),
+                (Act::Chew, 26),
+                (Act::Sniff, 14),
+                (Act::Groom, 14),
+                (Act::Shake, 6),
+            ],
+            // The capybara chews slowly, yawns, and does very little.
+            Species::Capybara => &[
+                (Act::LookLeft, 8),
+                (Act::LookRight, 8),
+                (Act::Stretch, 8),
+                (Act::Yawn, 18),
+                (Act::Chew, 28),
+                (Act::Sniff, 8),
+                (Act::Shake, 4),
+            ],
+            // The panda chews (bamboo), yawns and stretches: lazy at heart.
+            Species::Panda => &[
+                (Act::LookLeft, 8),
+                (Act::LookRight, 8),
+                (Act::Stretch, 14),
+                (Act::Yawn, 22),
+                (Act::Chew, 26),
+                (Act::Scratch, 8),
+                (Act::Shake, 4),
+            ],
+            // The black bear sniffs the air and looks about, scratches,
+            // digs and licks its paws.
+            Species::BlackBear => &[
+                (Act::LookLeft, 14),
+                (Act::LookRight, 14),
+                (Act::Stretch, 8),
+                (Act::Yawn, 8),
+                (Act::Sniff, 18),
+                (Act::Scratch, 12),
+                (Act::Dig, 10),
+                (Act::Groom, 10),
+                (Act::Shake, 8),
+            ],
         }
     }
 
@@ -535,6 +711,32 @@ impl Species {
                 (Act::LookLeft, 10),
                 (Act::LookRight, 10),
             ],
+            // Pleased, it flaps its flippers hard and bounces on its feet.
+            Species::Penguin => &[
+                (Act::Flap, 32),
+                (Act::Bounce, 22),
+                (Act::Wiggle, 20),
+                (Act::Spin, 8),
+            ],
+            Species::LongTail => &[
+                (Act::Bounce, 32),
+                (Act::Flap, 26),
+                (Act::Wiggle, 18),
+                (Act::Spin, 8),
+            ],
+            // Pleased, it popcorns: straight up, twisting.
+            Species::GuineaPig => &[(Act::Bounce, 36), (Act::Spin, 18), (Act::Wiggle, 16)],
+            // Pleased, a slow contented wiggle and a long stretch.
+            Species::Capybara => &[(Act::Wiggle, 30), (Act::Stretch, 20), (Act::Bounce, 6)],
+            // Pleased, it rolls about (a wiggle) and stretches, now and
+            // then a heavy bounce.
+            Species::Panda => &[(Act::Wiggle, 30), (Act::Stretch, 22), (Act::Bounce, 10)],
+            Species::BlackBear => &[
+                (Act::Wiggle, 26),
+                (Act::Bounce, 22),
+                (Act::Wave, 16),
+                (Act::Spin, 8),
+            ],
         }
     }
 
@@ -550,6 +752,12 @@ impl Species {
             Species::Fox => tr("九尾狐"),
             Species::SandCat => tr("沙漠貓"),
             Species::RedPanda => tr("小貓熊"),
+            Species::Penguin => tr("企鵝寶寶"),
+            Species::LongTail => tr("銀喉長尾山雀"),
+            Species::GuineaPig => tr("天竺鼠"),
+            Species::Capybara => tr("水豚"),
+            Species::Panda => tr("熊貓"),
+            Species::BlackBear => tr("台灣黑熊"),
         }
     }
 
@@ -572,6 +780,12 @@ impl Species {
             Species::Fox => mark("藻藻"),
             Species::SandCat => mark("沙琪瑪"),
             Species::RedPanda => mark("楓糖"),
+            Species::Penguin => mark("芝麻"),
+            Species::LongTail => mark("大福"),
+            Species::GuineaPig => mark("布丁"),
+            Species::Capybara => mark("柚子"),
+            Species::Panda => mark("竹筍"),
+            Species::BlackBear => mark("黑糖"),
         }
     }
 
@@ -607,6 +821,18 @@ impl Species {
             Species::SandCat => mark("大個子"),
             // You are its tree.
             Species::RedPanda => mark("大樹"),
+            // You are its grown-up: a big penguin, to a chick.
+            Species::Penguin => mark("大企鵝"),
+            // Always cold, always snuggling up: you keep it warm.
+            Species::LongTail => mark("暖暖包"),
+            // You are where the vegetables come from.
+            Species::GuineaPig => mark("蔬菜大人"),
+            // Its friend in the hot spring.
+            Species::Capybara => mark("湯友"),
+            // You are the one who brings the bamboo.
+            Species::Panda => mark("飼育員"),
+            // Its friend on the mountain trails.
+            Species::BlackBear => mark("山友"),
         }
     }
 
@@ -624,6 +850,18 @@ impl Species {
             Species::SandCat => (0.2, 0.2, 0.8),
             // Middling, and lazy (it sleeps much of the day).
             Species::RedPanda => (0.5, 0.5, 0.3),
+            // Middling, very patient (it waits in the cold), middling.
+            Species::Penguin => (0.5, 0.8, 0.5),
+            // Middling, short-fused, full of beans.
+            Species::LongTail => (0.5, 0.2, 0.9),
+            // Middling, startles easily, middling.
+            Species::GuineaPig => (0.5, 0.2, 0.5),
+            // Not ticklish, the most patient of all, lazy.
+            Species::Capybara => (0.2, 1.0, 0.2),
+            // Very ticklish, very patient, the laziest of all.
+            Species::Panda => (0.8, 0.8, 0.1),
+            // Middling, middling, full of beans.
+            Species::BlackBear => (0.5, 0.5, 0.8),
         };
         Personality {
             ticklish,
@@ -636,7 +874,8 @@ impl Species {
     pub fn sleep_hours(self) -> (f32, f32) {
         match self {
             Species::Owl => (9.0, 16.0),
-            Species::Chick => (21.0, 5.5),
+            // Early to bed, up with the sun.
+            Species::Chick | Species::LongTail => (21.0, 5.5),
             // A fox spirit keeps late hours.
             Species::Fox => (1.0, 9.0),
             // Desert cats hunt by night and sleep the hot day away.
@@ -655,7 +894,16 @@ impl Species {
             Species::Fold | Species::SandCat => Grumpiness::Swat,
             // Its threat pose (PLAN §8, the red panda's build, step 2).
             Species::RedPanda => Grumpiness::Rear,
-            Species::Owl | Species::Chick => Grumpiness::PuffUp,
+            Species::Owl | Species::Chick | Species::Penguin | Species::LongTail => {
+                Grumpiness::PuffUp
+            }
+            Species::GuineaPig => Grumpiness::Freeze,
+            // Woken, it rolls over and is asleep again (PLAN §8: the roll
+            // itself comes with its tumbling).
+            Species::Capybara | Species::Panda => Grumpiness::Unbothered,
+            // Up on its hind legs with a huff, the red panda's pose at a
+            // bear's size.
+            Species::BlackBear => Grumpiness::Rear,
             Species::Duck | Species::Fox => Grumpiness::Spin,
         }
     }
@@ -664,7 +912,12 @@ impl Species {
     pub fn sleeps_after_grumpiness(self) -> bool {
         matches!(
             self,
-            Species::Fold | Species::Owl | Species::Duck | Species::SandCat
+            Species::Fold
+                | Species::Owl
+                | Species::Duck
+                | Species::SandCat
+                | Species::Capybara
+                | Species::Panda
         )
     }
 
@@ -679,6 +932,16 @@ impl Species {
         const DUCK: [Snack; 1] = [liked(mark("豌豆"))];
         const FOX: [Snack; 1] = [liked(mark("豆皮壽司"))];
         const SANDCAT: [Snack; 1] = [liked(mark("小魚乾"))];
+        const PENGUIN: [Snack; 1] = [liked(mark("磷蝦"))];
+        // Hokkaido's tits lick the sweet sap frozen in icicles on maples.
+        const LONGTAIL: [Snack; 1] = [liked(mark("樹液冰柱"))];
+        // Rich in the vitamin C it cannot make: its favourite.
+        const GUINEA_PIG: [Snack; 1] = [liked(mark("甜椒"))];
+        // The zoos' summer treat.
+        const CAPYBARA: [Snack; 1] = [liked(mark("西瓜"))];
+        // The only thing that gets it up.
+        const PANDA: [Snack; 1] = [liked(mark("竹子"))];
+        const BLACK_BEAR: [Snack; 1] = [liked(mark("蜂蜜"))];
         const RED_PANDA: [Snack; 3] = [
             Snack {
                 name: mark("竹葉"),
@@ -699,6 +962,12 @@ impl Species {
             Species::Fox => &FOX,
             Species::SandCat => &SANDCAT,
             Species::RedPanda => &RED_PANDA,
+            Species::Penguin => &PENGUIN,
+            Species::LongTail => &LONGTAIL,
+            Species::GuineaPig => &GUINEA_PIG,
+            Species::Capybara => &CAPYBARA,
+            Species::Panda => &PANDA,
+            Species::BlackBear => &BLACK_BEAR,
         }
     }
 
@@ -762,6 +1031,26 @@ mod tests {
             let forms = s.forms();
             assert!(!forms.is_empty(), "{s:?}");
             assert_eq!(s.form(""), forms[0], "{s:?}");
+        }
+    }
+
+    /// The penguin chick is a bird (it pecks, preens, flaps, never digs)
+    /// that does not fly: it goes up under balloons as the four-legged
+    /// ones do (PLAN §8 "New species").
+    #[test]
+    fn the_penguin_chick_is_a_bird_that_does_not_fly() {
+        assert!(Species::Penguin.bird());
+        assert!(!Species::Penguin.flies());
+        for s in [Species::Owl, Species::Chick, Species::Duck] {
+            assert!(s.bird() && s.flies(), "{s:?}");
+        }
+        for s in [
+            Species::Shiba,
+            Species::Fox,
+            Species::SandCat,
+            Species::RedPanda,
+        ] {
+            assert!(!s.bird() && !s.flies(), "{s:?}");
         }
     }
 

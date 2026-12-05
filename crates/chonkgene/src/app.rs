@@ -65,9 +65,16 @@ const DISLIKE_SECS: f32 = 0.35;
 /// The belly trap lasts this long, seconds.
 const TRAP_SECS: f32 = 1.8;
 /// Running, a pet goes this many times its walking pace; a run ends in a
-/// belly slide this often (Roger's eighteenth pass: 奔跑, 滑行).
+/// belly slide this often (Roger's eighteenth pass: 奔跑, 滑行), the
+/// penguin chick's nearly always (tobogganing is how it goes fast, PLAN §8
+/// "New species").
 const RUN_PACE: f32 = 2.6;
-const SLIDE_CHANCE: f32 = 0.5;
+fn slide_chance(species: Species) -> f32 {
+    match species {
+        Species::Penguin => 0.9,
+        _ => 0.5,
+    }
+}
 
 /// How likely a pet setting off is to fly somewhere instead: the birds
 /// most, the fox on her magic, the rest (balloons, bamboo-copters) now and
@@ -78,7 +85,7 @@ fn fly_chance(species: Species) -> f32 {
     }
     match species {
         Species::Owl => 0.08,
-        Species::Chick | Species::Duck => 0.05,
+        s if s.flies() => 0.05,
         Species::Fox => 0.05,
         _ => 0.025,
     }
@@ -106,7 +113,7 @@ const DUCK_HURRY: f32 = 1.9;
 /// like a flying squirrel) half the time.
 fn glide_chance(species: Species) -> f32 {
     match species {
-        Species::Owl | Species::Chick | Species::Duck => 0.9,
+        s if s.flies() => 0.9,
         Species::Fox => 0.8,
         _ => 0.5,
     }
@@ -3964,6 +3971,12 @@ impl Pet {
                     let down = ctx.world.now + f64::from(chonkgene_core::anim::REAR_SECS) + 0.5;
                     self.switch_at = self.switch_at.max(down);
                 }
+                // Stock-still where it is, as long as the act lasts.
+                Grumpiness::Freeze => {
+                    self.body.motion = Motion::Idle;
+                    self.body.speed = 0.0;
+                    self.switch_at = self.switch_at.max(ctx.world.now + ACT_SECS);
+                }
                 _ => {}
             }
         }
@@ -4177,7 +4190,7 @@ impl Pet {
                         diag!("{}: runs", self.save.name);
                     }
                 } else if self.body.pace >= RUN_PACE - 0.1
-                    && (move_test() || self.rng.f32() < SLIDE_CHANCE)
+                    && (move_test() || self.rng.f32() < slide_chance(self.species))
                 {
                     // At the end of a run, a belly slide (滑行).
                     let speed = chonkgene_core::motion::WALK_SPEED * self.body.pace * 1.2;
@@ -4190,8 +4203,7 @@ impl Pet {
                     self.body.motion = Motion::Idle;
                     self.dash_until = 0.0;
                     // Stopping on the sand, a four-legged one may dig in it.
-                    let digs =
-                        !matches!(self.species, Species::Owl | Species::Chick | Species::Duck);
+                    let digs = !self.species.bird();
                     if self.fun.on_sand && digs && self.rng.f32() < 0.3 {
                         self.anim.walking = false;
                         self.anim.gesture(Act::Dig);
@@ -4233,7 +4245,11 @@ impl Pet {
                             self.body.facing = -self.body.facing;
                         }
                     }
-                    Grumpiness::Swat | Grumpiness::PuffUp | Grumpiness::Rear => {}
+                    Grumpiness::Swat
+                    | Grumpiness::PuffUp
+                    | Grumpiness::Rear
+                    | Grumpiness::Freeze
+                    | Grumpiness::Unbothered => {}
                 }
             }
         }

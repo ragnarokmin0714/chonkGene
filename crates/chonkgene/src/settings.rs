@@ -59,6 +59,24 @@ fn coat_label(species: Species, coat: &str) -> &'static str {
         (Species::RedPanda, "maple") => return tr("楓紅"),
         (Species::RedPanda, "chestnut") => return tr("栗褐"),
         (Species::RedPanda, "pale") => return tr("淡金"),
+        (Species::Penguin, "grey") => return tr("灰毛球"),
+        (Species::Penguin, "pale") => return tr("淺灰"),
+        (Species::Penguin, "smoky") => return tr("煙灰"),
+        (Species::LongTail, "snow") => return tr("雪白"),
+        (Species::LongTail, "cream") => return tr("奶油"),
+        (Species::LongTail, "brow") => return tr("黑眉"),
+        (Species::GuineaPig, "tricolor") => return tr("三色"),
+        (Species::GuineaPig, "caramel") => return tr("焦糖"),
+        (Species::GuineaPig, "dutch") => return tr("黑白"),
+        (Species::Capybara, "brown") => return tr("原色"),
+        (Species::Capybara, "sand") => return tr("淺棕"),
+        (Species::Capybara, "cocoa") => return tr("可可"),
+        (Species::Panda, "classic") => return tr("黑白"),
+        (Species::Panda, "brown") => return tr("棕白"),
+        (Species::Panda, "cream") => return tr("奶油"),
+        (Species::BlackBear, "black") => return tr("黑色"),
+        (Species::BlackBear, "cocoa") => return tr("可可"),
+        (Species::BlackBear, "grey") => return tr("暖灰"),
         _ => {}
     }
     match coat {
@@ -262,6 +280,12 @@ fn blurb(s: Species) -> &'static str {
         Species::Fox => tr("愛惡作劇的小狐仙，坐下會開屏。"),
         Species::SandCat => tr("看起來很兇，其實超小。"),
         Species::RedPanda => tr("愛睡覺，生氣會站起來舉手嚇你。"),
+        Species::Penguin => tr("搖搖擺擺走路，趴下就滑出去。"),
+        Species::LongTail => tr("圓滾滾的雪糰子，愛擠成一排。"),
+        Species::GuineaPig => tr("一嚇就定格，開心會原地跳。"),
+        Species::Capybara => tr("什麼都不在意，頭上頂柚子。"),
+        Species::Panda => tr("超懶，動不動就躺平喊累。"),
+        Species::BlackBear => tr("胸前有月牙，會站起來張望。"),
     }
 }
 
@@ -276,6 +300,12 @@ fn tint(s: Species) -> Color {
         Species::Fox => (0xFF, 0xEC, 0xF0),
         Species::SandCat => (0xFB, 0xEF, 0xD9),
         Species::RedPanda => (0xFF, 0xE9, 0xDC),
+        Species::Penguin => (0xE4, 0xEC, 0xF6),
+        Species::LongTail => (0xEE, 0xF2, 0xF8),
+        Species::GuineaPig => (0xFF, 0xEE, 0xDE),
+        Species::Capybara => (0xF3, 0xE8, 0xDA),
+        Species::Panda => (0xF0, 0xF1, 0xEE),
+        Species::BlackBear => (0xEE, 0xE8, 0xE4),
     };
     Color::from_rgb_u8(r, g, b)
 }
@@ -345,6 +375,42 @@ fn body_line(s: Species, chonk: f32) -> &'static str {
             tr("剛剛好，尾巴最蓬。"),
             tr("是尾巴蓬！不是胖！"),
             tr("楓糖麻糬……呼……"),
+        ],
+        Species::Penguin => [
+            tr("輕輕的，滑得好遠！"),
+            tr("剛剛好，毛毛的～"),
+            tr("是絨毛！冬天要穿的！"),
+            tr("企鵝麻糬……站不起來了……"),
+        ],
+        Species::LongTail => [
+            tr("輕飄飄，風一吹就飛走～"),
+            tr("剛剛好，圓滾滾～"),
+            tr("是羽毛！冬天會膨起來！"),
+            tr("雪球麻糬……飛不動了……"),
+        ],
+        Species::GuineaPig => [
+            tr("輕輕的，跳好高！"),
+            tr("剛剛好，圓圓的～"),
+            tr("是毛蓬！不是胖！"),
+            tr("布丁麻糬……滾不動了……"),
+        ],
+        Species::Capybara => [
+            tr("輕輕的……也好。"),
+            tr("剛剛好……嗯——"),
+            tr("胖……也沒關係啦。"),
+            tr("水豚麻糬……泡湯去……"),
+        ],
+        Species::Panda => [
+            tr("輕輕的……還是想躺。"),
+            tr("剛剛好……躺平剛好。"),
+            tr("是圓！熊貓本來就圓！"),
+            tr("熊貓麻糬……躺平了……"),
+        ],
+        Species::BlackBear => [
+            tr("輕輕的，爬樹剛好！"),
+            tr("剛剛好，很壯喔！"),
+            tr("秋天要多吃嘛！"),
+            tr("黑糖麻糬……呼……嚕……"),
         ],
     };
     lines[stop]

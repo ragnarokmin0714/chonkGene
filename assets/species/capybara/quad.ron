@@ -1,0 +1,133 @@
+// Capybara (水豚) on all fours, for the skinned mesh (PLAN §8 "New
+// species"), after Roger's concept sheet (the thirty-fourth pass: every
+// animal on it 「一比一還原」): a long low barrel of brown fur on short
+// legs, no tail to speak of; a big, square head with a blunt muzzle, the
+// nostrils up on its front, small sleepy eyes set high, small round ears
+// at the top; a yuzu sitting on its head, two leaves on the stem. The
+// biggest pet so far. The body lies along z (+z is forward), each leg has
+// its own bone.
+(
+    species: "capybara",
+    // Long, and the yuzu on top: more room than the usual picture
+    // (4.5 x 3.3).
+    canvas: Some((5.4, 3.9)),
+    slots: ["fur", "light", "dark", "ear", "eye", "ink", "nose", "foot", "blush", "yuzu", "leaf"],
+    coats: [
+        // 原色, the sheet's: warm brown, darker over the back.
+        (name: "brown", colors: {
+            "fur": "#A87A50", "light": "#C29770", "dark": "#80583A", "ear": "#6E4A32",
+            "eye": "#2A1C16", "ink": "#24170F", "nose": "#5A3D2C", "foot": "#6A4A34",
+            "blush": "#FF9AA6", "yuzu": "#F58A1F", "leaf": "#4E9A3A",
+        }),
+        // 奶茶: paler, sandy.
+        (name: "sand", colors: {
+            "fur": "#C49A6C", "light": "#DABB95", "dark": "#9E7550", "ear": "#86603F",
+            "eye": "#2A1C16", "ink": "#24170F", "nose": "#6A4A36", "foot": "#7C5A3E",
+            "blush": "#FF9AA6", "yuzu": "#F58A1F", "leaf": "#4E9A3A",
+        }),
+        // 可可: a deep chocolate brown.
+        (name: "cocoa", colors: {
+            "fur": "#7E5638", "light": "#9A7050", "dark": "#5E3F28", "ear": "#4E3322",
+            "eye": "#1E140F", "ink": "#1A110C", "nose": "#3E2A1E", "foot": "#4E3626",
+            "blush": "#FF9AA6", "yuzu": "#F58A1F", "leaf": "#4E9A3A",
+        }),
+    ],
+    pivots: {
+        "body": (0, -0.4, 0.25),
+        "hips": (0, -0.4, -0.3),
+        "ear_l": (0.36, 0.5, 1.12),
+        "ear_r": (-0.36, 0.5, 1.12),
+        "head": (0, -0.12, 1.0),
+        "leg_fl": (0.42, -0.74, 0.75),
+        "leg_fr": (-0.42, -0.74, 0.75),
+        "leg_bl": (0.45, -0.74, -0.88),
+        "leg_br": (-0.45, -0.74, -0.88),
+    },
+    parents: {
+        "head": "body",
+        "ear_l": "head",
+        "ear_r": "head",
+        "hips": "body",
+        "leg_fl": "body",
+        "leg_fr": "body",
+        "leg_bl": "hips",
+        "leg_br": "hips",
+    },
+    jiggles: [
+        (name: "belly", parent: "body", at: (0, -0.72, -0.2), radius: 0.8, share: 0.85),
+        (name: "butt", parent: "hips", at: (0, -0.3, -1.42), radius: 0.6, share: 0.8),
+        (name: "chin", parent: "head", at: (0, -0.32, 1.95), radius: 0.4, share: 0.8),
+    ],
+    parts: [
+        // The barrel: the chest and the rump, darker along the back.
+        (name: "chest", bone: "body", shape: Ellipsoid((0.78, 0.66, 0.95)), at: (0, -0.32, 0.25),
+            color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [(at: (0, 0.55, -0.2), radii: (0.5, 0.25, 1.0), color: "dark", soft: 0.6)]),
+        (name: "rump", bone: "hips", shape: Ellipsoid((0.82, 0.72, 0.9)), at: (0, -0.28, -0.62),
+            blend: 0.45, color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [
+                (at: (0, 0.6, 0.1), radii: (0.5, 0.25, 0.9), color: "dark", soft: 0.6),
+                (at: (0, -0.55, 0.2), radii: (0.6, 0.25, 0.7), color: "light", soft: 0.5, zone: Some("belly")),
+            ]),
+        (name: "belly", bone: "body", shape: Ellipsoid((0.66, 0.28, 1.2)), at: (0, -0.74, -0.2),
+            blend: 0.35, color: "light", chonk: 1.0, zone: "belly"),
+        // The big square head: the crown, and the long blunt muzzle in
+        // front of it, the nostrils up on its front.
+        (name: "head", bone: "head", shape: Ellipsoid((0.5, 0.48, 0.58)), at: (0, 0.1, 1.32),
+            blend: 0.3, color: "fur", zone: "head",
+            marks: [(at: (0.4, -0.15, 0.1), radii: (0.2, 0.24, 0.35), color: "fur", soft: 0.4, zone: Some("cheek"), mirror: true)]),
+        (name: "muzzle", bone: "head", shape: Ellipsoid((0.44, 0.42, 0.48)), at: (0, -0.04, 1.92),
+            blend: 0.3, color: "fur", zone: "head",
+            marks: [(at: (0, 0.12, 0.42), radii: (0.3, 0.2, 0.12), color: "nose", soft: 0.5)]),
+        // The dark nose pad on the front of the muzzle, the nostrils on it.
+        (name: "nose", bone: "head", shape: Ellipsoid((0.2, 0.1, 0.05)), at: (0, 0.13, 2.36),
+            blend: 0.05, color: "nose", fuzz: 0.1, zone: "head"),
+        (name: "nostril_l", bone: "head", shape: Ellipsoid((0.05, 0.03, 0.03)), at: (0.13, 0.15, 2.4),
+            rot: (0, 0, 25), blend: 0.02, color: "ink", fuzz: 0.0, zone: "head"),
+        (name: "nostril_r", bone: "head", shape: Ellipsoid((0.05, 0.03, 0.03)), at: (-0.13, 0.15, 2.4),
+            rot: (0, 0, -25), blend: 0.02, color: "ink", fuzz: 0.0, zone: "head"),
+        // Small round ears at the top of the head.
+        (name: "ear_l", bone: "ear_l", shape: Ellipsoid((0.14, 0.15, 0.07)), at: (0.38, 0.6, 1.1),
+            rot: (-10, 0, -20), blend: 0.05, color: "fur", zone: "head",
+            marks: [(at: (0, 0, 0.04), radii: (0.08, 0.09, 0.04), color: "ear", soft: 0.4)]),
+        (name: "ear_r", bone: "ear_r", shape: Ellipsoid((0.14, 0.15, 0.07)), at: (-0.38, 0.6, 1.1),
+            rot: (-10, 0, 20), blend: 0.05, color: "fur", zone: "head",
+            marks: [(at: (0, 0, 0.04), radii: (0.08, 0.09, 0.04), color: "ear", soft: 0.4)]),
+        // The yuzu on its head, its stem and two leaves.
+        (name: "yuzu", bone: "head", shape: Ellipsoid((0.21, 0.18, 0.21)), at: (0, 0.74, 1.32),
+            blend: 0.02, color: "yuzu", gloss: 0.5, fuzz: 0.0, zone: "head"),
+        (name: "stem", bone: "head", shape: Capsule(to: (0, 0.06, 0), r: 0.018), at: (0, 0.91, 1.32),
+            blend: 0.01, color: "leaf", fuzz: 0.0, zone: "head"),
+        (name: "leaf_l", bone: "head", shape: Ellipsoid((0.1, 0.018, 0.05)), at: (0.09, 0.97, 1.33),
+            rot: (0, 20, 18), blend: 0.01, color: "leaf", gloss: 0.4, fuzz: 0.0, zone: "head"),
+        (name: "leaf_r", bone: "head", shape: Ellipsoid((0.1, 0.018, 0.05)), at: (-0.09, 0.97, 1.31),
+            rot: (0, -30, -14), blend: 0.01, color: "leaf", gloss: 0.4, fuzz: 0.0, zone: "head"),
+        // Short dark legs, the toes spread.
+        (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.22, 0.03), r: 0.14), at: (0.42, -0.74, 0.75),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_fr", bone: "leg_fr", shape: Capsule(to: (0, -0.22, 0.03), r: 0.14), at: (-0.42, -0.74, 0.75),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.22, 0.03), r: 0.15), at: (0.45, -0.74, -0.88),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_br", bone: "leg_br", shape: Capsule(to: (0, -0.22, 0.03), r: 0.15), at: (-0.45, -0.74, -0.88),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "paw_fl", bone: "leg_fl", shape: Ellipsoid((0.15, 0.06, 0.19)), at: (0.42, -1.04, 0.82),
+            blend: 0.06, color: "foot", fuzz: 0.2, chonk: 0.3, zone: "paw"),
+        (name: "paw_fr", bone: "leg_fr", shape: Ellipsoid((0.15, 0.06, 0.19)), at: (-0.42, -1.04, 0.82),
+            blend: 0.06, color: "foot", fuzz: 0.2, chonk: 0.3, zone: "paw"),
+        (name: "paw_bl", bone: "leg_bl", shape: Ellipsoid((0.16, 0.06, 0.2)), at: (0.45, -1.04, -0.8),
+            blend: 0.06, color: "foot", fuzz: 0.2, chonk: 0.3, zone: "paw"),
+        (name: "paw_br", bone: "leg_br", shape: Ellipsoid((0.16, 0.06, 0.2)), at: (-0.45, -1.04, -0.8),
+            blend: 0.06, color: "foot", fuzz: 0.2, chonk: 0.3, zone: "paw"),
+    ],
+    face: (
+        on: "head",
+        mouth_on: Some("muzzle"),
+        nose: (0.14, -0.22, 0.9),
+        ink: "ink",
+        // Small eyes set high, half shut: 睏睏.
+        eye: (at: (0.5, 0.62), r: (0.15, 0.13), iris: Some(("eye", 0.7))),
+        blush: (at: (0.7, -0.15), r: (0.12, 0.06), color: "blush"),
+        whiskers: true,
+    ),
+)

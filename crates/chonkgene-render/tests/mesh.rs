@@ -26,6 +26,15 @@ fn quads() -> &'static [&'static str] {
     })
 }
 
+/// The low loaves on short legs (PLAN §8 "New species": the guinea pig,
+/// the capybara): their whole body near the floor casts the shadow.
+const LOAVES: [&str; 2] = ["guineapig", "capybara"];
+
+/// The four-legged ones with no tail to swish, sway or touch: the loaves,
+/// and the bears with a stub that is part of the rump (the giant panda,
+/// the Formosan black bear).
+const TAILLESS: [&str; 4] = ["guineapig", "capybara", "panda", "blackbear"];
+
 /// The species a model's name is of (`redpanda-sheet`: the red panda).
 fn species_of(name: &str) -> &str {
     name.strip_suffix("-sheet").unwrap_or(name)
@@ -304,7 +313,12 @@ fn every_mesh_pet_fits_the_shader_and_has_a_walk_and_a_shadow() {
         );
         let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
         let (across, along) = mesh.shadow;
-        if quads().contains(id) {
+        if LOAVES.contains(id) {
+            // A loaf: its whole body is near the floor, so the shadow lies
+            // under all of it, longer than the paws alone.
+            assert!((0.6..1.1).contains(&across), "{id}: shadow across {across}");
+            assert!((1.2..2.2).contains(&along), "{id}: shadow along {along}");
+        } else if quads().contains(id) {
             // The shadow covers the four paws (x ±0.3, z 0.5 and −0.6 from
             // the middle) but stays under the pet.
             assert!((0.4..1.0).contains(&across), "{id}: shadow across {across}");
@@ -361,6 +375,10 @@ fn sweep(path: &[V3]) -> f32 {
 fn tails_swish_like_a_whip_standing_or_walking() {
     for &id in quads() {
         let (_, sk) = quad(id).unwrap();
+        if TAILLESS.contains(&id) {
+            assert!(sk.tails().is_empty(), "{id} has a tail");
+            continue;
+        }
         assert!(!sk.tails().is_empty(), "{id} has no tail");
         for walking in [false, true] {
             // Past the first second, once the walk has got going.
@@ -414,7 +432,7 @@ fn nine_tails_ripple_rather_than_sway_as_one() {
 
 #[test]
 fn a_tail_sways_like_seaweed_with_the_wave_running_root_to_tip() {
-    for &id in quads() {
+    for &id in quads().iter().filter(|id| !TAILLESS.contains(id)) {
         let (_, sk) = quad(id).unwrap();
         let chain = sk.tails()[0].clone();
         assert!(chain.len() >= 3, "{id}: a tail of {} segments", chain.len());
@@ -1468,7 +1486,11 @@ fn every_mesh_pet_has_a_chin_and_a_tail_to_touch() {
         // The owl's flat face has hardly any chin to speak of.
         let least = if *id == "owl" { 1 } else { 100 };
         assert!(chin >= least, "{id}: {chin} chin vertices");
-        assert!(tail >= 100, "{id}: {tail} tail vertices");
+        if TAILLESS.contains(id) {
+            assert_eq!(tail, 0, "{id}: {tail} tail vertices");
+        } else {
+            assert!(tail >= 100, "{id}: {tail} tail vertices");
+        }
     }
 }
 
@@ -2406,7 +2428,8 @@ fn every_species_fidgets_its_own_way() {
         }
         let want: &[Tongue] = match species_of(id) {
             "shiba" => &[Tongue::Pant],
-            "munchkin" | "fold" | "fox" | "sandcat" | "redpanda" => &[Tongue::Blep],
+            "munchkin" | "fold" | "fox" | "sandcat" | "redpanda" | "guineapig" | "capybara"
+            | "panda" | "blackbear" => &[Tongue::Blep],
             _ => &[],
         };
         assert_eq!(tongues, want, "{id}");
@@ -3548,18 +3571,40 @@ fn dozing_sitting_up_she_slumps_and_her_tails_wrap_her_lap() {
         sk.pose(j)[head].apply(sk.pivots[head] + v3(0.0, 0.6, 0.0))
     };
     let (h0, h1) = (crown(&awake), crown(&asleep));
-    assert!(h1.z - h0.z > 0.25, "her head only {:.2} forward", h1.z - h0.z);
-    assert!((h1.x - h0.x).abs() > 0.15, "her head only {:.2} aside", h1.x - h0.x);
+    assert!(
+        h1.z - h0.z > 0.25,
+        "her head only {:.2} forward",
+        h1.z - h0.z
+    );
+    assert!(
+        (h1.x - h0.x).abs() > 0.15,
+        "her head only {:.2} aside",
+        h1.x - h0.x
+    );
     let hip = at(&asleep, hips);
     let fan = tips.iter().map(|&t| at(&awake, t).y).sum::<f32>() / tips.len() as f32;
     let mut wrapped = 0.0;
     for &t in &tips {
         let p = at(&asleep, t);
-        assert!(p.z > hip.z, "{} behind her ({:.2} < {:.2})", sk.names[t], p.z, hip.z);
-        assert!(p.y > FLOOR + 0.02, "{} under the floor ({:.2})", sk.names[t], p.y);
+        assert!(
+            p.z > hip.z,
+            "{} behind her ({:.2} < {:.2})",
+            sk.names[t],
+            p.z,
+            hip.z
+        );
+        assert!(
+            p.y > FLOOR + 0.02,
+            "{} under the floor ({:.2})",
+            sk.names[t],
+            p.y
+        );
         wrapped += p.y / tips.len() as f32;
     }
-    assert!(wrapped < fan - 0.2, "tips at {wrapped:.2} asleep, {fan:.2} awake");
+    assert!(
+        wrapped < fan - 0.2,
+        "tips at {wrapped:.2} asleep, {fan:.2} awake"
+    );
 }
 
 /// Roger, 2026-11-27: sitting on her heels, the fox's skirt was cut off at

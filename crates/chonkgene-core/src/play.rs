@@ -301,8 +301,14 @@ impl Species {
         match self {
             Species::Shiba | Species::Fox => Fetch::Retrieve,
             Species::Munchkin | Species::Fold | Species::SandCat | Species::RedPanda => Fetch::Bat,
-            Species::Chick | Species::Duck => Fetch::Chase,
-            Species::Owl => Fetch::Watch,
+            Species::Chick
+            | Species::Duck
+            | Species::Penguin
+            | Species::LongTail
+            | Species::GuineaPig
+            | Species::BlackBear => Fetch::Chase,
+            // Too much trouble: it watches it go.
+            Species::Owl | Species::Capybara | Species::Panda => Fetch::Watch,
         }
     }
 }
@@ -717,6 +723,19 @@ impl Species {
             // Out along the owl's branch, draped over it (PLAN §8; it
             // climbs, the owl flies).
             Species::RedPanda => &[Scene::Perch],
+            // Penguins swim: the pond is its own as much as the
+            // duckling's.
+            Species::Penguin => &[Scene::Pond],
+            // Up on a branch, as the owl (it flies there too).
+            Species::LongTail => &[Scene::Perch],
+            // Stretched out in a patch of sun, as the cats.
+            Species::GuineaPig => &[Scene::Sunbeam],
+            // Its hot spring: the pond, eyes half shut.
+            Species::Capybara => &[Scene::Pond],
+            // Flat on its back in a patch of sun.
+            Species::Panda => &[Scene::Sunbeam],
+            // In the water, swatting at it as if after a fish.
+            Species::BlackBear => &[Scene::Pond],
         }
     }
 

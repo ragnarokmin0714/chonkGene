@@ -68,14 +68,25 @@ impl Affine {
 }
 
 /// Four-legged models for the spike, by species id.
-pub const QUAD_SPECIES: [&str; 6] = ["shiba", "fox", "munchkin", "fold", "sandcat", "redpanda"];
+pub const QUAD_SPECIES: [&str; 10] = [
+    "shiba",
+    "fox",
+    "munchkin",
+    "fold",
+    "sandcat",
+    "redpanda",
+    "guineapig",
+    "capybara",
+    "panda",
+    "blackbear",
+];
 
 /// How far a sand cat's ears flatten when it is cross or shy, degrees: out
 /// to the side (on top of their set, already wide) and back.
 pub const EARS_FLAT: (f32, f32) = (38.0, 8.0);
 
 /// Two-legged (bird) models for the skinned mesh, by species id.
-pub const BIPED_SPECIES: [&str; 3] = ["chick", "duck", "owl"];
+pub const BIPED_SPECIES: [&str; 5] = ["chick", "duck", "owl", "penguin", "longtail"];
 
 /// A skinned-mesh model of any species that has one, in its usual
 /// (chubby) look: four-legged ([`quad`]) or a bird ([`biped`]).
@@ -89,12 +100,15 @@ pub fn mesh_form(id: &str, form: Form) -> Result<(Model, Skeleton), String> {
     quad_form(id, form).or_else(|_| biped(id))
 }
 
-/// A bird's model (`chick`, `duck`, `owl`) and its skeleton.
+/// A bird's model (`chick`, `duck`, `owl`, `penguin`, `longtail`) and its
+/// skeleton.
 pub fn biped(id: &str) -> Result<(Model, Skeleton), String> {
     let src = match id {
         "chick" => include_str!("../../../assets/species/chick/biped.ron"),
         "duck" => include_str!("../../../assets/species/duck/biped.ron"),
         "owl" => include_str!("../../../assets/species/owl/biped.ron"),
+        "penguin" => include_str!("../../../assets/species/penguin/biped.ron"),
+        "longtail" => include_str!("../../../assets/species/longtail/biped.ron"),
         _ => return Err(format!("no two-legged model {id:?}")),
     };
     let model = Model::parse(src, builtin::POSES).map_err(|e| e.to_string())?;
@@ -168,6 +182,10 @@ pub fn quad(id: &str) -> Result<(Model, Skeleton), String> {
         "fold" => include_str!("../../../assets/species/fold/quad.ron"),
         "sandcat" => include_str!("../../../assets/species/sandcat/quad.ron"),
         "redpanda" => include_str!("../../../assets/species/redpanda/quad.ron"),
+        "guineapig" => include_str!("../../../assets/species/guineapig/quad.ron"),
+        "capybara" => include_str!("../../../assets/species/capybara/quad.ron"),
+        "panda" => include_str!("../../../assets/species/panda/quad.ron"),
+        "blackbear" => include_str!("../../../assets/species/blackbear/quad.ron"),
         _ => return Err(format!("no four-legged model {id:?}")),
     };
     let model = Model::parse(src, builtin::POSES).map_err(|e| e.to_string())?;
@@ -390,6 +408,16 @@ impl SleepPose {
             // Curled up, its tail round its face; now and then chin down on
             // its paws.
             "redpanda" => [1, 5, 1, 0, 0],
+            // A loaf with its chin down, now and then flopped on its side
+            // (a guinea pig at ease), seldom curled.
+            "guineapig" => [3, 1, 2, 0, 0],
+            // Chin down, or flat out on its side.
+            "capybara" => [3, 0, 3, 0, 0],
+            // Flat on its back, paws in the air, the panda's commonest;
+            // now and then on its side.
+            "panda" => [1, 0, 2, 4, 0],
+            // Chin down, curled, or on its side.
+            "blackbear" => [3, 2, 2, 1, 0],
             _ => [1, 0, 0, 0, 0],
         }
     }
@@ -885,6 +913,17 @@ pub(crate) const REAR_YAW: f32 = 10.0;
 /// which brings the bottom down onto the floor; the hind legs fold
 /// forward under it.
 const SIT_PITCH: f32 = 24.0;
+/// A low pet's loaf (see `Walk::low`): how far it sinks (of its legs'
+/// length), its front paws tucked back under its chest and its head lifted
+/// (degrees).
+const LOAF_DROP: f32 = 0.7;
+const LOAF_FRONT: f32 = 55.0;
+const LOAF_HEAD: f32 = 8.0;
+/// Washing its face sat as a loaf, how much further its head bows to the
+/// paw and the paw reaches forward to it, degrees (sat this low, the paw
+/// came up short of a long muzzle).
+const LOAF_GROOM_BOW: f32 = 12.0;
+const LOAF_GROOM_PAW: f32 = 8.0;
 /// Lying down, the body sinks this share of the legs' length: the belly
 /// comes to rest on the floor.
 const LIE_DROP: f32 = 0.42;
@@ -1323,6 +1362,16 @@ pub struct Walk {
     /// Cross or shy, the ears flatten out to the sides, wide and low (the
     /// sand cat), rather than lying back.
     ears_flat: bool,
+    /// A low loaf on short legs (the guinea pig, the capybara): its bottom
+    /// is all but on the floor already, so it sits as a loaf (tipping back
+    /// would put its rump through the floor), and lying or rolled over, its
+    /// wide body is kept over the bottom of its picture (see
+    /// [`Self::lift`]).
+    low: bool,
+    /// How far to lift it this frame so the lowest of it stays over its
+    /// picture's floor line (0 … 1; low pets sitting, lying or rolled
+    /// over).
+    lift: f32,
     /// The fox's bell swinging on its cord (degrees about x and z).
     bell: (Spring, Spring),
     /// −1 … 1 over a breath: the belly rises and falls with it.
@@ -1457,6 +1506,8 @@ impl Walk {
             fidget: Out::default(),
             ear_k: 1.0,
             ears_flat: false,
+            low: false,
+            lift: 0.0,
             bell: (Spring::default(), Spring::default()),
             breath: 0.0,
             shift: 0.0,
@@ -1495,8 +1546,16 @@ impl Walk {
         self.jiggle = if id == "fox" { 1.0 } else { JIGGLE };
         self.kneads = matches!(id, "fold" | "munchkin" | "sandcat");
         self.fidgets = Fidgets::new(id, 1);
-        self.ear_k = if id == "fold" { 0.45 } else { 1.0 };
+        self.ear_k = match id {
+            "fold" => 0.45,
+            // Loose petals that flap about, small round ears always
+            // flicking (a capybara's way), a bear's round ears doing the
+            // talking with no tail to wag: more than the others'.
+            "guineapig" | "capybara" | "panda" | "blackbear" => 1.3,
+            _ => 1.0,
+        };
         self.ears_flat = id == "sandcat";
+        self.low = matches!(id, "guineapig" | "capybara");
         self.tail_style = match id {
             // The red panda's long tail sways slowly, as a cat's.
             "fold" | "munchkin" | "sandcat" | "redpanda" => TailStyle::Curl,
@@ -1564,6 +1623,14 @@ impl Walk {
     /// how much to flatten it (see the fields).
     pub fn ground(&self) -> f32 {
         self.ground
+    }
+
+    /// How far to lift it this frame so the lowest of it, as the picture
+    /// shows it, stays over the floor line (0 … 1): a low pet lying down or
+    /// rolled over or sat as a loaf, its wide body nearer you showing below
+    /// the line.
+    pub fn lift(&self) -> f32 {
+        self.lift
     }
 
     /// The tip bone of the fox's tail hooking your hand (see `hook_tip`).
@@ -2039,7 +2106,28 @@ impl Walk {
         // the head lifts to look up. Tipping about the paws (before the
         // turn, so the pet does not swing round them) is a tip about the
         // root plus a shift.
-        if sit > 0.0 {
+        if sit > 0.0 && self.low {
+            // A low one sits as a loaf: down onto its belly, the front paws
+            // tucked under its chest, the hind legs folded, the head up.
+            // Washing or rubbing its face, the paws come out from under it.
+            let busy = self
+                .gesture
+                .filter(|g| {
+                    use chonkgene_core::anim::Act;
+                    matches!(g.act, Act::Groom | Act::CheekRub)
+                })
+                .map_or(0.0, |g| g.e);
+            j[0].shift.y -= LOAF_DROP * self.leg_len * sit;
+            for &(leg, _, front) in &self.legs {
+                j[leg].rot.x += if front {
+                    -LOAF_FRONT * (1.0 - busy) + LOAF_GROOM_PAW * busy
+                } else {
+                    0.6 * SIT_HIND
+                } * sit;
+            }
+            // Its head up, but bowed down to the paw it washes its face with.
+            j[b.head].rot.x += (LOAF_GROOM_BOW * busy - LOAF_HEAD * (1.0 - busy)) * sit;
+        } else if sit > 0.0 {
             let pitch = -SIT_PITCH * sit;
             j[0].rot.x += pitch;
             let d = FRONT_PAWS - ROOT_PIVOT;
@@ -3152,6 +3240,12 @@ impl Walk {
             .max(lie * (SIDE_ROLL * sw[2] + UP_ROLL * sw[3]))
             .max(SIDE_ROLL * topple);
         let roll = self.roll.step(goal, 0.0, 1.2, 0.85, dt).max(0.0);
+        self.lift = if self.low {
+            lie.max(self.sit.x.clamp(0.0, 1.0))
+                .max((roll / 80.0).min(1.0))
+        } else {
+            0.0
+        };
         let b = &self.bones;
         if roll > 0.5 {
             let up = chonkgene_rig::math::smoothstep(90.0, 150.0, roll);
