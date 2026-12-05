@@ -74,35 +74,57 @@ fn seal_marks(uv: vec2<f32>, aa: f32, eye: vec4<f32>, g: f32, grow: f32) -> vec2
     let ey = eye.y;
     let rx = eye.z;
     let ry = eye.w;
-    let foot = ey + 0.4 * ry;
+    // At rest, Roger's reference (2026-12-03, the thirty-fourth pass): a
+    // thin outlined V between her brows, a pale leaf over the inner end of
+    // each brow, a small pale crescent under each eye toward the cheek, as
+    // face.rs `seal_marks`. Casting (`g`), the lotus grows out of the V,
+    // its wings and the cheek strokes after it.
+    let vt = vec2<f32>(0.0, ey + 0.8 * ry);
+    let vfill = min(
+        tapered(uv, vt, vec2<f32>(-0.095, ey + 1.42 * ry), 0.026, 0.012),
+        tapered(uv, vt, vec2<f32>(0.095, ey + 1.42 * ry), 0.026, 0.012),
+    );
+    var d = abs(vfill + 0.005) - 0.0055;
     let rise = ss(0.0, 0.6, g);
+    let foot = vt.y;
     let top = foot + (0.85 + 0.45 * rise) * ry;
-    var d = leaf(uv, vec2<f32>(0.0, foot), vec2<f32>(0.0, top), 0.045 + 0.02 * rise);
-    d = max(d, -(length(uv - vec2<f32>(0.0, foot + 0.6 * (top - foot))) - 0.02 * ss(0.3, 0.7, g)));
+    let lotus = leaf(uv, vec2<f32>(0.0, foot), vec2<f32>(0.0, mix(foot, top, rise)), (0.045 + 0.02 * rise) * rise + 0.0005);
+    d = min(d, max(lotus, -(length(uv - vec2<f32>(0.0, foot + 0.6 * (top - foot))) - 0.02 * ss(0.3, 0.7, g))));
+    var pale = 1e9;
     let wing = ss(0.25, 0.8, g);
     for (var k = 0; k < 2; k++) {
         let side = select(-1.0, 1.0, k == 1);
-        d = min(d, leaf(uv, vec2<f32>(0.02 * side, foot), vec2<f32>(0.12 * side, foot + 0.5 * ry), 0.032));
+        pale = min(pale, leaf(
+            uv,
+            vec2<f32>((ex - 0.05 * rx) * side, ey + 1.1 * ry),
+            vec2<f32>((ex - 1.0 * rx) * side, ey + 1.4 * ry),
+            0.045,
+        ));
+        let cc = vec2<f32>((ex + 0.2 * rx) * side, ey - 1.3 * ry);
+        pale = min(pale, max(length(uv - cc) - 0.075, -(length(uv - cc - vec2<f32>(0.0, 0.03)) - 0.072)));
+        d = min(d, leaf(uv, vec2<f32>(0.02 * side, foot), mix(vec2<f32>(0.02 * side, foot), vec2<f32>(0.12 * side, foot + 0.5 * ry), rise), 0.032 * rise + 0.0005));
         let w0 = vec2<f32>(0.03 * side, foot + 0.03);
         let w1 = vec2<f32>(0.2 * side, foot + 0.45 * ry);
         let w2 = vec2<f32>(0.15 * side, foot + 0.85 * ry);
         d = min(d, leaf(uv, w0, mix(w0, w1, wing), 0.035 * wing + 0.001));
         d = min(d, tapered(uv, w1, mix(w1, w2, ss(0.5, 0.9, g)), 0.02 * wing, 0.003));
+        let strokes = ss(0.15, 0.6, g);
         for (var i = 0; i < 3; i++) {
             let ab = whisker(ex, ey, rx, ry, f32(i), side);
             let a = ab.xy;
-            let b = a + (ab.zw - a) * (1.0 + 0.35 * g);
-            d = min(d, tapered(uv, a, b, 0.02 + 0.012 * g, 0.004));
+            let b = a + (ab.zw - a) * (1.0 + 0.35 * g) * strokes;
+            d = min(d, tapered(uv, a, b, (0.02 + 0.012 * g) * strokes + 0.0005, 0.004 * strokes + 0.0003));
         }
         let f0 = vec2<f32>((ex + 0.9 * rx) * side, ey + 0.35 * ry);
         let f1 = vec2<f32>((ex + (0.9 + 0.5 * ss(0.3, 1.0, g)) * rx) * side, ey + 0.75 * ry);
         d = min(d, tapered(uv, f0, f1, 0.016 * ss(0.2, 0.5, g), 0.002));
     }
-    return vec2<f32>(ink(d - grow, aa), ink(d - 0.04, aa * 6.0));
+    let main = max(ink(d - grow, aa), 0.75 * ink(pale - grow, aa));
+    return vec2<f32>(main, ink(min(d, pale) - 0.04, aa * 6.0));
 }
 
-// Her cheek stroke `i` (0 the top) on side `side`, as face.rs `whisker`:
-// inner end in xy, outer end in zw.
+// Her cheek stroke `i` (0 the top) on side `side`, cast (the CPU's face
+// draws her at rest only): inner end in xy, outer end in zw.
 fn whisker(ex: f32, ey: f32, rx: f32, ry: f32, i: f32, side: f32) -> vec4<f32> {
     let a = vec2<f32>(ex * side, ey - (1.2 + 0.3 * i) * ry);
     let b = vec2<f32>((ex + rx) * side, ey - (1.08 + 0.4 * i) * ry);
@@ -116,15 +138,18 @@ fn chibi_eye(c0: vec3<f32>, uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f3
     let white = vec3<f32>(1.0);
     let open = ell(uv, ec, r);
     var c = mix(c0, vec3<f32>(0.98, 0.97, 0.99), ink(open, aa));
-    let ic = vec2<f32>(ec.x, ec.y - 0.04 * ry);
-    let ir = vec2<f32>(0.8 * rx, 0.95 * ry);
+    // White either side of the iris, the iris lighter in its middle
+    // (Roger's reference, the thirty-fourth pass).
+    let ic = vec2<f32>(ec.x, ec.y - 0.06 * ry);
+    let ir = vec2<f32>(0.64 * rx, 0.86 * ry);
     let di = max(ell(uv, ic, ir), open);
     let t = ss(-ir.y, ir.y, uv.y - ic.y);
-    let shade = mix(mix(iris, white, 0.4), iris * 0.45, t);
+    let glow = 1.0 - ss(0.0, 0.8, length((uv - ic) / ir));
+    let shade = mix(mix(mix(iris, white, 0.4), iris * 0.45, t), mix(iris, white, 0.55), 0.45 * glow);
     c = mix(c, shade, ink(di, aa));
     let rim = max(abs(ell(uv, ic, ir)) * ir.x - 0.012, open);
     c = mix(c, iris * 0.35, ink(rim, aa));
-    c = mix(c, mix(iris * 0.18, ink_c, 0.5), ink(max(ell(uv, ic, vec2<f32>(0.46 * rx, 0.52 * ry)), open), aa));
+    c = mix(c, mix(iris * 0.18, ink_c, 0.5), ink(max(ell(uv, ic, vec2<f32>(0.36 * rx, 0.46 * ry)), open), aa));
     let top = ss(ec.y - 0.35 * ry, ec.y + 0.7 * ry, uv.y);
     let lash = max(abs(open) * rx - (0.004 + 0.03 * top), ec.y - 0.2 * ry - uv.y);
     let flick = tapered(
@@ -593,9 +618,10 @@ fn tongue(c0: vec3<f32>, uv: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r: f32, aa: 
 // Her human form's mouth at rest, as face.rs `chibi_smile`: a wide, shallow closed
 // smile, a blush of pink lip under it, no line up to the nose.
 fn chibi_smile(c0: vec3<f32>, uv: vec2<f32>, ink_c: vec3<f32>, aa: f32) -> vec3<f32> {
-    let lip = ell(uv, vec2<f32>(0.0, -0.32), vec2<f32>(0.34, 0.16));
-    let c = mix(c0, vec3<f32>(0.96, 0.62, 0.62), 0.3 * ink(lip, aa * 6.0));
-    let line = max(max(arc(uv, vec2<f32>(0.0, 1.0), 1.12, 0.05), uv.y - 0.1), abs(uv.x) - 0.44);
+    // A short small line (Roger's reference, the thirty-fourth pass).
+    let lip = ell(uv, vec2<f32>(0.0, -0.3), vec2<f32>(0.2, 0.12));
+    let c = mix(c0, vec3<f32>(0.96, 0.62, 0.62), 0.25 * ink(lip, aa * 6.0));
+    let line = max(max(arc(uv, vec2<f32>(0.0, 1.0), 1.14, 0.045), uv.y - 0.1), abs(uv.x) - 0.22);
     return mix(c, mix(ink_c, vec3<f32>(0.75, 0.35, 0.35), 0.4), ink(line, aa));
 }
 

@@ -73,31 +73,33 @@ pub(crate) fn fox_marks(uv: P, aa: f32) -> (f32, f32) {
 /// and out past it, three fine strokes fanned like whiskers (the top one
 /// rising outward, the bottom one falling), each tapering outward.
 pub(crate) fn seal_marks(uv: P, aa: f32, eye: (f32, f32, f32, f32)) -> f32 {
+    // At rest, Roger's reference (the thirty-fourth pass): a thin outlined
+    // V between her brows, a pale leaf over the inner end of each brow, a
+    // small pale crescent under each eye toward the cheek; as paint.wgsl
+    // `seal_marks` with nothing cast (casting grows the lotus out of the V
+    // there).
     let (ex, ey, rx, ry) = eye;
-    let foot = ey + 0.4 * ry;
-    let mut d = leaf(uv, (0.0, foot), (0.0, foot + 0.85 * ry), 0.045);
+    let vt = (0.0, ey + 0.8 * ry);
+    let vfill = tapered(uv, vt, (-0.095, ey + 1.42 * ry), 0.026, 0.012).min(tapered(
+        uv,
+        vt,
+        (0.095, ey + 1.42 * ry),
+        0.026,
+        0.012,
+    ));
+    let d = (vfill + 0.005).abs() - 0.0055;
+    let mut pale = f32::MAX;
     for side in [-1.0, 1.0] {
-        d = d.min(leaf(
+        pale = pale.min(leaf(
             uv,
-            (0.02 * side, foot),
-            (0.12 * side, foot + 0.5 * ry),
-            0.032,
+            ((ex - 0.05 * rx) * side, ey + 1.1 * ry),
+            ((ex - 1.0 * rx) * side, ey + 1.4 * ry),
+            0.045,
         ));
-        for i in 0..3 {
-            let (a, b) = whisker(ex, ey, rx, ry, i, side);
-            d = d.min(tapered(uv, a, b, 0.02, 0.004));
-        }
+        let cc = ((ex + 0.2 * rx) * side, ey - 1.3 * ry);
+        pale = pale.min((len(sub(uv, cc)) - 0.075).max(-(len(sub(uv, (cc.0, cc.1 + 0.03))) - 0.072)));
     }
-    ink(d, aa)
-}
-
-/// Her cheek stroke `i` (0 the top) on side `side`, from under the eye out
-/// past it: (inner end, outer end), as paint.wgsl `whisker`.
-fn whisker(ex: f32, ey: f32, rx: f32, ry: f32, i: usize, side: f32) -> (P, P) {
-    let fi = i as f32;
-    let a = (ex * side, ey - (1.2 + 0.3 * fi) * ry);
-    let b = ((ex + rx) * side, ey - (1.08 + 0.4 * fi) * ry);
-    (a, b)
+    ink(d, aa).max(0.75 * ink(pale, aa))
 }
 
 /// A big chibi eye (the fox's human form), the same in paint.wgsl
@@ -110,17 +112,23 @@ fn chibi_eye(c: V3, uv: P, ec: P, r: P, side: f32, (iris, ink_c): (V3, V3), aa: 
     let white = v3(1.0, 1.0, 1.0);
     let open = ell(uv, ec, r);
     let mut c = c.lerp(v3(0.98, 0.97, 0.99), ink(open, aa));
-    let ic = (ec.0, ec.1 - 0.04 * ry);
-    let ir = (0.8 * rx, 0.95 * ry);
+    // White either side of the iris, the iris lighter in its middle
+    // (Roger's reference, the thirty-fourth pass).
+    let ic = (ec.0, ec.1 - 0.06 * ry);
+    let ir = (0.64 * rx, 0.86 * ry);
     let di = ell(uv, ic, ir).max(open);
     let t = smoothstep(-ir.1, ir.1, uv.1 - ic.1);
-    let shade = iris.lerp(white, 0.4).lerp(iris * 0.45, t);
+    let glow = 1.0 - smoothstep(0.0, 0.8, len(((uv.0 - ic.0) / ir.0, (uv.1 - ic.1) / ir.1)));
+    let shade = iris
+        .lerp(white, 0.4)
+        .lerp(iris * 0.45, t)
+        .lerp(iris.lerp(white, 0.55), 0.45 * glow);
     c = c.lerp(shade, ink(di, aa));
     let rim = (ell(uv, ic, ir).abs() * ir.0 - 0.012).max(open);
     c = c.lerp(iris * 0.35, ink(rim, aa));
     c = c.lerp(
         (iris * 0.18).lerp(ink_c, 0.5),
-        ink(ell(uv, ic, (0.46 * rx, 0.52 * ry)).max(open), aa),
+        ink(ell(uv, ic, (0.36 * rx, 0.46 * ry)).max(open), aa),
     );
     // The lash line: thick along the top of the opening, thinning down
     // its sides, and the flick out of the outer corner.
@@ -579,11 +587,12 @@ fn smirk(uv: P) -> f32 {
 /// shallow closed smile (the ends just turned up), a blush of pink lip
 /// under it; no line up to the nose. The same in paint.wgsl `chibi_smile`.
 fn chibi_smile(c: V3, uv: P, ink_c: V3, aa: f32) -> V3 {
-    let lip = ell(uv, (0.0, -0.32), (0.34, 0.16));
-    let c = c.lerp(v3(0.96, 0.62, 0.62), 0.3 * ink(lip, aa * 6.0));
-    let line = arc(uv, (0.0, 1.0), 1.12, 0.05)
+    // A short small line (Roger's reference, the thirty-fourth pass).
+    let lip = ell(uv, (0.0, -0.3), (0.2, 0.12));
+    let c = c.lerp(v3(0.96, 0.62, 0.62), 0.25 * ink(lip, aa * 6.0));
+    let line = arc(uv, (0.0, 1.0), 1.14, 0.045)
         .max(uv.1 - 0.1)
-        .max(uv.0.abs() - 0.44);
+        .max(uv.0.abs() - 0.22);
     c.lerp(ink_c.lerp(v3(0.75, 0.35, 0.35), 0.4), ink(line, aa))
 }
 

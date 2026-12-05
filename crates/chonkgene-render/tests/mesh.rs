@@ -3515,6 +3515,53 @@ fn rolled_over_laughing_its_front_paws_show() {
     }
 }
 
+/// Roger's thirty-fifth pass, item 5: dozing off sitting up she stayed
+/// bolt upright, her nine tails fanned up wide behind her as if awake. Now
+/// her back slumps and her head falls to one side, and her tails come
+/// round her lap like a blanket: every tip in front of her hips, none
+/// under the floor, all lower than the fan she sits in awake.
+#[test]
+fn dozing_sitting_up_she_slumps_and_her_tails_wrap_her_lap() {
+    use chonkgene_render::skin::SleepPose;
+    use chonkgene_rig::FLOOR;
+    let (model, sk) = human("fox", "ponytail", "white").unwrap();
+    let settle = |w: &mut Mover, secs: f32| {
+        let mut j = Vec::new();
+        for _ in 0..(secs * 60.0) as usize {
+            j = w.step(1.0 / 60.0, false, 1.0);
+        }
+        j
+    };
+    let at = |j: &[chonkgene_render::skin::Joint], b: usize| sk.pose(j)[b].apply(sk.pivots[b]);
+    let tips: Vec<usize> = sk.tails().iter().map(|c| *c.last().unwrap()).collect();
+    let (head, hips) = (sk.bone("head").unwrap(), sk.bone("hips").unwrap());
+    let mut w = Mover::new(&sk, 1.0, &model).unwrap();
+    w.still();
+    w.sit(true);
+    let awake = settle(&mut w, 3.0);
+    w.sleep_pose(SleepPose::Chin);
+    w.lie(true);
+    let asleep = settle(&mut w, 4.0);
+    // Slumped: the top of her head forward of where it sat and fallen to
+    // one side.
+    let crown = |j: &[chonkgene_render::skin::Joint]| {
+        sk.pose(j)[head].apply(sk.pivots[head] + v3(0.0, 0.6, 0.0))
+    };
+    let (h0, h1) = (crown(&awake), crown(&asleep));
+    assert!(h1.z - h0.z > 0.25, "her head only {:.2} forward", h1.z - h0.z);
+    assert!((h1.x - h0.x).abs() > 0.15, "her head only {:.2} aside", h1.x - h0.x);
+    let hip = at(&asleep, hips);
+    let fan = tips.iter().map(|&t| at(&awake, t).y).sum::<f32>() / tips.len() as f32;
+    let mut wrapped = 0.0;
+    for &t in &tips {
+        let p = at(&asleep, t);
+        assert!(p.z > hip.z, "{} behind her ({:.2} < {:.2})", sk.names[t], p.z, hip.z);
+        assert!(p.y > FLOOR + 0.02, "{} under the floor ({:.2})", sk.names[t], p.y);
+        wrapped += p.y / tips.len() as f32;
+    }
+    assert!(wrapped < fan - 0.2, "tips at {wrapped:.2} asleep, {fan:.2} awake");
+}
+
 /// Roger, 2026-11-27: sitting on her heels, the fox's skirt was cut off at
 /// the bottom. Flared out round her, it went down through the floor, its
 /// front below the floor line (where the taskbar she stands on covers her

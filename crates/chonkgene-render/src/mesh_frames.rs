@@ -1275,7 +1275,14 @@ impl MeshRenderer {
             }
             pick -= w;
         }
-        let wait = SLEEP_SHIFT * (1.0 + roll(1000) as f32 / 1000.0);
+        // Her human form keeps the sleep she fell asleep in (Roger's
+        // thirty-fifth pass, item 5: changing it, she sat up in her sleep
+        // as one rigid piece); the animals now and then turn over.
+        let wait = if self.model.face.chibi {
+            f32::MAX
+        } else {
+            SLEEP_SHIFT * (1.0 + roll(1000) as f32 / 1000.0)
+        };
         self.sleep = Some((pose, clock + wait));
         self.walk.sleep_pose(pose);
     }

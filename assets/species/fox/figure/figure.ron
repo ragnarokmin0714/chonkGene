@@ -33,7 +33,7 @@
             "skin": "#FFE6DC", "robe": "#FFFEFC", "trim": "#AEB9CB", "gold": "#C9D1DD", "sash": "#EEF1F6",
             "hair": "#EEF3FA", "hairtip": "#9CCFF0", "ribbon": "#D2232F", "fluff": "#FFFFFF",
             "fur": "#FBFCFF", "tailmid": "#DCEEFB", "tailtip": "#8CCBF2",
-            "ink": "#22283A", "blush": "#FFB0C0", "mark": "#62B6EA", "iris": "#4A8FDB",
+            "ink": "#22283A", "blush": "#FFB0C0", "mark": "#62B6EA", "iris": "#2FA8B8",
         }),
         // Hair as her tails (the fur to the tail tips); the seal and magic
         // gold (Roger's twenty-eighth pass).
@@ -188,14 +188,16 @@
     parts: [
         (name: "head", bone: "head", shape: Ellipsoid((0.493, 0.479, 0.406)), at: (0, 0.575, -0.029),
             blend: 0.043, color: "skin", fuzz: 0, zone: "head"),
-        (name: "jaw", bone: "head", shape: Ellipsoid((0.348, 0.189, 0.258)), at: (0, 0.259, 0.145),
+        // Baby fat (Roger's reference, the thirty-fourth pass): a wider,
+        // rounder lower face, the cheeks swelling out, the chin soft.
+        (name: "jaw", bone: "head", shape: Ellipsoid((0.375, 0.2, 0.265)), at: (0, 0.268, 0.14),
             blend: 0.087, color: "skin", fuzz: 0, zone: "chin"),
         (name: "nose", bone: "head", shape: Ellipsoid((0.035, 0.025, 0.02)), at: (0, 0.363, 0.409),
             blend: 0.022, color: "skin", fuzz: 0, zone: "head"),
         (name: "mouth", bone: "head", shape: Ellipsoid((0.189, 0.102, 0.087)), at: (0, 0.278, 0.328),
             blend: 0.043, color: "skin", fuzz: 0, zone: "chin"),
-        (name: "cheek", bone: "head", shape: Ellipsoid((0.174, 0.145, 0.16)), at: (0.232, 0.358, 0.116),
-            blend: 0.102, color: "skin", fuzz: 0, mirror: true, zone: "cheek"),
+        (name: "cheek", bone: "head", shape: Ellipsoid((0.205, 0.17, 0.18)), at: (0.245, 0.34, 0.12),
+            blend: 0.12, color: "skin", fuzz: 0, mirror: true, zone: "cheek"),
     ],
     meshes: [
         (name: "figure"),

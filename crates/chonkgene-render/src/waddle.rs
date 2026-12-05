@@ -102,8 +102,12 @@ const SEAT_CALM: f32 = 0.7;
 /// behind her, is drawn in upward too, degrees (the lowest either side
 /// lay on the floor and hung out of the bottom of her picture).
 const SEAT_FAN_UP: f32 = 15.0;
-/// Dozing off sitting up (her `Chin` sleep): slumped forward, head down.
-const DOZE_SLUMP: f32 = 9.0;
+/// Dozing off sitting up (her `Chin` sleep): slumped forward (degrees,
+/// her back rounded over her waist: 9° left her bolt upright, Roger's
+/// thirty-fifth pass, item 5), her head fallen forward and to one side,
+/// resting there.
+const DOZE_SLUMP: f32 = 17.0;
+const DOZE_HEAD: (f32, f32) = (6.0, 24.0);
 /// Curled up on her side asleep (her `Curl` sleep): rolled over (degrees),
 /// her legs drawn up (the upper one further), her head laid over toward
 /// the floor (her hands: under her cheek and over her front, see
@@ -509,6 +513,8 @@ pub struct Waddle {
     /// Each tail's turn over her as a quilt, curled up asleep: lying on her
     /// left side (facing right), and on her right.
     quilts: Vec<[V3; 2]>,
+    /// Each tail's turn round her lap, dozing sitting up (see [`lap`]).
+    laps: Vec<V3>,
 }
 
 impl Waddle {
@@ -605,6 +611,7 @@ impl Waddle {
             sleep_pose: SleepPose::default(),
             curl: Spring::default(),
             quilts: quilt(sk),
+            laps: lap(sk),
         })
     }
 
@@ -1604,6 +1611,46 @@ fn fidget_kit<'a>(sk: &Skeleton, model: &'a Model) -> &'a str {
         &model.species
     }
 }
+
+/// Each of several tails' turn round the fox's lap as she dozes sitting up
+/// (her human form), as [`aim`] gives it: the left half of the fan round
+/// her left side, the right half round her right, the outer ones furthest
+/// round to the front, all a little up from level so none reaches under
+/// her picture (laid over her as for lying, they went down through the
+/// floor).
+fn lap(sk: &Skeleton) -> Vec<V3> {
+    let chains = sk.tails();
+    if chains.len() < 2 {
+        return vec![V3::ZERO; chains.len()];
+    }
+    let dirs: Vec<V3> = chains
+        .iter()
+        .map(|c| match c[..] {
+            [a, b, ..] => (sk.pivots[b] - sk.pivots[a]).normalize(),
+            _ => v3(0.0, 1.0, 0.0),
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..chains.len()).collect();
+    order.sort_by(|&a, &b| dirs[a].x.total_cmp(&dirs[b].x));
+    let mut out = vec![V3::ZERO; chains.len()];
+    let half = (chains.len() as f32 - 1.0) / 2.0;
+    for (slot, &t) in order.iter().enumerate() {
+        // −1 the leftmost, 1 the rightmost.
+        let out_k = (slot as f32 - half) / half.max(1.0);
+        let side = if out_k < 0.0 { -1.0 } else { 1.0 };
+        let round = LAP_ROUND.0 + (LAP_ROUND.1 - LAP_ROUND.0) * out_k.abs();
+        let r = round.to_radians();
+        let want = v3(side * r.cos(), LAP_UP, r.sin());
+        out[t] = aim(dirs[t], want);
+    }
+    out
+}
+
+/// Dozing sitting up, how far round to her front her tails come, degrees
+/// from straight out to her side (the middle ones, the outer ones), and
+/// how far up from level they point.
+const LAP_ROUND: (f32, f32) = (40.0, 80.0);
+const LAP_UP: f32 = 0.06;
 
 /// Each of several tails' turn over the fox curled up asleep on her side
 /// (her human form), as [`aim`] gives it, for lying on her left side

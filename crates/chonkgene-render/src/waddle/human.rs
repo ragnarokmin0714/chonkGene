@@ -14,7 +14,9 @@ use chonkgene_core::anim::{Act, DanceMove, Hug, dance_at, gesture_secs};
 use chonkgene_rig::math::{M3, V3, smoothstep, v3};
 use chonkgene_rig::{FLOOR, Model, sdf::Shape};
 
-use super::{CURL_HEAD, CURL_LEGS, CURL_ROLL, DOZE_SLUMP, SEAT_FLARE, SEAT_LEAN, SEAT_LEGS};
+use super::{
+    CURL_HEAD, CURL_LEGS, CURL_ROLL, DOZE_HEAD, DOZE_SLUMP, SEAT_FLARE, SEAT_LEAN, SEAT_LEGS,
+};
 use super::{HAIR_BLOW, HAIR_BOB, HAIR_FLUTTER, HAIR_HANG, HAIR_PACE, HAIR_TRAIL, HAIR_TURN};
 use super::{SEAT_CALM, SEAT_FAN_UP, SEAT_SPLAY, SIT_DROP, SIT_LEGS, Shake, Waddle};
 use crate::fidget::{Kind, Out};
@@ -441,6 +443,8 @@ impl Waddle {
         // (Taking back the bird's sitting first.)
         j[0].shift.y += SIT_DROP * k.sit - self.seat_drop * seat;
         j[self.body].rot.x += -SEAT_LEAN * seat + DOZE_SLUMP * doze;
+        j[self.head].rot.x += DOZE_HEAD.0 * doze;
+        j[self.head].rot.z -= k.facing * DOZE_HEAD.1 * doze;
         if let Some(h) = self.hips {
             j[h].swell += SEAT_FLARE * (seat + doze);
         }
@@ -538,14 +542,22 @@ impl Waddle {
             let swish = gesture.filter(|g| g.act == Act::Swish).map_or(0.0, |g| {
                 (TAU * g.t / gesture_secs(Act::Swish).unwrap_or(1.2)).sin() * g.e
             });
-            for (i, (tail, quilt)) in self.tails.iter_mut().zip(&self.quilts).enumerate() {
+            let turns = self.quilts.iter().zip(&self.laps);
+            for (i, (tail, (quilt, lap))) in self.tails.iter_mut().zip(turns).enumerate() {
                 tail.wave(j, &wave, dt);
                 let root = tail.bones[0];
                 // Sitting on her heels, fanned up behind her as the beast
                 // form sits (the lotus of Roger's 三視圖): lying round her
                 // on the floor, their fronts hung down out of her picture
                 // under her skirt (Roger, 2026-11-27: 裙子會被切掉).
-                j[root].rot = j[root].rot + quilt[side] * curl + tail.sit_turn * seat;
+                // Asleep they wrap round her as a blanket (Roger's
+                // thirty-fifth pass: fanned up wide asleep they looked
+                // awake, showing off): round her body lying, round her lap
+                // dozing sitting up.
+                j[root].rot = j[root].rot
+                    + quilt[side] * curl
+                    + *lap * doze
+                    + tail.sit_turn * seat * (1.0 - doze);
                 // Set back behind her and leaning back, out of her hair
                 // and robe (see `TAIL_BACK`); sitting, raised a little, or
                 // leaning back the lowest went under her picture.
