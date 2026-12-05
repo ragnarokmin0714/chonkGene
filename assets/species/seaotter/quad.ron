@@ -1,0 +1,147 @@
+// Sea otter (海獺) on all fours, for the skinned mesh (PLAN §8 "New
+// species"), after Roger's concept sheet: a long, plump body of dark brown
+// fur, **a pale grizzled face and head** (cream-grey, fading into the brown
+// at the neck), **a big wide dark nose**, small dark eyes, small round ears
+// set low on the sides of the head, whiskers; small dark front paws, big
+// flat hind feet; a thick tail tapering behind. The body lies along z (+z
+// is forward), each leg has its own bone, the tail a chain of bones.
+// The tail comes from gen_tail.py: change it there and paste the output
+// back in (python3 gen_tail.py | python3 ../splice.py quad.ron).
+(
+    species: "seaotter",
+    // Its long body and tail need more room than the usual picture.
+    canvas: Some((5.2, 3.6)),
+    slots: ["fur", "face", "belly", "eye", "ink", "nose", "pad", "blush"],
+    coats: [
+        // 原色: the sheet's dark brown, the pale face.
+        (name: "brown", colors: {
+            "fur": "#5E4A3A", "face": "#D8CBB8", "belly": "#7A6450", "eye": "#1A1210",
+            "ink": "#120C0A", "nose": "#2A201C", "pad": "#3E3028", "blush": "#FF9AA6",
+        }),
+        // 銀臉: an old otter's, its whole head and chest silvery.
+        (name: "silver", colors: {
+            "fur": "#54443A", "face": "#ECE6DE", "belly": "#6E5E50", "eye": "#1A1210",
+            "ink": "#120C0A", "nose": "#2A201C", "pad": "#3A2E28", "blush": "#FF9AA6",
+        }),
+        // 焦糖: a lighter, warmer brown.
+        (name: "caramel", colors: {
+            "fur": "#8A6A4E", "face": "#E4D6C2", "belly": "#A08266", "eye": "#1E1410",
+            "ink": "#140E0A", "nose": "#2E221C", "pad": "#5A4434", "blush": "#FF9AA6",
+        }),
+    ],
+    pivots: {
+        "body": (0, -0.4, 0.2),
+        "hips": (0, -0.4, -0.3),
+        "ear_l": (0.52, 0.34, 0.92),
+        "ear_r": (-0.52, 0.34, 0.92),
+        "head": (0, -0.08, 0.72),
+        "leg_fl": (0.32, -0.68, 0.52),
+        "leg_fr": (-0.32, -0.68, 0.52),
+        "leg_bl": (0.36, -0.68, -0.7),
+        "leg_br": (-0.36, -0.68, -0.7),
+        "tail": (0, -0.32, -1.02),
+        "tail_2": (0, -0.335, -1.138),
+        "tail_3": (0, -0.347, -1.256),
+        "tail_4": (0, -0.356, -1.374),
+        "tail_5": (0, -0.361, -1.493),
+        "tail_6": (0, -0.364, -1.612),
+        "tail_7": (0, -0.363, -1.73),
+        "tail_tip": (0, -0.36, -1.849),
+    },
+    parents: {
+        "head": "body",
+        "ear_l": "head",
+        "ear_r": "head",
+        "hips": "body",
+        "leg_fl": "body",
+        "leg_fr": "body",
+        "leg_bl": "hips",
+        "leg_br": "hips",
+        "tail": "hips",
+        "tail_2": "tail",
+        "tail_3": "tail_2",
+        "tail_4": "tail_3",
+        "tail_5": "tail_4",
+        "tail_6": "tail_5",
+        "tail_7": "tail_6",
+        "tail_tip": "tail_7",
+    },
+    jiggles: [
+        (name: "belly", parent: "body", at: (0, -0.62, -0.1), radius: 0.65, share: 0.85),
+        (name: "butt", parent: "hips", at: (0, -0.3, -1.0), radius: 0.5, share: 0.8),
+        (name: "chin", parent: "head", at: (0, -0.14, 1.36), radius: 0.48, share: 0.8),
+    ],
+    parts: [
+        // A long plump body, the pale of the head running down the chest.
+        (name: "chest", bone: "body", shape: Ellipsoid((0.62, 0.54, 0.7)), at: (0, -0.32, 0.22),
+            color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [(at: (0, 0.0, 0.5), radii: (0.5, 0.5, 0.3), color: "face", soft: 0.6)]),
+        (name: "rump", bone: "hips", shape: Ellipsoid((0.6, 0.52, 0.76)), at: (0, -0.3, -0.52),
+            blend: 0.45, color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [(at: (0, -0.45, 0.1), radii: (0.5, 0.22, 0.6), color: "belly", soft: 0.5, zone: Some("belly"))]),
+        (name: "belly", bone: "body", shape: Ellipsoid((0.52, 0.26, 0.9)), at: (0, -0.6, -0.14),
+            blend: 0.3, color: "belly", chonk: 1.0, zone: "belly"),
+        // The big round pale head.
+        (name: "head", bone: "head", shape: Ellipsoid((0.72, 0.62, 0.66)), at: (0, 0.22, 0.92),
+            blend: 0.24, color: "face", zone: "head",
+            marks: [
+                // The brown of the body coming up the back of the neck.
+                (at: (0, -0.1, -0.58), radii: (0.8, 0.7, 0.3), color: "fur", soft: 0.7),
+                (at: (0.44, -0.16, 0.36), radii: (0.24, 0.2, 0.26), color: "face", soft: 0.4, zone: Some("cheek"), mirror: true),
+            ]),
+        // The broad muzzle, whiskered, the nose on top of it.
+        (name: "muzzle", bone: "head", shape: Ellipsoid((0.34, 0.22, 0.22)), at: (0, 0.02, 1.48),
+            blend: 0.16, color: "face", zone: "head"),
+        // Small round ears, low on the sides of the head.
+        (name: "ear_l", bone: "ear_l", shape: Ellipsoid((0.1, 0.11, 0.06)), at: (0.62, 0.42, 0.92),
+            rot: (0, 20, -50), blend: 0.05, color: "fur", zone: "head"),
+        (name: "ear_r", bone: "ear_r", shape: Ellipsoid((0.1, 0.11, 0.06)), at: (-0.62, 0.42, 0.92),
+            rot: (0, -20, 50), blend: 0.05, color: "fur", zone: "head"),
+        // Short legs: small dark front paws, big flat hind feet.
+        (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.26, 0.02), r: 0.15), at: (0.32, -0.68, 0.52),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_fr", bone: "leg_fr", shape: Capsule(to: (0, -0.26, 0.02), r: 0.15), at: (-0.32, -0.68, 0.52),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.26, 0.03), r: 0.17), at: (0.36, -0.68, -0.7),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_br", bone: "leg_br", shape: Capsule(to: (0, -0.26, 0.03), r: 0.17), at: (-0.36, -0.68, -0.7),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "paw_fl", bone: "leg_fl", shape: Ellipsoid((0.15, 0.09, 0.17)), at: (0.32, -1.0, 0.56),
+            blend: 0.08, color: "pad", chonk: 0.3, zone: "paw"),
+        (name: "paw_fr", bone: "leg_fr", shape: Ellipsoid((0.15, 0.09, 0.17)), at: (-0.32, -1.0, 0.56),
+            blend: 0.08, color: "pad", chonk: 0.3, zone: "paw"),
+        (name: "paw_bl", bone: "leg_bl", shape: Ellipsoid((0.22, 0.08, 0.3)), at: (0.38, -1.0, -0.6),
+            blend: 0.08, color: "pad", chonk: 0.3, zone: "paw"),
+        (name: "paw_br", bone: "leg_br", shape: Ellipsoid((0.22, 0.08, 0.3)), at: (-0.38, -1.0, -0.6),
+            blend: 0.08, color: "pad", chonk: 0.3, zone: "paw"),
+        // The big wide dark nose.
+        (name: "nose", bone: "head", shape: Ellipsoid((0.16, 0.1, 0.07)), at: (0, 0.16, 1.68),
+            blend: 0.02, color: "nose", gloss: 0.5, fuzz: 0.0, zone: "head"),
+        (name: "tail", bone: "tail", shape: Cone(r1: 0.22, r2: 0.22, h: 0.119), at: (0, -0.32, -1.02),
+            rot: (-97.25, 0, 0), blend: 0.1, color: "fur", zone: "bottom"),
+        (name: "tail_2", bone: "tail_2", shape: Cone(r1: 0.22, r2: 0.21, h: 0.119), at: (0, -0.335, -1.138),
+            rot: (-95.75, 0, 0), blend: 0.1, color: "fur", zone: "bottom"),
+        (name: "tail_3", bone: "tail_3", shape: Cone(r1: 0.21, r2: 0.2, h: 0.119), at: (0, -0.347, -1.256),
+            rot: (-94.25, 0, 0), blend: 0.1, color: "fur", zone: "bottom"),
+        (name: "tail_4", bone: "tail_4", shape: Cone(r1: 0.2, r2: 0.18, h: 0.119), at: (0, -0.356, -1.374),
+            rot: (-92.75, 0, 0), blend: 0.1, color: "fur", zone: "bottom"),
+        (name: "tail_5", bone: "tail_5", shape: Cone(r1: 0.18, r2: 0.16, h: 0.119), at: (0, -0.361, -1.493),
+            rot: (-91.25, 0, 0), blend: 0.1, color: "fur", zone: "bottom"),
+        (name: "tail_6", bone: "tail_6", shape: Cone(r1: 0.16, r2: 0.14, h: 0.119), at: (0, -0.364, -1.612),
+            rot: (-89.75, 0, 0), blend: 0.1, color: "fur", zone: "bottom"),
+        (name: "tail_7", bone: "tail_7", shape: Cone(r1: 0.14, r2: 0.12, h: 0.119), at: (0, -0.363, -1.73),
+            rot: (-88.25, 0, 0), blend: 0.1, color: "fur", zone: "bottom"),
+        (name: "tail_tip", bone: "tail_tip", shape: Cone(r1: 0.12, r2: 0.09, h: 0.119), at: (0, -0.36, -1.849),
+            rot: (-86.75, 0, 0), blend: 0.1, color: "fur", zone: "bottom"),
+    ],
+    face: (
+        on: "head",
+        mouth_on: Some("muzzle"),
+        nose: (0.14, -0.22, 0.9),
+        ink: "ink",
+        // Small dark eyes, set wide.
+        eye: (at: (0.4, 0.12), r: (0.1, 0.11), iris: Some(("eye", 0.85))),
+        blush: (at: (0.6, -0.18), r: (0.1, 0.06), color: "blush"),
+        whiskers: true,
+    ),
+)

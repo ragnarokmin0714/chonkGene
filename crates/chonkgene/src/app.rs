@@ -3953,7 +3953,8 @@ impl Pet {
         if let Some(kind) = out.act {
             self.act = Some((kind, ctx.world.now + ACT_SECS));
             match kind {
-                Grumpiness::Swat | Grumpiness::PuffUp => {
+                // A jolt: a swat, feathers puffed, a hind foot thumped.
+                Grumpiness::Swat | Grumpiness::PuffUp | Grumpiness::Thump => {
                     self.anim.poke(Zone::Belly);
                     self.anim.land(1200.0);
                 }
@@ -4249,7 +4250,8 @@ impl Pet {
                     | Grumpiness::PuffUp
                     | Grumpiness::Rear
                     | Grumpiness::Freeze
-                    | Grumpiness::Unbothered => {}
+                    | Grumpiness::Unbothered
+                    | Grumpiness::Thump => {}
                 }
             }
         }

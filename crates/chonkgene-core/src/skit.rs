@@ -269,6 +269,10 @@ impl Species {
             Species::BlackBear => Move::Rear,
             // It sits through it and stares, half asleep.
             Species::Koala => Move::PuffStare,
+            // A thump, and its bottom turned to it.
+            Species::Rabbit => Move::SwatTurn,
+            // Playful: down on its front, and off in a dash.
+            Species::SeaOtter => Move::BowZoom,
         }
     }
 }

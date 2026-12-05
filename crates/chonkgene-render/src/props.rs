@@ -2667,8 +2667,10 @@ impl Build {
             "fox" => Build::Fox,
             "munchkin" => Build::Cat { short: true },
             // Held as a cat is (a red panda is about the size of one).
-            "fold" | "sandcat" | "redpanda" => Build::Cat { short: false },
-            "guineapig" => Build::Rodent { big: false },
+            // The sea otter too: a long body lifted under the arms.
+            "fold" | "sandcat" | "redpanda" | "seaotter" => Build::Cat { short: false },
+            // A dwarf rabbit is as small: cupped from below too.
+            "guineapig" | "rabbit" => Build::Rodent { big: false },
             "capybara" => Build::Rodent { big: true },
             "panda" | "blackbear" | "koala" => Build::Bear,
             _ => Build::Bird,

@@ -32,8 +32,15 @@ const LOAVES: [&str; 2] = ["guineapig", "capybara"];
 
 /// The four-legged ones with no tail to swish, sway or touch: the loaves,
 /// the bears with a stub that is part of the rump (the giant panda, the
-/// Formosan black bear) and the koala with none.
-const TAILLESS: [&str; 5] = ["guineapig", "capybara", "panda", "blackbear", "koala"];
+/// Formosan black bear) and the rabbit's puff, and the koala with none.
+const TAILLESS: [&str; 6] = [
+    "guineapig",
+    "capybara",
+    "panda",
+    "blackbear",
+    "koala",
+    "rabbit",
+];
 
 /// The species a model's name is of (`redpanda-sheet`: the red panda).
 fn species_of(name: &str) -> &str {
@@ -2429,7 +2436,7 @@ fn every_species_fidgets_its_own_way() {
         let want: &[Tongue] = match species_of(id) {
             "shiba" => &[Tongue::Pant],
             "munchkin" | "fold" | "fox" | "sandcat" | "redpanda" | "guineapig" | "capybara"
-            | "panda" | "blackbear" | "koala" => &[Tongue::Blep],
+            | "panda" | "blackbear" | "koala" | "rabbit" | "seaotter" => &[Tongue::Blep],
             _ => &[],
         };
         assert_eq!(tongues, want, "{id}");

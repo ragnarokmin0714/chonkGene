@@ -68,7 +68,7 @@ impl Affine {
 }
 
 /// Four-legged models for the spike, by species id.
-pub const QUAD_SPECIES: [&str; 11] = [
+pub const QUAD_SPECIES: [&str; 13] = [
     "shiba",
     "fox",
     "munchkin",
@@ -80,6 +80,8 @@ pub const QUAD_SPECIES: [&str; 11] = [
     "panda",
     "blackbear",
     "koala",
+    "rabbit",
+    "seaotter",
 ];
 
 /// How far a sand cat's ears flatten when it is cross or shy, degrees: out
@@ -188,6 +190,8 @@ pub fn quad(id: &str) -> Result<(Model, Skeleton), String> {
         "panda" => include_str!("../../../assets/species/panda/quad.ron"),
         "blackbear" => include_str!("../../../assets/species/blackbear/quad.ron"),
         "koala" => include_str!("../../../assets/species/koala/quad.ron"),
+        "rabbit" => include_str!("../../../assets/species/rabbit/quad.ron"),
+        "seaotter" => include_str!("../../../assets/species/seaotter/quad.ron"),
         _ => return Err(format!("no four-legged model {id:?}")),
     };
     let model = Model::parse(src, builtin::POSES).map_err(|e| e.to_string())?;
@@ -422,6 +426,11 @@ impl SleepPose {
             "blackbear" => [3, 2, 2, 1, 0],
             // Curled into a ball, or chin down (clinging comes later).
             "koala" => [3, 3, 1, 1, 0],
+            // A loaf, chin down, or flopped over on its side (the flop:
+            // a rabbit at ease).
+            "rabbit" => [3, 1, 3, 0, 0],
+            // On its back most of all, as it floats; now and then curled.
+            "seaotter" => [1, 2, 1, 4, 0],
             _ => [1, 0, 0, 0, 0],
         }
     }
@@ -1555,7 +1564,7 @@ impl Walk {
             // Loose petals that flap about, small round ears always
             // flicking (a capybara's way), a bear's round ears doing the
             // talking with no tail to wag: more than the others'.
-            "guineapig" | "capybara" | "panda" | "blackbear" | "koala" => 1.3,
+            "guineapig" | "capybara" | "panda" | "blackbear" | "koala" | "rabbit" => 1.3,
             _ => 1.0,
         };
         self.ears_flat = id == "sandcat";

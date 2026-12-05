@@ -244,6 +244,8 @@ fn scene(id: &str) -> (f32, Script) {
         Species::Panda => (Posture::Lie, Some(Act::Chew)),
         Species::BlackBear => (Posture::Free, None),
         Species::Koala => (Posture::Lie, Some(Act::Chew)),
+        Species::Rabbit => (Posture::Free, None),
+        Species::SeaOtter => (Posture::Free, None),
     };
     anim.posture = posture;
     anim.lively = std::env::var_os("NOLIVE").is_none();

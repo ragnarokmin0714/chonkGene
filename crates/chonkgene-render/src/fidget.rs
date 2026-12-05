@@ -270,6 +270,31 @@ fn kit(species: &str) -> (Kit, Kit) {
             &[(HeadTilt, 2), (WeightShift, 3), (PawScratch, 3), (Lick, 1)],
             &[(Dream, 3)],
         ),
+        // The rabbit: its nose twitching, its head this way and that, a
+        // scratch, its weight shifted, a lick of the nose.
+        "rabbit" => (
+            &[
+                (Sniff, 5),
+                (HeadTilt, 2),
+                (WeightShift, 2),
+                (PawScratch, 2),
+                (Lick, 1),
+            ],
+            &[(Dream, 2)],
+        ),
+        // The sea otter: its head this way and that, its tail flicking, a
+        // scratch, a lick of the nose; no nose-up sniff (its chin up is
+        // the scratch's, and it sniffs in its habits).
+        "seaotter" => (
+            &[
+                (HeadTilt, 4),
+                (TipFlick, 3),
+                (WeightShift, 2),
+                (PawScratch, 2),
+                (Lick, 1),
+            ],
+            &[(TipFlick, 1), (Dream, 3)],
+        ),
         "munchkin" => (
             &[
                 (TipFlick, 4),
@@ -781,6 +806,8 @@ mod tests {
             "panda",
             "blackbear",
             "koala",
+            "rabbit",
+            "seaotter",
         ] {
             let mut f = Fidgets::new(species, 7);
             f.set_energy(0.0);
@@ -905,6 +932,8 @@ mod tests {
             "panda",
             "blackbear",
             "koala",
+            "rabbit",
+            "seaotter",
         ] {
             let mut f = Fidgets::new(species, 2);
             f.set_mood(true, true);

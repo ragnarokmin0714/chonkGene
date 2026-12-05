@@ -80,6 +80,12 @@ fn coat_label(species: Species, coat: &str) -> &'static str {
         (Species::Koala, "taro") => return tr("芋泥"),
         (Species::Koala, "silver") => return tr("銀灰"),
         (Species::Koala, "milktea") => return tr("奶茶"),
+        (Species::Rabbit, "fawn") => return tr("奶茶"),
+        (Species::Rabbit, "white") => return tr("雪白"),
+        (Species::Rabbit, "grey") => return tr("灰兔"),
+        (Species::SeaOtter, "brown") => return tr("原色"),
+        (Species::SeaOtter, "silver") => return tr("銀臉"),
+        (Species::SeaOtter, "caramel") => return tr("焦糖"),
         _ => {}
     }
     match coat {
@@ -290,6 +296,8 @@ fn blurb(s: Species) -> &'static str {
         Species::Panda => tr("超懶，動不動就躺平喊累。"),
         Species::BlackBear => tr("胸前有月牙，會站起來張望。"),
         Species::Koala => tr("一天睡二十小時，最愛抱緊緊。"),
+        Species::Rabbit => tr("開心會跳起來，生氣會跺腳。"),
+        Species::SeaOtter => tr("愛仰著漂，在肚子上敲貝殼。"),
     }
 }
 
@@ -311,6 +319,8 @@ fn tint(s: Species) -> Color {
         Species::Panda => (0xF0, 0xF1, 0xEE),
         Species::BlackBear => (0xEE, 0xE8, 0xE4),
         Species::Koala => (0xEE, 0xEA, 0xF4),
+        Species::Rabbit => (0xFB, 0xEE, 0xDE),
+        Species::SeaOtter => (0xE6, 0xEE, 0xF4),
     };
     Color::from_rgb_u8(r, g, b)
 }
@@ -422,6 +432,18 @@ fn body_line(s: Species, chonk: f32) -> &'static str {
             tr("剛剛好……呼……"),
             tr("是毛毛！很蓬的！"),
             tr("芋泥麻糬……睡著了……"),
+        ],
+        Species::Rabbit => [
+            tr("輕輕的，跳好遠！"),
+            tr("剛剛好，圓滾滾！"),
+            tr("是冬毛！不是胖！"),
+            tr("麻糬兔……跳不動了……"),
+        ],
+        Species::SeaOtter => [
+            tr("輕輕的，漂得好高！"),
+            tr("剛剛好，毛很厚！"),
+            tr("是毛！很保暖的！"),
+            tr("貝果麻糬……漂不動了……"),
         ],
     };
     lines[stop]

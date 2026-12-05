@@ -299,14 +299,16 @@ pub enum Fetch {
 impl Species {
     pub fn fetch(self) -> Fetch {
         match self {
-            Species::Shiba | Species::Fox => Fetch::Retrieve,
+            // An otter plays with anything it can hold: it brings it back.
+            Species::Shiba | Species::Fox | Species::SeaOtter => Fetch::Retrieve,
             Species::Munchkin | Species::Fold | Species::SandCat | Species::RedPanda => Fetch::Bat,
             Species::Chick
             | Species::Duck
             | Species::Penguin
             | Species::LongTail
             | Species::GuineaPig
-            | Species::BlackBear => Fetch::Chase,
+            | Species::BlackBear
+            | Species::Rabbit => Fetch::Chase,
             // Too much trouble: it watches it go.
             Species::Owl | Species::Capybara | Species::Panda | Species::Koala => Fetch::Watch,
         }
@@ -738,6 +740,10 @@ impl Species {
             Species::BlackBear => &[Scene::Pond],
             // Up the branch, holding on (it climbs, as the red panda).
             Species::Koala => &[Scene::Perch],
+            // Flopped on its side in a patch of sun.
+            Species::Rabbit => &[Scene::Sunbeam],
+            // The pond is its home: it floats there more than anyone.
+            Species::SeaOtter => &[Scene::Pond],
         }
     }
 

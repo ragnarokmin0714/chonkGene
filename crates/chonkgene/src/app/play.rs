@@ -3788,6 +3788,10 @@ fn curiosity(species: Species, energy: f32) -> f32 {
         Species::BlackBear => 0.65,
         // Asleep, mostly; awake, too sleepy to care.
         Species::Koala => 0.25,
+        // Alert (it is prey): it notices, and often freezes to watch.
+        Species::Rabbit => 0.55,
+        // Curious about everything it could hold.
+        Species::SeaOtter => 0.65,
     };
     (base + 0.3 * (energy - 0.5)).clamp(0.2, 0.95)
 }
