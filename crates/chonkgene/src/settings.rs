@@ -29,7 +29,7 @@ use crate::kinds::Kinds;
 use crate::lines::{MAX_NAME, MAX_YOU};
 use crate::sounds::{self, Sounds};
 use crate::store::{
-    self, DataDir, FormLock, PetSave, Pets, ROTATE_CHOICES, Room, Settings, species_gaze,
+    self, DataDir, FormLock, PetSave, Pets, ROTATE_CHOICES, Room, Settings, half_hour, species_gaze,
 };
 use crate::turn::Turn;
 
@@ -990,6 +990,36 @@ fn show_gazes(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
     ui.set_gaze(p.gaze.clone().into());
 }
 
+/// Its sleeping hours as its page shows them, and whether they are its
+/// own (「恢復預設」 then shown).
+fn show_sleep(ui: &SettingsWindow, p: &PetSave) {
+    let (from, until) = p.sleep_hours();
+    ui.set_sleep_from(clock(from).into());
+    ui.set_sleep_until(clock(until).into());
+    ui.set_sleep_own(p.sleep.is_some());
+}
+
+/// An hour of the day as a clock shows it, `01:00`, `16:30`.
+fn clock(h: f32) -> String {
+    let m = (h * 60.0).round().rem_euclid(24.0 * 60.0) as u32;
+    format!("{:02}:{:02}", m / 60, m % 60)
+}
+
+/// Its sleeping hours with `from` (`which` 0) or `until` moved by `steps`
+/// half hours, stepping over the other's (a sleep needs some length).
+fn step_sleep((from, until): (f32, f32), which: i32, steps: i32) -> (f32, f32) {
+    let d = steps as f32 * 0.5;
+    let step = |h: f32, other: f32| {
+        let h = half_hour(h + d);
+        if h == other { half_hour(h + d) } else { h }
+    };
+    if which == 0 {
+        (step(from, until), until)
+    } else {
+        (from, step(until, from))
+    }
+}
+
 /// What a pet's chips are drawn in: its species and its colours (its
 /// coat, the fox's own colours).
 fn colours_key(p: &PetSave) -> String {
@@ -1243,6 +1273,7 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     ui.set_ticklish(p.ticklish);
     ui.set_patience(p.patience);
     ui.set_energy(p.energy);
+    show_sleep(ui, &p);
     ui.set_preview_tint(tint(species));
     ui.set_preview_line(body_line(species, p.chonk).into());
     let progress = p.xp * 100 / XP_PER_LEVEL;
@@ -1882,6 +1913,20 @@ fn setup(
             _ => p.energy = v,
         });
     });
+    on!(on_sleep_step, |ui, st, which: i32, steps: i32| {
+        edit(&ui, st, |p| {
+            p.sleep = Some(step_sleep(p.sleep_hours(), which, steps))
+        });
+        if let Some(p) = st.pet() {
+            show_sleep(&ui, p);
+        }
+    });
+    on!(on_sleep_reset, |ui, st| {
+        edit(&ui, st, |p| p.sleep = None);
+        if let Some(p) = st.pet() {
+            show_sleep(&ui, p);
+        }
+    });
     // Dragging names (Roger, 2026-11-19): each carries its pet's id.
     ui.on_drag_data(slint::DataTransfer::from);
     on!(on_pet_dropped, |ui,
@@ -2337,6 +2382,21 @@ mod tests {
 
     /// The 眼神 row's words (PLAN §8, the thirty-second pass) are there in
     /// Japanese and English.
+    #[test]
+    fn sleeping_hours_step_by_half_hours_round_the_clock() {
+        assert_eq!(clock(1.0), "01:00");
+        assert_eq!(clock(16.5), "16:30");
+        assert_eq!(clock(24.0), "00:00");
+        assert_eq!(step_sleep((1.0, 16.0), 0, 1), (1.5, 16.0));
+        assert_eq!(step_sleep((1.0, 16.0), 1, -1), (1.0, 15.5));
+        // Round midnight.
+        assert_eq!(step_sleep((0.0, 7.0), 0, -1), (23.5, 7.0));
+        assert_eq!(step_sleep((23.0, 23.5), 1, 1), (23.0, 0.0));
+        // Never down to nothing: over the other end.
+        assert_eq!(step_sleep((1.0, 1.5), 0, 1), (2.0, 1.5));
+        assert_eq!(step_sleep((1.0, 1.5), 1, -1), (1.0, 0.5));
+    }
+
     #[test]
     fn the_gaze_row_speaks_every_language() {
         let words = Gaze::ALL

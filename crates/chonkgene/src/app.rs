@@ -1692,6 +1692,7 @@ impl App {
                         p.renderer.set_gaze(save.gaze());
                         p.anim.set_chonk(save.chonk);
                         p.mind.personality = save.personality();
+                        p.mind.sleep_hours = save.sleep_hours();
                         p.window.set_title(&save.name);
                         p.save = save;
                         p.next = Instant::now();
@@ -3007,7 +3008,8 @@ fn spawn(
     window.set_cursor(hand(Hand::Open));
     let seed = save.id.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (t * 1000.0) as u64;
     Ok(Pet {
-        mind: Mind::new(species, save.personality(), save.affinity()),
+        mind: Mind::new(species, save.personality(), save.affinity())
+            .with_sleep_hours(save.sleep_hours()),
         anim: Animator::new(seed, save.chonk, species.waddle())
             .with_habits(species.habits())
             .with_joys(species.joys())
@@ -3639,7 +3641,7 @@ impl Pet {
         let hold = hold.unwrap_or_else(|| {
             let hour = ctx.world.hour;
             let mood = HugMood {
-                sleepy: chonkgene_core::species::in_hours(hour, self.species.sleep_hours())
+                sleepy: chonkgene_core::species::in_hours(hour, self.mind.sleep_hours)
                     || !(6.0..23.0).contains(&hour),
                 tired: self.anim.params().puffed,
                 pleased: now < self.happy_until,

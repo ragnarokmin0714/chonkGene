@@ -928,6 +928,13 @@ export component SettingsWindow inherits Window {
     in-out property <float> ticklish;
     in-out property <float> patience;
     in-out property <float> energy;
+    // Its sleeping hours (`HH:MM`), whether they are its own; a step of
+    // `from` (0) or `until` (1) by half hours, back to its species'.
+    in property <string> sleep-from;
+    in property <string> sleep-until;
+    in property <bool> sleep-own;
+    callback sleep-step(int, int);
+    callback sleep-reset();
     in property <image> preview;
     // Turning the preview round, 360°: held and let go, dragged (logical
     // pixels sideways), and 「轉一圈」.
@@ -1586,6 +1593,35 @@ export component SettingsWindow inherits Window {
                                 Text { text: t.hi; width: 64px; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                             }
                             Hint { text: @tr("會影響被戳的時候，是翻肚爆笑還是一臉厭世。"); }
+
+                            // Roger, 2026-12-05, on the koala's hours:
+                            // 「預設可以，但可以讓使用者調整」.
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Label { text: @tr("睡覺時間"); }
+                                if root.sleep-own: Text {
+                                    text: @tr("恢復預設");
+                                    color: Theme.accent;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.sleep-reset(); }
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                alignment: start;
+                                for end[i] in [root.sleep-from, root.sleep-until]: HorizontalLayout {
+                                    spacing: 4px;
+                                    Text { text: i == 0 ? @tr("從") : @tr("到"); color: Theme.muted; font-size: 14px; vertical-alignment: center; }
+                                    CuteButton { text: "－"; primary: false; width: 34px; height: 32px; clicked => { root.sleep-step(i, -1); } }
+                                    Text { text: end; color: Theme.ink; font-size: 15px; vertical-alignment: center; min-width: 46px; horizontal-alignment: center; }
+                                    CuteButton { text: "＋"; primary: false; width: 34px; height: 32px; clicked => { root.sleep-step(i, 1); } }
+                                }
+                            }
+                            Hint { text: @tr("這段時間放著牠不管，牠就會睡著；其他時間會自己醒來。"); }
 
                         }
                     }

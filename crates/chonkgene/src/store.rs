@@ -249,6 +249,12 @@ pub struct PetSave {
     /// 2026-11-25, where anything not a default was typed in anyway.
     #[serde(default)]
     pub own_you: bool,
+    /// Its own sleeping hours (from, until, local, may wrap past
+    /// midnight), `None` its species' ([`Species::sleep_hours`]; Roger,
+    /// 2026-12-05: the koala's 「預設可以，但可以讓使用者調整」). Missing
+    /// from saves before 2026-12-05.
+    #[serde(default)]
+    pub sleep: Option<(f32, f32)>,
     pub level: u32,
     pub xp: u32,
     pub xp_day: i64,
@@ -286,6 +292,7 @@ impl PetSave {
             gaze: String::new(),
             form: String::new(),
             own_you: false,
+            sleep: None,
             level: 1,
             xp: 0,
             xp_day: 0,
@@ -301,6 +308,13 @@ impl PetSave {
     /// its species' default; [`Form::Chubby`] for an unknown species.
     pub fn form(&self) -> Form {
         self.species().map_or(Form::Chubby, |s| s.form(&self.form))
+    }
+
+    /// The hours it sleeps: its own, else its species'.
+    pub fn sleep_hours(&self) -> (f32, f32) {
+        self.sleep
+            .or_else(|| self.species().map(Species::sleep_hours))
+            .unwrap_or((23.0, 7.0))
     }
 
     /// The 眼神 its eyes are drawn with: its own, else its species'.
@@ -438,8 +452,21 @@ impl PetSave {
         if Form::from_id(&self.form).is_none() {
             self.form.clear();
         }
+        // On the half hour within the day; from and until apart, the same
+        // as its species' read as its species'.
+        self.sleep = self
+            .sleep
+            .filter(|&(a, b)| a.is_finite() && b.is_finite())
+            .map(|(a, b)| (half_hour(a), half_hour(b)))
+            .filter(|&(a, b)| a != b)
+            .filter(|&own| Some(own) != self.species().map(Species::sleep_hours));
         crate::colors::sanitise(self);
     }
+}
+
+/// An hour of the day, `0.0..24.0`, to the nearest half hour.
+pub fn half_hour(h: f32) -> f32 {
+    ((h * 2.0).round() / 2.0).rem_euclid(24.0)
 }
 
 /// A species' own 眼神 ([`Species::gaze`]).
@@ -1155,6 +1182,39 @@ mod tests {
         assert!(load::<Pets>(&path).is_err());
         assert!(!path.exists());
         assert!(dir.join("pets.ron.bad").exists());
+    }
+
+    #[test]
+    fn a_pet_sleeps_its_species_hours_unless_given_its_own() {
+        // A save from before its own hours: its species'.
+        let old: PetSave = ron::from_str(
+            r#"(id: 1, species: "koala", name: "芋泥", you: "抱抱樹", coat: "taro", chonk: 0.33,
+            size: 1.0, ticklish: 0.2, patience: 0.5, energy: 0.1, on_desktop: true,
+            level: 1, xp: 0, xp_day: 0, xp_today: 0)"#,
+        )
+        .unwrap();
+        assert_eq!(old.sleep, None);
+        assert_eq!(old.sleep_hours(), (1.0, 16.0));
+        // Its keeper's: kept on the half hour, round the clock.
+        let mut koala = old.clone();
+        koala.sleep = Some((22.2, 25.0));
+        koala.sanitise();
+        assert_eq!(koala.sleep, Some((22.0, 1.0)));
+        assert_eq!(koala.sleep_hours(), (22.0, 1.0));
+        // Set back to its species' or to no length at all: its species'.
+        koala.sleep = Some((1.0, 16.0));
+        koala.sanitise();
+        assert_eq!(koala.sleep, None);
+        koala.sleep = Some((3.0, 3.0));
+        koala.sanitise();
+        assert_eq!(koala.sleep, None);
+        koala.sleep = Some((f32::NAN, 3.0));
+        koala.sanitise();
+        assert_eq!(koala.sleep, None);
+        // Saved and read back.
+        koala.sleep = Some((0.5, 12.0));
+        let back: PetSave = ron::from_str(&ron::to_string(&koala).unwrap()).unwrap();
+        assert_eq!(back.sleep_hours(), (0.5, 12.0));
     }
 
     #[test]

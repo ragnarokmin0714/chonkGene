@@ -391,6 +391,10 @@ pub struct Mind {
     pub species: Species,
     pub personality: Personality,
     pub affinity: Affinity,
+    /// Local hours it sleeps, from, until (may wrap past midnight): its
+    /// species' ([`Species::sleep_hours`]) unless its keeper set its own
+    /// (Roger, 2026-12-05, on the koala: 「預設可以，但可以讓使用者調整」).
+    pub sleep_hours: (f32, f32),
     snack_day: i64,
     snacks: u8,
     /// The day it last had its favourite snack (one a day).
@@ -410,6 +414,7 @@ impl Mind {
             species,
             personality,
             affinity,
+            sleep_hours: species.sleep_hours(),
             snack_day: i64::MIN,
             snacks: 0,
             fave_day: i64::MIN,
@@ -420,6 +425,12 @@ impl Mind {
             last_poke: f64::NEG_INFINITY,
             last_touch: 0.0,
         }
+    }
+
+    /// With its own sleeping hours (see [`Self::sleep_hours`]).
+    pub fn with_sleep_hours(mut self, hours: (f32, f32)) -> Self {
+        self.sleep_hours = hours;
+        self
     }
 
     pub fn asleep(&self) -> bool {
@@ -783,7 +794,7 @@ impl Mind {
             _ => {}
         }
 
-        let sleepy = in_hours(w.hour, self.species.sleep_hours());
+        let sleepy = in_hours(w.hour, self.sleep_hours);
         let left_alone = w.now - self.last_touch > QUIET_BEFORE_SLEEP;
         if let Some(sleep) = &mut self.sleep {
             let slept = w.now - sleep.since;
@@ -1023,6 +1034,26 @@ mod tests {
         m.put_to_sleep(&world(0.0), &mut r);
         m.shake(&world(5.0));
         assert_eq!(m.scratch_chin(&world(12.0)).line, Some(Line::GrudgePat));
+    }
+
+    #[test]
+    fn left_alone_it_dozes_off_in_its_own_hours() {
+        // Its species' hours (23:00–7:00) or its keeper's (12:00–15:00):
+        // left alone at two in the afternoon, user at the keyboard, it
+        // falls asleep only in the second.
+        let dozes = |m: &mut Mind| {
+            let mut r = rng();
+            (0..20_000).any(|t| {
+                let w = World {
+                    hour: 14.0,
+                    ..world(700.0 + f64::from(t))
+                };
+                m.tick(&w, &mut r);
+                m.asleep()
+            })
+        };
+        assert!(!dozes(&mut mind()));
+        assert!(dozes(&mut mind().with_sleep_hours((12.0, 15.0))));
     }
 
     #[test]
