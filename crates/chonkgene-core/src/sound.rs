@@ -535,6 +535,9 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
         // A black bear's huff: the Shiba's bark well down and cut short,
         // until a CC0 one is found.
         BlackBear => Clip::ShibaBark,
+        // A koala's bellow, deep and loud for its size: the owl's hoot
+        // well down and drawn out, until a CC0 one is found.
+        Koala => Clip::OwlHoot,
     };
     let cat = matches!(species, Fold | Munchkin | SandCat);
     // The Munchkin's trill a little higher than the Fold's, the tiny sand
@@ -633,6 +636,11 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                     &[(0.62, 0.6, 1.0), (0.58, 0.55, 0.85)][..n],
                     &[0.09],
                 )
+            }
+            // One long, deep bellow, a second lower now and then.
+            Koala => {
+                let n = 1 + take as usize % 2;
+                row(b, call, &[(0.6, 1.6, 1.0), (0.55, 1.4, 0.9)][..n], &[0.12])
             }
             // A whistle going up, two notes or three.
             Penguin => {
@@ -735,6 +743,7 @@ fn kind_of(s: Species) -> (Kind, f32) {
         Species::Capybara => (Kind::Hoot, 1.3),
         Species::Panda => (Kind::Meow, 0.72),
         Species::BlackBear => (Kind::Bark, 0.62),
+        Species::Koala => (Kind::Hoot, 0.6),
     }
 }
 

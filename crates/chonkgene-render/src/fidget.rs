@@ -264,6 +264,12 @@ fn kit(species: &str) -> (Kit, Kit) {
             ],
             &[(Dream, 2)],
         ),
+        // The koala: hardly awake; a scratch, a head tilt, its weight
+        // shifted, a lick of the nose.
+        "koala" => (
+            &[(HeadTilt, 2), (WeightShift, 3), (PawScratch, 3), (Lick, 1)],
+            &[(Dream, 3)],
+        ),
         "munchkin" => (
             &[
                 (TipFlick, 4),
@@ -774,6 +780,7 @@ mod tests {
             "capybara",
             "panda",
             "blackbear",
+            "koala",
         ] {
             let mut f = Fidgets::new(species, 7);
             f.set_energy(0.0);
@@ -897,6 +904,7 @@ mod tests {
             "capybara",
             "panda",
             "blackbear",
+            "koala",
         ] {
             let mut f = Fidgets::new(species, 2);
             f.set_mood(true, true);

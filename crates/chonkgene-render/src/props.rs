@@ -2652,9 +2652,10 @@ pub enum Build {
     /// guinea pig small, held in both hands cupped from below; the capybara
     /// `big`, too heavy for that, held round its middle.
     Rodent { big: bool },
-    /// Round and heavy on short legs, a stub of a tail (the giant panda,
-    /// the Formosan black bear; PLAN §8 "New species"): held round its
-    /// middle as the capybara, too heavy to lift by the armpits.
+    /// Round and heavy on short legs, a stub of a tail or none (the giant
+    /// panda, the Formosan black bear, the koala; PLAN §8 "New species"):
+    /// held round its middle as the capybara, too heavy to lift by the
+    /// armpits.
     Bear,
 }
 
@@ -2669,7 +2670,7 @@ impl Build {
             "fold" | "sandcat" | "redpanda" => Build::Cat { short: false },
             "guineapig" => Build::Rodent { big: false },
             "capybara" => Build::Rodent { big: true },
-            "panda" | "blackbear" => Build::Bear,
+            "panda" | "blackbear" | "koala" => Build::Bear,
             _ => Build::Bird,
         }
     }

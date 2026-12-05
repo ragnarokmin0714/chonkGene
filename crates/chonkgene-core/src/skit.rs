@@ -267,6 +267,8 @@ impl Species {
             Species::Panda => Move::RollStuck,
             // Up on its hind legs at it, with a huff.
             Species::BlackBear => Move::Rear,
+            // It sits through it and stares, half asleep.
+            Species::Koala => Move::PuffStare,
         }
     }
 }

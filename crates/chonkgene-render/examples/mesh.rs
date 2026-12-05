@@ -243,6 +243,7 @@ fn scene(id: &str) -> (f32, Script) {
         // Flat out in the sun; off for a swim.
         Species::Panda => (Posture::Lie, Some(Act::Chew)),
         Species::BlackBear => (Posture::Free, None),
+        Species::Koala => (Posture::Lie, Some(Act::Chew)),
     };
     anim.posture = posture;
     anim.lively = std::env::var_os("NOLIVE").is_none();

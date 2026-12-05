@@ -43,6 +43,7 @@ pub mod builtin {
             "capybara" => include_str!("../../../assets/species/capybara/quad.ron"),
             "panda" => include_str!("../../../assets/species/panda/quad.ron"),
             "blackbear" => include_str!("../../../assets/species/blackbear/quad.ron"),
+            "koala" => include_str!("../../../assets/species/koala/quad.ron"),
             // A bird drawn as the skinned mesh only.
             "penguin" => include_str!("../../../assets/species/penguin/biped.ron"),
             "longtail" => include_str!("../../../assets/species/longtail/biped.ron"),

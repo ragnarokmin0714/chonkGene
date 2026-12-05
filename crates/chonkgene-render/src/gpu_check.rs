@@ -623,6 +623,7 @@ fn english(id: &str) -> &str {
         "capybara" => "Capybara",
         "panda" => "Giant panda",
         "blackbear" => "Formosan black bear",
+        "koala" => "Koala",
         "chick" => "Chick",
         "duck" => "Duckling",
         "owl" => "Owl",

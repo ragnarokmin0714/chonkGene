@@ -308,7 +308,7 @@ impl Species {
             | Species::GuineaPig
             | Species::BlackBear => Fetch::Chase,
             // Too much trouble: it watches it go.
-            Species::Owl | Species::Capybara | Species::Panda => Fetch::Watch,
+            Species::Owl | Species::Capybara | Species::Panda | Species::Koala => Fetch::Watch,
         }
     }
 }
@@ -736,6 +736,8 @@ impl Species {
             Species::Panda => &[Scene::Sunbeam],
             // In the water, swatting at it as if after a fish.
             Species::BlackBear => &[Scene::Pond],
+            // Up the branch, holding on (it climbs, as the red panda).
+            Species::Koala => &[Scene::Perch],
         }
     }
 

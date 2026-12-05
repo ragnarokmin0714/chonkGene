@@ -77,6 +77,9 @@ fn coat_label(species: Species, coat: &str) -> &'static str {
         (Species::BlackBear, "black") => return tr("黑色"),
         (Species::BlackBear, "cocoa") => return tr("可可"),
         (Species::BlackBear, "grey") => return tr("暖灰"),
+        (Species::Koala, "taro") => return tr("芋泥"),
+        (Species::Koala, "silver") => return tr("銀灰"),
+        (Species::Koala, "milktea") => return tr("奶茶"),
         _ => {}
     }
     match coat {
@@ -286,6 +289,7 @@ fn blurb(s: Species) -> &'static str {
         Species::Capybara => tr("什麼都不在意，頭上頂柚子。"),
         Species::Panda => tr("超懶，動不動就躺平喊累。"),
         Species::BlackBear => tr("胸前有月牙，會站起來張望。"),
+        Species::Koala => tr("一天睡二十小時，最愛抱緊緊。"),
     }
 }
 
@@ -306,6 +310,7 @@ fn tint(s: Species) -> Color {
         Species::Capybara => (0xF3, 0xE8, 0xDA),
         Species::Panda => (0xF0, 0xF1, 0xEE),
         Species::BlackBear => (0xEE, 0xE8, 0xE4),
+        Species::Koala => (0xEE, 0xEA, 0xF4),
     };
     Color::from_rgb_u8(r, g, b)
 }
@@ -411,6 +416,12 @@ fn body_line(s: Species, chonk: f32) -> &'static str {
             tr("剛剛好，很壯喔！"),
             tr("秋天要多吃嘛！"),
             tr("黑糖麻糬……呼……嚕……"),
+        ],
+        Species::Koala => [
+            tr("輕輕的……好抱。"),
+            tr("剛剛好……呼……"),
+            tr("是毛毛！很蓬的！"),
+            tr("芋泥麻糬……睡著了……"),
         ],
     };
     lines[stop]

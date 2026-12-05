@@ -37,6 +37,9 @@ pub enum Species {
     /// The Formosan black bear (台灣黑熊, PLAN §8 "New species"): the white
     /// V on its chest, up on its hind legs to look about.
     BlackBear,
+    /// The koala (無尾熊, PLAN §8 "New species"): asleep most of the day,
+    /// clinging to whatever it can, a deep bellow for its size.
+    Koala,
 }
 
 /// A look a pet can be built in (its 「造型」, PLAN §8, Roger on the cats,
@@ -235,6 +238,8 @@ impl Species {
             Species::Panda => [Love, Yes, Love, Love, No, Yes, Ok],
             // Head and back; its chest is its pride, its paws its own.
             Species::BlackBear => [Love, Love, Yes, Ok, No, Love, Ok],
+            // Its head and big fluffy ears, its cheeks; its paws cling.
+            Species::Koala => [Love, Yes, Love, Ok, No, Yes, Ok],
         };
         row[match zone {
             Head => 0,
@@ -266,7 +271,7 @@ impl Species {
             // A slow look round, unbothered.
             Species::Capybara => BottomPat::LookRound,
             // A slow look round over its shoulder, as the owl does.
-            Species::Panda | Species::BlackBear => BottomPat::LookRound,
+            Species::Panda | Species::BlackBear | Species::Koala => BottomPat::LookRound,
         }
     }
 
@@ -291,6 +296,8 @@ impl Species {
             Species::Panda => ChinScratch::Topple,
             // The chin up, the head following the finger.
             Species::BlackBear => ChinScratch::Knuckles,
+            // Eyes shut, it dozes off into your finger.
+            Species::Koala => ChinScratch::Bliss,
         }
     }
 
@@ -300,7 +307,7 @@ impl Species {
         (self == Species::Munchkin).then_some(3.0)
     }
 
-    pub const ALL: [Species; 15] = [
+    pub const ALL: [Species; 16] = [
         Species::Shiba,
         Species::Munchkin,
         Species::Fold,
@@ -316,6 +323,7 @@ impl Species {
         Species::Capybara,
         Species::Panda,
         Species::BlackBear,
+        Species::Koala,
     ];
 
     /// Stable id used in rigs, saves and line tables.
@@ -336,6 +344,7 @@ impl Species {
             Species::Capybara => "capybara",
             Species::Panda => "panda",
             Species::BlackBear => "blackbear",
+            Species::Koala => "koala",
         }
     }
 
@@ -381,7 +390,7 @@ impl Species {
             Species::GuineaPig => 0.45,
             Species::Capybara => 0.4,
             // A heavy bear's amble.
-            Species::Panda | Species::BlackBear => 0.5,
+            Species::Panda | Species::BlackBear | Species::Koala => 0.5,
         }
     }
 
@@ -403,7 +412,7 @@ impl Species {
             Species::Duck | Species::Owl => "jaded",
             Species::Fox => "sly",
             Species::Shiba => "dopey",
-            Species::Fold | Species::Capybara | Species::Panda => "sleepy",
+            Species::Fold | Species::Capybara | Species::Panda | Species::Koala => "sleepy",
         }
     }
 
@@ -451,6 +460,7 @@ impl Species {
             // Too much trouble.
             Species::Panda => 0.2,
             Species::BlackBear => 0.6,
+            Species::Koala => 0.1,
             Species::Owl => 0.0,
         }
     }
@@ -467,7 +477,8 @@ impl Species {
             | Species::GuineaPig
             | Species::Capybara
             | Species::Panda
-            | Species::BlackBear => Play::Pounce,
+            | Species::BlackBear
+            | Species::Koala => Play::Pounce,
             Species::Chick
             | Species::Duck
             | Species::Owl
@@ -640,6 +651,17 @@ impl Species {
                 (Act::Groom, 10),
                 (Act::Shake, 8),
             ],
+            // The koala chews its eucalyptus very slowly, yawns, scratches
+            // with a hind foot, and does little else.
+            Species::Koala => &[
+                (Act::LookLeft, 6),
+                (Act::LookRight, 6),
+                (Act::Stretch, 8),
+                (Act::Yawn, 24),
+                (Act::Chew, 30),
+                (Act::Scratch, 10),
+                (Act::Shake, 2),
+            ],
         }
     }
 
@@ -737,6 +759,8 @@ impl Species {
                 (Act::Wave, 16),
                 (Act::Spin, 8),
             ],
+            // Pleased, a slow wiggle and a stretch, a lazy wave.
+            Species::Koala => &[(Act::Wiggle, 26), (Act::Stretch, 18), (Act::Wave, 10)],
         }
     }
 
@@ -758,6 +782,7 @@ impl Species {
             Species::Capybara => tr("水豚"),
             Species::Panda => tr("熊貓"),
             Species::BlackBear => tr("台灣黑熊"),
+            Species::Koala => tr("無尾熊"),
         }
     }
 
@@ -786,6 +811,7 @@ impl Species {
             Species::Capybara => mark("柚子"),
             Species::Panda => mark("竹筍"),
             Species::BlackBear => mark("黑糖"),
+            Species::Koala => mark("芋泥"),
         }
     }
 
@@ -833,6 +859,8 @@ impl Species {
             Species::Panda => mark("飼育員"),
             // Its friend on the mountain trails.
             Species::BlackBear => mark("山友"),
+            // You are the tree it clings to.
+            Species::Koala => mark("抱抱樹"),
         }
     }
 
@@ -862,6 +890,8 @@ impl Species {
             Species::Panda => (0.8, 0.8, 0.1),
             // Middling, middling, full of beans.
             Species::BlackBear => (0.5, 0.5, 0.8),
+            // Not ticklish, middling, as lazy as the panda.
+            Species::Koala => (0.2, 0.5, 0.1),
         };
         Personality {
             ticklish,
@@ -883,6 +913,9 @@ impl Species {
             // Up at dawn and from late afternoon into the evening; the
             // middle of the day asleep.
             Species::RedPanda => (9.5, 16.5),
+            // Most of the day and night (real koalas sleep 18–20 hours),
+            // awake from late afternoon until past midnight.
+            Species::Koala => (1.0, 16.0),
             _ => (23.0, 7.0),
         }
     }
@@ -900,7 +933,8 @@ impl Species {
             Species::GuineaPig => Grumpiness::Freeze,
             // Woken, it rolls over and is asleep again (PLAN §8: the roll
             // itself comes with its tumbling).
-            Species::Capybara | Species::Panda => Grumpiness::Unbothered,
+            // The koala only grumbles (its lines) and sleeps on.
+            Species::Capybara | Species::Panda | Species::Koala => Grumpiness::Unbothered,
             // Up on its hind legs with a huff, the red panda's pose at a
             // bear's size.
             Species::BlackBear => Grumpiness::Rear,
@@ -918,6 +952,7 @@ impl Species {
                 | Species::SandCat
                 | Species::Capybara
                 | Species::Panda
+                | Species::Koala
         )
     }
 
@@ -942,6 +977,7 @@ impl Species {
         // The only thing that gets it up.
         const PANDA: [Snack; 1] = [liked(mark("竹子"))];
         const BLACK_BEAR: [Snack; 1] = [liked(mark("蜂蜜"))];
+        const KOALA: [Snack; 1] = [liked(mark("尤加利葉"))];
         const RED_PANDA: [Snack; 3] = [
             Snack {
                 name: mark("竹葉"),
@@ -968,6 +1004,7 @@ impl Species {
             Species::Capybara => &CAPYBARA,
             Species::Panda => &PANDA,
             Species::BlackBear => &BLACK_BEAR,
+            Species::Koala => &KOALA,
         }
     }
 
