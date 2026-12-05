@@ -144,7 +144,7 @@ impl Mover {
             let mut w = Walk::new(sk, facing)?;
             w.set_species(&model.species);
             if let Some(nose) = model.part("nose") {
-                w.set_mouth(model.parts[nose].at);
+                w.set_mouth(sk, model.parts[nose].at);
             }
             Ok(Self::Quad(Box::new(w)))
         }

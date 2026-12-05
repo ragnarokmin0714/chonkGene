@@ -719,6 +719,13 @@ impl Spring {
 const PICK_BODY: f32 = 18.0;
 const PICK_HEAD: f32 = 50.0;
 const PICK_LEGS: f32 = 16.0;
+/// Picking up, how high over the floor its mouth comes (world units), how
+/// far under the nose the mouth is (in the head, so bowed with it), and the
+/// most it sinks for it, a share of its legs' length (see
+/// [`Walk::set_mouth`]).
+const PICK_REACH: f32 = 0.08;
+const MOUTH_BELOW_NOSE: f32 = 0.12;
+const PICK_CROUCH_MAX: f32 = 0.45;
 
 /// Held by you (Roger, 2026-11-20: the fox's lower tails were cut off by
 /// her window's bottom in all three holds; the renderer now holds every
@@ -1262,6 +1269,10 @@ pub struct Walk {
     /// see [`Walk::set_mouth`]. Short legs set low on the chest, under a
     /// head far out in front (the red panda's), need it.
     paw_to_mouth: V3,
+    /// How far it sinks to pick a thing up, world units, its legs folding
+    /// (see [`Walk::set_mouth`]): long legs under a short neck (the
+    /// one-to-one cats') keep the nose off the floor otherwise.
+    pick_crouch: f32,
     gesture: Option<Gesture>,
     /// Its part in a hug, for [`Act::Hug`](chonkgene_core::anim::Act::Hug).
     pub(crate) hug: Hug,
@@ -1401,6 +1412,7 @@ impl Walk {
             shoulders,
             head_at,
             paw_to_mouth: V3::ZERO,
+            pick_crouch: 0.0,
             gesture: None,
             hug: Hug::default(),
             travel: Travel::None,
@@ -1459,13 +1471,21 @@ impl Walk {
     /// Where its nose is (rest pose, model space): a paw licked or wiped
     /// over its face is brought to it (the leg's top moved so the paw, the
     /// leg swung up `PAW_LIFT`, comes in front of the mouth with the head
-    /// bowed `LICK_BOW`).
-    pub fn set_mouth(&mut self, nose: V3) {
+    /// bowed `LICK_BOW`); and how far it sinks to pick a thing up, for its
+    /// mouth (under the nose) to come down to [`PICK_REACH`] over the
+    /// floor with the body and head tipped [`PICK_BODY`] and [`PICK_HEAD`].
+    pub fn set_mouth(&mut self, sk: &Skeleton, nose: V3) {
         let lift = PAW_LIFT.to_radians();
         let along = v3(0.0, -lift.cos(), lift.sin()) * self.leg_len;
         let bowed = self.head_at + M3::rot_x(LICK_BOW.to_radians()).apply(nose - self.head_at);
         let top = bowed + v3(0.0, -0.08, -0.12) - along;
         self.paw_to_mouth = v3(0.0, top.y - self.shoulders.y, top.z - self.shoulders.z);
+        let mut j = vec![Joint::default(); self.n];
+        j[self.bones.body].rot.x = PICK_BODY;
+        j[self.bones.head].rot.x = PICK_HEAD;
+        let mouth = nose - v3(0.0, MOUTH_BELOW_NOSE, 0.0);
+        let mouth = sk.pose(&j)[self.bones.head].apply(mouth).y - FLOOR;
+        self.pick_crouch = (mouth - PICK_REACH).clamp(0.0, PICK_CROUCH_MAX * self.leg_len);
     }
 
     /// The species it is: dogs kick a hind leg when scratched; each has its
@@ -2436,13 +2456,17 @@ impl Walk {
                 // Nose down to the thing on the floor, the front legs
                 // bending, held there while it takes it, and back up (the
                 // envelope eases it down and up).
+                // Long legs fold to sink it far enough (as eating).
                 Act::Pick => {
                     j[b.body].rot.x += PICK_BODY * e;
                     j[b.head].rot.x += PICK_HEAD * e;
+                    j[0].shift.y -= self.pick_crouch * e;
+                    let fold = (1.0 - self.pick_crouch / self.leg_len)
+                        .clamp(-1.0, 1.0)
+                        .acos()
+                        .to_degrees();
                     for &(leg, _, front) in &self.legs {
-                        if front {
-                            j[leg].rot.x -= PICK_LEGS * e;
-                        }
+                        j[leg].rot.x += if front { -PICK_LEGS - fold } else { fold } * e;
                     }
                 }
                 // A cheek rubbed along the floor: head down and turned

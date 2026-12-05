@@ -53,6 +53,8 @@ pub mod builtin {
     pub fn sheet(id: &str) -> Option<&'static str> {
         Some(match id {
             "redpanda" => include_str!("../../../assets/species/redpanda/sheet.ron"),
+            "sandcat" => include_str!("../../../assets/species/sandcat/sheet.ron"),
+            "munchkin" => include_str!("../../../assets/species/munchkin/sheet.ron"),
             _ => return None,
         })
     }

@@ -283,12 +283,14 @@ impl Species {
     }
 
     /// The looks it can be built in, its default first (PLAN §8,
-    /// 「造型」): the red panda one-to-one with the concept sheet, its
-    /// chubby one kept beside it (the sand cat and the 曼赤肯 follow);
-    /// every other pet has its one chubby look.
+    /// 「造型」): the red panda, the sand cat and the 曼赤肯 one-to-one with
+    /// the concept sheet, their chubby ones kept beside; every other pet
+    /// has its one chubby look.
     pub fn forms(self) -> &'static [Form] {
         match self {
-            Species::RedPanda => &[Form::Sheet, Form::Chubby],
+            Species::RedPanda | Species::SandCat | Species::Munchkin => {
+                &[Form::Sheet, Form::Chubby]
+            }
             _ => &[Form::Chubby],
         }
     }
