@@ -5,7 +5,8 @@
 //! ray-marches the model from a few angles, to check its shape.
 //!
 //! `QUAD_RON=<file>` reads a four-legged model from that file instead of
-//! the species' own (a form being built).
+//! the species' own (a form being built). `GAZE=<name>` draws that 眼神
+//! instead of the species' own.
 //!
 //! `... -- walk|sit|lie|look|<gesture> <species> <out dir> [scale] [coat]`
 //! bakes the mesh, then writes `<mode>-<frame>.png` at 30 fps. `walk`:
@@ -37,7 +38,7 @@ use chonkgene_render::raymarch;
 use chonkgene_render::skin::{Gesture, Joint, Skeleton, human, mesh_model};
 use chonkgene_render::waddle::Mover;
 use chonkgene_rig::math::v3;
-use chonkgene_rig::{Layer, Look, Model, Pose, PoseId, Scene};
+use chonkgene_rig::{Gaze, Layer, Look, Model, Pose, PoseId, Scene};
 use tiny_skia::{Color, IntSize, Pixmap, PixmapPaint, Transform};
 
 const FPS: f32 = 30.0;
@@ -506,6 +507,20 @@ fn peek(model: &Model, out: &str) {
     }
 }
 
+/// The 眼神 to draw: `GAZE=<name>` (`innocent`, `jaded`, `sly`, `sleepy`,
+/// `dopey`), else the species' own, as the app has it.
+fn gaze(model: &Model) -> Gaze {
+    let own = || {
+        chonkgene_core::species::Species::from_id(&model.species)
+            .and_then(|s| Gaze::from_name(s.gaze()))
+            .unwrap_or_default()
+    };
+    match std::env::var("GAZE") {
+        Ok(name) => Gaze::from_name(&name).unwrap_or_else(|| panic!("no gaze {name:?}")),
+        Err(_) => own(),
+    }
+}
+
 /// The mesh at rest from the front, three quarters, the side and the
 /// back, side by side in `still.png`, as the app's renderer draws it.
 fn still(model: &Model, sk: &Skeleton, coat: usize, out: &str, scale: f32) {
@@ -522,7 +537,8 @@ fn still(model: &Model, sk: &Skeleton, coat: usize, out: &str, scale: f32) {
         (ch * PPU * scale).ceil() as u32,
     );
     let mut canvas = MeshCanvas::new(&gpu, &mesh, w, h, scale);
-    let face = Scene::posed(model, coat, 0.33, &Pose::default(), Look::Open, Layer::All);
+    let face = Scene::posed(model, coat, 0.33, &Pose::default(), Look::Open, Layer::All)
+        .with_gaze(gaze(model));
     let yaws = [0.0, 35.0, 90.0, 180.0];
     let mut sheet = Pixmap::new(w * yaws.len() as u32, h).expect("sheet");
     sheet.fill(Color::from_rgba8(236, 236, 240, 255));
@@ -582,7 +598,9 @@ fn run(
     } else {
         Look::Open
     };
-    let face = |look| Scene::posed(model, coat, 0.33, &Pose::default(), look, Layer::All);
+    let face = |look| {
+        Scene::posed(model, coat, 0.33, &Pose::default(), look, Layer::All).with_gaze(gaze(model))
+    };
     let mut frame = Pixmap::new(w, h).expect("frame");
     let mut walker = Mover::new(sk, 1.0, model).expect("walk");
     let mut x = 0.0f32;
