@@ -8,7 +8,7 @@
 
 use crate::diag::diag;
 use chonkgene_core::activity::{Activity, Watcher};
-use chonkgene_core::anim::{Act, Expression, Hug, PICK_GRAB, PICK_SECS, Posture};
+use chonkgene_core::anim::{Act, CRACK_SECS, Expression, Hug, PICK_GRAB, PICK_SECS, Posture};
 use chonkgene_core::mind::Line;
 use chonkgene_core::motion::{Heading, Motion};
 use chonkgene_core::play::{
@@ -747,6 +747,11 @@ pub(super) struct Fun {
     /// (0: not yet picked for this visit).
     swim_zoom: Option<f64>,
     next_zoom: f64,
+    /// Afloat on its back in the pond (the sea otter, see [`floats`]):
+    /// lying still until then before drifting on, 0 until it has lain back
+    /// this visit; cracking a shell when it has settled (0: not this time).
+    float_rest: f64,
+    crack_at: f64,
     /// How far into the pond it stands, as a share of the pond's height up
     /// from its near edge (see [`Fun::pond_lift`]); 0 for the default.
     pond_deep: f32,
@@ -1416,6 +1421,17 @@ impl Pet {
             let line = floor + (full - floor) * wet;
             props::pond_front(canvas, at, w / 2.0, line, s, t as f32);
         }
+        // Afloat on its back (the sea otter): its stone in its paws and,
+        // cracking a shell, the shell on its chest under them, open at the
+        // end.
+        if self.anim.posture == Posture::Float
+            && let Some((paws, chest)) = self.renderer.paws_and_chest()
+        {
+            if let Some((Act::Crack, at)) = self.anim.doing_for() {
+                props::otter_clam(canvas, chest, s, props::clam_open(at));
+            }
+            props::otter_stone(canvas, paws, s, 0.3 * self.anim.facing);
+        }
         if let Some(mut b) = self.fun.bury {
             // Buried in the sand to its neck: the heap over it, found on
             // its picture while it settles into its hole, then kept.
@@ -1747,6 +1763,8 @@ pub(super) fn tick(
             Posture::Glide
         } else if pond.is_some() && p.species == Species::Duck {
             Posture::Swim
+        } else if pond.is_some() && floats(p) {
+            Posture::Float
         } else if now < p.fun.hold_until || now < p.fun.lounge_until || now < p.fun.cower_until {
             p.anim.posture.max_hold()
         } else {
@@ -3077,7 +3095,19 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
                 Scene::Sunbeam => {
                     p.anim.posture = Posture::Lie;
                 }
+                // Lying still afloat, it is not off on swimming zoomies
+                // (they cut into its shell).
+                Scene::Pond if p.species == Species::SeaOtter && now < p.fun.float_rest => {
+                    if let Some(pond) = prop {
+                        float_about(p, ctx, &run, pond);
+                    }
+                }
                 Scene::Pond if swim_zoomies(p, ctx, prop) => {}
+                Scene::Pond if p.species == Species::SeaOtter => {
+                    if let Some(pond) = prop {
+                        float_about(p, ctx, &run, pond);
+                    }
+                }
                 Scene::Pond => {
                     // Paddling slowly to and fro, well inside the water:
                     // over to one side, a stop, round, and back.
@@ -3102,6 +3132,8 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
             p.fun.hold_until = 0.0;
             p.fun.swim_zoom = None;
             p.fun.next_zoom = 0.0;
+            p.fun.float_rest = 0.0;
+            p.fun.crack_at = 0.0;
             if run.scene == Scene::Pond {
                 let Some(pond) = prop else {
                     return end(ground, p, &run);
@@ -3312,6 +3344,75 @@ fn swim_zoomies(p: &mut Pet, ctx: &mut Ctx, prop: Option<Prop>) -> bool {
     }
     true
 }
+
+/// The sea otter in its pond lies back in the water (PLAN §8): afloat on
+/// its back while it is in it, unless it is off on swimming zoomies (on
+/// its belly, quick).
+fn floats(p: &Pet) -> bool {
+    p.species == Species::SeaOtter
+        && p.fun.swim_zoom.is_none()
+        && p.fun
+            .scene
+            .is_some_and(|r| r.scene == Scene::Pond && r.phase == 1)
+}
+
+/// Afloat on its back (the sea otter, see [`floats`]): it lies back with a
+/// splash, then drifts slowly to and fro about its place, lying still a
+/// while at each end; lain back and at each end it may crack a shell on
+/// its belly with its stone.
+fn float_about(p: &mut Pet, ctx: &mut Ctx, run: &Run, pond: Prop) {
+    let now = ctx.world.now;
+    p.fun.hold_until = 0.0;
+    if p.fun.float_rest == 0.0 {
+        // Lain back, it may get a shell out straight away.
+        p.fun.float_rest = now + FLOAT_LIE_BACK;
+        if p.rng.f32() < CRACK_CHANCE {
+            p.fun.crack_at = p.fun.float_rest;
+            p.fun.float_rest += f64::from(CRACK_SECS) + 1.0;
+        }
+        diag!("{}: lies back in the water", p.save.name);
+        p.fun.effect(Fx::Splash, now);
+        if ctx.sound_on {
+            ctx.sounds
+                .play(p.save.id, p.species, Sound::Splash, now, ctx.volume, 0.9);
+        }
+    }
+    if now < p.fun.float_rest {
+        // Settled (no longer stepping, so the gesture can start), its shell.
+        if p.fun.crack_at > 0.0 && now >= p.fun.crack_at {
+            p.fun.crack_at = 0.0;
+            if p.try_gesture(Act::Crack) {
+                diag!("{}: cracking a shell on its belly", p.save.name);
+                if ctx.sound_on {
+                    ctx.sounds
+                        .play(p.save.id, p.species, Sound::Knock, now, ctx.volume, 1.0);
+                }
+            }
+        }
+        return;
+    }
+    let half = POND_PADDLE * pond.px().0 * if run.keep { 0.5 } else { 1.0 };
+    let x = run.spot + p.body.facing * half;
+    let near = 4.0 * p.fun.scale;
+    if p.body.head_for(x, FLOAT_PACE, near, ctx.terrain) == Heading::There && p.body.speed == 0.0 {
+        p.body.facing = -p.body.facing;
+        let (least, more) = FLOAT_STILL;
+        p.fun.float_rest = now + least + more * f64::from(p.rng.f32());
+        if p.rng.f32() < CRACK_CHANCE {
+            p.fun.crack_at = now + CRACK_SETTLE;
+        }
+    }
+}
+
+/// Afloat (the sea otter): it lies back this long before drifting off,
+/// drifts this fast against a walk, lies still at least the first and up
+/// to the second more at each end, seconds, and cracks a shell there at
+/// this chance, this long after it stops (its stepping over first).
+const FLOAT_LIE_BACK: f64 = 1.6;
+const FLOAT_PACE: f32 = 0.45;
+const FLOAT_STILL: (f64, f64) = (4.0, 4.0);
+const CRACK_CHANCE: f32 = 0.6;
+const CRACK_SETTLE: f64 = 0.8;
 
 /// Swimming zoomies go to this share of the pond's width either side of
 /// its middle (still in the water), this fast against a walk.

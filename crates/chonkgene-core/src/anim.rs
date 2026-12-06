@@ -135,6 +135,10 @@ pub enum Act {
     /// in the air, head one way and rump the other, kicking its hind feet
     /// out, and lands and is off again.
     Binky,
+    /// Cracking a shell on its belly with its stone, floating on its back
+    /// (the sea otter's, PLAN §8): the stone raised in both front paws and
+    /// brought down on the shell, [`CRACK_KNOCKS`] times, then a look at it.
+    Crack,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -334,6 +338,9 @@ pub enum Posture {
     Slide,
     /// Gliding down through the air, spread out.
     Glide,
+    /// Floating on its back in the water, belly up, its front paws on its
+    /// chest (the sea otter in the pond).
+    Float,
 }
 
 impl Act {
@@ -398,9 +405,6 @@ pub const BITE_SECS: f32 = 1.2;
 pub const PICK_SECS: f32 = 1.0;
 pub const PICK_GRAB: f32 = 0.4;
 
-/// How long a gesture that has a fixed length lasts, seconds: the idle
-/// stretch, yawn and wave. None for the rest (looks vary, steps and rest
-/// have no length).
 /// How long the threat pose lasts (about two seconds up, PLAN §8).
 pub const REAR_SECS: f32 = 2.2;
 /// A binky: the leap's speed off the floor, picture pixels a second (a
@@ -408,7 +412,18 @@ pub const REAR_SECS: f32 = 2.2;
 /// in the air), and how long the whole of it lasts, landing and settling.
 pub const BINKY_JUMP: f32 = 330.0;
 pub const BINKY_SECS: f32 = 1.0;
+/// Cracking a shell (the sea otter's [`Act::Crack`]): the stone comes down
+/// this many times, the first [`CRACK_FIRST`] in and then every
+/// [`CRACK_BEAT`], seconds; the whole of it lasts [`CRACK_SECS`] (the last
+/// of it a look at the shell). The knock's sound is timed to them.
+pub const CRACK_KNOCKS: usize = 4;
+pub const CRACK_FIRST: f32 = 0.55;
+pub const CRACK_BEAT: f32 = 0.42;
+pub const CRACK_SECS: f32 = 2.8;
 
+/// How long a gesture that has a fixed length lasts, seconds: the idle
+/// stretch, yawn and wave. None for the rest (looks vary, steps and rest
+/// have no length).
 pub fn gesture_secs(act: Act) -> Option<f32> {
     match act {
         Act::Stretch => Some(1.9),
@@ -443,6 +458,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Hug => Some(HUG_SECS),
         Act::Rear => Some(REAR_SECS),
         Act::Binky => Some(BINKY_SECS),
+        Act::Crack => Some(CRACK_SECS),
         _ => None,
     }
 }
@@ -1013,6 +1029,11 @@ impl Animator {
     /// The gesture under way, if any.
     pub fn doing(&self) -> Option<Act> {
         self.gesture.map(|(act, ..)| act)
+    }
+
+    /// The gesture under way and how far into it it is, seconds.
+    pub fn doing_for(&self) -> Option<(Act, f32)> {
+        self.gesture.map(|(act, since, _)| (act, self.t - since))
     }
 
     /// Start a gesture now if the pet is free for it (a wave hello).

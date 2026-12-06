@@ -3619,6 +3619,86 @@ fn water_drop(pm: &mut Pixmap, x: f32, y: f32, r: f32, fade: f32) {
     );
 }
 
+/// The sea otter's stone (PLAN §8: its favourite, kept by it afloat): a
+/// flat grey pebble held in its paws at `at`, tipped `turn` radians.
+pub fn otter_stone(pm: &mut Pixmap, at: (f32, f32), s: f32, turn: f32) {
+    let (cx, cy) = at;
+    let (rx, ry) = (7.5 * s, 5.0 * s);
+    let ts = Transform::from_rotate_at(turn.to_degrees(), cx, cy);
+    oval(pm, cx, cy, rx, ry, [0x5E, 0x63, 0x6B, 255], ts);
+    oval(
+        pm,
+        cx - 0.08 * rx,
+        cy - 0.12 * ry,
+        0.86 * rx,
+        0.76 * ry,
+        [0x9C, 0xA2, 0xA9, 255],
+        ts,
+    );
+    oval(
+        pm,
+        cx - 0.38 * rx,
+        cy - 0.36 * ry,
+        0.3 * rx,
+        0.2 * ry,
+        [255, 255, 255, 130],
+        ts,
+    );
+}
+
+/// How far open the shell the sea otter cracks is (0 … 1), `t` seconds into
+/// cracking it (`Act::Crack`): shut through the knocks, then open.
+pub fn clam_open(t: f32) -> f32 {
+    use chonkgene_core::anim::{CRACK_BEAT, CRACK_FIRST, CRACK_KNOCKS};
+    let last = CRACK_FIRST + (CRACK_KNOCKS - 1) as f32 * CRACK_BEAT;
+    ((t - last - 0.1) / 0.3).clamp(0.0, 1.0)
+}
+
+/// A clam on the sea otter's belly as it cracks it with its stone, at `at`
+/// (the middle of its hinge), `open` of the way (0 … 1) cracked open: a
+/// ridged cream shell, the top half lifting at the end to show it pink
+/// inside.
+pub fn otter_clam(pm: &mut Pixmap, at: (f32, f32), s: f32, open: f32) {
+    let (x, y) = at;
+    let (rx, ry) = (8.0 * s, 6.5 * s);
+    let id = Transform::identity();
+    let open = open.clamp(0.0, 1.0);
+    // The bottom half, then (cracked) its pink inside, then the top half
+    // lifted off it and tipped back.
+    let shell = |pm: &mut Pixmap, cy: f32, ts: Transform| {
+        oval(pm, x, cy, rx, ry, [0xA8, 0x80, 0x55, 255], ts);
+        oval(
+            pm,
+            x,
+            cy - 0.06 * ry,
+            0.9 * rx,
+            0.86 * ry,
+            [0xEA, 0xD2, 0xA8, 255],
+            ts,
+        );
+        for k in [-0.55f32, 0.0, 0.55] {
+            let mut ridge = PathBuilder::new();
+            ridge.move_to(x, cy + 0.8 * ry);
+            ridge.line_to(x + k * rx, cy - 0.7 * ry);
+            stroke_path(pm, ridge, [0xB8, 0x92, 0x66, 200], 0.9 * s, ts);
+        }
+    };
+    shell(pm, y, id);
+    if open > 0.0 {
+        oval(
+            pm,
+            x,
+            y - 0.1 * ry,
+            0.75 * rx,
+            0.6 * ry,
+            [0xF4, 0xA6, 0xA8, 255],
+            id,
+        );
+        let lift = Transform::from_rotate_at(-35.0 * open, x - rx, y + 0.8 * ry);
+        shell(pm, y - 0.9 * ry * open, lift);
+    }
+}
+
 /// The wake behind each pet doing swimming zoomies in the pond, `pond`
 /// the middle of its bottom on `pm`, each `(x, facing)` in its pixels: two
 /// lines of foam spreading back from it in a V, broken into dashes that

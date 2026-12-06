@@ -28,7 +28,7 @@ pub mod waddle;
 
 use std::sync::{Arc, OnceLock};
 
-use chonkgene_core::anim::{Act, Expression, PoseParams};
+use chonkgene_core::anim::{Act, Expression, PoseParams, Posture};
 use chonkgene_rig::{Gaze, Look, Model, PoseId};
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Pixmap, Stroke, Transform};
 
@@ -394,6 +394,16 @@ impl Renderer {
         }
     }
 
+    /// Between its front paws and on top of its chest, pixmap pixels:
+    /// where the sea otter afloat holds its stone and cracks a shell (the
+    /// mesh pets only: sprites have no stone to hold).
+    pub fn paws_and_chest(&self) -> Option<((f32, f32), (f32, f32))> {
+        match self {
+            Self::Mesh(r) => Some((r.front_paws()?, r.chest_top()?)),
+            _ => None,
+        }
+    }
+
     /// Where something it carries goes, in pixmap pixels, and how far it
     /// turns with the head (radians, as [`Self::head_roll`]): between her
     /// hands, upright, for the fox's human form; in the mouth (see
@@ -553,6 +563,8 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Tilt => (PoseId::LookLeft, eyes),
         Act::Sniff | Act::Rub | Act::Nudge | Act::Pick => (PoseId::Stretch, eyes),
         Act::Bliss => (PoseId::BellyUp, Look::Happy),
+        // Cracking a shell on its belly, on its back (the sea otter).
+        Act::Crack => (PoseId::BellyUp, Look::Happy),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;
         // or pouting, rubbing them.
@@ -564,8 +576,12 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
     let cradled = params.act == Act::Hug
         && params.hug == chonkgene_core::anim::Hug::ByYou(props::HugHold::Cradle);
     let (pose, look) = match expression {
-        // Rocked on its back in your hands, its eyes closing by degrees.
+        // Rocked on its back in your hands, its eyes closing by degrees;
+        // afloat on its back (the sea otter).
         _ if cradled => (PoseId::BellyUp, eyes),
+        _ if params.posture == Posture::Float && expression != Expression::Asleep => {
+            (PoseId::BellyUp, eyes)
+        }
         // Rearing up at you, cross whatever comes after (fed up, a sulk).
         _ if params.act == Act::Rear => gesture(eyes),
         Expression::Neutral => gesture(eyes),

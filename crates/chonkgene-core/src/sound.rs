@@ -43,10 +43,13 @@ pub enum Sound {
     Tune,
     /// Water splashed (a water fight in the pond).
     Splash,
+    /// A stone knocking on a shell: the sea otter cracking one on its
+    /// belly (`Act::Crack`), a knock on each of its blows.
+    Knock,
 }
 
 impl Sound {
-    pub const ALL: [Sound; 15] = [
+    pub const ALL: [Sound; 16] = [
         Sound::Voice,
         Sound::Poke,
         Sound::Laugh,
@@ -62,6 +65,7 @@ impl Sound {
         Sound::Greet,
         Sound::Tune,
         Sound::Splash,
+        Sound::Knock,
     ];
 
     pub fn class(self) -> Class {
@@ -72,7 +76,8 @@ impl Sound {
             | Sound::Bell
             | Sound::Flutter
             | Sound::Tune
-            | Sound::Splash => Class::Knock,
+            | Sound::Splash
+            | Sound::Knock => Class::Knock,
             Sound::Sigh | Sound::Snore | Sound::Eat | Sound::Purr | Sound::Pant => Class::Soft,
         }
     }
@@ -1299,6 +1304,19 @@ pub fn synth(species: Species, sound: Sound, take: u32) -> Vec<i16> {
             }
             0.38
         }
+        Sound::Knock => {
+            // Stone on shell, on each blow of the otter's: a hard little
+            // click, the shell ringing hollow under it a moment.
+            use crate::anim::{CRACK_BEAT, CRACK_FIRST, CRACK_KNOCKS};
+            for k in 0..CRACK_KNOCKS {
+                let at = CRACK_FIRST + CRACK_BEAT * k as f32;
+                let give = 1.0 - 0.06 * k as f32;
+                b.noise(at, 0.018, 3800.0, 1.4, &|t| (1.0 - t).powi(3), 0.9);
+                b.tone(at, 0.05, 1450.0 * give, 1250.0 * give, 0.45);
+                b.tone(at, 0.07, 620.0 * give, 560.0 * give, 0.3);
+            }
+            CRACK_FIRST + CRACK_BEAT * (CRACK_KNOCKS - 1) as f32 + 0.1
+        }
         Sound::Land => {
             // A soft thump and a patter of paws.
             b.tone(0.0, 0.16, 150.0, 60.0, 1.0);
@@ -1496,6 +1514,25 @@ mod tests {
             let peak = s.iter().fold(0.0f32, |m, x| m.max(x.abs()));
             assert!((peak - PEAK).abs() < 0.01, "{clip:?}: peak {peak}");
         }
+    }
+
+    /// The sea otter's knocks land on its blows (`Act::Crack`): loud just
+    /// after each, quiet just before, all of them inside the gesture.
+    #[test]
+    fn the_otter_knocks_on_each_blow() {
+        use crate::anim::{CRACK_BEAT, CRACK_FIRST, CRACK_KNOCKS, CRACK_SECS};
+        let samples = floats(&synth(Species::SeaOtter, Sound::Knock, 0));
+        let rms = |from: f32, to: f32| {
+            let (a, b) = ((from * RATE as f32) as usize, (to * RATE as f32) as usize);
+            let part = &samples[a.min(samples.len())..b.min(samples.len())];
+            (part.iter().map(|v| v * v).sum::<f32>() / part.len().max(1) as f32).sqrt()
+        };
+        for k in 0..CRACK_KNOCKS {
+            let at = CRACK_FIRST + CRACK_BEAT * k as f32;
+            let (on, before) = (rms(at, at + 0.03), rms(at - 0.12, at - 0.02));
+            assert!(on > 8.0 * before, "knock {k}: {on} on it, {before} before");
+        }
+        assert!((samples.len() as f32) < CRACK_SECS * RATE as f32);
     }
 
     #[test]

@@ -12,7 +12,9 @@
 //! walking right, turning, walking left, stopping, and a poke in the belly.
 //! `sit`: standing, sitting down, sitting a while, getting up. `lie`: lying
 //! down asleep and getting up; `rest`: lying down awake, tapping along;
-//! `fly`, `swim` (birds). `look`: glances while sitting. `fidget`:
+//! `fly`, `swim` (birds); `float`: on its back in the water, cracking a
+//! shell (the sea otter; `WATER=<share>` draws the pond's water over it
+//! from that share of the picture up). `look`: glances while sitting. `fidget`:
 //! sitting a while, then standing, fidgeting all along (each frame's
 //! fidget is printed). `life`: 20 s left alone as the app leaves it, its
 //! animator choosing the species' gestures and blinking; `smile`: the same,
@@ -98,6 +100,26 @@ fn fly_swim(swim: bool) -> (f32, Script) {
             } else {
                 w.fly(on);
             }
+            (false, 1.0)
+        }),
+    )
+}
+
+/// Floating on its back (the sea otter in the pond): lying back into the
+/// water, cracking a shell on its belly, drifting, and rolling back over.
+fn float() -> (f32, Script) {
+    use chonkgene_core::anim::CRACK_SECS;
+    (
+        9.0,
+        Box::new(|t, w| {
+            w.float((0.3..7.6).contains(&t));
+            let at = t - 2.6;
+            let on = (0.0..CRACK_SECS).contains(&at);
+            w.gesture(on.then(|| Gesture {
+                act: Act::Crack,
+                e: (std::f32::consts::PI * at / CRACK_SECS).sin().sqrt(),
+                t: at,
+            }));
             (false, 1.0)
         }),
     )
@@ -418,6 +440,7 @@ fn main() {
         "rest" => rest(),
         "fly" => fly_swim(false),
         "swim" => fly_swim(true),
+        "float" => float(),
         "look" => look(),
         "fidget" => fidget(),
         // (Her human form lives as the fox does.)
@@ -600,6 +623,39 @@ fn run(
             .expect("draw");
         wall += start.elapsed().as_secs_f64();
         gpu_secs.extend(secs);
+        // `WATER=<share>`: the pond's water over it from this share of the
+        // picture's height above its floor, as the app draws it in a pond.
+        if let Some(share) = std::env::var("WATER")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+        {
+            use chonkgene_render::props;
+            let floor = h as f32 - raymarch::FLOOR_PX * scale;
+            let pond_h = chonkgene_core::play::Thing::Pond.size().1;
+            let at = (w as f32 / 2.0, floor + 0.30 * pond_h * scale);
+            let line = floor - share * h as f32;
+            props::pond_front(&mut frame, at, w as f32 / 2.0, line, scale, f as f32 / FPS);
+        }
+        // Afloat, the sea otter's stone in its paws, and the shell it
+        // cracks on its belly (drawn over its picture as the app does).
+        if name == "float" && joints[0].rot.z.abs() > 120.0 {
+            use chonkgene_render::props;
+            let at = |part: &str, dy: f32| {
+                let p = &model.parts[model.part(part)?];
+                Some(bones[p.bone].apply(p.at + v3(0.0, dy, 0.0)))
+            };
+            let parts = (at("paw_fl", 0.0), at("paw_fr", 0.0), at("chest", -0.54));
+            if let (Some(l), Some(r), Some(c)) = parts {
+                let paws = canvas.project((l + r) * 0.5);
+                let chest = canvas.project(c);
+                let t = f as f32 / FPS - 2.6;
+                let cracking = (0.0..chonkgene_core::anim::CRACK_SECS).contains(&t);
+                if cracking {
+                    props::otter_clam(&mut frame, chest, scale, props::clam_open(t));
+                }
+                props::otter_stone(&mut frame, paws, scale, 0.3);
+            }
+        }
         let wide = w * 2;
         let mut page = Pixmap::new(wide, h).expect("page");
         page.fill(Color::TRANSPARENT);

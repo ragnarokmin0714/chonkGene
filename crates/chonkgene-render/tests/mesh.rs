@@ -728,6 +728,76 @@ fn a_rabbit_hops_and_binkies() {
     );
 }
 
+/// The sea otter's step 2 (PLAN §8): in its pond it floats on its back,
+/// all four paws up out of the water, the front ones folded in on its
+/// chest closer together than it stands on them; cracking a shell, it
+/// raises them with its stone and brings them down on each knock.
+#[test]
+fn a_floating_otter_lies_on_its_back_and_cracks_a_shell() {
+    use chonkgene_core::anim::{Act, CRACK_BEAT, CRACK_FIRST};
+    use chonkgene_render::skin::Gesture;
+    let (model, sk) = mesh_model("seaotter").unwrap();
+    let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+    walk.still();
+    let settle = |w: &mut Mover, frames: usize| {
+        let mut joints = Vec::new();
+        for _ in 0..frames {
+            joints = w.step(1.0 / 60.0, false, 1.0);
+        }
+        joints
+    };
+    let at = |joints: &[skin::Joint], part: &str, dy: f32| {
+        let pose = sk.pose(joints);
+        let p = &model.parts[model.part(part).unwrap()];
+        pose[p.bone].apply(p.at + v3(0.0, dy, 0.0))
+    };
+    let paws_apart = |j: &[skin::Joint]| (at(j, "paw_fl", 0.0) - at(j, "paw_fr", 0.0)).length();
+    let stand = settle(&mut walk, 60);
+    walk.float(true);
+    let afloat = settle(&mut walk, 240);
+    assert!(
+        afloat[0].rot.z.abs() > 150.0,
+        "rolled over only {:.0}°",
+        afloat[0].rot.z
+    );
+    let middle = {
+        let pose = sk.pose(&afloat);
+        let b = sk.bone("body").unwrap();
+        pose[b].apply(sk.pivots[b]).y
+    };
+    for paw in ["paw_fl", "paw_fr", "paw_bl", "paw_br"] {
+        let y = at(&afloat, paw, 0.0).y;
+        assert!(
+            y > middle,
+            "{paw} at {y:.2}, under the body's middle {middle:.2}"
+        );
+    }
+    assert!(
+        paws_apart(&afloat) < paws_apart(&stand) - 0.05,
+        "front paws {:.2} apart afloat, {:.2} standing",
+        paws_apart(&afloat),
+        paws_apart(&stand)
+    );
+    // Its stone held between its front paws, against its chest's top.
+    let raised = |w: &mut Mover, t: f32| {
+        w.gesture(Some(Gesture {
+            act: Act::Crack,
+            e: 1.0,
+            t,
+        }));
+        let j = settle(w, 3);
+        let paws = (at(&j, "paw_fl", 0.0) + at(&j, "paw_fr", 0.0)) * 0.5;
+        (paws - at(&j, "chest", -0.54)).length()
+    };
+    let knock = CRACK_FIRST + CRACK_BEAT;
+    let up = raised(&mut walk, knock - 0.25 * CRACK_BEAT);
+    let down = raised(&mut walk, knock);
+    assert!(
+        up > down + 0.15,
+        "paws {up:.2} off the chest raised, {down:.2} on the knock"
+    );
+}
+
 #[test]
 fn the_bottom_plops_into_a_sit_and_waddles_on_the_walk() {
     for &id in quads() {

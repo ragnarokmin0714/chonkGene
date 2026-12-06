@@ -1040,6 +1040,38 @@ const SIDE_ROLL: f32 = 85.0;
 /// toward its head, -55°, they hid behind it).
 const ROLL_FRONT: f32 = 15.0;
 const ROLL_FRONT_OUT: f32 = 10.0;
+/// Floating on its back in the water (the sea otter, [`Walk::float`]):
+/// rolled over this far (degrees), rocked by the water this much either
+/// way and bobbing this high (world units); the front paws folded back
+/// onto its chest this far and in toward each other, raised this far off
+/// it to bring its stone down on a shell (`Act::Crack`), the head looking
+/// down at the shell this much more; the hind feet up out of the water,
+/// paddling this far either way.
+const FLOAT_ROLL: f32 = 165.0;
+const FLOAT_ROCK: f32 = 4.0;
+const FLOAT_BOB: f32 = 0.025;
+const FLOAT_FRONT: (f32, f32) = (40.0, -25.0);
+const FLOAT_CRACK: f32 = 75.0;
+const FLOAT_LOOK: f32 = 18.0;
+const FLOAT_HIND: (f32, f32) = (-20.0, 12.0);
+
+/// How far its paws are raised with the stone (0 … 1), `t` seconds into
+/// cracking a shell: up slowly over each beat, down hard at its end, on
+/// the knocks the animator times (`CRACK_FIRST`, `CRACK_BEAT`), then still.
+fn crack_lift(t: f32) -> f32 {
+    use chonkgene_core::anim::{CRACK_BEAT, CRACK_FIRST, CRACK_KNOCKS};
+    let start = CRACK_FIRST - CRACK_BEAT;
+    let last = CRACK_FIRST + (CRACK_KNOCKS - 1) as f32 * CRACK_BEAT;
+    if t <= start || t >= last {
+        return 0.0;
+    }
+    let u = ((t - start) / CRACK_BEAT).fract();
+    if u < 0.75 {
+        chonkgene_rig::math::smoothstep(0.0, 0.75, u)
+    } else {
+        1.0 - (u - 0.75) / 0.25
+    }
+}
 /// A chin scratch: how far a cat's chin goes up beyond a hand held on it
 /// (degrees), how far the Shiba's double chin is pushed up (world units),
 /// and where the fox's hooking tail is aimed (its left, up, forward;
@@ -1377,6 +1409,11 @@ pub struct Walk {
     /// Cradled on its back in your hands (搖搖抱), 0 … 1, eased.
     cradle_w: Spring,
     cradle: f32,
+    /// Floating on its back in the water (the sea otter, see
+    /// [`Walk::float`]): asked for, and how far into it, 0 … 1, eased.
+    floats: bool,
+    float_w: Spring,
+    float: f32,
     /// A dog: a good scratch sets a hind leg kicking.
     kicks: bool,
     /// A cat: scratched, its front paws knead (and lifted, it hangs long).
@@ -1534,6 +1571,9 @@ impl Walk {
             roll: Spring::default(),
             cradle_w: Spring::default(),
             cradle: 0.0,
+            floats: false,
+            float_w: Spring::default(),
+            float: 0.0,
             kicks: false,
             kneads: false,
             hops: false,
@@ -1664,6 +1704,19 @@ impl Walk {
     /// The pose to sleep in (eased into, even mid-sleep).
     pub fn sleep_pose(&mut self, pose: SleepPose) {
         self.sleep_pose = pose;
+    }
+
+    /// Float on its back in the water (the sea otter in the pond), or roll
+    /// back over: belly up, front paws on its chest, hind feet out of the
+    /// water paddling slowly, bobbing; set every frame.
+    pub fn float(&mut self, on: bool) {
+        self.floats = on;
+    }
+
+    /// How far over onto its back it has lain in the water, 0 … 1 (see
+    /// [`Self::float`]).
+    pub fn afloat(&self) -> f32 {
+        self.float
     }
 
     /// How far it is raised in its picture this frame (world units, see
@@ -1813,7 +1866,13 @@ impl Walk {
             .cradle_w
             .step(if cradled { 1.0 } else { 0.0 }, 0.0, 1.4, 1.0, dt)
             .clamp(0.0, 1.0);
-        let up = self.feel.mood == Mood::Laugh || lv.rub > 0.3 || cradled;
+        // Floating on its back (the sea otter), lying back slowly into the
+        // water.
+        self.float = self
+            .float_w
+            .step(if self.floats { 1.0 } else { 0.0 }, 0.0, 1.0, 1.0, dt)
+            .clamp(0.0, 1.0);
+        let up = self.feel.mood == Mood::Laugh || lv.rub > 0.3 || cradled || self.floats;
         // Lifted up high under its front legs it does not sit: it hangs.
         let lifted = self
             .gesture
@@ -3354,6 +3413,7 @@ impl Walk {
             (UP_ROLL * lv.laugh)
                 .max(RUB_ROLL * lv.rub.min(1.0))
                 .max(UP_ROLL * self.cradle)
+                .max(FLOAT_ROLL * self.float)
         };
         // The 折耳貓's chin scratched long enough: over it goes, melted.
         let chin = self.feel.chin_beats();
@@ -3375,8 +3435,10 @@ impl Walk {
         if roll > 0.5 {
             let up = chonkgene_rig::math::smoothstep(90.0, 150.0, roll);
             let giggle = 9.0 * lv.laugh * (TAU * 2.2 * t).sin();
-            // Cradled: rocked slowly side to side in your hands.
-            let rock = 11.0 * self.cradle * (TAU * 0.45 * t).sin();
+            // Cradled: rocked slowly side to side in your hands; afloat,
+            // rocked by the water.
+            let rock = 11.0 * self.cradle * (TAU * 0.45 * t).sin()
+                + FLOAT_ROCK * self.float * (TAU * 0.3 * t).sin();
             let phi = -facing * roll + giggle + rock;
             j[0].rot.z += phi;
             // About the middle of the body, not the floor under it.
@@ -3390,17 +3452,38 @@ impl Walk {
             // Cradled, limp: paws soft and half folded, swinging a little
             // with the rocking.
             let limp = self.cradle;
+            // Afloat (the sea otter): front paws folded on its chest,
+            // raised with its stone to crack a shell there; hind feet up
+            // out of the water, paddling slowly; bobbing.
+            let fl = self.float;
+            let cracking = self
+                .gesture
+                .filter(|g| g.act == chonkgene_core::anim::Act::Crack)
+                .map_or(0.0, |g| g.e.min(1.0));
+            let crack = self
+                .gesture
+                .filter(|g| g.act == chonkgene_core::anim::Act::Crack)
+                .map_or(0.0, |g| g.e.min(1.0) * crack_lift(g.t));
             for (k, &(leg, _, front)) in self.legs.iter().enumerate() {
                 let pedal =
                     (18.0 * lv.laugh + 6.0 * lv.rub) * (TAU * 2.4 * t + k as f32 * 1.57).sin();
                 let folded = if front { ROLL_FRONT } else { -35.0 } * (1.0 - 0.45 * limp);
                 let swing = 6.0 * limp * (TAU * 0.45 * t + 0.6 + 0.3 * k as f32).sin();
-                j[leg].rot.x += awake * (folded + pedal + swing);
+                let usual = folded + pedal + swing;
+                let afloat = if front {
+                    FLOAT_FRONT.0 - FLOAT_CRACK * crack
+                } else {
+                    FLOAT_HIND.0
+                        + FLOAT_HIND.1 * (TAU * 0.7 * t + std::f32::consts::PI * k as f32).sin()
+                };
+                j[leg].rot.x += awake * (usual + (afloat - usual) * fl);
                 if front {
                     let out = if self.legs[k].1 < 0.5 { 1.0 } else { -1.0 };
-                    j[leg].rot.z += awake * out * ROLL_FRONT_OUT;
+                    let spread = ROLL_FRONT_OUT + (FLOAT_FRONT.1 - ROLL_FRONT_OUT) * fl;
+                    j[leg].rot.z += awake * out * spread;
                 }
             }
+            j[0].shift.y += FLOAT_BOB * fl * (TAU * 0.35 * t).sin();
             // Rolled over side-on, you are off to its side: the head turns
             // to you (undoing the turn it keeps at rest).
             let over = awake.max(up * lie);
@@ -3408,6 +3491,8 @@ impl Walk {
             j[b.head].rot.x += ROLL_TUCK * over;
             j[b.head].shift.y -= ROLL_LIFT * over;
             j[b.head].rot.z += facing * 45.0 * awake;
+            // Cracking a shell, it looks down at it.
+            j[b.head].rot.x += FLOAT_LOOK * cracking * awake;
             self.ground = (roll / 80.0).min(1.0);
         }
         // Sitting up laughing (several tails): rocking side to side, head

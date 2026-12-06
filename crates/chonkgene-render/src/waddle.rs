@@ -373,6 +373,22 @@ impl Mover {
         }
     }
 
+    /// Float on its back in the water (four legs: the sea otter; see
+    /// [`Walk::float`]).
+    pub fn float(&mut self, on: bool) {
+        if let Self::Quad(w) = self {
+            w.float(on);
+        }
+    }
+
+    /// How far over onto its back it has lain in the water, 0 … 1.
+    pub fn afloat(&self) -> f32 {
+        match self {
+            Self::Quad(w) => w.afloat(),
+            Self::Biped(_) => 0.0,
+        }
+    }
+
     pub fn look(&mut self, deg: f32) {
         match self {
             Self::Quad(w) => w.look(deg),

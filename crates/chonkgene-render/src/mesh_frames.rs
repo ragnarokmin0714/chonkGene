@@ -45,6 +45,9 @@ const UNITS: (f32, f32) = (4.5, 3.3);
 /// The longest step the walk takes at once, seconds: its springs stay
 /// steady however slowly frames come.
 const MAX_STEP: f32 = 1.0 / 60.0;
+/// The sea otter's stone shows in its paws once it has lain this far back
+/// in the water (see [`MeshRenderer::front_paws`]).
+const STONE_AFLOAT: f32 = 0.85;
 /// Your hands holding it in a hug (Roger's twentieth pass, item 2): how
 /// deep each presses in at the firmest squeeze (world units, more on a
 /// chubbier pet) and how wide its dent is (a palm, wider than a finger).
@@ -663,7 +666,10 @@ impl MeshRenderer {
     /// free and the budget allows; take in a picture that has arrived.
     /// True if a new picture is in `base`.
     fn draw(&mut self, params: &PoseParams, expression: Expression, look: Look) -> bool {
-        let walking = matches!(params.act, Act::StepA | Act::StepB);
+        // Afloat on its back it drifts without stepping (its hind feet
+        // paddle on their own, see `Walk::float`).
+        let walking =
+            matches!(params.act, Act::StepA | Act::StepB) && params.posture != Posture::Float;
         let facing = if params.facing < 0.0 { -1.0 } else { 1.0 };
         // Idle gestures: stretch, yawn, wave and eating, eased in and out
         // over their length.
@@ -715,6 +721,7 @@ impl MeshRenderer {
             _ => Travel::None,
         });
         self.walk.swim(params.posture == Posture::Swim);
+        self.walk.float(params.posture == Posture::Float);
         self.sleep_pose(asleep, params.ledge, params.clock);
         if resting {
             // Lying awake on a narrow edge (the branch), one that drapes
@@ -769,7 +776,7 @@ impl MeshRenderer {
         self.floor_shadow = self.walk.raised() < 0.05 * crate::skin::DRAPE_ROOM
             && !matches!(
                 params.posture,
-                Posture::Swim | Posture::Fly | Posture::Glide
+                Posture::Swim | Posture::Float | Posture::Fly | Posture::Glide
             );
         self.glow = params.glow;
         self.walk.set_glow(params.glow);
@@ -1754,6 +1761,38 @@ impl MeshRenderer {
             Some(_) => self.hands_at().map(|at| (at, true)),
             None => self.mouth().map(|at| (at, false)),
         }
+    }
+
+    /// Between its front paws in the picture shown, pixels: where the sea
+    /// otter holds its stone, afloat on its back; none until it has lain
+    /// back (the stone would hang under the water as it rolls over),
+    /// without front paws (`paw_fl`, `paw_fr`) or before the bake has
+    /// landed.
+    pub fn front_paws(&self) -> Option<(f32, f32)> {
+        if self.walk.afloat() < STONE_AFLOAT {
+            return None;
+        }
+        let live = self.live.as_ref()?;
+        let at = |name: &str| {
+            let part = &self.model.parts[self.model.part(name)?];
+            Some(self.shown_bones.get(part.bone)?.apply(part.at))
+        };
+        let (l, r) = (at("paw_fl")?, at("paw_fr")?);
+        Some(live.canvas.project((l + r) * 0.5))
+    }
+
+    /// The top of its chest in the picture shown (on its back, the skin
+    /// facing up under its folded front paws), pixels: where the sea otter
+    /// cracks a shell; none without a `chest` part or before the bake has
+    /// landed.
+    pub fn chest_top(&self) -> Option<(f32, f32)> {
+        let part = self.model.part("chest")?;
+        self.live.as_ref()?;
+        let ry = match self.model.parts[part].shape {
+            chonkgene_rig::sdf::Shape::Ellipsoid(r) => r.y,
+            _ => 0.0,
+        };
+        Some(self.project_on(Some(part), v3(0.0, -ry, 0.0)))
     }
 
     /// Where something carried in the mouth goes: just under the nose (or
