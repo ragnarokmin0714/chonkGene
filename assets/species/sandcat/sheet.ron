@@ -7,6 +7,13 @@
 // paws where they were); its stripes darker and bolder, as the sheet's
 // (each form keeps its own colours under the same coat names).
 // Made from quad.ron by a script (scratchpad cat_sheet.py), then by hand.
+// Then closer to the sheet (2026-12-06, Roger: 「還是差太多」): the big ears
+// set out on the sides of the head (on top, they made it a tall egg and
+// the eyes looked low under a great forehead), the eyes up to the middle
+// of the face, fluffy cheeks wider than the crown, a bigger white muzzle,
+// pale about the eyes and a white bib; its colours off the sheet (a
+// muted beige, the stripes near black and bolder, the forehead's M in
+// the streaks' brown).
 (
     species: "sandcat",
     // Its wide ears, squeezed up in a hug, need a little more room above
@@ -15,8 +22,8 @@
     slots: ["fur", "light", "stripe", "streak", "tip", "ear", "eye", "ink", "nose", "blush"],
     coats: [
         (name: "sand", colors: {
-            "fur": "#E6CC9C", "light": "#FFF8EC", "stripe": "#6E4A2C", "streak": "#C2875A",
-            "tip": "#4A3A2E", "ear": "#F2C6B4", "eye": "#D9A83A", "ink": "#2E2620",
+            "fur": "#CDB08A", "light": "#FFF6E2", "stripe": "#45301F", "streak": "#9E6C44",
+            "tip": "#34261C", "ear": "#F3D2C6", "eye": "#C9A53A", "ink": "#2A2018",
             "nose": "#E8949E", "blush": "#FF9AA6",
         }),
         (name: "pale", colors: {
@@ -38,8 +45,8 @@
     pivots: {
         "body": (0, -0.18, 0.2),
         "hips": (0, -0.18, -0.15),
-        "ear_l": (0.34, 1, 0.82),
-        "ear_r": (-0.34, 1, 0.82),
+        "ear_l": (0.46, 0.92, 0.82),
+        "ear_r": (-0.46, 0.92, 0.82),
         "head": (0, 0.14, 0.72),
         "leg_fl": (0.3, -0.4, 0.5),
         "leg_fr": (-0.3, -0.4, 0.5),
@@ -86,21 +93,23 @@
         (name: "chest", bone: "body", shape: Ellipsoid((0.6, 0.47, 0.64)), at: (0, -0.17, 0.32),
             color: "fur", chonk: 1.0, zone: "bottom",
             marks: [
-                (at: (0, 0.45, 0.38), radii: (0.8, 0.64, 0.045), color: "stripe", soft: 0.45),
-                (at: (0, 0.45, 0.16), radii: (0.8, 0.56, 0.045), color: "stripe", soft: 0.45),
-                (at: (0, 0.45, -0.06), radii: (0.8, 0.64, 0.045), color: "stripe", soft: 0.45),
-                (at: (0, 0.45, -0.28), radii: (0.8, 0.56, 0.045), color: "stripe", soft: 0.45),
-                (at: (0, 0.45, -0.5), radii: (0.8, 0.64, 0.045), color: "stripe", soft: 0.45),
+                (at: (0, 0.45, 0.38), radii: (0.8, 0.64, 0.06), color: "stripe", soft: 0.35),
+                (at: (0, 0.45, 0.16), radii: (0.8, 0.56, 0.06), color: "stripe", soft: 0.35),
+                (at: (0, 0.45, -0.06), radii: (0.8, 0.64, 0.06), color: "stripe", soft: 0.35),
+                (at: (0, 0.45, -0.28), radii: (0.8, 0.56, 0.06), color: "stripe", soft: 0.35),
+                (at: (0, 0.45, -0.5), radii: (0.8, 0.64, 0.06), color: "stripe", soft: 0.35),
                 (at: (0, 0.5, -0.05), radii: (0.07, 0.08, 0.6), color: "stripe", soft: 0.5),
                 (at: (0, -0.24, 0.3), radii: (0.4, 0.3, 0.48), color: "light", soft: 0.25, zone: Some("belly")),
+                // The white bib down the front of the chest.
+                (at: (0, 0.05, 0.6), radii: (0.36, 0.42, 0.22), color: "light", soft: 0.35),
             ]),
         (name: "rump", bone: "hips", shape: Ellipsoid((0.6, 0.47, 0.6)), at: (0, -0.19, -0.48),
             blend: 0.35, color: "fur", chonk: 1.0, zone: "bottom",
             marks: [
-                (at: (0, 0.45, 0.3), radii: (0.8, 0.64, 0.045), color: "stripe", soft: 0.45),
-                (at: (0, 0.45, 0.08), radii: (0.8, 0.56, 0.045), color: "stripe", soft: 0.45),
-                (at: (0, 0.45, -0.14), radii: (0.8, 0.64, 0.045), color: "stripe", soft: 0.45),
-                (at: (0, 0.45, -0.36), radii: (0.8, 0.56, 0.045), color: "stripe", soft: 0.45),
+                (at: (0, 0.45, 0.3), radii: (0.8, 0.64, 0.06), color: "stripe", soft: 0.35),
+                (at: (0, 0.45, 0.08), radii: (0.8, 0.56, 0.06), color: "stripe", soft: 0.35),
+                (at: (0, 0.45, -0.14), radii: (0.8, 0.64, 0.06), color: "stripe", soft: 0.35),
+                (at: (0, 0.45, -0.36), radii: (0.8, 0.56, 0.06), color: "stripe", soft: 0.35),
                 (at: (0, 0.5, 0.0), radii: (0.07, 0.08, 0.5), color: "stripe", soft: 0.5),
                 (at: (0, -0.26, 0.1), radii: (0.36, 0.26, 0.5), color: "light", soft: 0.25, zone: Some("belly")),
             ]),
@@ -111,61 +120,69 @@
         (name: "head", bone: "head", shape: Ellipsoid((0.722, 0.607, 0.619)), at: (0, 0.54, 0.9),
             blend: 0.2, color: "fur", zone: "head",
             marks: [
-                // White chin and muzzle.
-                (at: (0, -0.386, 0.396), radii: (0.38, 0.313, 0.396), color: "light", soft: 0.3),
+                // White chin and muzzle, and pale about the eyes.
+                (at: (0, -0.386, 0.396), radii: (0.42, 0.34, 0.42), color: "light", soft: 0.3),
+                (at: (0.25, 0.0, 0.5), radii: (0.2, 0.19, 0.25), color: "light", soft: 0.45, mirror: true),
                 (at: (0.357, -0.129, 0.43), radii: (0.205, 0.202, 0.224), color: "fur", soft: 0.4, zone: Some("cheek"), mirror: true),
                 // The dark streak back from the corner of each eye.
                 (at: (0.486, 0.028, 0.258), radii: (0.152, 0.041, 0.292), color: "streak", soft: 0.35, mirror: true),
                 // An M on the forehead: two tall lines over the eyes, a
                 // shorter pair between them, a short one down the middle.
-                (at: (0.152, 0.423, 0.43), radii: (0.021, 0.138, 0.292), color: "stripe", soft: 0.5, mirror: true),
-                (at: (0.068, 0.46, 0.473), radii: (0.02, 0.101, 0.292), color: "stripe", soft: 0.5, mirror: true),
-                (at: (0, 0.405, 0.499), radii: (0.02, 0.074, 0.292), color: "stripe", soft: 0.5),
+                (at: (0.152, 0.423, 0.43), radii: (0.021, 0.138, 0.292), color: "streak", soft: 0.5, mirror: true),
+                (at: (0.068, 0.46, 0.473), radii: (0.02, 0.101, 0.292), color: "streak", soft: 0.5, mirror: true),
+                (at: (0, 0.405, 0.499), radii: (0.02, 0.074, 0.292), color: "streak", soft: 0.5),
             ]),
-        (name: "muzzle", bone: "head", shape: Ellipsoid((0.215, 0.138, 0.144)), at: (0, 0.365, 1.442),
+        // Fluffy cheeks, wider than the crown (the sheet's kitten).
+        (name: "cheek_l", bone: "head", shape: Ellipsoid((0.3, 0.24, 0.28)), at: (0.46, 0.36, 1.0),
+            blend: 0.18, color: "fur", zone: "head",
+            marks: [(at: (0.05, -0.08, 0.15), radii: (0.25, 0.16, 0.2), color: "light", soft: 0.4)]),
+        (name: "cheek_r", bone: "head", shape: Ellipsoid((0.3, 0.24, 0.28)), at: (-0.46, 0.36, 1.0),
+            blend: 0.18, color: "fur", zone: "head",
+            marks: [(at: (-0.05, -0.08, 0.15), radii: (0.25, 0.16, 0.2), color: "light", soft: 0.4)]),
+        (name: "muzzle", bone: "head", shape: Ellipsoid((0.26, 0.17, 0.16)), at: (0, 0.36, 1.43),
             blend: 0.14, color: "light", zone: "head"),
         // Big ears set low and wide, pointing out to the sides; dark at
         // the tips behind.
-        (name: "ear_l", bone: "ear_l", shape: Cone(r1: 0.39, r2: 0.06, h: 0.62, flat: 2.0), at: (0.34, 1, 0.82),
-            rot: (-8, 0, -22), blend: 0.1, color: "fur", zone: "head",
+        (name: "ear_l", bone: "ear_l", shape: Cone(r1: 0.36, r2: 0.05, h: 0.66, flat: 2.2), at: (0.46, 0.92, 0.82),
+            rot: (-8, 0, -38), blend: 0.06, color: "fur", zone: "head",
             marks: [
-                (at: (0, 0.26, 0.1), radii: (0.17, 0.32, 0.08), color: "ear", soft: 0.35),
+                (at: (0, 0.22, 0.1), radii: (0.24, 0.4, 0.09), color: "ear", soft: 0.3),
                 (at: (0, 0.6, -0.05), radii: (0.3, 0.1, 0.2), color: "stripe", soft: 0.5),
             ]),
-        (name: "ear_r", bone: "ear_r", shape: Cone(r1: 0.39, r2: 0.06, h: 0.62, flat: 2.0), at: (-0.34, 1, 0.82),
-            rot: (-8, 0, 22), blend: 0.1, color: "fur", zone: "head",
+        (name: "ear_r", bone: "ear_r", shape: Cone(r1: 0.36, r2: 0.05, h: 0.66, flat: 2.2), at: (-0.46, 0.92, 0.82),
+            rot: (-8, 0, 38), blend: 0.06, color: "fur", zone: "head",
             marks: [
-                (at: (0, 0.26, 0.1), radii: (0.17, 0.32, 0.08), color: "ear", soft: 0.35),
+                (at: (0, 0.22, 0.1), radii: (0.24, 0.4, 0.09), color: "ear", soft: 0.3),
                 (at: (0, 0.6, -0.05), radii: (0.3, 0.1, 0.2), color: "stripe", soft: 0.5),
             ]),
         // Legs barred all the way down, on big fluffy paws.
         (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.54, 0.02), r: 0.16), at: (0.3, -0.4, 0.5),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw",
             marks: [
-                (at: (0, -0.071, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
-                (at: (0, -0.199, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
-                (at: (0, -0.327, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
+                (at: (0, -0.071, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
+                (at: (0, -0.199, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
+                (at: (0, -0.327, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
             ]),
         (name: "leg_fr", bone: "leg_fr", shape: Capsule(to: (0, -0.54, 0.02), r: 0.16), at: (-0.3, -0.4, 0.5),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw",
             marks: [
-                (at: (0, -0.071, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
-                (at: (0, -0.199, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
-                (at: (0, -0.327, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
+                (at: (0, -0.071, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
+                (at: (0, -0.199, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
+                (at: (0, -0.327, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
             ]),
         (name: "leg_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.54, 0.04), r: 0.16), at: (0.3, -0.4, -0.6),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw",
             marks: [
-                (at: (0, -0.071, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
-                (at: (0, -0.199, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
-                (at: (0, -0.327, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
+                (at: (0, -0.071, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
+                (at: (0, -0.199, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
+                (at: (0, -0.327, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
             ]),
         (name: "leg_br", bone: "leg_br", shape: Capsule(to: (0, -0.54, 0.04), r: 0.16), at: (-0.3, -0.4, -0.6),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw",
             marks: [
-                (at: (0, -0.071, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
-                (at: (0, -0.199, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
-                (at: (0, -0.327, 0), radii: (0.3, 0.032, 0.3), color: "stripe", soft: 0.45),
+                (at: (0, -0.071, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
+                (at: (0, -0.199, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
+                (at: (0, -0.327, 0), radii: (0.3, 0.042, 0.3), color: "stripe", soft: 0.35),
             ]),
         (name: "paw_fl", bone: "leg_fl", shape: Ellipsoid((0.19, 0.1, 0.2)), at: (0.3, -1.0, 0.53),
             blend: 0.08, color: "light", chonk: 0.3, zone: "paw"),
@@ -209,7 +226,7 @@
         ink: "ink",
         // Big round eyes set low, amber-gold, the owl's size (Roger's
         // concept sheet, thirty-second pass): it only acts fierce.
-        eye: (at: (0.3, -0.06), r: (0.245, 0.255), iris: Some(("eye", 0.58))),
+        eye: (at: (0.37, 0.04), r: (0.22, 0.23), iris: Some(("eye", 0.58))),
         blush: (at: (0.55, -0.24), r: (0.13, 0.08), color: "blush"),
         whiskers: true,
     ),

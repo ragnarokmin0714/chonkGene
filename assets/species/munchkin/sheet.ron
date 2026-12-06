@@ -4,6 +4,12 @@
 // the 肉肉: a smaller head, bigger ears standing up on it, bigger eyes, the
 // short legs a touch longer; its coats, white and stripes as they were.
 // Made from quad.ron by a script (scratchpad cat_sheet.py), then by hand.
+// Then closer to the sheet (2026-12-06, Roger: 「還是差太多」): the ears
+// set out on the sides of the head with rounder tips (on top, they made
+// it a tall egg and the eyes looked low), the eyes up to the middle of
+// the face, fluffy cheeks white under the 橘白's, a bigger muzzle; the
+// 橘白's orange softer, its bands wider, the white higher up the flanks
+// and a white bib.
 (
     species: "munchkin",
     // Its ears stand up higher than the 肉肉's: held up in 舉高高 they
@@ -18,7 +24,7 @@
         // take it (pets already adopted keep the coat they have). The
         // other coats leave both clear, so their marks are not drawn.
         (name: "orangewhite", colors: {
-            "fur": "#EE9A52", "light": "#FFFAF4", "stripe": "#D2742F", "ear": "#F8C0B0",
+            "fur": "#ECA262", "light": "#FFFAF4", "stripe": "#D27636", "ear": "#F8C0B0",
             "eye": "#E0A33A", "ink": "#3B2A22", "nose": "#F2A0AA", "blush": "#FF9AA6",
             "blaze": "#FFFAF4", "sock": "#FFFAF4",
         }),
@@ -46,8 +52,8 @@
     pivots: {
         "body": (0, -0.4, 0.2),
         "hips": (0, -0.4, -0.15),
-        "ear_l": (0.36, 0.76, 0.86),
-        "ear_r": (-0.36, 0.76, 0.86),
+        "ear_l": (0.46, 0.7, 0.86),
+        "ear_r": (-0.46, 0.7, 0.86),
         "head": (0, 0, 0.74),
         "leg_fl": (0.3, -0.6, 0.5),
         "leg_fr": (-0.3, -0.6, 0.5),
@@ -91,19 +97,21 @@
             marks: [
                 (at: (0, -0.2, 0.3), radii: (0.38, 0.3, 0.45), color: "light", soft: 0.25, zone: Some("belly")),
                 // Tabby bands across the back.
-                (at: (0, 0.2, -0.2), radii: (1.2, 0.6, 0.05), color: "stripe", soft: 0.6),
-                (at: (0, 0.2, 0.0), radii: (1.2, 0.6, 0.05), color: "stripe", soft: 0.6),
+                (at: (0, 0.2, -0.2), radii: (1.2, 0.6, 0.085), color: "stripe", soft: 0.5),
+                (at: (0, 0.2, 0.0), radii: (1.2, 0.6, 0.085), color: "stripe", soft: 0.5),
                 // 橘白: white over the chest and the lower half of the body.
-                (at: (0, -0.6, 0.15), radii: (1.0, 0.78, 1.0), color: "blaze", soft: 0.25),
+                (at: (0, -0.4, 0.25), radii: (1.0, 0.72, 1.0), color: "blaze", soft: 0.2),
+                // The white bib down the front of the chest.
+                (at: (0, 0.05, 0.58), radii: (0.4, 0.46, 0.24), color: "blaze", soft: 0.3),
             ]),
         (name: "rump", bone: "hips", shape: Ellipsoid((0.58, 0.44, 0.6)), at: (0, -0.36, -0.5),
             blend: 0.35, color: "fur", chonk: 1.0, zone: "bottom",
             marks: [
                 (at: (0, -0.2, 0.1), radii: (0.36, 0.26, 0.5), color: "light", soft: 0.25, zone: Some("belly")),
-                (at: (0, 0.2, -0.3), radii: (1.2, 0.6, 0.05), color: "stripe", soft: 0.6),
-                (at: (0, 0.2, -0.1), radii: (1.2, 0.6, 0.05), color: "stripe", soft: 0.6),
-                (at: (0, 0.2, 0.1), radii: (1.2, 0.6, 0.05), color: "stripe", soft: 0.6),
-                (at: (0, -0.6, 0.0), radii: (1.0, 0.78, 0.95), color: "blaze", soft: 0.25),
+                (at: (0, 0.2, -0.3), radii: (1.2, 0.6, 0.085), color: "stripe", soft: 0.5),
+                (at: (0, 0.2, -0.1), radii: (1.2, 0.6, 0.085), color: "stripe", soft: 0.5),
+                (at: (0, 0.2, 0.1), radii: (1.2, 0.6, 0.085), color: "stripe", soft: 0.5),
+                (at: (0, -0.42, 0.0), radii: (1.0, 0.72, 0.95), color: "blaze", soft: 0.2),
             ]),
         // The loaf's round tummy, low between the short legs.
         (name: "belly", bone: "body", shape: Ellipsoid((0.54, 0.22, 0.9)), at: (0, -0.54, -0.05),
@@ -127,14 +135,22 @@
                 (at: (0, -0.069, 0.504), radii: (0.205, 0.189, 0.252), color: "blaze", soft: 0.4),
                 (at: (0, 0.086, 0.521), radii: (0.098, 0.361, 0.252), color: "blaze", soft: 0.5),
             ]),
-        (name: "muzzle", bone: "head", shape: Ellipsoid((0.234, 0.147, 0.153)), at: (0, 0.137, 1.424),
+        // Fluffy cheeks, wider than the crown (the sheet's kitten),
+        // white under the 橘白's.
+        (name: "cheek_l", bone: "head", shape: Ellipsoid((0.3, 0.24, 0.28)), at: (0.44, 0.14, 1.02),
+            blend: 0.18, color: "fur", zone: "head",
+            marks: [(at: (0.0, -0.06, 0.1), radii: (0.36, 0.22, 0.3), color: "blaze", soft: 0.35)]),
+        (name: "cheek_r", bone: "head", shape: Ellipsoid((0.3, 0.24, 0.28)), at: (-0.44, 0.14, 1.02),
+            blend: 0.18, color: "fur", zone: "head",
+            marks: [(at: (0.0, -0.06, 0.1), radii: (0.36, 0.22, 0.3), color: "blaze", soft: 0.35)]),
+        (name: "muzzle", bone: "head", shape: Ellipsoid((0.27, 0.17, 0.16)), at: (0, 0.13, 1.41),
             blend: 0.14, color: "light", zone: "head"),
-        (name: "ear_l", bone: "ear_l", shape: Cone(r1: 0.3, r2: 0.05, h: 0.5, flat: 2.2), at: (0.36, 0.76, 0.86),
-            rot: (-6, 0, -16), blend: 0.1, color: "fur", zone: "head",
-            marks: [(at: (0, 0.2, 0.1), radii: (0.14, 0.25, 0.07), color: "ear", soft: 0.35)]),
-        (name: "ear_r", bone: "ear_r", shape: Cone(r1: 0.3, r2: 0.05, h: 0.5, flat: 2.2), at: (-0.36, 0.76, 0.86),
-            rot: (-6, 0, 16), blend: 0.1, color: "fur", zone: "head",
-            marks: [(at: (0, 0.2, 0.1), radii: (0.14, 0.25, 0.07), color: "ear", soft: 0.35)]),
+        (name: "ear_l", bone: "ear_l", shape: Cone(r1: 0.3, r2: 0.07, h: 0.46, flat: 2.2), at: (0.46, 0.7, 0.86),
+            rot: (-6, 0, -32), blend: 0.06, color: "fur", zone: "head",
+            marks: [(at: (0, 0.18, 0.1), radii: (0.19, 0.3, 0.08), color: "ear", soft: 0.3)]),
+        (name: "ear_r", bone: "ear_r", shape: Cone(r1: 0.3, r2: 0.07, h: 0.46, flat: 2.2), at: (-0.46, 0.7, 0.86),
+            rot: (-6, 0, 32), blend: 0.06, color: "fur", zone: "head",
+            marks: [(at: (0, 0.18, 0.1), radii: (0.19, 0.3, 0.08), color: "ear", soft: 0.3)]),
         // Tiny legs.
         (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.35, 0.02), r: 0.15), at: (0.3, -0.6, 0.5),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw",
@@ -188,7 +204,7 @@
         mouth_on: Some("muzzle"),
         nose: (0.14, -0.22, 0.9),
         ink: "ink",
-        eye: (at: (0.31, -0.03), r: (0.21, 0.22), iris: Some(("eye", 0.58))),
+        eye: (at: (0.37, 0.04), r: (0.21, 0.22), iris: Some(("eye", 0.58))),
         blush: (at: (0.55, -0.17), r: (0.13, 0.08), color: "blush"),
         whiskers: true,
     ),
