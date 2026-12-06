@@ -143,6 +143,10 @@ pub enum Act {
     /// flat on its belly, flippers flailing and feet kicking, tries to get
     /// up and flops back, and gets up at last ([`TOPPLE_SECS`]).
     Topple,
+    /// Popcorning (the guinea pig's, PLAN §8): pleased, it pops straight
+    /// up off the floor [`POPCORN_HOPS`] times in a row, flicking its
+    /// rump one way and its head the other in the air, side to side.
+    Popcorn,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -429,6 +433,32 @@ pub const CRACK_SECS: f32 = 2.8;
 pub const TOPPLE_FALL: f32 = 0.3;
 pub const TOPPLE_UP: f32 = 2.6;
 pub const TOPPLE_SECS: f32 = 3.4;
+/// Popcorning (the guinea pig's [`Act::Popcorn`]): its first hop's speed
+/// off the floor (picture pixels a second; each after it the animator's
+/// [`HOP_AGAIN`]), how many hops, and how long the whole of it lasts.
+pub const POPCORN_JUMP: f32 = 270.0;
+pub const POPCORN_HOPS: usize = 3;
+pub const POPCORN_SECS: f32 = 1.3;
+/// A hop that follows another (a bounce's second, popcorning's next) goes
+/// up at this speed, picture pixels a second.
+pub const HOP_AGAIN: f32 = 200.0;
+
+/// Popcorning (see [`Act::Popcorn`]), `t` seconds in: which hop it is in
+/// (from 0), how far through it (0 … 1) and how high off the floor it is
+/// (picture pixels); none once it has landed from the last.
+pub fn popcorn_hop(t: f32) -> Option<(usize, f32, f32)> {
+    let mut start = 0.0;
+    for k in 0..POPCORN_HOPS {
+        let v = if k == 0 { POPCORN_JUMP } else { HOP_AGAIN };
+        let air = 2.0 * v / HOP_GRAVITY;
+        if t < start + air {
+            let s = (t - start).max(0.0);
+            return Some((k, s / air, v * s - 0.5 * HOP_GRAVITY * s * s));
+        }
+        start += air;
+    }
+    None
+}
 
 /// How long a gesture that has a fixed length lasts, seconds: the idle
 /// stretch, yawn and wave. None for the rest (looks vary, steps and rest
@@ -469,6 +499,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Binky => Some(BINKY_SECS),
         Act::Crack => Some(CRACK_SECS),
         Act::Topple => Some(TOPPLE_SECS),
+        Act::Popcorn => Some(POPCORN_SECS),
         _ => None,
     }
 }
@@ -1096,6 +1127,9 @@ impl Animator {
         if act == Act::Binky {
             self.jump(BINKY_JUMP, 0);
         }
+        if act == Act::Popcorn {
+            self.jump(POPCORN_JUMP, (POPCORN_HOPS - 1) as u8);
+        }
         // A pop hides the cut to the new pose, where poses cut.
         if self.pops {
             self.body.kick(0.8);
@@ -1262,7 +1296,7 @@ impl Animator {
                 self.hop_vel = 0.0;
                 if self.hops_left > 0 {
                     let again = self.hops_left - 1;
-                    self.jump(200.0, again);
+                    self.jump(HOP_AGAIN, again);
                 }
             }
         }
@@ -1570,6 +1604,31 @@ mod tests {
         for s in crate::species::Species::ALL {
             let has = s.joys().iter().any(|&(act, _)| act == Act::Binky);
             assert_eq!(has, s == crate::species::Species::Rabbit, "{s:?}");
+        }
+    }
+
+    /// The guinea pig's popcorning (PLAN §8): three little hops straight
+    /// up in a row, as `popcorn_hop` has them, all down before it ends;
+    /// its own joy and no one else's.
+    #[test]
+    fn a_popcorn_pops_three_times() {
+        let mut a = Animator::new(1, 0.33, 0.0);
+        a.gesture(Act::Popcorn);
+        let (mut lifts, mut was_up, mut t, mut off) = (0, false, 0.0f32, 0.0f32);
+        run(&mut a, POPCORN_SECS, |a| {
+            t += 1.0 / 60.0;
+            let up = a.params().bob < -1.0;
+            lifts += usize::from(up && !was_up);
+            was_up = up;
+            let want = popcorn_hop(t).map_or(0.0, |(.., px)| px);
+            off = off.max((-a.params().bob - want).abs());
+        });
+        assert_eq!(lifts, POPCORN_HOPS, "hops");
+        assert!(!was_up, "down before it ends");
+        assert!(off < 8.0, "{off:.1} px off popcorn_hop's heights");
+        for s in crate::species::Species::ALL {
+            let has = s.joys().iter().any(|&(act, _)| act == Act::Popcorn);
+            assert_eq!(has, s == crate::species::Species::GuineaPig, "{s:?}");
         }
     }
 

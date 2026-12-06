@@ -555,9 +555,13 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Shake => (PoseId::Sit, Look::Shut),
         Act::Preen => (PoseId::LookLeft, Look::Happy),
         Act::Flap => (PoseId::Wave, Look::Happy),
-        Act::Wiggle | Act::Bounce | Act::Binky | Act::Spin | Act::Dance | Act::ButtUp => {
-            (PoseId::Stretch, Look::Happy)
-        }
+        Act::Wiggle
+        | Act::Bounce
+        | Act::Binky
+        | Act::Popcorn
+        | Act::Spin
+        | Act::Dance
+        | Act::ButtUp => (PoseId::Stretch, Look::Happy),
         Act::Knead | Act::Tap | Act::Chew | Act::Hug => (PoseId::Sit, Look::Happy),
         Act::Paw => (PoseId::Wave, eyes),
         Act::Tilt => (PoseId::LookLeft, eyes),

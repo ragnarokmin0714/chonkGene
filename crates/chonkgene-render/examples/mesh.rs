@@ -345,12 +345,17 @@ fn gesture(act: Act) -> (f32, Script) {
                 let px = (BINKY_JUMP * at - 0.5 * HOP_GRAVITY * at * at).max(0.0);
                 HOP.with(|h| h.set(if on { px / PPU } else { 0.0 }));
             }
+            // Popcorning's hops, as the animator pops it up.
+            if act == Act::Popcorn {
+                let px = chonkgene_core::anim::popcorn_hop(at).map_or(0.0, |(.., px)| px);
+                HOP.with(|h| h.set(if on { px / PPU } else { 0.0 }));
+            }
             (false, 1.0)
         }),
     )
 }
 
-const GESTURES: [(&str, Act); 26] = [
+const GESTURES: [(&str, Act); 27] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -367,6 +372,7 @@ const GESTURES: [(&str, Act); 26] = [
     ("spin", Act::Spin),
     ("binky", Act::Binky),
     ("topple", Act::Topple),
+    ("popcorn", Act::Popcorn),
     ("knead", Act::Knead),
     ("paw", Act::Paw),
     ("tap", Act::Tap),

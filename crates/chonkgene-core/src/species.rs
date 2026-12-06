@@ -815,7 +815,8 @@ impl Species {
                 (Act::Spin, 8),
             ],
             // Pleased, it popcorns: straight up, twisting.
-            Species::GuineaPig => &[(Act::Bounce, 36), (Act::Spin, 18), (Act::Wiggle, 16)],
+            // Pleased, it popcorns.
+            Species::GuineaPig => &[(Act::Popcorn, 36), (Act::Spin, 18), (Act::Wiggle, 16)],
             // Pleased, a slow contented wiggle and a long stretch.
             Species::Capybara => &[(Act::Wiggle, 30), (Act::Stretch, 20), (Act::Bounce, 6)],
             // Pleased, it rolls about (a wiggle) and stretches, now and

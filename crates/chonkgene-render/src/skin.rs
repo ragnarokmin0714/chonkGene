@@ -884,6 +884,10 @@ const HOP_DUTY: f32 = 0.5;
 /// and the hind feet kicked back and out.
 const BINKY_AIR: f32 = 2.0 * chonkgene_core::anim::BINKY_JUMP / chonkgene_core::anim::HOP_GRAVITY;
 const BINKY_TWIST: (f32, f32, f32) = (40.0, 45.0, 26.0);
+/// Popcorning (the guinea pig's `Act::Popcorn`): in each hop's air its
+/// rump flicks this far round and rolls this far, its head turns this far
+/// the other way (degrees), side to side from one hop to the next.
+const POPCORN_FLICK: (f32, f32, f32) = (30.0, 18.0, 22.0);
 const BINKY_KICK: (f32, f32) = (40.0, 40.0);
 /// Hopping at the usual pace, as the hind feet swing forward the body
 /// tips nose down this far (degrees) over the planted front paws, the rump
@@ -2091,7 +2095,7 @@ impl Walk {
                 use chonkgene_core::anim::Act;
                 matches!(
                     g.act,
-                    Act::Wiggle | Act::Bounce | Act::Binky | Act::Spin | Act::Dance
+                    Act::Wiggle | Act::Bounce | Act::Binky | Act::Popcorn | Act::Spin | Act::Dance
                 )
             })
             .map_or(0.0, |g| g.e);
@@ -2629,6 +2633,25 @@ impl Walk {
                         }
                     }
                     j[0].shift.y -= e * 0.12 * self.leg_len * land;
+                }
+                // Popcorning (the guinea pig's): the animator pops it up
+                // (see `popcorn_hop`); in the air of each hop its rump
+                // flicks one way and its head the other, the next hop the
+                // other way about, its legs stiff and splayed down.
+                Act::Popcorn => {
+                    if let Some((k, u, _)) = chonkgene_core::anim::popcorn_hop(g.t) {
+                        let air = (PI * u).sin();
+                        let flick = if k % 2 == 0 { air } else { -air };
+                        let (rump, roll, head) = POPCORN_FLICK;
+                        j[b.hips].rot.y -= facing * rump * flick;
+                        j[b.hips].rot.z -= facing * roll * flick;
+                        j[b.head].rot.y += facing * head * flick;
+                        for &(leg, offset, front) in &self.legs {
+                            let out = if offset < 0.5 { 1.0 } else { -1.0 };
+                            j[leg].rot.x += if front { -12.0 } else { 16.0 } * air;
+                            j[leg].rot.z += out * 10.0 * air;
+                        }
+                    }
                 }
                 // A turn right round on the spot, the legs stepping it round.
                 Act::Spin => {

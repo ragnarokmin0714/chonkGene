@@ -838,6 +838,44 @@ fn a_penguin_topples_over_and_gets_up_again() {
     assert!(tip_end.abs() < 5.0, "still {tip_end:.0}° over at the end");
 }
 
+/// The guinea pig's step 2 (PLAN §8): popcorning, in the air of each hop
+/// its rump flicks round, one way and then the other, its head turning
+/// against it.
+#[test]
+fn a_guinea_pig_popcorns_flicking_side_to_side() {
+    use chonkgene_core::anim::{Act, HOP_GRAVITY, POPCORN_JUMP};
+    use chonkgene_render::skin::Gesture;
+    let (model, sk) = mesh_model("guineapig").unwrap();
+    let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+    walk.still();
+    let (hips, head) = (sk.bone("hips").unwrap(), sk.bone("head").unwrap());
+    let mut at = |t: f32| {
+        walk.gesture(Some(Gesture {
+            act: Act::Popcorn,
+            e: 1.0,
+            t,
+        }));
+        let mut joints = Vec::new();
+        for _ in 0..3 {
+            joints = walk.step(1.0 / 60.0, false, 1.0);
+        }
+        (joints[hips].rot.y, joints[head].rot.y)
+    };
+    // The middle of the first hop's air and of the second's.
+    let first = POPCORN_JUMP / HOP_GRAVITY;
+    let second = 2.0 * first + chonkgene_core::anim::HOP_AGAIN / HOP_GRAVITY;
+    let (rump_a, head_a) = at(first);
+    let (rump_b, _) = at(second);
+    assert!(
+        rump_a * rump_b < 0.0 && (rump_a - rump_b).abs() > 40.0,
+        "rump turned {rump_a:.0}° then {rump_b:.0}°"
+    );
+    assert!(
+        rump_a * head_a < 0.0,
+        "head {head_a:.0}°, rump {rump_a:.0}°"
+    );
+}
+
 #[test]
 fn the_bottom_plops_into_a_sit_and_waddles_on_the_walk() {
     for &id in quads() {
