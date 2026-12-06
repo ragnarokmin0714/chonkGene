@@ -1582,15 +1582,44 @@ export component SettingsWindow inherits Window {
                             Hint { text: @tr("牠在桌面上看起來有多大。"); }
 
                             Label { text: @tr("個性"); }
-                            for t[i] in [{label: @tr("怕癢"), lo: @tr("不怕"), hi: @tr("超怕")}, {label: @tr("耐性"), lo: @tr("沒耐性"), hi: @tr("很有耐性")}, {label: @tr("活潑"), lo: @tr("懶洋洋"), hi: @tr("停不下來")}]: HorizontalLayout {
-                                spacing: 8px;
-                                Text { text: t.label; width: 40px; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
-                                Text { text: t.lo; width: 52px; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
-                                MiniSlider {
-                                    value: i == 0 ? root.ticklish : i == 1 ? root.patience : root.energy;
-                                    changed(v) => { root.trait-changed(i, v); }
+                            // Each column as wide as its longest word in the language shown
+                            // (くすぐったがり, Patience: a fixed 40 px cut them); a grid
+                            // would do it but widens the whole page.
+                            traits := VerticalLayout {
+                                spacing: 16px;
+                                property <length> label-w: max(t0.preferred-width, t1.preferred-width, t2.preferred-width);
+                                property <length> lo-w: max(lo0.preferred-width, lo1.preferred-width, lo2.preferred-width);
+                                property <length> hi-w: max(hi0.preferred-width, hi1.preferred-width, hi2.preferred-width);
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    t0 := Text { text: @tr("怕癢"); width: traits.label-w; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                    lo0 := Text { text: @tr("不怕"); width: traits.lo-w; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                                    MiniSlider {
+                                        value: root.ticklish;
+                                        changed(v) => { root.trait-changed(0, v); }
+                                    }
+                                    hi0 := Text { text: @tr("超怕"); width: traits.hi-w; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                                 }
-                                Text { text: t.hi; width: 64px; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    t1 := Text { text: @tr("耐性"); width: traits.label-w; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                    lo1 := Text { text: @tr("沒耐性"); width: traits.lo-w; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                                    MiniSlider {
+                                        value: root.patience;
+                                        changed(v) => { root.trait-changed(1, v); }
+                                    }
+                                    hi1 := Text { text: @tr("很有耐性"); width: traits.hi-w; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    t2 := Text { text: @tr("活潑"); width: traits.label-w; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                    lo2 := Text { text: @tr("懶洋洋"); width: traits.lo-w; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                                    MiniSlider {
+                                        value: root.energy;
+                                        changed(v) => { root.trait-changed(2, v); }
+                                    }
+                                    hi2 := Text { text: @tr("停不下來"); width: traits.hi-w; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                }
                             }
                             Hint { text: @tr("會影響被戳的時候，是翻肚爆笑還是一臉厭世。"); }
 
