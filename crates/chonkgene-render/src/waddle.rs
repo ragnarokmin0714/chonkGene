@@ -184,6 +184,7 @@ impl Mover {
             if let Some(nose) = model.part("nose") {
                 w.set_mouth(sk, model.parts[nose].at);
             }
+            w.set_sit_fan(sk, model.gait.sit_fan);
             Ok(Self::Quad(Box::new(w)))
         }
     }

@@ -235,6 +235,7 @@ struct GaitFile {
     diagonal: bool,
     neck: f32,
     tuck: f32,
+    sit_fan: f32,
 }
 
 impl Default for GaitFile {
@@ -248,6 +249,7 @@ impl Default for GaitFile {
             diagonal: true,
             neck: 1.0,
             tuck: 0.0,
+            sit_fan: 95.0,
         }
     }
 }
@@ -585,6 +587,11 @@ pub struct Gait {
     /// How far a sleeping bird tucks its head into its back feathers
     /// (0 … 1): the chick and duckling do, the owl sleeps upright.
     pub tuck: f32,
+    /// Sitting, several tails open behind the pet like a fan, up to this
+    /// far either side of straight up, degrees, so all of them show (95,
+    /// short tails); 0 keeps each where it rests, long plumes rising
+    /// behind as a bouquet (the fox's one-to-one form).
+    pub sit_fan: f32,
 }
 
 /// A soft spot (a belly, a bottom, a chin) that wobbles on a spring bone
@@ -1280,6 +1287,7 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
             diagonal: file.gait.diagonal,
             neck: file.gait.neck.clamp(0.0, 1.0),
             tuck: file.gait.tuck.clamp(0.0, 1.0),
+            sit_fan: file.gait.sit_fan.clamp(0.0, 120.0),
         },
         parts,
         face,

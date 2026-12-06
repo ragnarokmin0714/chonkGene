@@ -946,7 +946,8 @@ const FRONT_PAWS: V3 = v3(0.0, FLOOR, 0.5);
 /// Sitting, several tails open behind the pet like a fan, so all of them
 /// show: spread up to this far either side of straight up (degrees), and
 /// leaning back this much. A single tail just keeps its place against the
-/// body tipping back.
+/// body tipping back. A model can set its own spread (`Gait::sit_fan`,
+/// [`Walk::set_sit_fan`]): this is its default.
 const SIT_FAN: f32 = 95.0;
 const SIT_FAN_BACK: f32 = 0.35;
 /// The fan leaves a gap this wide either side of straight up, where the
@@ -1110,8 +1111,12 @@ pub(crate) struct Tail {
     fling: Spring,
     offset: f32,
     /// The turn (degrees, as [`M3::euler`]) that takes the root from where
-    /// it rests to its place in the fan, sitting.
+    /// it rests to its place sitting: in the fan, or kept where it rests
+    /// (see [`Walk::set_sit_fan`]).
     pub(crate) sit_turn: V3,
+    /// The turn to its place in the wide fan (see [`SIT_FAN`]): the fox's
+    /// tails dancing (肉肉舞), like a peacock's.
+    dance_turn: V3,
     /// The turns that wrap it round the pet asleep: the root's, and each
     /// segment's after it (several tails only; see [`blanket`]).
     lie_turn: V3,
@@ -1151,7 +1156,7 @@ impl Tail {
     /// sitting (fanned) and lying (wrapped round).
     pub(crate) fn chains(sk: &Skeleton) -> Vec<Tail> {
         let chains = sk.tails();
-        let turns = fan(sk, &chains);
+        let turns = fan(sk, &chains, SIT_FAN);
         let blankets = blanket(sk, &chains);
         chains
             .into_iter()
@@ -1179,6 +1184,7 @@ impl Tail {
                     fling: Spring::default(),
                     offset: i as f32 * 0.37,
                     sit_turn,
+                    dance_turn: sit_turn,
                     lie_turn,
                     lie_curl,
                     swish_axes: (up, (1.0 - up * up).max(0.0).sqrt()),
@@ -1550,6 +1556,19 @@ impl Walk {
         let mouth = nose - v3(0.0, MOUTH_BELOW_NOSE, 0.0);
         let mouth = sk.pose(&j)[self.bones.head].apply(mouth).y - FLOOR;
         self.pick_crouch = (mouth - PICK_REACH).clamp(0.0, PICK_CROUCH_MAX * self.leg_len);
+    }
+
+    /// How its tails open sitting, the model's own (`Gait::sit_fan`): a fan
+    /// `spread` degrees either side of straight up (see [`SIT_FAN`]), or,
+    /// for 0, each kept where it rests, only rising against the body
+    /// tipping back (long plumes rising behind as a bouquet: the fox's
+    /// one-to-one form; fanned, they spread out low to the sides and the
+    /// skin between them stretches).
+    pub fn set_sit_fan(&mut self, sk: &Skeleton, spread: f32) {
+        let turns = fan(sk, &sk.tails(), spread);
+        for (tail, turn) in self.tails.iter_mut().zip(turns) {
+            tail.sit_turn = turn;
+        }
     }
 
     /// The species it is: dogs kick a hind leg when scratched; each has its
@@ -2037,10 +2056,13 @@ impl Walk {
             // Sulking, back to you, the tails stay together: a fan seen
             // from behind stretches the skin between them.
             let base = tail.bones[0];
-            let mut fan = sit * (1.0 - lv.sulk);
+            let fan = sit * (1.0 - lv.sulk);
+            // Dancing, her tails open in the wide fan (`dance_turn`), however
+            // they sit.
+            let mut peacock = 0.0;
             if let Some((e, t)) = dance {
                 match self.tail_style {
-                    TailStyle::Ripple => fan = fan.max(e),
+                    TailStyle::Ripple => peacock = e,
                     TailStyle::Wag => {
                         let w = TAU * 2.6 * t;
                         j[base].rot.x += e * 28.0 * w.cos();
@@ -2049,14 +2071,15 @@ impl Walk {
                     TailStyle::Curl => {}
                 }
             }
-            j[base].rot = j[base].rot + tail.sit_turn * fan + tail.lie_turn * fold;
+            let turn = tail.dance_turn * peacock + tail.sit_turn * (fan.max(peacock) - peacock);
+            j[base].rot = j[base].rot + turn + tail.lie_turn * fold;
             for &bone in &tail.bones[1..] {
                 j[bone].rot = j[bone].rot + tail.lie_curl * fold;
             }
             if let (Some(e), Some(h)) = (hooking, hooker)
                 && h == k
             {
-                hook(&mut j, tail, side, tail.sit_turn * fan, e);
+                hook(&mut j, tail, side, turn, e);
             }
         }
         if let Some(i) = b.belly {
@@ -3609,11 +3632,12 @@ fn blanket(sk: &Skeleton, chains: &[Vec<usize>]) -> Vec<(V3, V3)> {
         .collect()
 }
 
-/// Where each tail's root turns to when the pet sits (see [`SIT_FAN`]),
-/// degrees as [`M3::euler`], in the hips' frame. Several tails take places
-/// in a fan in the order they lie left to right, so none cross; one tail
-/// only rises against the body tipping back.
-fn fan(sk: &Skeleton, chains: &[Vec<usize>]) -> Vec<V3> {
+/// Where each tail's root turns to when the pet sits, degrees as
+/// [`M3::euler`], in the hips' frame. Several tails take places in a fan
+/// `spread` either side of straight up (see [`SIT_FAN`]), in the order
+/// they lie left to right, so none cross; one tail only rises against the
+/// body tipping back, as every tail does for a `spread` of 0.
+fn fan(sk: &Skeleton, chains: &[Vec<usize>], spread: f32) -> Vec<V3> {
     let dirs: Vec<V3> = chains
         .iter()
         .map(|c| match c[..] {
@@ -3621,7 +3645,7 @@ fn fan(sk: &Skeleton, chains: &[Vec<usize>]) -> Vec<V3> {
             _ => v3(0.0, 1.0, 0.0),
         })
         .collect();
-    if chains.len() < 2 {
+    if chains.len() < 2 || spread <= 0.0 {
         return vec![v3(SIT_PITCH, 0.0, 0.0); chains.len()];
     }
     let mut order: Vec<usize> = (0..chains.len()).collect();
@@ -3633,11 +3657,11 @@ fn fan(sk: &Skeleton, chains: &[Vec<usize>]) -> Vec<V3> {
     });
     let mut turns = vec![V3::ZERO; chains.len()];
     // Evenly along the two arcs either side of the gap.
-    let arc = SIT_FAN - SIT_FAN_GAP;
+    let arc = spread - SIT_FAN_GAP;
     for (slot, &t) in order.iter().enumerate() {
         let along = 2.0 * arc * slot as f32 / (chains.len() - 1) as f32;
         let across = if along <= arc {
-            -SIT_FAN + along
+            -spread + along
         } else {
             SIT_FAN_GAP + along - arc
         };

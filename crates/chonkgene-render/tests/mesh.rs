@@ -578,6 +578,70 @@ fn a_sitting_fox_fans_all_nine_tails_out_where_they_show() {
     assert!(left >= 4 && right >= 4, "{left} tails left, {right} right");
 }
 
+/// Each tail's root, which way it points in the pet's own frame (the turn
+/// toward you taken back out), for `joints`.
+fn tail_dirs(sk: &Skeleton, joints: &[skin::Joint], yaw: f32) -> Vec<V3> {
+    let pose = sk.pose(joints);
+    let unturn = M3::rot_y(-yaw.to_radians());
+    sk.tails()
+        .iter()
+        .map(|c| {
+            let (a, b) = (c[0], c[1]);
+            unturn
+                .apply(pose[b].apply(sk.pivots[b]) - pose[a].apply(sk.pivots[a]))
+                .normalize()
+        })
+        .collect()
+}
+
+/// Roger's pictures of her (平常, 施法狀態), 2026-12-06: sitting, the
+/// one-to-one fox's great plumes rise behind her as a bouquet; fanned out
+/// as the chubby one's, they lay out low to the sides. Each keeps where it
+/// points standing (`Gait::sit_fan` 0); dancing, they still open in the
+/// wide fan.
+#[test]
+fn a_sitting_one_to_one_fox_keeps_her_plumes_rising_behind() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_render::skin::Gesture;
+    let (model, sk) = mesh_model("fox-sheet").unwrap();
+    assert_eq!(model.gait.sit_fan, 0.0);
+    // Where each points on average over two seconds, once settled: the
+    // tails sway all the while.
+    let settle = |w: &mut Mover| {
+        let mut sum = vec![V3::ZERO; sk.tails().len()];
+        for f in 0..360 {
+            let joints = w.step(1.0 / 60.0, false, 1.0);
+            if f >= 240 {
+                for (s, d) in sum.iter_mut().zip(tail_dirs(&sk, &joints, w.yaw())) {
+                    *s = *s + d;
+                }
+            }
+        }
+        sum.into_iter().map(V3::normalize).collect::<Vec<_>>()
+    };
+    let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+    let stand = settle(&mut walk);
+    walk.sit(true);
+    let sat = settle(&mut walk);
+    for (k, (a, b)) in stand.iter().zip(&sat).enumerate() {
+        let off = a.dot(*b).clamp(-1.0, 1.0).acos().to_degrees();
+        assert!(off < 8.0, "tail {k}: {off:.1}° from where it stood");
+    }
+    // The middle one rises as standing; none lies down out to the side.
+    assert!(sat.iter().all(|d| d.y > -0.1), "{sat:?}");
+    // Dancing (肉肉舞), the peacock's fan as before.
+    walk.sit(false);
+    settle(&mut walk);
+    walk.gesture(Some(Gesture {
+        act: Act::Dance,
+        e: 1.0,
+        t: 0.5,
+    }));
+    let danced = settle(&mut walk);
+    let wide = danced.iter().filter(|d| d.x.abs() > 0.8).count();
+    assert!(wide >= 4, "dancing, {wide} tails out wide: {danced:?}");
+}
+
 #[test]
 fn the_bottom_plops_into_a_sit_and_waddles_on_the_walk() {
     for &id in quads() {

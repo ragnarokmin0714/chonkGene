@@ -25,6 +25,10 @@
     bake_cell: 0.03,
     // Her great plumes reach out further than her chubby form's.
     canvas: Some((7.0, 4.8)),
+    // Sitting, her plumes keep their places, rising behind her as in the
+    // pictures (fanned out like the chubby one's, they lay out low to the
+    // sides, and the skin between them stretched).
+    gait: (sit_fan: 0),
     slots: ["fur", "light", "ear", "ink", "blush", "mark", "tip", "tailmid", "tailtip", "sock", "rope", "braid", "bell", "iris", "brow"],
     coats: [
         // Her default, as in quad.ron, in 施法狀態's colours: snow-white
