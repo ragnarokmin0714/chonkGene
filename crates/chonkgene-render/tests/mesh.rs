@@ -320,7 +320,7 @@ fn every_mesh_pet_fits_the_shader_and_has_a_walk_and_a_shadow() {
         );
         let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
         let (across, along) = mesh.shadow;
-        if LOAVES.contains(id) {
+        if LOAVES.contains(&species_of(id)) {
             // A loaf: its whole body is near the floor, so the shadow lies
             // under all of it, longer than the paws alone.
             assert!((0.6..1.1).contains(&across), "{id}: shadow across {across}");
@@ -382,7 +382,7 @@ fn sweep(path: &[V3]) -> f32 {
 fn tails_swish_like_a_whip_standing_or_walking() {
     for &id in quads() {
         let (_, sk) = quad(id).unwrap();
-        if TAILLESS.contains(&id) {
+        if TAILLESS.contains(&species_of(id)) {
             assert!(sk.tails().is_empty(), "{id} has a tail");
             continue;
         }
@@ -439,7 +439,10 @@ fn nine_tails_ripple_rather_than_sway_as_one() {
 
 #[test]
 fn a_tail_sways_like_seaweed_with_the_wave_running_root_to_tip() {
-    for &id in quads().iter().filter(|id| !TAILLESS.contains(id)) {
+    for &id in quads()
+        .iter()
+        .filter(|id| !TAILLESS.contains(&species_of(id)))
+    {
         let (_, sk) = quad(id).unwrap();
         let chain = sk.tails()[0].clone();
         assert!(chain.len() >= 3, "{id}: a tail of {} segments", chain.len());
@@ -1493,7 +1496,7 @@ fn every_mesh_pet_has_a_chin_and_a_tail_to_touch() {
         // The owl's flat face has hardly any chin to speak of.
         let least = if *id == "owl" { 1 } else { 100 };
         assert!(chin >= least, "{id}: {chin} chin vertices");
-        if TAILLESS.contains(id) {
+        if TAILLESS.contains(&species_of(id)) {
             assert_eq!(tail, 0, "{id}: {tail} tail vertices");
         } else {
             assert!(tail >= 100, "{id}: {tail} tail vertices");

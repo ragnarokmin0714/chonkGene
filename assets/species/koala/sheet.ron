@@ -1,0 +1,133 @@
+// Koala (無尾熊), one-to-one with the koala of Roger's second concept sheet
+// (inbox/Gemini_Generated_Image_39ph1839ph1839ph.jpeg, 2026-12-05:
+// clinging to a trunk, three quarters on); quad.ron is its 「肉肉」 form,
+// kept beside it. Measured off the sheet, taking the width of its head
+// across the cheeks as one: the head 1.17 wide for each 1 tall, big beside
+// its body; **huge round ears** 0.43 across, standing out from the upper
+// sides of the head, fringed thick and white, pink inside, grey behind;
+// **the nose a tall dark spoon**, 0.2 wide and a third of the head tall,
+// glossy, its middle a little below the middle of the head; small dark
+// eyes (0.15 across) either side of the top of the nose, set wide; a white
+// chin under it, white down the throat and chest; soft grey fur; short
+// legs, dark claws at the tips of the paws; no tail at all. The body lies
+// along z (+z is forward), each leg its own bone; no tail bone.
+(
+    species: "koala",
+    canvas: Some((4.8, 3.6)),
+    slots: ["fur", "light", "fluff", "eye", "ink", "nose", "pad", "blush", "ear"],
+    coats: [
+        // 芋泥: the sheet's soft grey with a breath of lavender (the name
+        // it is given).
+        (name: "taro", colors: {
+            "fur": "#9C9AA4", "light": "#F4F3F6", "fluff": "#FBFBFC", "eye": "#3A2E2A",
+            "ink": "#141016", "nose": "#2C2E34", "pad": "#2A282E", "blush": "#FF9AA6", "ear": "#E8B4B8",
+        }),
+        // 銀灰: a cooler, silvery grey (the northern koalas').
+        (name: "silver", colors: {
+            "fur": "#9EA4AC", "light": "#F2F4F6", "fluff": "#FAFBFC", "eye": "#30343A",
+            "ink": "#101214", "nose": "#24262A", "pad": "#24262A", "blush": "#FF9AA6", "ear": "#E4B2B6",
+        }),
+        // 奶茶: the brown-grey of the southern koalas.
+        (name: "milktea", colors: {
+            "fur": "#A8968A", "light": "#F6F0EA", "fluff": "#FCF8F4", "eye": "#3A2E28",
+            "ink": "#140E0C", "nose": "#2A221E", "pad": "#2A221E", "blush": "#FF9AA6", "ear": "#EAB4AE",
+        }),
+    ],
+    pivots: {
+        "body": (0, -0.38, 0.2),
+        "hips": (0, -0.38, -0.2),
+        "ear_l": (0.58, 0.58, 0.92),
+        "ear_r": (-0.58, 0.58, 0.92),
+        "head": (0, -0.04, 0.8),
+        "leg_fl": (0.34, -0.62, 0.5),
+        "leg_fr": (-0.34, -0.62, 0.5),
+        "leg_bl": (0.36, -0.62, -0.56),
+        "leg_br": (-0.36, -0.62, -0.56),
+    },
+    parents: {
+        "head": "body",
+        "ear_l": "head",
+        "ear_r": "head",
+        "hips": "body",
+        "leg_fl": "body",
+        "leg_fr": "body",
+        "leg_bl": "hips",
+        "leg_br": "hips",
+    },
+    jiggles: [
+        (name: "belly", parent: "body", at: (0, -0.62, 0), radius: 0.62, share: 0.85),
+        (name: "butt", parent: "hips", at: (0, -0.3, -0.98), radius: 0.54, share: 0.8),
+        (name: "chin", parent: "head", at: (0, -0.2, 1.46), radius: 0.44, share: 0.8),
+    ],
+    parts: [
+        // Grey, the white chin running down the throat and chest.
+        (name: "chest", bone: "body", shape: Ellipsoid((0.68, 0.58, 0.66)), at: (0, -0.32, 0.3),
+            color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [(at: (0, -0.22, 0.52), radii: (0.36, 0.34, 0.3), color: "light", soft: 0.35)]),
+        // A round rump, no tail at all.
+        (name: "rump", bone: "hips", shape: Ellipsoid((0.7, 0.6, 0.62)), at: (0, -0.3, -0.44),
+            blend: 0.4, color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [(at: (0, -0.5, 0.1), radii: (0.58, 0.25, 0.58), color: "light", soft: 0.4, zone: Some("belly"))]),
+        (name: "belly", bone: "body", shape: Ellipsoid((0.58, 0.3, 0.8)), at: (0, -0.62, -0.08),
+            blend: 0.3, color: "light", chonk: 1.0, zone: "belly"),
+        // The big round head, a white chin.
+        (name: "head", bone: "head", shape: Ellipsoid((0.74, 0.63, 0.64)), at: (0, 0.28, 1.04),
+            blend: 0.2, color: "fur", zone: "head",
+            marks: [
+                (at: (0, -0.5, 0.36), radii: (0.26, 0.16, 0.3), color: "light", soft: 0.35),
+                (at: (0.44, -0.18, 0.46), radii: (0.22, 0.2, 0.26), color: "fur", soft: 0.4, zone: Some("cheek"), mirror: true),
+            ]),
+        // The white chin under the nose, for the mouth.
+        (name: "muzzle", bone: "head", shape: Ellipsoid((0.22, 0.13, 0.15)), at: (0, -0.12, 1.55),
+            blend: 0.16, color: "light", zone: "head"),
+        // The huge round ears standing out from the upper sides of the
+        // head: thick white fringe, pink inside, grey behind.
+        (name: "ear_l", bone: "ear_l", shape: Ellipsoid((0.33, 0.31, 0.13)), at: (0.68, 0.7, 0.94),
+            rot: (-8, 20, -28), blend: 0.1, color: "fluff", fuzz: 1.0, zone: "head",
+            marks: [
+                (at: (0, 0, -0.14), radii: (0.42, 0.4, 0.13), color: "fur", soft: 0.3),
+                (at: (-0.03, -0.02, 0.1), radii: (0.17, 0.16, 0.1), color: "ear", soft: 0.4),
+            ]),
+        (name: "ear_r", bone: "ear_r", shape: Ellipsoid((0.33, 0.31, 0.13)), at: (-0.68, 0.7, 0.94),
+            rot: (-8, -20, 28), blend: 0.1, color: "fluff", fuzz: 1.0, zone: "head",
+            marks: [
+                (at: (0, 0, -0.14), radii: (0.42, 0.4, 0.13), color: "fur", soft: 0.3),
+                (at: (0.03, -0.02, 0.1), radii: (0.17, 0.16, 0.1), color: "ear", soft: 0.4),
+            ]),
+        // Short legs; dark claws at the tips of the paws.
+        (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.34, 0.02), r: 0.18), at: (0.34, -0.62, 0.5),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_fr", bone: "leg_fr", shape: Capsule(to: (0, -0.34, 0.02), r: 0.18), at: (-0.34, -0.62, 0.5),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.34, 0.03), r: 0.19), at: (0.36, -0.62, -0.56),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_br", bone: "leg_br", shape: Capsule(to: (0, -0.34, 0.03), r: 0.19), at: (-0.36, -0.62, -0.56),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "paw_fl", bone: "leg_fl", shape: Ellipsoid((0.2, 0.1, 0.23)), at: (0.34, -1.0, 0.54),
+            blend: 0.08, color: "fur", chonk: 0.3, zone: "paw",
+            marks: [(at: (0, 0.0, 0.2), radii: (0.18, 0.07, 0.06), color: "pad", soft: 0.3)]),
+        (name: "paw_fr", bone: "leg_fr", shape: Ellipsoid((0.2, 0.1, 0.23)), at: (-0.34, -1.0, 0.54),
+            blend: 0.08, color: "fur", chonk: 0.3, zone: "paw",
+            marks: [(at: (0, 0.0, 0.2), radii: (0.18, 0.07, 0.06), color: "pad", soft: 0.3)]),
+        (name: "paw_bl", bone: "leg_bl", shape: Ellipsoid((0.2, 0.1, 0.24)), at: (0.36, -1.0, -0.52),
+            blend: 0.08, color: "fur", chonk: 0.3, zone: "paw",
+            marks: [(at: (0, 0.0, 0.21), radii: (0.18, 0.07, 0.06), color: "pad", soft: 0.3)]),
+        (name: "paw_br", bone: "leg_br", shape: Ellipsoid((0.2, 0.1, 0.24)), at: (-0.36, -1.0, -0.52),
+            blend: 0.08, color: "fur", chonk: 0.3, zone: "paw",
+            marks: [(at: (0, 0.0, 0.21), radii: (0.18, 0.07, 0.06), color: "pad", soft: 0.3)]),
+        // The tall dark spoon of a nose, down the middle of its face: the
+        // koala's whole look.
+        (name: "nose", bone: "head", shape: Ellipsoid((0.14, 0.235, 0.12)), at: (0, 0.17, 1.66),
+            rot: (-14, 0, 0), blend: 0.015, color: "nose", gloss: 0.6, fuzz: 0.0, zone: "head"),
+    ],
+    face: (
+        on: "head",
+        mouth_on: Some("muzzle"),
+        nose: (0.14, -0.3, 0.9),
+        ink: "ink",
+        // Small dark eyes either side of the top of the nose, set wide.
+        eye: (at: (0.37, 0.06), r: (0.075, 0.082), iris: Some(("eye", 0.7))),
+        blush: (at: (0.6, -0.26), r: (0.1, 0.055), color: "blush"),
+        whiskers: false,
+    ),
+)

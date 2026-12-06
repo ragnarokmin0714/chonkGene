@@ -65,6 +65,9 @@ pub mod builtin {
             "redpanda" => include_str!("../../../assets/species/redpanda/sheet.ron"),
             "sandcat" => include_str!("../../../assets/species/sandcat/sheet.ron"),
             "munchkin" => include_str!("../../../assets/species/munchkin/sheet.ron"),
+            "panda" => include_str!("../../../assets/species/panda/sheet.ron"),
+            "blackbear" => include_str!("../../../assets/species/blackbear/sheet.ron"),
+            "koala" => include_str!("../../../assets/species/koala/sheet.ron"),
             _ => return None,
         })
     }

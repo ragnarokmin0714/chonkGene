@@ -1,0 +1,131 @@
+// Giant panda (熊貓), one-to-one with the panda of Roger's second concept
+// sheet (inbox/Gemini_Generated_Image_39ph1839ph1839ph.jpeg, 2026-12-05:
+// a cub sitting, chewing bamboo); quad.ron is its 「肉肉」 form, kept
+// beside it. Measured off the sheet, taking the width of its head across
+// the cheeks as one: the head 1.27 wide for each 1 tall and smaller beside
+// the body than the chubby one's (the body a little wider than the head);
+// round black ears 0.27 across, set on the top corners, their outer edge
+// on the head's outline; the black eye patches tear-drops, taller than
+// wide (0.2 by 0.23), slanting down and out, their middles a third of the
+// head apart and a little below the middle of the head; the eyes small
+// (0.13 across) and dark, in the upper inner part of each patch; a white
+// muzzle standing out from the lower face, a black nose 0.13 across on top
+// of it; the black of the front legs running up over the shoulders and
+// round the body, the throat white; black hind legs up over the thighs; a
+// white stub of a tail. The body lies along z (+z is forward), each leg
+// its own bone; no tail bone (the stub is part of the rump).
+(
+    species: "panda",
+    canvas: Some((4.8, 3.6)),
+    slots: ["fur", "dark", "patch", "eye", "ink", "nose", "pad", "blush"],
+    coats: [
+        // 黑白, the giant panda's.
+        (name: "classic", colors: {
+            "fur": "#F8F6F2", "dark": "#252426", "patch": "#252426", "eye": "#2E282C",
+            "ink": "#0E0C0E", "nose": "#1A181A", "pad": "#4A4446", "blush": "#FF9AA6",
+        }),
+        // 棕白: the Qinling panda, brown where the others are black.
+        (name: "brown", colors: {
+            "fur": "#FAF6F0", "dark": "#7A5A46", "patch": "#7A5A46", "eye": "#3A2A22",
+            "ink": "#1E1410", "nose": "#4A3428", "pad": "#8A6A56", "blush": "#FF9AA6",
+        }),
+        // 奶油: a cub's softer black, a warmer white.
+        (name: "cream", colors: {
+            "fur": "#FFF5E6", "dark": "#4A4446", "patch": "#4A4446", "eye": "#3A3236",
+            "ink": "#121012", "nose": "#2A2628", "pad": "#5A5254", "blush": "#FF9AA6",
+        }),
+    ],
+    pivots: {
+        "body": (0, -0.36, 0.2),
+        "hips": (0, -0.36, -0.22),
+        "ear_l": (0.46, 0.6, 0.98),
+        "ear_r": (-0.46, 0.6, 0.98),
+        "head": (0, -0.04, 0.84),
+        "leg_fl": (0.36, -0.62, 0.52),
+        "leg_fr": (-0.36, -0.62, 0.52),
+        "leg_bl": (0.4, -0.62, -0.62),
+        "leg_br": (-0.4, -0.62, -0.62),
+    },
+    parents: {
+        "head": "body",
+        "ear_l": "head",
+        "ear_r": "head",
+        "hips": "body",
+        "leg_fl": "body",
+        "leg_fr": "body",
+        "leg_bl": "hips",
+        "leg_br": "hips",
+    },
+    jiggles: [
+        (name: "belly", parent: "body", at: (0, -0.64, 0), radius: 0.66, share: 0.85),
+        (name: "butt", parent: "hips", at: (0, -0.3, -1.12), radius: 0.56, share: 0.8),
+        (name: "chin", parent: "head", at: (0, -0.24, 1.5), radius: 0.44, share: 0.8),
+    ],
+    parts: [
+        // White, the black of the front legs running up over the shoulders
+        // and round the body; the throat in front of it white.
+        (name: "chest", bone: "body", shape: Ellipsoid((0.75, 0.63, 0.74)), at: (0, -0.3, 0.3),
+            color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [(at: (0, -0.1, 0.22), radii: (1.0, 1.0, 0.36), color: "dark", soft: 0.15)]),
+        (name: "rump", bone: "hips", shape: Ellipsoid((0.78, 0.65, 0.72)), at: (0, -0.28, -0.5),
+            blend: 0.4, color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [
+                (at: (0, -0.5, 0.1), radii: (0.6, 0.25, 0.6), color: "fur", soft: 0.4, zone: Some("belly")),
+                // The black of the hind legs, up over the thighs.
+                (at: (0.5, -0.36, -0.1), radii: (0.36, 0.4, 0.4), color: "dark", soft: 0.2, mirror: true),
+            ]),
+        (name: "belly", bone: "body", shape: Ellipsoid((0.63, 0.3, 0.86)), at: (0, -0.62, -0.1),
+            blend: 0.3, color: "fur", chonk: 1.0, zone: "belly"),
+        // A white stub of a tail.
+        (name: "stub", bone: "hips", shape: Ellipsoid((0.15, 0.13, 0.1)), at: (0, -0.16, -1.18),
+            blend: 0.12, color: "fur", zone: "bottom"),
+        // The head, wider than tall; the tear-drop patches slanting down
+        // and out, each two overlapping marks.
+        (name: "head", bone: "head", shape: Ellipsoid((0.7, 0.55, 0.6)), at: (0, 0.26, 1.1),
+            blend: 0.2, color: "fur", zone: "head",
+            marks: [
+                (at: (0.217, -0.028, 0.57), radii: (0.12, 0.16, 0.24), color: "patch", soft: 0.12, mirror: true),
+                (at: (0.301, -0.127, 0.524), radii: (0.11, 0.15, 0.24), color: "patch", soft: 0.12, mirror: true),
+                (at: (0.42, -0.165, 0.445), radii: (0.2, 0.18, 0.24), color: "fur", soft: 0.4, zone: Some("cheek"), mirror: true),
+            ]),
+        // The white muzzle standing out from the lower face.
+        (name: "muzzle", bone: "head", shape: Ellipsoid((0.3, 0.19, 0.24)), at: (0, -0.1, 1.5),
+            blend: 0.14, color: "fur", zone: "head"),
+        // Round black ears on the top corners.
+        (name: "ear_l", bone: "ear_l", shape: Ellipsoid((0.19, 0.18, 0.09)), at: (0.5, 0.74, 1.0),
+            rot: (-10, 0, -30), blend: 0.08, color: "dark", zone: "head"),
+        (name: "ear_r", bone: "ear_r", shape: Ellipsoid((0.19, 0.18, 0.09)), at: (-0.5, 0.74, 1.0),
+            rot: (-10, 0, 30), blend: 0.08, color: "dark", zone: "head"),
+        // Thick black legs on black paws.
+        (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.34, 0.02), r: 0.21), at: (0.36, -0.62, 0.52),
+            blend: 0.12, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "leg_fr", bone: "leg_fr", shape: Capsule(to: (0, -0.34, 0.02), r: 0.21), at: (-0.36, -0.62, 0.52),
+            blend: 0.12, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "leg_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.34, 0.03), r: 0.22), at: (0.4, -0.62, -0.62),
+            blend: 0.12, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "leg_br", bone: "leg_br", shape: Capsule(to: (0, -0.34, 0.03), r: 0.22), at: (-0.4, -0.62, -0.62),
+            blend: 0.12, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "paw_fl", bone: "leg_fl", shape: Ellipsoid((0.23, 0.1, 0.25)), at: (0.36, -1.0, 0.56),
+            blend: 0.08, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "paw_fr", bone: "leg_fr", shape: Ellipsoid((0.23, 0.1, 0.25)), at: (-0.36, -1.0, 0.56),
+            blend: 0.08, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "paw_bl", bone: "leg_bl", shape: Ellipsoid((0.23, 0.1, 0.26)), at: (0.4, -1.0, -0.58),
+            blend: 0.08, color: "dark", chonk: 0.3, zone: "paw"),
+        (name: "paw_br", bone: "leg_br", shape: Ellipsoid((0.23, 0.1, 0.26)), at: (-0.4, -1.0, -0.58),
+            blend: 0.08, color: "dark", chonk: 0.3, zone: "paw"),
+        // The black nose on top of the muzzle.
+        (name: "nose", bone: "head", shape: Ellipsoid((0.095, 0.055, 0.05)), at: (0, -0.02, 1.71),
+            blend: 0.02, color: "nose", gloss: 0.6, fuzz: 0.0, zone: "head"),
+    ],
+    face: (
+        on: "head",
+        mouth_on: Some("muzzle"),
+        nose: (0.14, -0.3, 0.9),
+        ink: "ink",
+        // Small dark eyes in the upper inner part of each patch, a light
+        // ring so they show on the black.
+        eye: (at: (0.33, -0.07), r: (0.068, 0.074), iris: Some(("eye", 0.7))),
+        blush: (at: (0.6, -0.34), r: (0.1, 0.055), color: "blush"),
+        whiskers: false,
+    ),
+)

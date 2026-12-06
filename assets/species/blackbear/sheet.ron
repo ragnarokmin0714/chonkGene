@@ -1,0 +1,134 @@
+// Formosan black bear (台灣黑熊), one-to-one with the black bear of Roger's
+// second concept sheet (inbox/Gemini_Generated_Image_39ph1839ph1839ph.jpeg,
+// 2026-12-05: a cub sitting by the water); quad.ron is its 「肉肉」 form,
+// kept beside it. Measured off the sheet, taking the width of its head
+// across the cheeks as one: the head 1.16 wide for each 1 tall, a little
+// narrower than the body; big round ears 0.29 across, set high and a
+// little in from the corners; dark brown eyes 0.17 across with bright
+// catchlights, a little over a third of the head apart, just above the
+// muzzle; **a pale tan muzzle** a third of the head wide and tall, standing
+// out, a big black nose (0.16 across) on top of it, a smile under it; **the
+// white V (月牙) across the chest**, three quarters of the head wide, its
+// arms rising from the middle of the chest to the shoulders, broad in the
+// middle and thinning to the tips; thick shaggy black fur all over, big
+// paws; a stub of a tail. The body lies along z (+z is forward), each leg
+// its own bone; no tail bone.
+(
+    species: "blackbear",
+    canvas: Some((4.8, 3.6)),
+    slots: ["fur", "moon", "muzzle", "eye", "ink", "nose", "pad", "blush"],
+    coats: [
+        // 黑, the Formosan black bear's: glossy black, the white crescent.
+        (name: "black", colors: {
+            "fur": "#262224", "moon": "#F6F2EA", "muzzle": "#C9A47C", "eye": "#5A3A26",
+            "ink": "#100C0C", "nose": "#141010", "pad": "#3A3434", "blush": "#FF9AA6",
+        }),
+        // 可可: a dark chocolate one.
+        (name: "cocoa", colors: {
+            "fur": "#4A3428", "moon": "#F6EEE2", "muzzle": "#C6A27A", "eye": "#4A2E1E",
+            "ink": "#140C08", "nose": "#1E1410", "pad": "#5A4234", "blush": "#FF9AA6",
+        }),
+        // 暖灰: softened, a cub's grey-black.
+        (name: "grey", colors: {
+            "fur": "#4E4A4C", "moon": "#FAF6F0", "muzzle": "#C8A884", "eye": "#4A3E44",
+            "ink": "#121012", "nose": "#1E1C1E", "pad": "#5E5A5C", "blush": "#FF9AA6",
+        }),
+    ],
+    pivots: {
+        "body": (0, -0.36, 0.2),
+        "hips": (0, -0.36, -0.22),
+        "ear_l": (0.42, 0.66, 0.94),
+        "ear_r": (-0.42, 0.66, 0.94),
+        "head": (0, -0.04, 0.84),
+        "leg_fl": (0.36, -0.62, 0.52),
+        "leg_fr": (-0.36, -0.62, 0.52),
+        "leg_bl": (0.4, -0.62, -0.62),
+        "leg_br": (-0.4, -0.62, -0.62),
+    },
+    parents: {
+        "head": "body",
+        "ear_l": "head",
+        "ear_r": "head",
+        "hips": "body",
+        "leg_fl": "body",
+        "leg_fr": "body",
+        "leg_bl": "hips",
+        "leg_br": "hips",
+    },
+    jiggles: [
+        (name: "belly", parent: "body", at: (0, -0.64, 0), radius: 0.66, share: 0.85),
+        (name: "butt", parent: "hips", at: (0, -0.3, -1.12), radius: 0.56, share: 0.8),
+        (name: "chin", parent: "head", at: (0, -0.2, 1.5), radius: 0.46, share: 0.8),
+    ],
+    parts: [
+        // Black all over, the white V (月牙) across the chest: a chain of
+        // marks from the middle of the chest up each side to the shoulder,
+        // thinning as it goes.
+        (name: "chest", bone: "body", shape: Ellipsoid((0.75, 0.63, 0.74)), at: (0, -0.3, 0.3),
+            color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [
+                (at: (0.0, -0.403, 0.569), radii: (0.12, 0.1, 0.34), color: "moon", soft: 0.12),
+                (at: (0.079, -0.353, 0.608), radii: (0.113, 0.095, 0.34), color: "moon", soft: 0.12, mirror: true),
+                (at: (0.159, -0.302, 0.63), radii: (0.106, 0.09, 0.34), color: "moon", soft: 0.12, mirror: true),
+                (at: (0.238, -0.252, 0.636), radii: (0.099, 0.085, 0.34), color: "moon", soft: 0.12, mirror: true),
+                (at: (0.317, -0.202, 0.627), radii: (0.091, 0.08, 0.34), color: "moon", soft: 0.12, mirror: true),
+                (at: (0.396, -0.151, 0.603), radii: (0.084, 0.075, 0.34), color: "moon", soft: 0.12, mirror: true),
+                (at: (0.476, -0.101, 0.56), radii: (0.077, 0.07, 0.34), color: "moon", soft: 0.12, mirror: true),
+                (at: (0.555, -0.05, 0.494), radii: (0.07, 0.065, 0.34), color: "moon", soft: 0.12, mirror: true),
+            ]),
+        (name: "rump", bone: "hips", shape: Ellipsoid((0.78, 0.65, 0.72)), at: (0, -0.28, -0.5),
+            blend: 0.4, color: "fur", chonk: 1.0, zone: "bottom",
+            marks: [(at: (0, -0.5, 0.1), radii: (0.6, 0.25, 0.6), color: "fur", soft: 0.4, zone: Some("belly"))]),
+        (name: "belly", bone: "body", shape: Ellipsoid((0.63, 0.3, 0.86)), at: (0, -0.62, -0.1),
+            blend: 0.3, color: "fur", chonk: 1.0, zone: "belly"),
+        // A stub of a tail.
+        (name: "stub", bone: "hips", shape: Ellipsoid((0.13, 0.11, 0.09)), at: (0, -0.16, -1.18),
+            blend: 0.12, color: "fur", zone: "bottom"),
+        // The round head, the tan of the muzzle reaching up round it.
+        (name: "head", bone: "head", shape: Ellipsoid((0.72, 0.62, 0.62)), at: (0, 0.26, 1.08),
+            blend: 0.2, color: "fur", zone: "head",
+            marks: [
+                (at: (0.0, -0.279, 0.554), radii: (0.3, 0.22, 0.3), color: "muzzle", soft: 0.3),
+                (at: (0.432, -0.186, 0.46), radii: (0.22, 0.2, 0.26), color: "fur", soft: 0.4, zone: Some("cheek"), mirror: true),
+            ]),
+        // The pale tan muzzle standing out from the lower face.
+        (name: "muzzle", bone: "head", shape: Ellipsoid((0.25, 0.2, 0.26)), at: (0, -0.04, 1.52),
+            blend: 0.14, color: "muzzle", zone: "head"),
+        // Big round ears, set high.
+        (name: "ear_l", bone: "ear_l", shape: Ellipsoid((0.21, 0.2, 0.1)), at: (0.46, 0.8, 0.98),
+            rot: (-10, 0, -22), blend: 0.08, color: "fur", zone: "head"),
+        (name: "ear_r", bone: "ear_r", shape: Ellipsoid((0.21, 0.2, 0.1)), at: (-0.46, 0.8, 0.98),
+            rot: (-10, 0, 22), blend: 0.08, color: "fur", zone: "head"),
+        // Thick legs on big paws.
+        (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.34, 0.02), r: 0.21), at: (0.36, -0.62, 0.52),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_fr", bone: "leg_fr", shape: Capsule(to: (0, -0.34, 0.02), r: 0.21), at: (-0.36, -0.62, 0.52),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.34, 0.03), r: 0.22), at: (0.4, -0.62, -0.62),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "leg_br", bone: "leg_br", shape: Capsule(to: (0, -0.34, 0.03), r: 0.22), at: (-0.4, -0.62, -0.62),
+            blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "paw_fl", bone: "leg_fl", shape: Ellipsoid((0.24, 0.1, 0.26)), at: (0.36, -1.0, 0.56),
+            blend: 0.08, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "paw_fr", bone: "leg_fr", shape: Ellipsoid((0.24, 0.1, 0.26)), at: (-0.36, -1.0, 0.56),
+            blend: 0.08, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "paw_bl", bone: "leg_bl", shape: Ellipsoid((0.24, 0.1, 0.27)), at: (0.4, -1.0, -0.58),
+            blend: 0.08, color: "fur", chonk: 0.3, zone: "paw"),
+        (name: "paw_br", bone: "leg_br", shape: Ellipsoid((0.24, 0.1, 0.27)), at: (-0.4, -1.0, -0.58),
+            blend: 0.08, color: "fur", chonk: 0.3, zone: "paw"),
+        // The big black nose on top of the muzzle.
+        (name: "nose", bone: "head", shape: Ellipsoid((0.115, 0.07, 0.06)), at: (0, 0.07, 1.73),
+            blend: 0.02, color: "nose", gloss: 0.6, fuzz: 0.0, zone: "head"),
+    ],
+    face: (
+        on: "head",
+        mouth_on: Some("muzzle"),
+        nose: (0.14, -0.3, 0.9),
+        ink: "ink",
+        // Dark brown eyes with bright catchlights, a brown ring so they
+        // show on the black.
+        eye: (at: (0.37, -0.1), r: (0.095, 0.102), iris: Some(("eye", 0.75))),
+        blush: (at: (0.6, -0.3), r: (0.1, 0.055), color: "blush"),
+        whiskers: false,
+    ),
+)
