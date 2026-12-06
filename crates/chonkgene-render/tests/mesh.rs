@@ -798,6 +798,46 @@ fn a_floating_otter_lies_on_its_back_and_cracks_a_shell() {
     );
 }
 
+/// The penguin chick's step 2 (PLAN §8): it topples over flat on its
+/// belly, its head right down by the floor (looking up), tries to get up
+/// and flops back, and is up again by the end.
+#[test]
+fn a_penguin_topples_over_and_gets_up_again() {
+    use chonkgene_core::anim::{Act, TOPPLE_SECS};
+    use chonkgene_render::skin::Gesture;
+    let (model, sk) = mesh_model("penguin").unwrap();
+    let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+    walk.still();
+    let head = sk.bone("head").unwrap();
+    let at = |w: &mut Mover, t: Option<f32>| {
+        w.gesture(t.map(|t| Gesture {
+            act: Act::Topple,
+            e: 1.0,
+            t,
+        }));
+        let mut joints = Vec::new();
+        for _ in 0..30 {
+            joints = w.step(1.0 / 60.0, false, 1.0);
+        }
+        let y = sk.pose(&joints)[head].apply(sk.pivots[head]).y;
+        (joints[0].rot.x, y)
+    };
+    let (_, standing) = at(&mut walk, None);
+    let (tip, flat) = at(&mut walk, Some(1.5));
+    assert!(tip > 60.0, "tipped only {tip:.0}°");
+    assert!(
+        flat < standing - 0.4,
+        "head at {flat:.2} toppled, {standing:.2} standing"
+    );
+    let (tip_try, _) = at(&mut walk, Some(1.3));
+    assert!(
+        tip_try < tip - 15.0,
+        "trying to get up, still {tip_try:.0}°"
+    );
+    let (tip_end, _) = at(&mut walk, Some(TOPPLE_SECS));
+    assert!(tip_end.abs() < 5.0, "still {tip_end:.0}° over at the end");
+}
+
 #[test]
 fn the_bottom_plops_into_a_sit_and_waddles_on_the_walk() {
     for &id in quads() {

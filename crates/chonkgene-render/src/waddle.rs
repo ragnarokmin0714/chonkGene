@@ -12,7 +12,7 @@ use std::f32::consts::{PI, TAU};
 use chonkgene_core::anim::{Act, Hug};
 use chonkgene_core::chin::ChinScratch;
 
-use chonkgene_rig::math::{V3, v3};
+use chonkgene_rig::math::{M3, V3, v3};
 use chonkgene_rig::{FLOOR, Model};
 
 use chonkgene_core::Zone;
@@ -27,6 +27,40 @@ use crate::skin::{
 };
 use crate::skin::{JIGGLE, JIGGLE_MOST, Tail, Travel, aim, drift, hold};
 pub(crate) use human::hands;
+
+/// Toppled over (the penguin chick's `Act::Topple`): how far over it is on
+/// its belly, degrees.
+const TOPPLE_TIP: f32 = 75.0;
+/// How far a toppled penguin is drawn back from where its feet were
+/// (world units), so it falls about its middle.
+const TOPPLE_BACK: f32 = 0.45;
+/// Its flippers flailing on its belly: held out this far and flapping
+/// this much either way, degrees (wider, they flapped out of its picture).
+const TOPPLE_FLAIL: (f32, f32) = (24.0, 18.0);
+
+/// How far over a toppling penguin is (0 standing … 1 flat on its belly)
+/// and how much it wobbles, `t` seconds in: falling faster and faster to
+/// `TOPPLE_FALL`, two tries at getting up that flop back, then up from
+/// `TOPPLE_UP`, wobbling as it finds its feet.
+fn topple(t: f32) -> (f32, f32) {
+    use chonkgene_core::anim::{TOPPLE_FALL, TOPPLE_SECS, TOPPLE_UP};
+    use chonkgene_rig::math::smoothstep;
+    let tries = [1.1f32, 1.8]
+        .iter()
+        .map(|&at| {
+            let u = ((t - at) / 0.4).clamp(0.0, 1.0);
+            0.4 * (PI * u).sin()
+        })
+        .sum::<f32>();
+    let down = if t < TOPPLE_FALL {
+        (t / TOPPLE_FALL).powi(2)
+    } else {
+        1.0 - tries - smoothstep(TOPPLE_UP, TOPPLE_UP + 0.5, t)
+    };
+    let wobble = smoothstep(TOPPLE_UP + 0.2, TOPPLE_UP + 0.5, t)
+        * (1.0 - smoothstep(TOPPLE_UP + 0.5, TOPPLE_SECS, t));
+    (down.clamp(0.0, 1.0), wobble)
+}
 
 /// How far a bird tips its body and head down for
 /// [`Act::Pick`](chonkgene_core::anim::Act::Pick), degrees: the body at
@@ -1079,6 +1113,36 @@ impl Waddle {
                         }
                     }
                     j[self.head].rot.x -= 10.0 * e;
+                }
+                // Toppling over (the penguin chick): it trips and falls
+                // flat on its belly, flippers flailing and feet kicking,
+                // tries twice to get up and flops back, then pushes itself
+                // up and wobbles, flippers out (see `topple`).
+                Act::Topple => {
+                    let (down, wobble) = topple(g.t);
+                    // Tipped forward about its feet it would sink through
+                    // the floor: lifted so its belly is on it (the slide's);
+                    // and drawn back, so it falls about its middle (about
+                    // its feet, tall, its head went out of its picture).
+                    j[0].rot.x += TOPPLE_TIP * down;
+                    j[0].shift.y += 0.5 * down;
+                    let back = M3::rot_y(j[0].rot.y.to_radians()).apply(v3(0.0, 0.0, -TOPPLE_BACK));
+                    j[0].shift = j[0].shift + back * down;
+                    j[0].rot.z += 10.0 * wobble * (TAU * 2.2 * g.t).sin();
+                    j[self.head].rot.x -= 50.0 * down;
+                    let flail = (TAU * 3.0 * g.t).sin();
+                    for (side, wing) in self.wings.iter().enumerate() {
+                        if let Some(wg) = *wing {
+                            let sign = if side == 0 { 1.0 } else { -1.0 };
+                            j[wg].rot.z += sign
+                                * (down * (TOPPLE_FLAIL.0 + TOPPLE_FLAIL.1 * flail)
+                                    + 30.0 * wobble);
+                        }
+                    }
+                    for (k, &leg) in self.legs.iter().enumerate() {
+                        let kick = (TAU * 2.5 * g.t + PI * k as f32).sin();
+                        j[leg].rot.x += down * (70.0 + 25.0 * kick);
+                    }
                 }
                 // A turn right round on the spot, the feet pattering.
                 Act::Spin => {

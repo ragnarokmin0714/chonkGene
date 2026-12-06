@@ -565,6 +565,8 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Bliss => (PoseId::BellyUp, Look::Happy),
         // Cracking a shell on its belly, on its back (the sea otter).
         Act::Crack => (PoseId::BellyUp, Look::Happy),
+        // Toppled over flat (the penguin chick).
+        Act::Topple => (PoseId::Melt, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;
         // or pouting, rubbing them.

@@ -139,6 +139,10 @@ pub enum Act {
     /// (the sea otter's, PLAN §8): the stone raised in both front paws and
     /// brought down on the shell, [`CRACK_KNOCKS`] times, then a look at it.
     Crack,
+    /// Toppling over (the penguin chick's, PLAN §8): it trips and falls
+    /// flat on its belly, flippers flailing and feet kicking, tries to get
+    /// up and flops back, and gets up at last ([`TOPPLE_SECS`]).
+    Topple,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -420,6 +424,11 @@ pub const CRACK_KNOCKS: usize = 4;
 pub const CRACK_FIRST: f32 = 0.55;
 pub const CRACK_BEAT: f32 = 0.42;
 pub const CRACK_SECS: f32 = 2.8;
+/// Toppling over (the penguin's [`Act::Topple`]): down on its belly this
+/// far in (seconds), struggling until [`TOPPLE_UP`], up by [`TOPPLE_SECS`].
+pub const TOPPLE_FALL: f32 = 0.3;
+pub const TOPPLE_UP: f32 = 2.6;
+pub const TOPPLE_SECS: f32 = 3.4;
 
 /// How long a gesture that has a fixed length lasts, seconds: the idle
 /// stretch, yawn and wave. None for the rest (looks vary, steps and rest
@@ -459,6 +468,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Rear => Some(REAR_SECS),
         Act::Binky => Some(BINKY_SECS),
         Act::Crack => Some(CRACK_SECS),
+        Act::Topple => Some(TOPPLE_SECS),
         _ => None,
     }
 }

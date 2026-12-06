@@ -4387,7 +4387,7 @@ impl Pet {
         if crate::diag::dumping()
             && (self.fun.pond.lately(t)
                 || self.fun.on_sand
-                || self.anim.doing() == Some(Act::Hug)
+                || matches!(self.anim.doing(), Some(Act::Hug | Act::Topple))
                 || self.fun.pat_by_you.is_some()
                 || self.fun.chin_by_you.is_some()
                 || self.fun.carry.is_some()

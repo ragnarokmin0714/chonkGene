@@ -621,7 +621,8 @@ impl Species {
                 (Act::Shake, 10),
             ],
             // The penguin chick preens its down and shakes it out (tufts
-            // come loose), flaps its flippers, waves one at you.
+            // come loose), flaps its flippers, waves one at you, and now
+            // and then topples over.
             Species::Penguin => &[
                 (Act::LookLeft, 12),
                 (Act::LookRight, 12),
@@ -632,6 +633,7 @@ impl Species {
                 (Act::Flap, 16),
                 (Act::Peck, 6),
                 (Act::Shake, 12),
+                (Act::Topple, 7),
             ],
             // The tit never keeps still: glancing about, pecking, flapping.
             Species::LongTail => &[
@@ -797,12 +799,14 @@ impl Species {
                 (Act::LookLeft, 10),
                 (Act::LookRight, 10),
             ],
-            // Pleased, it flaps its flippers hard and bounces on its feet.
+            // Pleased, it flaps its flippers hard and bounces on its feet,
+            // and over it goes.
             Species::Penguin => &[
                 (Act::Flap, 32),
                 (Act::Bounce, 22),
                 (Act::Wiggle, 20),
                 (Act::Spin, 8),
+                (Act::Topple, 8),
             ],
             Species::LongTail => &[
                 (Act::Bounce, 32),
