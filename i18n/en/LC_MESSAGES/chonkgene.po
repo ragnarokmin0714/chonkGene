@@ -681,6 +681,10 @@ msgstr "Pale grey"
 msgid "煙灰"
 msgstr "Smoky"
 
+#: crates/chonkgene/src/settings.rs:65
+msgid "娃娃"
+msgstr "Plushie"
+
 #: crates/chonkgene/src/settings.rs:63
 #: crates/chonkgene/src/settings.rs:82
 #: crates/chonkgene/src/settings.rs:102

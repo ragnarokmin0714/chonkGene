@@ -681,6 +681,10 @@ msgstr "薄い灰色"
 msgid "煙灰"
 msgstr "けむり色"
 
+#: crates/chonkgene/src/settings.rs:65
+msgid "娃娃"
+msgstr "ぬいぐるみ"
+
 #: crates/chonkgene/src/settings.rs:63
 #: crates/chonkgene/src/settings.rs:82
 #: crates/chonkgene/src/settings.rs:102

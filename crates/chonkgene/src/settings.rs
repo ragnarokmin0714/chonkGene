@@ -62,6 +62,7 @@ fn coat_label(species: Species, coat: &str) -> &'static str {
         (Species::Penguin, "grey") => return tr("灰毛球"),
         (Species::Penguin, "pale") => return tr("淺灰"),
         (Species::Penguin, "smoky") => return tr("煙灰"),
+        (Species::Penguin, "plush") => return tr("娃娃"),
         (Species::LongTail, "snow") => return tr("雪白"),
         (Species::LongTail, "cream") => return tr("奶油"),
         (Species::LongTail, "brow") => return tr("黑眉"),
