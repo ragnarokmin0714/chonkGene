@@ -19,7 +19,7 @@ const STEP_HZ: f32 = 2.2;
 /// squash-flip when frames are pre-rendered sprites).
 const TURN_SECS: f32 = 0.3;
 /// Hops fall at this many design pixels/s².
-const HOP_GRAVITY: f32 = 1800.0;
+pub const HOP_GRAVITY: f32 = 1800.0;
 /// How far a held finger squashes the body, in spring units.
 const PRESS_SQUASH: f32 = 0.28;
 /// The kick of the first of two taps: about a third of a poke on the head.
@@ -131,6 +131,10 @@ pub enum Act {
     /// legs, front legs raised and spread, the tail propping it, bobbing
     /// on its toes; woken grumpy, poked too far, its play-fight move.
     Rear,
+    /// A binky (the rabbit's, PLAN §8): pleased, it leaps high and twists
+    /// in the air, head one way and rump the other, kicking its hind feet
+    /// out, and lands and is off again.
+    Binky,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -399,6 +403,11 @@ pub const PICK_GRAB: f32 = 0.4;
 /// have no length).
 /// How long the threat pose lasts (about two seconds up, PLAN §8).
 pub const REAR_SECS: f32 = 2.2;
+/// A binky: the leap's speed off the floor, picture pixels a second (a
+/// pleased bounce's 170: about four times as high, a third of a second
+/// in the air), and how long the whole of it lasts, landing and settling.
+pub const BINKY_JUMP: f32 = 330.0;
+pub const BINKY_SECS: f32 = 1.0;
 
 pub fn gesture_secs(act: Act) -> Option<f32> {
     match act {
@@ -433,6 +442,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Dance => Some(DANCE_SECS),
         Act::Hug => Some(HUG_SECS),
         Act::Rear => Some(REAR_SECS),
+        Act::Binky => Some(BINKY_SECS),
         _ => None,
     }
 }
@@ -1052,6 +1062,9 @@ impl Animator {
         if act == Act::Bounce {
             self.jump(170.0, 1);
         }
+        if act == Act::Binky {
+            self.jump(BINKY_JUMP, 0);
+        }
         // A pop hides the cut to the new pose, where poses cut.
         if self.pops {
             self.body.kick(0.8);
@@ -1496,6 +1509,37 @@ mod tests {
         a.walking = true;
         run(&mut a, 0.1, |_| {});
         assert_eq!(a.doing(), None, "walking off ends it");
+    }
+
+    /// The rabbit's binky (PLAN §8): a leap far higher than a pleased
+    /// bounce's, once, landed before its time is up; its own joy and no
+    /// one else's.
+    #[test]
+    fn a_binky_leaps_high_once() {
+        let peak = |act: Act| {
+            let mut a = Animator::new(1, 0.33, 0.0);
+            a.gesture(act);
+            let (mut top, mut lifts, mut was_up) = (0.0f32, 0, false);
+            run(&mut a, gesture_secs(act).unwrap(), |a| {
+                let up = a.params().bob < -1.0;
+                top = top.max(-a.params().bob);
+                lifts += usize::from(up && !was_up);
+                was_up = up;
+            });
+            (top, lifts, was_up)
+        };
+        let (bounce, ..) = peak(Act::Bounce);
+        let (binky, lifts, still_up) = peak(Act::Binky);
+        assert!(
+            binky > 2.5 * bounce,
+            "binky {binky:.0} px, bounce {bounce:.0}"
+        );
+        assert_eq!(lifts, 1, "one leap");
+        assert!(!still_up, "down before it ends");
+        for s in crate::species::Species::ALL {
+            let has = s.joys().iter().any(|&(act, _)| act == Act::Binky);
+            assert_eq!(has, s == crate::species::Species::Rabbit, "{s:?}");
+        }
     }
 
     #[test]

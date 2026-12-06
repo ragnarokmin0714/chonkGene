@@ -642,6 +642,92 @@ fn a_sitting_one_to_one_fox_keeps_her_plumes_rising_behind() {
     assert!(wide >= 4, "dancing, {wide} tails out wide: {danced:?}");
 }
 
+/// The rabbit's step 2 (PLAN §8): it hops, its hind feet swinging forward
+/// together and its front ones together, the body tipping nose down over
+/// its front paws as the hind feet come up (the Shiba walks, one foot at a
+/// time, level); pleased, it binkies: in the air its head turns one way
+/// and its rump the other, the hind feet kicked out.
+#[test]
+fn a_rabbit_hops_and_binkies() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_render::skin::Gesture;
+    let gait = |id: &str| {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        let legs = ["leg_bl", "leg_br", "leg_fl", "leg_fr"].map(|n| sk.bone(n).unwrap());
+        let (mut hind, mut front) = (0.0f32, 0.0f32);
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for f in 0..300 {
+            let joints = walk.step(1.0 / 60.0, true, 1.0);
+            if f < 120 {
+                continue;
+            }
+            let pose = sk.pose(&joints);
+            let unturn = M3::rot_y(-walk.yaw().to_radians());
+            let z = legs.map(|b| {
+                unturn
+                    .apply(pose[b].apply(sk.pivots[b] + v3(0.0, -0.3, 0.0)))
+                    .z
+            });
+            hind = hind.max((z[0] - z[1]).abs());
+            front = front.max((z[2] - z[3]).abs());
+            lo = lo.min(joints[0].rot.x);
+            hi = hi.max(joints[0].rot.x);
+        }
+        (hind, front, hi - lo)
+    };
+    let (hind, front, tip) = gait("rabbit");
+    assert!(hind < 0.06, "rabbit: hind feet {hind:.2} apart");
+    assert!(front < 0.12, "rabbit: front feet {front:.2} apart");
+    assert!(tip > 15.0, "rabbit: tips only {tip:.1}°");
+    let (hind, _, tip) = gait("shiba");
+    assert!(hind > 0.1, "shiba: hind feet only {hind:.2} apart");
+    assert!(tip < 5.0, "shiba: tips {tip:.1}°");
+
+    let (model, sk) = mesh_model("rabbit").unwrap();
+    let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+    let settle = |w: &mut Mover, g: Option<Gesture>| {
+        w.gesture(g);
+        let mut joints = Vec::new();
+        for _ in 0..120 {
+            joints = w.step(1.0 / 60.0, false, 1.0);
+        }
+        joints
+    };
+    let feet = |joints: &[skin::Joint]| {
+        let pose = sk.pose(joints);
+        let at = |n: &str| {
+            let b = sk.bone(n).unwrap();
+            pose[b].apply(sk.pivots[b] + v3(0.0, -0.3, 0.0))
+        };
+        (at("leg_bl") - at("leg_br")).length()
+    };
+    let stand = settle(&mut walk, None);
+    let air = chonkgene_core::anim::BINKY_JUMP / chonkgene_core::anim::HOP_GRAVITY;
+    let up = settle(
+        &mut walk,
+        Some(Gesture {
+            act: Act::Binky,
+            e: 1.0,
+            t: air,
+        }),
+    );
+    let (head, hips) = (sk.bone("head").unwrap(), sk.bone("hips").unwrap());
+    let turn = |j: &[skin::Joint], b: usize| j[b].rot.y - stand[b].rot.y;
+    assert!(
+        turn(&up, head) * turn(&up, hips) < 0.0 && (turn(&up, head) - turn(&up, hips)).abs() > 50.0,
+        "head {:.0}°, rump {:.0}°",
+        turn(&up, head),
+        turn(&up, hips)
+    );
+    assert!(
+        feet(&up) > feet(&stand) + 0.1,
+        "hind feet {:.2} apart in the air, {:.2} standing",
+        feet(&up),
+        feet(&stand)
+    );
+}
+
 #[test]
 fn the_bottom_plops_into_a_sit_and_waddles_on_the_walk() {
     for &id in quads() {

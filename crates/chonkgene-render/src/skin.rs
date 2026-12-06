@@ -872,6 +872,23 @@ const GALLOP: [f32; 4] = [0.075, 0.575, 0.175, 0.675];
 const RUN_DUTY: f32 = 0.45;
 /// Running, the walk turns into a gallop between these paces.
 const RUN_PACES: (f32, f32) = (1.3, 2.0);
+/// The rabbit's hop, its gait at any pace (PLAN §8): the hind feet swing
+/// forward together, the front ones together half a step on (one a touch
+/// ahead of the other), in [`LEGS`]' order.
+const HOP: [f32; 4] = [0.0, 0.45, 0.03, 0.52];
+/// Hopping, each foot is down for half its step.
+const HOP_DUTY: f32 = 0.5;
+/// A binky (see `Act::Binky`): seconds in the air (from the animator's
+/// `BINKY_JUMP`: twice its speed over the fall's), the twist at its height
+/// (the head's turn, the rump's turn the other way and its roll, degrees)
+/// and the hind feet kicked back and out.
+const BINKY_AIR: f32 = 2.0 * chonkgene_core::anim::BINKY_JUMP / chonkgene_core::anim::HOP_GRAVITY;
+const BINKY_TWIST: (f32, f32, f32) = (40.0, 45.0, 26.0);
+const BINKY_KICK: (f32, f32) = (40.0, 40.0);
+/// Hopping at the usual pace, as the hind feet swing forward the body
+/// tips nose down this far (degrees) over the planted front paws, the rump
+/// coming up.
+const HOP_PITCH: f32 = 24.0;
 
 /// Where a leg is in its step, `run` (0 walking … 1 galloping) of the way
 /// from its place in the walk to its place in the gallop, the short way
@@ -1364,6 +1381,8 @@ pub struct Walk {
     kicks: bool,
     /// A cat: scratched, its front paws knead (and lifted, it hangs long).
     kneads: bool,
+    /// The rabbit: it hops (see [`HOP`]) rather than walking.
+    hops: bool,
     /// Floor to the middle of the body, world units: what it rolls about.
     body_h: f32,
     /// Out: how far the renderer should settle the pet onto the floor
@@ -1517,6 +1536,7 @@ impl Walk {
             cradle: 0.0,
             kicks: false,
             kneads: false,
+            hops: false,
             body_h: sk.bone("body").map_or(0.8, |b| sk.pivots[b].y - FLOOR),
             ground: 0.0,
             flatten: 0.0,
@@ -1577,6 +1597,7 @@ impl Walk {
         self.kicks = matches!(id, "shiba" | "fox");
         self.jiggle = if id == "fox" { 1.0 } else { JIGGLE };
         self.kneads = matches!(id, "fold" | "munchkin" | "sandcat");
+        self.hops = id == "rabbit";
         self.fidgets = Fidgets::new(id, 1);
         self.ear_k = match id {
             "fold" => 0.45,
@@ -1895,10 +1916,22 @@ impl Walk {
         // gallop (see [`GALLOP`]): the back flexing and stretching, the
         // whole body bouncing, the feet down for less of each step and
         // lifted higher.
-        let run = chonkgene_rig::math::smoothstep(RUN_PACES.0, RUN_PACES.1, self.tempo) * s;
-        let duty = DUTY + (RUN_DUTY - DUTY) * run;
-        for (&(leg, offset, _), gallop) in self.legs.iter().zip(GALLOP) {
-            let psi = leg_phase(ph, offset, gallop, run);
+        // (The rabbit never gallops: it hops quicker.)
+        let run = if self.hops {
+            0.0
+        } else {
+            chonkgene_rig::math::smoothstep(RUN_PACES.0, RUN_PACES.1, self.tempo) * s
+        };
+        // The rabbit hops at any pace, as soon as it is going.
+        let hop = if self.hops { s } else { 0.0 };
+        let duty = if self.hops {
+            DUTY + (HOP_DUTY - DUTY) * hop
+        } else {
+            DUTY + (RUN_DUTY - DUTY) * run
+        };
+        let (gait, mix) = if self.hops { (HOP, hop) } else { (GALLOP, run) };
+        for (&(leg, offset, _), at) in self.legs.iter().zip(gait) {
+            let psi = leg_phase(ph, offset, at, mix);
             let (fwd, lift) = if psi < duty {
                 (1.0 - 2.0 * psi / duty, 0.0)
             } else {
@@ -1936,6 +1969,28 @@ impl Walk {
             shift: V3::ZERO,
             swell: 0.0,
         };
+        // Hopping, both sides go together, so nothing rolls or twists side
+        // to side; as the hind feet swing forward the body tips nose down
+        // over the planted front paws, the rump coming up (tipped about
+        // the paws, as sitting is); the head keeps level, taking back half.
+        let mut hop_pitch = 0.0;
+        if hop > 0.0 {
+            for bone in [b.body, b.hips] {
+                j[bone].rot = j[bone].rot * (1.0 - hop);
+            }
+            let psi = leg_phase(ph, LEGS[0].1, HOP[0], hop);
+            let arc = if psi >= duty {
+                (PI * (psi - duty) / (1.0 - duty)).sin()
+            } else {
+                0.0
+            };
+            let pitch = HOP_PITCH * hop * arc;
+            hop_pitch = pitch;
+            j[0].rot.x += pitch;
+            let d = FRONT_PAWS - ROOT_PIVOT;
+            let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+            j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+        }
         // The head stays steadier than the body (a little nod, a beat
         // late) and turns toward you, more so at rest.
         let nod = 3.0 * s * (2.0 * TAU * ph - 0.9).sin();
@@ -1949,6 +2004,7 @@ impl Walk {
             shift: V3::ZERO,
             swell: 0.0,
         };
+        j[b.head].rot.x -= 0.5 * hop_pitch;
 
         // Shakes for the soft parts: the chest's vertical acceleration, the
         // nod's, and speeding up or slowing down.
@@ -1974,7 +2030,10 @@ impl Walk {
             .gesture
             .filter(|g| {
                 use chonkgene_core::anim::Act;
-                matches!(g.act, Act::Wiggle | Act::Bounce | Act::Spin | Act::Dance)
+                matches!(
+                    g.act,
+                    Act::Wiggle | Act::Bounce | Act::Binky | Act::Spin | Act::Dance
+                )
             })
             .map_or(0.0, |g| g.e);
         // Pleased or at play, a dog's tail (and the fox's) wags all the
@@ -2481,6 +2540,36 @@ impl Walk {
                     for &(leg, _, front) in &self.legs {
                         j[leg].rot.x += if front { -14.0 } else { 14.0 } * e * (1.0 - crouch);
                     }
+                }
+                // A binky (the rabbit's): the animator throws it high (see
+                // `BINKY_JUMP`); in the air it twists, head one way and rump
+                // the other, rolling as it goes, its hind feet kicked out to
+                // the side and back, the front paws tucked; it lands with a
+                // little crouch.
+                Act::Binky => {
+                    let u = (g.t / BINKY_AIR).clamp(0.0, 1.0);
+                    let twist = e * (PI * u).sin();
+                    let land = if g.t > BINKY_AIR {
+                        let k = (g.t - BINKY_AIR) / 0.25;
+                        k * (-3.0 * k).exp() * 2.7
+                    } else {
+                        0.0
+                    };
+                    j[b.head].rot.y += facing * BINKY_TWIST.0 * twist;
+                    j[b.head].rot.x -= 10.0 * twist;
+                    j[b.hips].rot.y -= facing * BINKY_TWIST.1 * twist;
+                    j[b.hips].rot.z -= facing * BINKY_TWIST.2 * twist;
+                    j[b.body].rot.z += facing * 0.5 * BINKY_TWIST.2 * twist;
+                    for &(leg, offset, front) in &self.legs {
+                        let out = if offset < 0.5 { 1.0 } else { -1.0 };
+                        if front {
+                            j[leg].rot.x -= 30.0 * twist;
+                        } else {
+                            j[leg].rot.x += BINKY_KICK.0 * twist;
+                            j[leg].rot.z += out * BINKY_KICK.1 * twist;
+                        }
+                    }
+                    j[0].shift.y -= e * 0.12 * self.leg_len * land;
                 }
                 // A turn right round on the spot, the legs stepping it round.
                 Act::Spin => {

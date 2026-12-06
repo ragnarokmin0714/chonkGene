@@ -317,12 +317,18 @@ fn gesture(act: Act) -> (f32, Script) {
                 e: (std::f32::consts::PI * at / secs).sin().sqrt(),
                 t: at,
             }));
+            // A binky's leap, as the animator throws it.
+            if act == Act::Binky {
+                use chonkgene_core::anim::{BINKY_JUMP, HOP_GRAVITY};
+                let px = (BINKY_JUMP * at - 0.5 * HOP_GRAVITY * at * at).max(0.0);
+                HOP.with(|h| h.set(if on { px / PPU } else { 0.0 }));
+            }
             (false, 1.0)
         }),
     )
 }
 
-const GESTURES: [(&str, Act); 24] = [
+const GESTURES: [(&str, Act); 25] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -337,6 +343,7 @@ const GESTURES: [(&str, Act); 24] = [
     ("wiggle", Act::Wiggle),
     ("bounce", Act::Bounce),
     ("spin", Act::Spin),
+    ("binky", Act::Binky),
     ("knead", Act::Knead),
     ("paw", Act::Paw),
     ("tap", Act::Tap),
