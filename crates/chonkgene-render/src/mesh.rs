@@ -379,13 +379,15 @@ const WING_ROOT: f32 = 0.35;
 /// never stand on it, however low they hang (the fox's human form, made
 /// chubbier with shorter legs, 2026-11-24: her outer tails came down past
 /// her knees, her long hair past her hips, her hands, held out as she was
-/// made, below the line her legs reach to).
+/// made, below the line her legs reach to), nor a bell hanging from a
+/// collar (the fox's one-to-one form, 2026-12-05: hers swings low in
+/// front of her chest).
 fn shadow_of(vertices: &[Vertex], zones: &[u8], sk: &Skeleton) -> (f32, f32) {
     let hangs = ["tail", "head"].map(|name| ZONES.iter().position(|z| *z == name));
     let arm: Vec<bool> = sk
         .names
         .iter()
-        .map(|n| n.starts_with("arm_") || n.starts_with("fore_"))
+        .map(|n| n.starts_with("arm_") || n.starts_with("fore_") || n == "bell")
         .collect();
     let on_arm = |v: &Vertex| {
         let main = (0..4).max_by(|&a, &b| v.weights[a].total_cmp(&v.weights[b]));

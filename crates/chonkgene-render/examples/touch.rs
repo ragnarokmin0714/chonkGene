@@ -18,16 +18,17 @@
 //! and staying, 坐下), and `bury` (the Shiba lying, grinning, the beach's
 //! sand piled over it and burst out of). `fox-human` is the fox's human
 //! form, in hairdo `STYLE` and hair colour `HAIR` from the environment;
-//! `COAT=` picks a coat by name; `SCALE=` draws it bigger.
+//! `COAT=` picks a coat by name; `FORM=sheet` its one-to-one 「造型」
+//! where it has one; `SCALE=` draws it bigger.
 
 use std::sync::Arc;
 
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{Act, Animator, Expression, HOLD_SECS, Hug, HugHold, Posture};
-use chonkgene_core::species::Species;
+use chonkgene_core::species::{Form, Species};
 use chonkgene_render::MeshRenderer;
 use chonkgene_render::gpu::Gpu;
-use chonkgene_render::skin::{SleepPose, human, mesh_model};
+use chonkgene_render::skin::{SleepPose, human, mesh_form, mesh_model};
 
 const FPS: f32 = 15.0;
 
@@ -241,6 +242,7 @@ fn main() {
     let env = |k: &str| std::env::var(k).unwrap_or_default();
     let (model, _) = match human_form {
         Some(id) => human(id, &env("STYLE"), &env("HAIR")),
+        None if env("FORM") == "sheet" => mesh_form(id, Form::Sheet),
         None => mesh_model(id),
     }
     .unwrap_or_else(|e| panic!("{e}"));

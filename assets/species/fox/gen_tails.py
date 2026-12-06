@@ -2,7 +2,12 @@
 # ../splice.py quad.ron`; for her human form, `python3 gen_tails.py human |
 # python3 ../splice.py human.ron` (the same plumes a little smaller, from
 # the small of her back, the fan a little narrower so the outer ones stay
-# off the floor).
+# off the floor); for her one-to-one form, `python3 gen_tails.py sheet |
+# python3 ../splice.py sheet.ron` (Roger's pictures 平常 and 施法狀態: the
+# plumes much longer and fuller, rising behind her like a bouquet of
+# flames, the outer ones sweeping back; white but for a tint over the
+# outer third, as in 平常: casting, the shader burns them gold and red, as
+# in 施法狀態, mesh.wgsl `flame_tails`).
 #
 # Nine fat plumes opening behind her like the petals of a lotus, as in
 # Roger's picture of her parts (PLAN §8, twenty-second pass, item 3,
@@ -44,6 +49,7 @@ import sys
 PRESETS = {
     "quad": dict(base=(0.0, 0.1, -0.88), length=1.9, wide=1.0, spread=112.0),
     "human": dict(base=(0.0, -0.3, -0.3), length=1.55, wide=0.8, spread=96.0),
+    "sheet": dict(base=(0.0, 0.12, -0.72), length=2.35, wide=1.22, spread=100.0, tinted=True, lean=0.62, fan=0.8, trail=0.75),
 }
 BONES = 5
 PER = 3  # cones to a bone
@@ -71,17 +77,18 @@ def bend(s):
     return 2.2, 0.3
 
 
-def line(i, base, length, spread, steps=CONES, lean=1.0):
+def line(i, base, length, spread, steps=CONES, lean=1.0, fan=1.15, trail=0.0):
     """Tail `i`'s centre line (0 out to her right … 8 her left) in `steps`
     equal steps, root to point: (start, direction, step length, s at the
     start, s at the end) for each step. `lean` > 1 sets the plumes off
-    further back from her."""
+    further back from her; `fan` < 1.15 opens them less to the sides,
+    `trail` > 0 sweeps the outer ones back behind her instead."""
     th = math.radians(-spread + i * 2 * spread / 8)
     # Upright ones the longest, the outer a little shorter; no two alike.
     size = (1.0 - 0.06 * abs(math.sin(th))) * (1.0 + 0.05 * math.sin(i * 2.3))
     # The outer ones droop only a little (the shadow leaves tails out
     # however low they hang: mesh.rs, `shadow_of`).
-    d = norm([1.15 * math.sin(th), 0.45 + 0.9 * math.cos(th), -lean])
+    d = norm([fan * math.sin(th), 0.45 + 0.9 * math.cos(th), -lean - trail * abs(math.sin(th))])
     # The way it curls: across itself in the fan, toward upright (up for
     # the outer ones, in for the top ones; turning toward its own way out
     # would not turn it at all), and a little back.
@@ -100,14 +107,16 @@ def line(i, base, length, spread, steps=CONES, lean=1.0):
         d = norm(add(add(d, out, o * step * 0.5), [0, 1, 0], up * step * 0.5))
 
 
-def ron(base, length, wide, spread):
+def ron(base, length, wide, spread, tinted=False, lean=1.0, fan=1.15, trail=0.0):
     """The nine plumes as round cones for a model file, and their lowest
-    point."""
+    point; `tinted`: white but for the outer third, the middle colour
+    there and the tip colour over the last part (the one-to-one form)."""
     pivots, parents, parts = [], [], []
     lowest = 0.0
+    reach = [0.0, 0.0, 0.0]
     for i in range(9):
         names = [f"tail{i + 1}{s}" for s in SEG]
-        for k, (p, d, step, s0, s1) in enumerate(line(i, base, length, spread)):
+        for k, (p, d, step, s0, s1) in enumerate(line(i, base, length, spread, lean=lean, fan=fan, trail=trail)):
             bone = names[k // PER]
             if k % PER == 0:
                 pivots.append(f'        "{bone}": {f(p)},')
@@ -117,7 +126,24 @@ def ron(base, length, wide, spread):
             # One soft gradient up the plume: the middle colour from past half
             # way, the tip colour over the last part (big soft spots, no bands).
             marks = ""
-            if k == CONES // 2 + 1:
+            if tinted:
+                # Each cone takes its own marks (they hardly blend), so the
+                # colour climbs cone by cone: fading in over one (a mark
+                # centred past its end), full over the next ones.
+                full = f"(at: (0, {step / 2:.3f}, 0), radii: (1.0, 0.8, 1.0), color: \"{{}}\", soft: 0.3)"
+                fade = f"(at: (0, {step * 1.6:.3f}, 0), radii: (1.0, {step * 1.3:.3f}, 1.0), color: \"{{}}\", soft: 0.9)"
+                m = []
+                if k == 8:
+                    m = [fade.format("tailmid")]
+                elif k in (9, 10):
+                    m = [full.format("tailmid")]
+                elif k == 11:
+                    m = [full.format("tailmid"), fade.format("tailtip")]
+                elif k >= 12:
+                    m = [full.format("tailtip")]
+                if m:
+                    marks = ",\n            marks: [" + ",\n                ".join(m) + "]"
+            elif k == CONES // 2 + 1:
                 marks = f',\n            marks: [(at: (0, {step:.3f}, 0), radii: (0.5, 0.45, 0.5), color: "tailmid", soft: 0.9)]'
             if k == CONES - 3:
                 marks = f',\n            marks: [(at: (0, 0, 0), radii: (0.45, 0.4, 0.45), color: "tailmid", soft: 0.9)]'
@@ -133,11 +159,15 @@ def ron(base, length, wide, spread):
             )
             end = add(p, [x * step for x in d])
             lowest = min(lowest, end[1] - radius(s1, wide))
+            for a in range(3):
+                reach[a] = max(reach[a], abs(end[a]) + radius(s1, wide))
+    if tinted:
+        print(f"reach of the tails: x {reach[0]:.3f} y {reach[1]:.3f} z {reach[2]:.3f}", file=sys.stderr)
     return pivots, parents, parts, lowest
 
 
 if __name__ == "__main__":
-    preset = PRESETS["human" if sys.argv[1:] == ["human"] else "quad"]
+    preset = PRESETS[sys.argv[1] if sys.argv[1:] in (["human"], ["sheet"]) else "quad"]
     pivots, parents, parts, lowest = ron(**preset)
     print(f"lowest point of the tails: y {lowest:.3f}", file=sys.stderr)
     print("PIVOTS")

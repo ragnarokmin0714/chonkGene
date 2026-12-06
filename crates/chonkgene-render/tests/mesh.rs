@@ -2067,10 +2067,10 @@ fn laughing_rolls_a_pet_onto_its_back() {
         let body = sk.bone("body").unwrap();
         let middle = pose[body].apply(sk.pivots[body]).y;
         let paws = (at("leg_fl") + at("leg_fr") + at("leg_bl") + at("leg_br")) / 4.0;
-        if id == "fox" {
+        if species_of(id) == "fox" {
             assert!(
                 paws < middle,
-                "fox: paws {paws:.2} over the body {middle:.2}"
+                "{id}: paws {paws:.2} over the body {middle:.2}"
             );
         } else {
             assert!(
@@ -3357,7 +3357,7 @@ fn a_pet_hugging_another_is_never_cut_off() {
                 Hug::Cuddle { front: false },
                 Hug::Squeezed,
             ];
-            if *id == "fox" {
+            if species_of(id) == "fox" {
                 roles.push(Hug::Bear);
             }
             for role in roles {
