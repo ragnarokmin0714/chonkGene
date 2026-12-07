@@ -36,7 +36,7 @@
         "leg_r": (-0.16, -0.92, 0.18),
         "wing_l": (0.5, -0.2, -0.05),
         "wing_r": (-0.5, -0.2, -0.05),
-        "tail": (0, -0.62, -0.5),
+        "tail": (0, -0.8, -0.42),
     },
     // The body carries the head, the wings and the tail; the legs hang
     // from the whole pet, so a planted foot stays on the floor as the body
@@ -80,16 +80,23 @@
                 (at: (-0.06, -0.06, -0.14), radii: (0.14, 0.18, 0.06), color: "dark", soft: 0.15),
                 (at: (-0.06, -0.1, -0.26), radii: (0.14, 0.16, 0.04), color: "dark", soft: 0.15),
             ]),
-        // The long tail: two feathers side by side, black edged in white,
-        // held out behind and a little up.
-        (name: "tail_l", bone: "tail", shape: Ellipsoid((0.075, 0.024, 0.5)), at: (0.06, -0.58, -0.98),
-            rot: (-12, 4, 0), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
-            marks: [(at: (0.06, 0, 0.05), radii: (0.03, 0.05, 0.5), color: "edge", soft: 0.2)]),
-        (name: "tail_r", bone: "tail", shape: Ellipsoid((0.075, 0.024, 0.5)), at: (-0.06, -0.58, -0.98),
-            rot: (-12, -4, 0), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
-            marks: [(at: (-0.06, 0, 0.05), radii: (0.03, 0.05, 0.5), color: "edge", soft: 0.2)]),
-        (name: "tail_root", bone: "tail", shape: Ellipsoid((0.14, 0.08, 0.16)), at: (0, -0.6, -0.5),
-            rot: (-12, 0, 0), blend: 0.1, color: "down", zone: "bottom"),
+        // The long tail: two broad feathers, black edged in white, from
+        // under its back at the bottom of the ball (the sheet's leaves the
+        // puff low behind), as long as the ball is wide, tipped up a little
+        // as a tit holds it on the ground, a little apart at the tips and
+        // cupped so the flat of them shows side on (Roger's thirty-seventh
+        // pass: at mid-height and thin, 「大福的尾巴看來有點怪」, a skewer
+        // through a snowball).
+        (name: "tail_l", bone: "tail", shape: Ellipsoid((0.11, 0.05, 0.56)), at: (0.08, -0.7, -1.0),
+            rot: (10, 5, 30), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (0.1, 0, 0.04), radii: (0.03, 0.08, 0.53), color: "edge", soft: 0.15)]),
+        (name: "tail_r", bone: "tail", shape: Ellipsoid((0.11, 0.05, 0.56)), at: (-0.08, -0.7, -1.0),
+            rot: (10, -5, -30), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (-0.1, 0, 0.04), radii: (0.03, 0.08, 0.53), color: "edge", soft: 0.15)]),
+        // The soft white under the tail it grows from, melting into the
+        // ball.
+        (name: "tail_root", bone: "tail", shape: Ellipsoid((0.18, 0.12, 0.2)), at: (0, -0.8, -0.46),
+            rot: (10, 0, 0), blend: 0.16, color: "down", zone: "bottom"),
         // Thin black legs and toes, so the toes stay on as they step.
         (name: "leg_l", bone: "leg_l", shape: Capsule(to: (0.0, -0.13, 0.03), r: 0.028), at: (0.16, -0.93, 0.18),
             blend: 0.02, color: "foot", fuzz: 0.0, chonk: 0.4, zone: "paw"),
