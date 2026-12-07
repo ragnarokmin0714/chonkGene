@@ -5,8 +5,9 @@
 //! ray-marches the model from a few angles, to check its shape.
 //!
 //! `QUAD_RON=<file>` reads a four-legged model from that file instead of
-//! the species' own (a form being built). `GAZE=<name>` draws that 眼神
-//! instead of the species' own.
+//! the species' own (a form being built). `FORM=<id>` (`cute`, `hood`…)
+//! draws the species in that 「造型」, as the app has it. `GAZE=<name>`
+//! draws that 眼神 instead of the species' own.
 //!
 //! `... -- walk|sit|lie|look|<gesture> <species> <out dir> [scale] [coat]`
 //! bakes the mesh, then writes `<mode>-<frame>.png` at 30 fps. `walk`:
@@ -31,12 +32,13 @@
 use std::time::Instant;
 
 use chonkgene_core::anim::{Act, gesture_secs};
+use chonkgene_core::species::Form;
 use chonkgene_render::fidget::Tongue;
 use chonkgene_render::gpu::Gpu;
 use chonkgene_render::mesh::{Mesh, bake, import};
 use chonkgene_render::mesh_gpu::MeshCanvas;
 use chonkgene_render::raymarch;
-use chonkgene_render::skin::{Gesture, Joint, Skeleton, human, mesh_model};
+use chonkgene_render::skin::{Gesture, Joint, Skeleton, human, mesh_form, mesh_model};
 use chonkgene_render::waddle::Mover;
 use chonkgene_rig::math::v3;
 use chonkgene_rig::{Gaze, Layer, Look, Model, Pose, PoseId, Scene};
@@ -453,7 +455,14 @@ fn main() {
                     let sk = Skeleton::new(&m);
                     (m, sk)
                 }),
-            Err(_) => mesh_model(id),
+            Err(_) => match std::env::var("FORM") {
+                Ok(name) => Form::ALL
+                    .into_iter()
+                    .find(|f| f.id() == name)
+                    .ok_or_else(|| format!("no form {name:?}"))
+                    .and_then(|form| mesh_form(id, form)),
+                Err(_) => mesh_model(id),
+            },
         },
     }
     .unwrap_or_else(|e| panic!("{e}"));

@@ -84,23 +84,40 @@ pub mod builtin {
 
     /// The source of species `id`'s model in form `form` (a
     /// `chonkgene_core::species::Form` id) other than its usual one:
-    /// `"sheet"` its [`sheet`] model, `"cute"` its [`cute`] one; none for
-    /// any other form or a species without that one.
+    /// `"sheet"` its [`sheet`] model, `"cute"` its [`cute`] one, `"hood"`
+    /// the same wearing its hood ([`wears`]); none for any other form or a
+    /// species without that one.
     pub fn form_source(id: &str, form: &str) -> Option<&'static str> {
         match form {
             "sheet" => sheet(id),
             "cute" => cute(id),
+            "hood" => cute(id).filter(|_| !wears(id, form).is_empty()),
             _ => None,
         }
     }
 
-    /// The model for species `id` in form `form` ([`form_source`]); any
+    /// What species `id` wears in form `form` (wearables' files, see
+    /// [`Model::parse_wearing`]): the rabbit's pink bunny-ear hood in its
+    /// 戴帽子 (Roger's thirty-seventh pass).
+    pub fn wears(id: &str, form: &str) -> &'static [&'static str] {
+        match (id, form) {
+            ("rabbit", "hood") => &[include_str!("../../../assets/species/rabbit/hood.ron")],
+            _ => &[],
+        }
+    }
+
+    /// Species `id`'s model in form `form` other than its usual one
+    /// ([`form_source`]), wearing what that form wears ([`wears`]); none
+    /// for a form it lacks.
+    pub fn form_model(id: &str, form: &str) -> Option<Result<Model, Error>> {
+        let src = form_source(id, form)?;
+        Some(Model::parse_wearing(src, wears(id, form), POSES))
+    }
+
+    /// The model for species `id` in form `form` ([`form_model`]); any
     /// other form, or a species without it, its usual model ([`load`]).
     pub fn load_form(id: &str, form: &str) -> Result<Model, Error> {
-        match form_source(id, form) {
-            Some(src) => Model::parse(src, POSES),
-            None => load(id),
-        }
+        form_model(id, form).unwrap_or_else(|| load(id))
     }
 }
 
@@ -148,6 +165,58 @@ mod tests {
         assert_eq!(names(&sheet), names(&chubby));
         let shiba = builtin::load_form("shiba", "sheet").unwrap();
         assert_eq!(shiba.canvas, builtin::load("shiba").unwrap().canvas);
+    }
+
+    #[test]
+    fn a_wearable_adds_its_parts_and_colours_and_hides_what_it_covers() {
+        let cute = builtin::load_form("rabbit", "cute").unwrap();
+        let hood = builtin::load_form("rabbit", "hood").unwrap();
+        let part = |m: &Model, name: &str| m.parts.iter().find(|p| p.name == name).map(|p| p.bone);
+        let bone = |name: &str| hood.bone(name).unwrap();
+        // The rabbit's own ears off, under the hood; the hood's on their bones.
+        assert!(part(&cute, "ear_l").is_some() && part(&hood, "ear_l").is_none());
+        assert_eq!(part(&hood, "hood_ear_l"), Some(bone("ear_l")));
+        assert_eq!(part(&hood, "hood"), Some(bone("head")));
+        let names = |m: &Model, keep: fn(&str) -> bool| {
+            m.parts
+                .iter()
+                .map(|p| p.name.clone())
+                .filter(|n| keep(n))
+                .collect::<Vec<_>>()
+        };
+        let own = names(&cute, |n| !n.starts_with("ear_"));
+        assert_eq!(names(&hood, |n| !n.starts_with("hood")), own);
+        // Its colours in every coat, whatever the coat; the shaders take 16.
+        let slot = hood.slots.iter().position(|s| s == "hood").unwrap();
+        assert!(hood.slots.len() <= 16);
+        assert_eq!(hood.coats.len(), cute.coats.len());
+        for coat in &hood.coats {
+            assert_eq!(coat.colors.len(), hood.slots.len());
+            assert_eq!(coat.colors[slot], [0xF7, 0xC6, 0xCF, 0xFF], "{}", coat.name);
+        }
+        // Nothing else of the rabbit changes.
+        assert_eq!(hood.bones, cute.bones);
+        assert_eq!(
+            hood.coats[0].colors[..cute.slots.len()],
+            cute.coats[0].colors[..]
+        );
+    }
+
+    #[test]
+    fn a_wearable_must_fit_what_it_is_worn_over() {
+        let wear = |w: &str| Model::parse_wearing(TINY, &[w], TINY_POSES).map(|_| ());
+        let hat = |slots: &str, hides: &str| {
+            format!(
+                r##"(slots: [{slots}], hides: [{hides}], parts: [(name: "hat", bone: "head",
+                    shape: Ellipsoid((0.3, 0.1, 0.3)), at: (0, 1.3, 0), color: "felt", zone: "head")])"##
+            )
+        };
+        assert!(wear(&hat(r##"("felt", "#880000")"##, r#""body""#)).is_ok());
+        let taken = wear(&hat(r##"("felt", "#880000"), ("fur", "#000000")"##, ""));
+        assert!(taken.unwrap_err().to_string().contains("\"fur\""));
+        let missing = wear(&hat(r##"("felt", "#880000")"##, r#""ear""#));
+        assert!(missing.unwrap_err().to_string().contains("\"ear\""));
+        assert!(wear(&hat("", "")).is_err(), "its own colour missing");
     }
 
     const TINY: &str = r##"(

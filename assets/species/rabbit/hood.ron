@@ -1,0 +1,46 @@
+// The rabbit's 戴帽子 (「造型」, Roger: 「另外加一個帽子版子的免子」, after
+// inbox/ref-免子.jpeg): the pink hood from that picture, worn over its
+// 萌版 (`cute.ron`). A wearable: its colours go into every coat, the
+// parts it `hides` come off (the rabbit's own ears, under the hood), and
+// its parts are added after the model's own, on the same bones, so it
+// moves, sleeps and is petted like the head under it. A soft pink shell
+// round the top and the sides of the head, open at the face; two long
+// hood ears, deeper pink inside; on its brow a little stitched face of
+// its own: two bead eyes, a white muzzle, a tiny nose.
+(
+    slots: [
+        ("hood", "#F7C6CF"),
+        ("hood_in", "#EC8C9E"),
+        ("hood_face", "#FFFFFF"),
+        ("hood_ink", "#2A2226"),
+    ],
+    hides: ["ear_l", "ear_r"],
+    parts: [
+        // The shell: a little bigger than the head and set back, so the
+        // face shows through its opening.
+        (name: "hood", bone: "head", shape: Ellipsoid((0.96, 0.94, 0.82)), at: (0, 0.42, 0.54),
+            color: "hood", fuzz: 0.8, zone: "head"),
+        // Its brim low over the brow and its sides down over the cheeks,
+        // so the face peeps out of a round opening, as in the picture.
+        (name: "hood_brim", bone: "head", shape: Ellipsoid((0.64, 0.24, 0.27)), at: (0, 0.88, 1.12),
+            blend: 0.16, color: "hood", fuzz: 0.8, zone: "head"),
+        (name: "hood_side", bone: "head", shape: Ellipsoid((0.24, 0.52, 0.4)), at: (0.64, 0.22, 0.72),
+            blend: 0.06, color: "hood", fuzz: 0.8, mirror: true, zone: "head"),
+        // The hood's ears, on the rabbit's ear bones (they still twitch
+        // and lie back).
+        (name: "hood_ear_l", bone: "ear_l", shape: Ellipsoid((0.29, 0.5, 0.14)), at: (0.42, 1.54, 0.5),
+            rot: (-8, 0, -18), blend: 0.14, color: "hood", fuzz: 0.8, zone: "head",
+            marks: [(at: (0, 0.0, 0.1), radii: (0.19, 0.38, 0.08), color: "hood_in", soft: 0.25)]),
+        (name: "hood_ear_r", bone: "ear_r", shape: Ellipsoid((0.29, 0.5, 0.14)), at: (-0.42, 1.54, 0.5),
+            rot: (-8, 0, 18), blend: 0.14, color: "hood", fuzz: 0.8, zone: "head",
+            marks: [(at: (0, 0.0, 0.1), radii: (0.19, 0.38, 0.08), color: "hood_in", soft: 0.25)]),
+        // The little face on its brim: a white muzzle of two puffs, a
+        // tiny nose over them, two bead eyes.
+        (name: "hood_muzzle", bone: "head", shape: Ellipsoid((0.12, 0.09, 0.08)), at: (0.085, 0.86, 1.4),
+            blend: 0.03, color: "hood_face", fuzz: 0.3, mirror: true, zone: "head"),
+        (name: "hood_nose", bone: "head", shape: Ellipsoid((0.05, 0.04, 0.035)), at: (0, 0.93, 1.47),
+            color: "hood_ink", gloss: 0.5, fuzz: 0.0, zone: "head"),
+        (name: "hood_eye", bone: "head", shape: Ellipsoid((0.065, 0.07, 0.05)), at: (0.31, 0.95, 1.36),
+            color: "hood_ink", gloss: 0.6, fuzz: 0.0, mirror: true, zone: "head"),
+    ],
+)

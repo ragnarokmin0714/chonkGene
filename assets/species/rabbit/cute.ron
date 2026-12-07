@@ -1,34 +1,39 @@
 // Netherland dwarf rabbit (侏儒兔), its 萌版 (「造型」, PLAN §8, Roger's
-// thirty-seventh pass: 「免子再多一個萌版，可參考以下」, inbox/ref-免子.jpeg):
-// a puff of a bunny, the round head much bigger than the little body
-// under it, huge glossy dark eyes set to the front, a tiny pink nose over
-// a small cream muzzle, pink cheeks, long upright ears pink inside, short
-// stubby legs with pink toe beans, a little pink bow at the neck, a white
-// cotton tail. The picture's pink hood is not this: it is to be
-// equipment later (PLAN §9). The same bones and coats as its usual model
-// (`quad.ron`), so its moves, coats and 眼神 are the same; the body lies
-// along z (+z is forward), the floor at y = -1.1.
+// thirty-seventh pass: 「免子再多一個萌版，可參考以下」, inbox/ref-免子.jpeg),
+// then one-to-one with that picture (「有一比一還原的版本嗎？」), measured
+// on it: the head (its cheeks under the hood) about 1.45 times as wide as
+// the chest, a mochi face wider at the cheeks than at the top, huge glossy
+// dark eyes set a little below the middle of the head and 0.44 of its
+// width apart, a tiny pink nose over a small cream muzzle, big pink
+// blushes, pink toe beans on all four paws, a pink bow at the neck, a big
+// white cotton tail. Its ears, under the hood there, long and upright,
+// pink inside. The hood itself is `hood.ron`, worn over this for its
+// 戴帽子. The same bones and coats as its usual model (`quad.ron`), so its
+// moves, coats and 眼神 are the same; the body lies along z (+z is
+// forward), the floor at y = -1.1.
 (
     species: "rabbit",
-    canvas: Some((4.4, 4.3)),
+    // Wider than its head needs: in its hood, walking left with its head
+    // bowed, the hood's little face came to the picture's edge.
+    canvas: Some((4.6, 4.3)),
     slots: ["fur", "cream", "ear", "eye", "ink", "nose", "puff", "blush", "pad", "bow"],
     coats: [
         // 奶茶: the usual model's sandy fawn, a touch lighter.
         (name: "fawn", colors: {
             "fur": "#E6C29C", "cream": "#FAEEDF", "ear": "#F6B9B6", "eye": "#5A4A44",
-            "ink": "#140E0C", "nose": "#F0A2A8", "puff": "#FFFBF6", "blush": "#FF9AAA",
+            "ink": "#140E0C", "nose": "#F0A2A8", "puff": "#FFFBF6", "blush": "#FF8FA3",
             "pad": "#F7A7B5", "bow": "#F49AB0",
         }),
         // 雪白: the picture's, all white.
         (name: "white", colors: {
             "fur": "#FBF9F7", "cream": "#FFFFFF", "ear": "#F8BDC0", "eye": "#55505E",
-            "ink": "#140E0C", "nose": "#F2A6AE", "puff": "#FFFFFF", "blush": "#FF9AAA",
+            "ink": "#140E0C", "nose": "#F2A6AE", "puff": "#FFFFFF", "blush": "#FF8FA3",
             "pad": "#F7A7B5", "bow": "#F49AB0",
         }),
         // 灰兔: soft grey.
         (name: "grey", colors: {
             "fur": "#B3ACA6", "cream": "#EEEAE6", "ear": "#E4B0B0", "eye": "#4E4650",
-            "ink": "#100C0C", "nose": "#DE9CA2", "puff": "#F8F6F4", "blush": "#FF9AAA",
+            "ink": "#100C0C", "nose": "#DE9CA2", "puff": "#F8F6F4", "blush": "#FF8FA3",
             "pad": "#F2A2B0", "bow": "#F49AB0",
         }),
     ],
@@ -55,30 +60,33 @@
     },
     jiggles: [
         (name: "belly", parent: "body", at: (0, -0.72, 0), radius: 0.55, share: 0.85),
-        (name: "butt", parent: "hips", at: (0, -0.46, -1.0), radius: 0.36, share: 0.8),
+        (name: "butt", parent: "hips", at: (0, -0.46, -1.0), radius: 0.3, share: 0.8),
         (name: "chin", parent: "head", at: (0, -0.12, 1.2), radius: 0.48, share: 0.8),
     ],
     parts: [
         // A little round body, fluffy, cream underneath.
-        (name: "chest", bone: "body", shape: Ellipsoid((0.58, 0.52, 0.54)), at: (0, -0.44, 0.16),
+        (name: "chest", bone: "body", shape: Ellipsoid((0.6, 0.54, 0.56)), at: (0, -0.44, 0.16),
             color: "fur", fuzz: 1.0, chonk: 1.0, zone: "bottom",
             marks: [(at: (0, -0.24, 0.38), radii: (0.34, 0.28, 0.28), color: "cream", soft: 0.5)]),
         // Round haunches, the hind legs folded under them.
-        (name: "rump", bone: "hips", shape: Ellipsoid((0.54, 0.46, 0.62)), at: (0, -0.5, -0.4),
+        (name: "rump", bone: "hips", shape: Ellipsoid((0.54, 0.46, 0.72)), at: (0, -0.5, -0.36),
             blend: 0.4, color: "fur", fuzz: 1.0, chonk: 1.0, zone: "bottom",
             marks: [(at: (0, -0.46, 0.1), radii: (0.5, 0.22, 0.5), color: "cream", soft: 0.4, zone: Some("belly"))]),
         (name: "belly", bone: "body", shape: Ellipsoid((0.48, 0.24, 0.64)), at: (0, -0.74, -0.08),
             blend: 0.3, color: "cream", fuzz: 1.0, chonk: 1.0, zone: "belly"),
         // The white cotton puff of a tail, bigger.
-        (name: "puff", bone: "hips", shape: Ellipsoid((0.2, 0.2, 0.16)), at: (0, -0.34, -0.98),
+        (name: "puff", bone: "hips", shape: Ellipsoid((0.2, 0.2, 0.16)), at: (0, -0.34, -1.06),
             blend: 0.1, color: "puff", fuzz: 1.0, zone: "bottom"),
         // The big puff of a head, cream round the muzzle and on the cheeks.
-        (name: "head", bone: "head", shape: Ellipsoid((0.96, 0.86, 0.86)), at: (0, 0.36, 0.62),
+        (name: "head", bone: "head", shape: Ellipsoid((0.9, 0.84, 0.84)), at: (0, 0.36, 0.62),
             blend: 0.22, color: "fur", fuzz: 1.0, zone: "head",
             marks: [
                 (at: (0, -0.4, 0.56), radii: (0.38, 0.26, 0.3), color: "cream", soft: 0.5),
                 (at: (0.5, -0.3, 0.5), radii: (0.3, 0.24, 0.28), color: "cream", soft: 0.5, zone: Some("cheek"), mirror: true),
             ]),
+        // Fluffy cheeks low on the sides: the mochi face, wider below.
+        (name: "cheek", bone: "head", shape: Ellipsoid((0.34, 0.28, 0.32)), at: (0.56, 0.1, 0.78),
+            blend: 0.3, color: "cream", fuzz: 1.0, mirror: true, zone: "cheek"),
         // A small muzzle low on the face, little round cheeks by the nose.
         (name: "muzzle", bone: "head", shape: Ellipsoid((0.26, 0.17, 0.15)), at: (0, 0.06, 1.38),
             blend: 0.14, color: "cream", fuzz: 1.0, zone: "head"),
@@ -114,9 +122,19 @@
                 (at: (0, 0.06, 0.155), radii: (0.032, 0.03, 0.03), color: "pad", soft: 0.3),
             ]),
         (name: "paw_bl", bone: "leg_bl", shape: Ellipsoid((0.18, 0.1, 0.28)), at: (0.34, -1.0, -0.3),
-            blend: 0.08, color: "cream", fuzz: 0.6, chonk: 0.3, zone: "paw"),
+            blend: 0.08, color: "cream", fuzz: 0.6, chonk: 0.3, zone: "paw",
+            marks: [
+                (at: (0, 0.0, 0.26), radii: (0.08, 0.06, 0.04), color: "pad", soft: 0.3),
+                (at: (0.09, 0.045, 0.22), radii: (0.034, 0.032, 0.03), color: "pad", soft: 0.3, mirror: true),
+                (at: (0, 0.06, 0.24), radii: (0.034, 0.032, 0.03), color: "pad", soft: 0.3),
+            ]),
         (name: "paw_br", bone: "leg_br", shape: Ellipsoid((0.18, 0.1, 0.28)), at: (-0.34, -1.0, -0.3),
-            blend: 0.08, color: "cream", fuzz: 0.6, chonk: 0.3, zone: "paw"),
+            blend: 0.08, color: "cream", fuzz: 0.6, chonk: 0.3, zone: "paw",
+            marks: [
+                (at: (0, 0.0, 0.26), radii: (0.08, 0.06, 0.04), color: "pad", soft: 0.3),
+                (at: (0.09, 0.045, 0.22), radii: (0.034, 0.032, 0.03), color: "pad", soft: 0.3, mirror: true),
+                (at: (0, 0.06, 0.24), radii: (0.034, 0.032, 0.03), color: "pad", soft: 0.3),
+            ]),
         // The tiny pink nose.
         (name: "nose", bone: "head", shape: Ellipsoid((0.065, 0.045, 0.035)), at: (0, 0.16, 1.53),
             blend: 0.02, color: "nose", gloss: 0.4, fuzz: 0.0, zone: "head"),
@@ -127,6 +145,9 @@
             rot: (0, -18, -22), blend: 0.02, color: "bow", gloss: 0.3, fuzz: 0.0, zone: "bottom"),
         (name: "bow_knot", bone: "body", shape: Ellipsoid((0.055, 0.055, 0.045)), at: (0, -0.6, 0.76),
             blend: 0.02, color: "bow", gloss: 0.3, fuzz: 0.0, zone: "bottom"),
+        // Its two short ribbon ends hanging from the knot.
+        (name: "bow_end", bone: "body", shape: Ellipsoid((0.04, 0.09, 0.03)), at: (0.05, -0.7, 0.72),
+            rot: (0, 0, 18), blend: 0.02, color: "bow", gloss: 0.3, fuzz: 0.0, mirror: true, zone: "bottom"),
     ],
     face: (
         on: "head",
@@ -134,8 +155,8 @@
         nose: (0.12, -0.26, 0.92),
         ink: "ink",
         // Huge glossy dark eyes set to the front, bright catchlights.
-        eye: (at: (0.4, 0.02), r: (0.21, 0.23), iris: Some(("eye", 0.68))),
-        blush: (at: (0.6, -0.32), r: (0.14, 0.08), color: "blush"),
+        eye: (at: (0.4, -0.04), r: (0.21, 0.23), iris: Some(("eye", 0.68))),
+        blush: (at: (0.62, -0.34), r: (0.16, 0.09), color: "blush"),
         whiskers: true,
     ),
 )

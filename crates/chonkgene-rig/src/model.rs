@@ -203,6 +203,27 @@ struct ModelFile {
     /// [`Model::meshes`]).
     #[serde(default)]
     meshes: Vec<MeshFile>,
+    /// Its bones in the order its own parts name them, before anything
+    /// worn hides some (see [`Model::parse_wearing`]): a form and the same
+    /// form wearing something keep their bones in the same order.
+    #[serde(skip)]
+    bone_order: Vec<String>,
+}
+
+/// Something worn over a model (the rabbit's hood, Roger's thirty-seventh
+/// pass; PLAN §9, equipment): parts of its own on the pet's bones, in
+/// colours of its own whatever the coat, the pet's parts it covers left
+/// out (see [`Model::parse_wearing`]).
+#[derive(Deserialize)]
+struct WearFile {
+    /// Its colour slots and their colours, the same in every coat, added
+    /// after the model's own slots.
+    slots: Vec<(String, String)>,
+    /// The model's parts it covers, by name, left out.
+    #[serde(default)]
+    hides: Vec<String>,
+    /// Drawn after the model's own parts.
+    parts: Vec<PartFile>,
 }
 
 #[derive(Deserialize)]
@@ -801,7 +822,39 @@ pub struct Dye {
 impl Model {
     /// Parse a model and the shared poses it may override.
     pub fn parse(model: &str, shared_poses: &str) -> Result<Self, Error> {
-        let file: ModelFile = ron::from_str(model).map_err(|e| invalid(format!("model: {e}")))?;
+        Self::parse_wearing(model, &[], shared_poses)
+    }
+
+    /// [`Model::parse`] with each of `wear` (wearables' files, see
+    /// `WearFile`) put on over it, in order.
+    pub fn parse_wearing(model: &str, wear: &[&str], shared_poses: &str) -> Result<Self, Error> {
+        let mut file: ModelFile =
+            ron::from_str(model).map_err(|e| invalid(format!("model: {e}")))?;
+        file.bone_order = file.parts.iter().map(|p| p.bone.clone()).collect();
+        for src in wear {
+            let worn: WearFile =
+                ron::from_str(src).map_err(|e| invalid(format!("wearable: {e}")))?;
+            if let Some(gone) = worn
+                .hides
+                .iter()
+                .find(|h| !file.parts.iter().any(|p| &p.name == *h))
+            {
+                return Err(invalid(format!("wearable hides {gone:?}, no such part")));
+            }
+            file.parts.retain(|p| !worn.hides.contains(&p.name));
+            for (slot, hex) in worn.slots {
+                if file.slots.contains(&slot) {
+                    return Err(invalid(format!(
+                        "wearable's colour {slot:?} is the model's already"
+                    )));
+                }
+                for coat in &mut file.coats {
+                    coat.colors.insert(slot.clone(), hex.clone());
+                }
+                file.slots.push(slot);
+            }
+            file.parts.extend(worn.parts);
+        }
         let shared: HashMap<String, PoseFile> =
             ron::from_str(shared_poses).map_err(|e| invalid(format!("poses: {e}")))?;
         resolve(file, shared)
@@ -1007,9 +1060,14 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
         });
     }
 
-    // Bones: root first, then every bone a part, pivot or parent names.
+    // Bones: root first, then every bone a part (its own, then anything
+    // worn), pivot or parent names.
     let mut bones = vec!["root".to_string()];
-    let mut named: Vec<&String> = file.parts.iter().map(|p| &p.bone).collect();
+    let mut named: Vec<&String> = file
+        .bone_order
+        .iter()
+        .chain(file.parts.iter().map(|p| &p.bone))
+        .collect();
     let mut keys: Vec<&String> = file.pivots.keys().chain(file.parents.keys()).collect();
     keys.sort();
     named.extend(keys);

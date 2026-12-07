@@ -14,8 +14,8 @@ use tiny_skia::Pixmap;
 
 /// Every four-legged model the tests check, by name: each species' usual
 /// one (`skin::QUAD_SPECIES`), then each one-to-one model (its 「原畫」
-/// form, PLAN §8) as `<id>-sheet` and each 萌版 as `<id>-cute`, as her
-/// human form is `fox-human`.
+/// form, PLAN §8) as `<id>-sheet`, each 萌版 as `<id>-cute` and that in
+/// its hood as `<id>-hood`, as her human form is `fox-human`.
 fn quads() -> &'static [&'static str] {
     static ALL: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
@@ -30,6 +30,7 @@ fn quads() -> &'static [&'static str] {
             .copied()
             .chain(other("sheet"))
             .chain(other("cute"))
+            .chain(other("hood"))
             .collect()
     })
 }
@@ -57,6 +58,8 @@ fn form_of(name: &str) -> (&str, Form) {
         (id, Form::Sheet)
     } else if let Some(id) = name.strip_suffix("-cute") {
         (id, Form::Cute)
+    } else if let Some(id) = name.strip_suffix("-hood") {
+        (id, Form::Hood)
     } else {
         (name, Form::Chubby)
     }
@@ -92,6 +95,7 @@ fn the_tests_check_every_form_of_every_pet() {
     }
     assert!(quads().contains(&"redpanda-sheet"));
     assert!(quads().contains(&"rabbit-cute"));
+    assert!(quads().contains(&"rabbit-hood"));
     for id in quads() {
         quad(id).unwrap_or_else(|e| panic!("{id}: {e}"));
     }

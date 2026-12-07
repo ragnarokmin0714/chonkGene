@@ -1077,13 +1077,16 @@ fn form_label(form: Form) -> &'static str {
         Form::Sheet => tr("原畫"),
         Form::Chubby => tr("肉肉"),
         Form::Cute => tr("萌版"),
+        Form::Hood => tr("戴帽子"),
     }
 }
 
 /// What the 「造型」 row says under its chips, for a species with `forms`.
 fn forms_hint(forms: &[Form]) -> &'static str {
     if forms.contains(&Form::Cute) {
-        tr("肉肉是圓滾滾的大頭版，萌版是頭更大、眼睛更大的毛球版；動作、毛色和眼神都一樣。")
+        tr(
+            "肉肉是圓滾滾的大頭版，萌版是照圖還原的毛球版，戴帽子是萌版戴上粉紅兔耳帽；動作、毛色和眼神都一樣。",
+        )
     } else {
         tr("原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。")
     }
@@ -2548,7 +2551,7 @@ mod tests {
     /// The 「造型」 row's words are there in Japanese and English.
     #[test]
     fn the_form_row_speaks_every_language() {
-        let words = ["造型", "原畫", "肉肉"];
+        let words = ["造型", "原畫", "肉肉", "萌版", "戴帽子"];
         for zh in words {
             for lang in [Lang::En, Lang::Ja] {
                 assert_ne!(i18n::tr_in(lang, zh), zh, "{zh} in {lang:?}");
@@ -3456,8 +3459,8 @@ mod tests {
             ("pets-gaze", 0, false),
             // The red panda's card down to its 「造型」 row (原畫 picked).
             ("pets-form", 0, false),
-            // The rabbit's, its 萌版 picked.
-            ("pets-cute", 0, false),
+            // The rabbit's, its 戴帽子 picked (all three of its forms).
+            ("pets-hood", 0, false),
             // The fox's colour rows, one opened with its picker (her own
             // colour being made); the rest folded.
             ("pets-fox-open", 0, false),
@@ -3470,7 +3473,7 @@ mod tests {
                 ui.invoke_language_picked(pick);
             }
             let tall = name == "pets-fox" || name == "pets-gaze";
-            let (w, h) = if name == "pets-form" || name == "pets-cute" {
+            let (w, h) = if name == "pets-form" || name == "pets-hood" {
                 (w, 1320)
             } else if name == "pets-fox-open" {
                 (w, 1700)
@@ -3486,13 +3489,13 @@ mod tests {
                 "pets-fox" => "7",
                 "pets-gaze" => "3",
                 "pets-form" => "9",
-                "pets-cute" => "10",
+                "pets-hood" => "10",
                 "pets-fox-open" => "7",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
-            if name == "pets-cute" {
-                ui.invoke_form_picked("cute".into());
+            if name == "pets-hood" {
+                ui.invoke_form_picked("hood".into());
             }
             if name == "pets-fox-open" {
                 ui.invoke_paint_toggle(1);
