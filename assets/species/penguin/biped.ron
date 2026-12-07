@@ -41,6 +41,20 @@
             "mask": "#F4F4F4", "eye": "#1C1C21", "beak": "#202025", "foot": "#33333A",
             "blush": "#FFAAB0",
         }),
+        // Blue and white (Roger's thirty-seventh pass: 「企鵝可藍色版和白色版
+        // （頭也要可以跟著變色）」), the plush's orange beak and feet: the
+        // cap the coat's colour too, a shade deeper than the down so the
+        // white face still shows on it; all white, a snowball with eyes.
+        (name: "blue", colors: {
+            "down": "#7FB5E8", "belly": "#F3F8FD", "wing": "#5F9CDA", "cap": "#4B88CC",
+            "mask": "#FFFFFF", "eye": "#141418", "beak": "#FF7A2E", "foot": "#FF7A2E",
+            "blush": "#FFAAB0",
+        }),
+        (name: "white", colors: {
+            "down": "#F1F2F5", "belly": "#FFFFFF", "wing": "#E2E5EB", "cap": "#E9ECF1",
+            "mask": "#FFFFFF", "eye": "#141418", "beak": "#FF7A2E", "foot": "#FF7A2E",
+            "blush": "#FFAAB0",
+        }),
     ],
     pivots: {
         "body": (0, -1.1, 0),
