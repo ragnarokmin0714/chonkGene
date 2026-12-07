@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use chonkgene_core::Zone;
 use chonkgene_core::anim::{Animator, Expression};
 use chonkgene_core::mind::XP_PER_LEVEL;
 use chonkgene_core::sound::Sound;
@@ -553,6 +554,8 @@ struct Preview {
     form: Form,
     /// Turned round by hand or by 「轉一圈」 (360°).
     turn: Turn,
+    /// The mouse down on it, poking it or turning it round.
+    grab: Option<Grab>,
     /// The face it makes for a sound played from the 聲音 row, until then.
     acting: Option<Instant>,
     renderer: Renderer,
@@ -560,6 +563,19 @@ struct Preview {
     /// When the last frame was drawn: the animator steps by the time
     /// really passed since.
     drawn: Instant,
+}
+
+/// The mouse down on the preview (see [`preview_down`]).
+#[derive(Clone, Copy, Debug)]
+struct Grab {
+    /// On the pet, poking it there (till it is dragged too far: then it
+    /// turns it round).
+    poke: Option<Zone>,
+    /// Where it came down and where it is now, and the picture's size
+    /// (logical pixels).
+    from: (f32, f32),
+    last_x: f32,
+    size: (f32, f32),
 }
 
 struct State {
@@ -574,6 +590,8 @@ struct State {
     pet_dirty: bool,
     settings_dirty: bool,
     preview: Option<Preview>,
+    /// 「固定視角」 on: every pet's preview stays turned where it is let go.
+    view_fixed: bool,
     /// When we last moved a pet between 「出場中」 and 「在寵物窩休息」 (or
     /// along one, or made it 常駐): the pets' file is not read back for who
     /// is where until the pet process has saved it.
@@ -1325,10 +1343,19 @@ fn make_preview(st: &mut State, p: &PetSave) {
         renderer.set_eager(true);
         // Shown whole: turned round, nothing cut off along the bottom.
         renderer.set_framed(true);
+        // 「固定視角」 holds for every pet, at the angle it was turned to.
+        let mut turn = st
+            .preview
+            .as_ref()
+            .map(|pv| pv.turn)
+            .filter(|t| st.view_fixed && t.fixed())
+            .unwrap_or_default();
+        turn.fix(st.view_fixed);
         st.preview = Some(Preview {
             pet: p.id,
             form: p.form(),
-            turn: Turn::default(),
+            turn,
+            grab: None,
             acting: None,
             drawn: Instant::now(),
             renderer,
@@ -1337,6 +1364,76 @@ fn make_preview(st: &mut State, p: &PetSave) {
                 .with_slow_blinks(species.slow_blinks())
                 .with_pops(pops),
         });
+    }
+}
+
+/// Logical pixels the mouse may move sideways, pressed on the pet, and still
+/// poke it; further, it turns it round instead.
+const POKE_SLOP: f32 = 6.0;
+
+/// Where `at` on the preview (`size`, logical pixels) is on the pet's
+/// picture (`pic` pixels, drawn fitted inside it and centred), if on it.
+fn picture_point(pic: (u32, u32), at: (f32, f32), size: (f32, f32)) -> Option<(f32, f32)> {
+    let (w, h) = (pic.0 as f32, pic.1 as f32);
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let k = (size.0 / w).min(size.1 / h);
+    let x = (at.0 - 0.5 * (size.0 - w * k)) / k;
+    let y = (at.1 - 0.5 * (size.1 - h * k)) / k;
+    ((0.0..w).contains(&x) && (0.0..h).contains(&y)).then_some((x, y))
+}
+
+/// The mouse down on the preview at `at` (its size `size`, logical pixels;
+/// Roger's thirty-seventh pass: 「旋轉時……且可戳它」): on the pet, turned
+/// whichever way, it squishes in under the finger as on the desktop, to be
+/// poked there when let go; beside it, the turn takes hold.
+fn preview_down(pv: &mut Preview, at: (f32, f32), size: (f32, f32)) {
+    let spot = picture_point(pv.renderer.size(), at, size);
+    let zone = spot.and_then(|(x, y)| Zone::from_name(pv.renderer.hit(x, y)?));
+    match (zone, spot) {
+        (Some(zone), Some(spot)) => pv.anim.press(zone, spot),
+        _ => pv.turn.hold(true),
+    }
+    pv.grab = Some(Grab {
+        poke: zone,
+        from: at,
+        last_x: at.0,
+        size,
+    });
+}
+
+/// The mouse moved to `at`, down on the preview: kneading the pet under it,
+/// or, dragged sideways (past [`POKE_SLOP`] from where it came down on the
+/// pet), turning it round.
+fn preview_moved(pv: &mut Preview, at: (f32, f32)) {
+    let Some(grab) = &mut pv.grab else {
+        return;
+    };
+    match grab.poke {
+        Some(_) if (at.0 - grab.from.0).abs() > POKE_SLOP => {
+            pv.anim.let_go();
+            pv.turn.hold(true);
+            pv.turn.drag(at.0 - grab.from.0);
+            grab.poke = None;
+        }
+        Some(_) => {
+            if let Some(spot) = picture_point(pv.renderer.size(), at, grab.size) {
+                pv.anim.knead(spot);
+            }
+        }
+        None => pv.turn.drag(at.0 - grab.last_x),
+    }
+    grab.last_x = at.0;
+}
+
+/// The mouse let go of the preview: the pet poked where it was pressed, or
+/// the turn let go (easing back, or with 「固定視角」 staying).
+fn preview_up(pv: &mut Preview) {
+    match pv.grab.take().map(|g| g.poke) {
+        Some(Some(zone)) => pv.anim.poke(zone),
+        Some(None) => pv.turn.hold(false),
+        None => {}
     }
 }
 
@@ -1561,6 +1658,7 @@ fn setup(
         form_chips: Chips::default(),
         sounds: None,
         preview: None,
+        view_fixed: false,
     }));
 
     {
@@ -1751,16 +1849,32 @@ fn setup(
             show_forms(&ui, st, &p);
         }
     });
-    // The preview turned round (360°): taken hold of and let go, dragged
-    // sideways, 「轉一圈」.
-    on!(on_turn_held, |_ui, st, on: bool| {
+    // The mouse on the preview: the pet poked, or turned round (360°);
+    // 「轉一圈」; 「固定視角」.
+    on!(on_preview_down, |_ui,
+                          st,
+                          x: f32,
+                          y: f32,
+                          w: f32,
+                          h: f32| {
         if let Some(pv) = &mut st.preview {
-            pv.turn.hold(on);
+            preview_down(pv, (x, y), (w, h));
         }
     });
-    on!(on_turn_dragged, |_ui, st, px: f32| {
+    on!(on_preview_moved, |_ui, st, x: f32, y: f32| {
         if let Some(pv) = &mut st.preview {
-            pv.turn.drag(px);
+            preview_moved(pv, (x, y));
+        }
+    });
+    on!(on_preview_up, |_ui, st| {
+        if let Some(pv) = &mut st.preview {
+            preview_up(pv);
+        }
+    });
+    on!(on_view_fixed_toggled, |_ui, st, on: bool| {
+        st.view_fixed = on;
+        if let Some(pv) = &mut st.preview {
+            pv.turn.fix(on);
         }
     });
     on!(on_spin_round, |_ui, st| {
@@ -2597,7 +2711,8 @@ mod tests {
     }
 
     /// The preview dragged sideways turns its pet round and stays turned
-    /// while held; let go, it eases back; 「轉一圈」 sets it spinning.
+    /// while held; let go, it eases back; 「轉一圈」 sets it spinning. With
+    /// 「固定視角」 on, let go it stays turned, for this pet and the next.
     #[test]
     fn the_preview_turns_round_by_hand_and_by_the_button() {
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -2607,25 +2722,141 @@ mod tests {
         let data = DataDir::locate(Some(dir.clone())).unwrap();
         let mut pets = Pets::default();
         let mut rng = fastrand::Rng::with_seed(7);
-        pets.pets
-            .push(PetSave::adopt(1, Species::Shiba, "red", &mut rng));
-        pets.next_id = 2;
+        for id in [1, 2] {
+            pets.pets
+                .push(PetSave::adopt(id, Species::Shiba, "red", &mut rng));
+        }
+        pets.next_id = 3;
         store::save(&data.pets(), &pets).unwrap();
         let ui = SettingsWindow::new().unwrap();
         let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
         let turn = |st: &Rc<RefCell<State>>| st.borrow().preview.as_ref().unwrap().turn;
-        ui.invoke_turn_held(true);
-        ui.invoke_turn_dragged(20.0);
-        ui.invoke_turn_dragged(20.0);
+        // Taken hold of beside the pet (the picture's corner).
+        ui.invoke_preview_down(2.0, 2.0, 240.0, 220.0);
+        ui.invoke_preview_moved(22.0, 3.0);
+        ui.invoke_preview_moved(42.0, 4.0);
         assert_eq!(turn(&st).deg(), 40.0 * crate::turn::DEG_PER_PX);
-        ui.invoke_turn_held(false);
+        ui.invoke_preview_up();
         let mut t = turn(&st);
         assert!(t.moving(), "easing back");
         t.step(3.0);
         assert!(!t.moving());
         ui.invoke_spin_round();
         assert!(turn(&st).moving(), "spinning");
+        // 「固定視角」: let go, it stays turned.
+        ui.invoke_view_fixed_toggled(true);
+        ui.invoke_preview_down(2.0, 2.0, 240.0, 220.0);
+        ui.invoke_preview_moved(62.0, 2.0);
+        ui.invoke_preview_up();
+        let mut t = turn(&st);
+        let at = t.deg();
+        assert!(at != 0.0 && !t.moving(), "stays at {at}");
+        t.step(3.0);
+        assert_eq!(t.deg(), at);
+        // The next pet's preview is seen from there too.
+        ui.invoke_select_pet("2".into());
+        assert_eq!(st.borrow().preview.as_ref().unwrap().pet, 2);
+        assert_eq!(turn(&st).deg(), at);
+        assert!(turn(&st).fixed());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Pressed on the pet, the preview's pet is poked there (it squishes in
+    /// and, let go, has been touched); pressed on it and dragged sideways,
+    /// it turns round instead, unpoked.
+    #[test]
+    fn the_preview_pet_can_be_poked_or_turned_from_on_it() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-poke-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut pets = Pets::default();
+        let mut rng = fastrand::Rng::with_seed(9);
+        pets.pets
+            .push(PetSave::adopt(1, Species::Shiba, "red", &mut rng));
+        pets.next_id = 2;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let size = (240.0, 220.0);
+        // Drawn, and the middle of the pet found on the widget.
+        let spot = {
+            let mut st = st.borrow_mut();
+            let pv = st.preview.as_mut().unwrap();
+            for _ in 0..3 {
+                pv.anim.step(0.1);
+                let params = pv.anim.params();
+                pv.renderer.render(&params, Expression::Neutral);
+                pv.renderer.finish();
+            }
+            let pic = pv.renderer.size();
+            let at = (0.5 * pic.0 as f32, 0.6 * pic.1 as f32);
+            if pv.renderer.hit(at.0, at.1).is_none() {
+                eprintln!("skipped: nothing drawn to hit");
+                return;
+            }
+            let k = (size.0 / pic.0 as f32).min(size.1 / pic.1 as f32);
+            (
+                at.0 * k + 0.5 * (size.0 - pic.0 as f32 * k),
+                at.1 * k + 0.5 * (size.1 - pic.1 as f32 * k),
+            )
+        };
+        let grab = |st: &Rc<RefCell<State>>| st.borrow().preview.as_ref().unwrap().grab;
+        let touched = |st: &Rc<RefCell<State>>| {
+            st.borrow()
+                .preview
+                .as_ref()
+                .unwrap()
+                .anim
+                .params()
+                .touch
+                .last
+                .is_some()
+        };
+        ui.invoke_preview_down(spot.0, spot.1, size.0, size.1);
+        assert!(grab(&st).unwrap().poke.is_some(), "pressed on it");
+        ui.invoke_preview_moved(spot.0 + 2.0, spot.1 + 1.0);
+        assert!(
+            grab(&st).unwrap().poke.is_some(),
+            "a little move still pokes"
+        );
+        ui.invoke_preview_up();
+        assert!(touched(&st), "poked");
+        assert!(!st.borrow().preview.as_ref().unwrap().turn.moving());
+        // Pressed on it and dragged: turned, not poked.
+        st.borrow_mut().preview.as_mut().unwrap().anim.step(5.0);
+        assert!(!touched(&st));
+        ui.invoke_preview_down(spot.0, spot.1, size.0, size.1);
+        ui.invoke_preview_moved(spot.0 + 30.0, spot.1);
+        assert!(grab(&st).unwrap().poke.is_none());
+        assert_eq!(
+            st.borrow().preview.as_ref().unwrap().turn.deg(),
+            30.0 * crate::turn::DEG_PER_PX
+        );
+        ui.invoke_preview_up();
+        assert!(!touched(&st), "not poked");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A point on the preview widget is found on the pet's picture, drawn
+    /// fitted inside it and centred; beside the picture, nowhere.
+    #[test]
+    fn a_point_on_the_preview_lands_on_the_picture() {
+        // 261 × 192 in 240 × 220: 240 / 261 the scale, the picture 176.6
+        // high in the middle.
+        let k = 240.0 / 261.0;
+        let top = 0.5 * (220.0 - 192.0 * k);
+        let (x, y) = picture_point((261, 192), (120.0, top + 96.0 * k), (240.0, 220.0)).unwrap();
+        assert!(
+            (x - 130.5).abs() < 1e-3 && (y - 96.0).abs() < 1e-3,
+            "{x} {y}"
+        );
+        assert_eq!(
+            picture_point((261, 192), (120.0, top - 1.0), (240.0, 220.0)),
+            None
+        );
+        assert_eq!(picture_point((0, 0), (120.0, 110.0), (240.0, 220.0)), None);
     }
 
     /// A pet's page has its four sounds to hear (a cat's content one its

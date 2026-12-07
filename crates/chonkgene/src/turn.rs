@@ -1,7 +1,9 @@
 //! Turning the settings preview's pet round, 360° (PLAN §8, the red panda
 //! one-to-one and the settings batch, step 4): dragged sideways it turns
 //! with the mouse and, let go, eases back to how it stands; 「轉一圈」
-//! turns it once round, slowly.
+//! turns it once round, slowly. With 「固定視角」 on (Roger's thirty-seventh
+//! pass: 「旋轉時，我希望可以有固定視角功能，且可戳它」) it stays turned
+//! where it was let go, and once round it stops where it began.
 
 /// Degrees a pixel dragged turns the pet: the preview's width (240 px)
 /// about once round.
@@ -24,6 +26,8 @@ pub struct Turn {
     held: bool,
     /// 「轉一圈」 under way: seconds into it, and where it began.
     spin: Option<(f32, f32)>,
+    /// 「固定視角」: let go, it stays turned.
+    fixed: bool,
 }
 
 impl Turn {
@@ -33,8 +37,24 @@ impl Turn {
         self.deg
     }
 
+    /// 「固定視角」 on: it stays turned where it is now and wherever it is
+    /// let go; off, it eases back to how it stands.
+    pub fn fix(&mut self, on: bool) {
+        self.fixed = on;
+        self.vel = 0.0;
+        if !self.held && self.spin.is_none() {
+            self.deg = wrap(self.deg);
+        }
+    }
+
+    /// Is 「固定視角」 on?
+    pub fn fixed(&self) -> bool {
+        self.fixed
+    }
+
     /// Taken hold of (`true`, a 「轉一圈」 under way stops where it is) or
-    /// let go (it eases back the shorter way round).
+    /// let go (it eases back the shorter way round, or with 「固定視角」
+    /// stays).
     pub fn hold(&mut self, on: bool) {
         self.held = on;
         self.vel = 0.0;
@@ -60,7 +80,7 @@ impl Turn {
 
     /// Still turning: dragged, spinning, or not yet back.
     pub fn moving(&self) -> bool {
-        self.held || self.spin.is_some() || self.deg != 0.0
+        self.held || self.spin.is_some() || (!self.fixed && self.deg != 0.0)
     }
 
     /// `dt` seconds on: the spin goes on, or (let go) it eases back.
@@ -73,7 +93,7 @@ impl Turn {
             if u >= 1.0 {
                 self.deg = wrap(self.deg);
             }
-        } else if !self.held && self.deg != 0.0 {
+        } else if !self.held && !self.fixed && self.deg != 0.0 {
             // Small steps: the timer may come late.
             let steps = (dt / (1.0 / 120.0)).ceil().max(1.0);
             let h = dt / steps;
@@ -165,6 +185,47 @@ mod tests {
         let at = t.deg();
         run(&mut t, 1.0);
         assert_eq!(t.deg(), at, "held where it was");
+    }
+
+    /// With 「固定視角」 on, let go it stays turned (to be poked there), once
+    /// round it stops where it began; turned off, it eases back.
+    #[test]
+    fn with_the_view_fixed_it_stays_turned() {
+        let mut t = Turn::default();
+        t.fix(true);
+        t.hold(true);
+        t.drag(60.0); // 90°
+        t.hold(false);
+        run(&mut t, 2.0);
+        assert_eq!(t.deg(), 90.0, "let go, it stays");
+        assert!(!t.moving());
+        t.spin();
+        assert!(t.moving());
+        let path = run(&mut t, SPIN_SECS + 0.5);
+        assert!(
+            path.iter().copied().fold(0.0_f32, f32::max) > 400.0,
+            "round"
+        );
+        assert!(
+            (t.deg() - 90.0).abs() < 1e-3,
+            "back where it began: {}",
+            t.deg()
+        );
+        assert!(!t.moving());
+        t.fix(false);
+        assert!(t.moving(), "easing back");
+        run(&mut t, 3.0);
+        assert_eq!(t.deg(), 0.0);
+        // Fixed while it eases back: it stops there.
+        t.hold(true);
+        t.drag(40.0);
+        t.hold(false);
+        run(&mut t, 0.2);
+        t.fix(true);
+        let at = t.deg();
+        assert!(at > 0.0 && at < 60.0, "{at}");
+        run(&mut t, 2.0);
+        assert_eq!(t.deg(), at);
     }
 
     #[test]

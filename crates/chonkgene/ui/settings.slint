@@ -936,11 +936,16 @@ export component SettingsWindow inherits Window {
     callback sleep-step(int, int);
     callback sleep-reset();
     in property <image> preview;
-    // Turning the preview round, 360°: held and let go, dragged (logical
-    // pixels sideways), and 「轉一圈」.
-    callback turn-held(bool);
-    callback turn-dragged(float);
+    // The mouse on the preview: down (where, and the picture's size,
+    // logical pixels), moved, up. Pressed on the pet it is poked; dragged
+    // sideways it turns round, 360°. 「轉一圈」, and 「固定視角」 (let go,
+    // it stays turned).
+    callback preview-down(float, float, float, float);
+    callback preview-moved(float, float);
+    callback preview-up();
     callback spin-round();
+    in-out property <bool> view-fixed;
+    callback view-fixed-toggled(bool);
     // Its sounds to hear, under the preview.
     in property <[SoundRow]> sounds;
     callback sound-picked(string);
@@ -1289,7 +1294,8 @@ export component SettingsWindow inherits Window {
                                             vertical-alignment: center;
                                         }
                                     }
-                                    // Dragged sideways, it turns round.
+                                    // Pressed on, it is poked; dragged
+                                    // sideways, it turns round.
                                     Rectangle {
                                         height: 220px;
                                         Image {
@@ -1299,21 +1305,18 @@ export component SettingsWindow inherits Window {
                                             image-fit: contain;
                                         }
                                         TouchArea {
-                                            property <length> last-x;
-                                            mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                                            mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.pointer;
                                             pointer-event(e) => {
                                                 if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
-                                                    self.last-x = self.mouse-x;
-                                                    root.turn-held(true);
+                                                    root.preview-down(self.mouse-x / 1px, self.mouse-y / 1px, self.width / 1px, self.height / 1px);
                                                 } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
-                                                    root.turn-held(false);
+                                                    root.preview-up();
                                                 } else if e.kind == PointerEventKind.cancel {
-                                                    root.turn-held(false);
+                                                    root.preview-up();
                                                 }
                                             }
                                             moved => {
-                                                root.turn-dragged((self.mouse-x - self.last-x) / 1px);
-                                                self.last-x = self.mouse-x;
+                                                root.preview-moved(self.mouse-x / 1px, self.mouse-y / 1px);
                                             }
                                         }
                                     }
@@ -1329,7 +1332,23 @@ export component SettingsWindow inherits Window {
                                     clicked => { root.spin-round(); }
                                 }
                             }
-                            Hint { text: @tr("左右拖拉牠，也可以轉著看。"); horizontal-alignment: center; }
+                            // Its own row: beside the button it is too
+                            // wide for the column in English and Japanese.
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 8px;
+                                Text {
+                                    text: @tr("固定視角");
+                                    color: Theme.ink;
+                                    font-size: 14px;
+                                    vertical-alignment: center;
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    PawSwitch { checked <=> root.view-fixed; toggled(v) => { root.view-fixed-toggled(v); } }
+                                }
+                            }
+                            Hint { text: @tr("左右拖拉牠可以轉著看，點牠可以戳戳牠。開了固定視角，轉到哪就停在哪。"); horizontal-alignment: center; }
                             // Its sounds: a round button each, its name under it.
                             Label { text: @tr("聽聽牠的聲音"); horizontal-alignment: center; }
                             HorizontalLayout {

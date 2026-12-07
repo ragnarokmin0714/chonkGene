@@ -330,6 +330,8 @@
 原畫 → As drawn
 肉肉 → Chubby
 原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。 → As drawn follows the original art; Chubby is the round, big-headed one. Moves, coat and eyes stay the same.
+萌版 → Cutie
+肉肉是圓滾滾的大頭版，萌版是頭更大、眼睛更大的毛球版；動作、毛色和眼神都一樣。 → Chubby is the round, big-headed one; Cutie is a fluffball with an even bigger head and eyes. Moves, coat and eyes stay the same.
 # The sand cat's and the red panda's coats (named 2026-12-04).
 沙色 → Sand
 淡色 → Pale
@@ -340,7 +342,8 @@
 淡金 → Pale gold
 # The preview's 360° (2026-12-04).
 轉一圈 → Turn around
-左右拖拉牠，也可以轉著看。 → Or drag it sideways to turn it round.
+固定視角 → Hold the view
+左右拖拉牠可以轉著看，點牠可以戳戳牠。開了固定視角，轉到哪就停在哪。 → Drag it sideways to turn it round, click it to give it a poke. With Hold the view on, it stays where you turn it.
 # The preview's 聲音 row (2026-12-04).
 聽聽牠的聲音 → Hear it
 叫聲 → Call
@@ -361,6 +364,7 @@
 灰毛球 → Grey fluff
 淺灰 → Pale grey
 煙灰 → Smoky
+藍色 → Blue
 # The long-tailed tit (2026-12-05).
 銀喉長尾山雀 → Long-tailed tit
 大福 → Daifuku

@@ -1107,8 +1107,12 @@ impl MeshRenderer {
                 let head = self.project_on(self.model.part("head"), V3::ZERO);
                 let unit = PPU * self.scale;
                 let (dx, dy) = ((at.0 - head.0) / unit, (at.1 - head.1) / unit);
+                // Turned round (the settings preview, poked there), a turn
+                // of its head swings across the picture as much less as
+                // the turn's cosine, the other way with its back to you.
+                let across = params.turn.to_radians().cos();
                 (
-                    (dx * GAZE_TURN.0).clamp(-GAZE_TURN.1, GAZE_TURN.1),
+                    (dx * across * GAZE_TURN.0).clamp(-GAZE_TURN.1, GAZE_TURN.1),
                     (dy * GAZE_TILT.0).clamp(-GAZE_TILT.1, GAZE_TILT.1),
                 )
             });
