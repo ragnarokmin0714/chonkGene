@@ -12,7 +12,8 @@
 //! bakes the mesh, then writes `<mode>-<frame>.png` at 30 fps. `walk`:
 //! walking right, turning, walking left, stopping, and a poke in the belly.
 //! `sit`: standing, sitting down, sitting a while, getting up. `lie`: lying
-//! down asleep and getting up; `rest`: lying down awake, tapping along;
+//! down asleep and getting up (`SLEEP=<chin|curl|side|bellyup|drape>`:
+//! that way of sleeping; `FACE=-1`: facing left); `rest`: lying down awake, tapping along;
 //! `fly`, `swim` (birds); `float`: on its back in the water, cracking a
 //! shell (the sea otter; `WATER=<share>` draws the pond's water over it
 //! from that share of the picture up). `look`: glances while sitting. `fidget`:
@@ -126,12 +127,35 @@ fn float() -> (f32, Script) {
     )
 }
 
+/// Which way a script that stays put faces: `FACE=-1` to the left, else
+/// to the right.
+fn facing() -> f32 {
+    std::env::var("FACE")
+        .ok()
+        .and_then(|f| f.parse().ok())
+        .unwrap_or(1.0)
+}
+
+/// Lying down asleep and getting up, in the way of sleeping `SLEEP`
+/// names (`chin`, `curl`, `side`, `bellyup`, `drape`; chin down if unset),
+/// facing as `FACE` has it.
 fn lie() -> (f32, Script) {
+    use chonkgene_render::skin::SleepPose;
+    let pose = match std::env::var("SLEEP").as_deref() {
+        Err(_) | Ok("chin") => SleepPose::Chin,
+        Ok("curl") => SleepPose::Curl,
+        Ok("side") => SleepPose::Side,
+        Ok("bellyup") => SleepPose::BellyUp,
+        Ok("drape") => SleepPose::Drape,
+        Ok(other) => panic!("no sleep {other:?}"),
+    };
+    let facing = facing();
     (
         5.0,
-        Box::new(|t, w| {
+        Box::new(move |t, w| {
+            w.sleep_pose(pose);
             w.lie((0.3..4.0).contains(&t));
-            (false, 1.0)
+            (false, facing)
         }),
     )
 }

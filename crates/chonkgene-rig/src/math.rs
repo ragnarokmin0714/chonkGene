@@ -100,6 +100,16 @@ impl M3 {
         let (x, y, z) = (deg.x.to_radians(), deg.y.to_radians(), deg.z.to_radians());
         M3::rot_y(y).mul(M3::rot_x(x)).mul(M3::rot_z(z))
     }
+    /// The angles [`M3::euler`] makes this rotation from, degrees (pitch
+    /// within ±90°).
+    pub fn euler_of(&self) -> V3 {
+        let [a, b, c] = self.r;
+        v3(
+            (-b.z).clamp(-1.0, 1.0).asin().to_degrees(),
+            a.z.atan2(c.z).to_degrees(),
+            b.x.atan2(b.y).to_degrees(),
+        )
+    }
     pub fn rot_x(a: f32) -> M3 {
         let (s, c) = a.sin_cos();
         M3 {
@@ -179,5 +189,19 @@ mod tests {
         let m = M3::euler(v3(30.0, -20.0, 45.0));
         let v = v3(0.3, -0.7, 0.2);
         assert!(close(m.transpose().apply(m.apply(v)), v));
+    }
+
+    #[test]
+    fn euler_of_undoes_euler() {
+        for deg in [
+            v3(30.0, -20.0, 45.0),
+            v3(-70.0, 160.0, -120.0),
+            v3(0.0, 0.0, 170.0),
+        ] {
+            assert!(
+                close(M3::euler(deg).euler_of() * 1e-4, deg * 1e-4),
+                "{deg:?}"
+            );
+        }
     }
 }

@@ -1043,6 +1043,15 @@ const SIDE_ROLL: f32 = 85.0;
 /// (Roger, 2026-11-27: tickled onto its back, its paws vanished; folded
 /// toward its head, -55°, they hid behind it).
 const ROLL_FRONT: f32 = 15.0;
+/// Asleep on its back, its head upright beside it (not upside down with
+/// the body, its ears or crown propping it up off the floor; Roger's
+/// thirty-seventh pass, the koala): turned toward you, degrees, and
+/// leaning over onto its cheek.
+const SLEEP_UP_HEAD: (f32, f32) = (50.0, 25.0);
+/// Asleep on its back, its tail laid out flat behind it: rising this much
+/// for each unit back, and so much of the bends it rests in (a Shiba's
+/// curl, a cat's) taken out.
+const SLEEP_UP_TAIL: (f32, f32) = (0.12, 0.85);
 const ROLL_FRONT_OUT: f32 = 10.0;
 /// Floating on its back in the water (the sea otter, [`Walk::float`]):
 /// rolled over this far (degrees), rocked by the water this much either
@@ -1183,6 +1192,10 @@ pub(crate) struct Tail {
     raise: f32,
     /// Which way its root points at rest (base to the next joint).
     pub(crate) dir: V3,
+    /// Each bone's turn (degrees, as [`M3::euler`]) that lines it up with
+    /// the one before it, undoing the bends it rests in (none for the
+    /// base): laid out flat asleep on its back (see [`Walk::react`]).
+    straight: Vec<V3>,
 }
 
 /// One frame of the tails' travelling wave, as [`Tail::wave`] takes it.
@@ -1230,6 +1243,16 @@ impl Tail {
                     }
                     _ => 0.0,
                 };
+                let along = |k: usize| match (bones.get(k), bones.get(k + 1)) {
+                    (Some(&a), Some(&b)) => Some(sk.pivots[b] - sk.pivots[a]),
+                    _ => None,
+                };
+                let straight = (0..bones.len())
+                    .map(|k| match (k.checked_sub(1).and_then(along), along(k)) {
+                        (Some(before), Some(own)) => aim(own, before),
+                        _ => V3::ZERO,
+                    })
+                    .collect();
                 Tail {
                     swish: vec![Spring::default(); bones.len()],
                     bounce: vec![Spring::default(); bones.len()],
@@ -1243,6 +1266,7 @@ impl Tail {
                     swish_axes: (up, (1.0 - up * up).max(0.0).sqrt()),
                     raise,
                     dir,
+                    straight,
                 }
             })
             .collect()
@@ -1438,6 +1462,9 @@ pub struct Walk {
     fidget: Out,
     /// Ears laid back less on a Fold: its ears are folded already.
     ear_k: f32,
+    /// Each bone's parent: the head and the tails asleep on its back are
+    /// set by where they should end up (see [`Walk::turn_above`]).
+    parents: Vec<Option<usize>>,
     /// Cross or shy, the ears flatten out to the sides, wide and low (the
     /// sand cat), rather than lying back.
     ears_flat: bool,
@@ -1588,6 +1615,7 @@ impl Walk {
             fidgets: Fidgets::new("", 1),
             fidget: Out::default(),
             ear_k: 1.0,
+            parents: sk.parents.clone(),
             ears_flat: false,
             low: false,
             lift: 0.0,
@@ -3408,6 +3436,18 @@ impl Walk {
         j[bell].rot.z += z.clamp(-35.0, 35.0);
     }
 
+    /// How `bone`'s parent is turned in the pet's frame by these joints:
+    /// the turns down the chain to it, root first (bones rest unturned).
+    fn turn_above(&self, j: &[Joint], bone: usize) -> M3 {
+        let mut turn = M3::IDENTITY;
+        let mut up = self.parents[bone];
+        while let Some(p) = up {
+            turn = M3::euler(j[p].rot).mul(turn);
+            up = self.parents[p];
+        }
+        turn
+    }
+
     /// The whole body's answer to a feeling or a touch: rolled over
     /// laughing (or for a belly rub, or asleep on its back), melted flat,
     /// its back turned, a paw given, the head leaning into a hand, looking
@@ -3510,10 +3550,37 @@ impl Walk {
             // Rolled over side-on, you are off to its side: the head turns
             // to you (undoing the turn it keeps at rest).
             let over = awake.max(up * lie);
-            j[b.head].rot.y += (facing * 65.0 + 0.45 * yaw) * over;
-            j[b.head].rot.x += ROLL_TUCK * over;
+            j[b.head].rot.y += (facing * 65.0 + 0.45 * yaw) * awake;
+            j[b.head].rot.x += ROLL_TUCK * awake;
             j[b.head].shift.y -= ROLL_LIFT * over;
             j[b.head].rot.z += facing * 45.0 * awake;
+            // Asleep on its back, the head does not go over with the body
+            // (Roger's thirty-seventh pass: upside down, its ears or the
+            // top of its head propped the koala, the cats, the bears up off
+            // the floor): upright, turned to you, lying on its cheek. Set
+            // by where it should end up, whatever the body under it does.
+            let asleep = up * lie;
+            if asleep > 0.0 {
+                let goal = M3::euler(v3(
+                    0.0,
+                    yaw - facing * SLEEP_UP_HEAD.0,
+                    facing * SLEEP_UP_HEAD.1,
+                ));
+                let want = self.turn_above(j, b.head).transpose().mul(goal).euler_of();
+                let has = j[b.head].rot;
+                j[b.head].rot = has + (want - has) * asleep;
+                // Its tail, which curled up over its back or round it, would
+                // be under it now: laid out flat behind it on the floor.
+                let behind = M3::rot_y(yaw.to_radians()).apply(v3(0.0, SLEEP_UP_TAIL.0, -1.0));
+                for tail in &self.tails {
+                    let base = tail.bones[0];
+                    let want = aim(tail.dir, self.turn_above(j, base).transpose().apply(behind));
+                    j[base].rot = j[base].rot + (want - j[base].rot) * asleep;
+                    for (&bone, &line) in tail.bones.iter().zip(&tail.straight).skip(1) {
+                        j[bone].rot = j[bone].rot + (line * SLEEP_UP_TAIL.1 - j[bone].rot) * asleep;
+                    }
+                }
+            }
             // Cracking a shell, it looks down at it.
             j[b.head].rot.x += FLOAT_LOOK * cracking * awake;
             self.ground = (roll / 80.0).min(1.0);
@@ -3909,12 +3976,11 @@ fn rodrigues(k: V3, sin: f32, cos: f32) -> V3 {
         let id = if i == j { 1.0 } else { 0.0 };
         id * cos + sin * skew[i][j] + (1.0 - cos) * kk(i, j)
     };
-    // M3::euler is Ry · Rx · Rz: m12 = −sin x, (m10, m11) ∝ (sin z, cos z),
-    // (m02, m22) ∝ (sin y, cos y).
-    let x = (-m(1, 2)).clamp(-1.0, 1.0).asin();
-    let z = m(1, 0).atan2(m(1, 1));
-    let y = m(0, 2).atan2(m(2, 2));
-    v3(x.to_degrees(), y.to_degrees(), z.to_degrees())
+    let row = |i: usize| v3(m(i, 0), m(i, 1), m(i, 2));
+    M3 {
+        r: [row(0), row(1), row(2)],
+    }
+    .euler_of()
 }
 
 #[cfg(test)]

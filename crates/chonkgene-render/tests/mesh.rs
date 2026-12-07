@@ -2198,6 +2198,59 @@ fn four_legged_pets_sleep_with_their_heads_down() {
     }
 }
 
+/// Roger's thirty-seventh pass: the koala asleep on its back floated, its
+/// head upside down with the body and an ear propping it up off the floor
+/// (the cats' ears, the bears', a Shiba's curled tail under its back the
+/// same). Asleep every way it is picked to sleep, the pet rests on its body:
+/// the lowest of its body and hips is at the floor, where the app sets the
+/// lowest of its skin. Curled round it may lie on its tail (the red
+/// panda's, as thick as a pillow).
+#[test]
+fn asleep_every_four_legged_pet_rests_on_its_body() {
+    use chonkgene_render::skin::SleepPose;
+    for &id in quads() {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mesh = bake(&model, &sk, 0, 0.33, 2.0 * model.bake_cell).unwrap();
+        let torso: Vec<usize> = ["body", "hips"].iter().filter_map(|b| sk.bone(b)).collect();
+        let tails: Vec<usize> = sk.tails().concat();
+        let weights = SleepPose::weights(species_of(id));
+        for (k, pose) in SleepPose::ALL.into_iter().enumerate() {
+            if weights[k] == 0 {
+                continue;
+            }
+            let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+            walk.sleep_pose(pose);
+            walk.lie(true);
+            let bones = sk.pose(&settle(&mut walk, 8.0));
+            let (mut low, mut body, mut prop) = (f32::MAX, f32::MAX, 0);
+            for v in &mesh.vertices {
+                let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
+                let mut p = V3::ZERO;
+                let mut most = (0, 0.0);
+                for (&b, w) in v.bones.iter().zip(v.weights) {
+                    p = p + bones[b as usize].apply(rest) * w;
+                    if w > most.1 {
+                        most = (b as usize, w);
+                    }
+                }
+                let curled_round = pose == SleepPose::Curl && tails.contains(&most.0);
+                if p.y < low && !curled_round {
+                    (low, prop) = (p.y, most.0);
+                }
+                if torso.contains(&most.0) {
+                    body = body.min(p.y);
+                }
+            }
+            assert!(
+                body - low < 0.1,
+                "{id} {pose:?}: its body {:.2} off the floor, propped up by {}",
+                body - low,
+                sk.names[prop]
+            );
+        }
+    }
+}
+
 /// Draped asleep over a narrow edge (the red panda on a window's top or
 /// the branch; PLAN §8): raised in its picture by `DRAPE_ROOM`, the edge
 /// as high again; its belly on the edge, its four paws and its tail's tip
