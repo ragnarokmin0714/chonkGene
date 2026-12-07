@@ -73,12 +73,31 @@ pub mod builtin {
         })
     }
 
-    /// The model for species `id` in form `form` (a
-    /// `chonkgene_core::species::Form` id): `"sheet"` its [`sheet`] model
-    /// where it has one; any other form, or a species without one, its
-    /// usual model ([`load`]).
+    /// A species' 萌版 model (its 「萌版」 form, PLAN §8, Roger's
+    /// thirty-seventh pass), where it has one beside its usual one.
+    pub fn cute(id: &str) -> Option<&'static str> {
+        Some(match id {
+            "rabbit" => include_str!("../../../assets/species/rabbit/cute.ron"),
+            _ => return None,
+        })
+    }
+
+    /// The source of species `id`'s model in form `form` (a
+    /// `chonkgene_core::species::Form` id) other than its usual one:
+    /// `"sheet"` its [`sheet`] model, `"cute"` its [`cute`] one; none for
+    /// any other form or a species without that one.
+    pub fn form_source(id: &str, form: &str) -> Option<&'static str> {
+        match form {
+            "sheet" => sheet(id),
+            "cute" => cute(id),
+            _ => None,
+        }
+    }
+
+    /// The model for species `id` in form `form` ([`form_source`]); any
+    /// other form, or a species without it, its usual model ([`load`]).
     pub fn load_form(id: &str, form: &str) -> Result<Model, Error> {
-        match sheet(id).filter(|_| form == "sheet") {
+        match form_source(id, form) {
             Some(src) => Model::parse(src, POSES),
             None => load(id),
         }

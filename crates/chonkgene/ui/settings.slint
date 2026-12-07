@@ -918,10 +918,11 @@ export component SettingsWindow inherits Window {
     in property <[GazeRow]> gazes;
     in-out property <string> gaze;
     callback gaze-picked(string);
-    // Its 「造型」 (原畫, 肉肉), for a species with more than one; `form`
-    // the one it is in.
+    // Its 「造型」 (原畫, 肉肉, 萌版), for a species with more than one;
+    // `form` the one it is in; what the row says of them.
     in property <[FormRow]> forms;
     in-out property <string> form;
+    in property <string> forms-hint;
     callback form-picked(string);
     in-out property <float> chonk;
     in-out property <float> size;
@@ -1512,7 +1513,7 @@ export component SettingsWindow inherits Window {
                                         Text { text: f.label; color: f.id == root.form ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
                                     }
                                 }
-                                Hint { text: @tr("原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。"); }
+                                Hint { text: root.forms-hint; }
                             }
 
                             // Her human form: whether she changes by

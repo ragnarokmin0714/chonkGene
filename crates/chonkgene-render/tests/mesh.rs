@@ -14,15 +14,23 @@ use tiny_skia::Pixmap;
 
 /// Every four-legged model the tests check, by name: each species' usual
 /// one (`skin::QUAD_SPECIES`), then each one-to-one model (its 「原畫」
-/// form, PLAN §8) as `<id>-sheet`, as her human form is `fox-human`.
+/// form, PLAN §8) as `<id>-sheet` and each 萌版 as `<id>-cute`, as her
+/// human form is `fox-human`.
 fn quads() -> &'static [&'static str] {
     static ALL: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
-        let sheets = skin::QUAD_SPECIES
+        let other = |form: &'static str| {
+            skin::QUAD_SPECIES
+                .iter()
+                .filter(move |id| chonkgene_rig::builtin::form_source(id, form).is_some())
+                .map(move |id| &*format!("{id}-{form}").leak())
+        };
+        skin::QUAD_SPECIES
             .iter()
-            .filter(|id| chonkgene_rig::builtin::sheet(id).is_some())
-            .map(|id| &*format!("{id}-sheet").leak());
-        skin::QUAD_SPECIES.iter().copied().chain(sheets).collect()
+            .copied()
+            .chain(other("sheet"))
+            .chain(other("cute"))
+            .collect()
     })
 }
 
@@ -42,24 +50,36 @@ const TAILLESS: [&str; 6] = [
     "rabbit",
 ];
 
+/// The species a model's name is of (`redpanda-sheet`: the red panda),
+/// and its form.
+fn form_of(name: &str) -> (&str, Form) {
+    if let Some(id) = name.strip_suffix("-sheet") {
+        (id, Form::Sheet)
+    } else if let Some(id) = name.strip_suffix("-cute") {
+        (id, Form::Cute)
+    } else {
+        (name, Form::Chubby)
+    }
+}
+
 /// The species a model's name is of (`redpanda-sheet`: the red panda).
 fn species_of(name: &str) -> &str {
-    name.strip_suffix("-sheet").unwrap_or(name)
+    form_of(name).0
 }
 
 /// A four-legged model by its name in [`quads`].
 fn quad(name: &str) -> Result<(Model, Skeleton), String> {
-    match name.strip_suffix("-sheet") {
-        Some(id) => skin::quad_form(id, Form::Sheet),
-        None => skin::quad(name),
+    match form_of(name) {
+        (id, Form::Chubby) => skin::quad(id),
+        (id, form) => skin::quad_form(id, form),
     }
 }
 
 /// A skinned model by its name in [`quads`], or a bird's.
 fn mesh_model(name: &str) -> Result<(Model, Skeleton), String> {
-    match name.strip_suffix("-sheet") {
-        Some(id) => skin::mesh_form(id, Form::Sheet),
-        None => skin::mesh_model(name),
+    match form_of(name) {
+        (id, Form::Chubby) => skin::mesh_model(id),
+        (id, form) => skin::mesh_form(id, form),
     }
 }
 
@@ -71,6 +91,7 @@ fn the_tests_check_every_form_of_every_pet() {
         assert!(quads().contains(&id), "{id}");
     }
     assert!(quads().contains(&"redpanda-sheet"));
+    assert!(quads().contains(&"rabbit-cute"));
     for id in quads() {
         quad(id).unwrap_or_else(|e| panic!("{id}: {e}"));
     }

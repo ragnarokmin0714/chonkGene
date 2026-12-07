@@ -59,16 +59,21 @@ pub enum Form {
     /// 肉肉: the cast's chubby, big-headed look, every pet's first one
     /// (`quad.ron`, or a bird's `biped.ron`).
     Chubby,
+    /// 萌版: rounder and fluffier still, the head a puff bigger than the
+    /// body, huge eyes (Roger's thirty-seventh pass, the rabbit's, after
+    /// a picture he sent; `assets/species/<id>/cute.ron`).
+    Cute,
 }
 
 impl Form {
-    pub const ALL: [Form; 2] = [Form::Sheet, Form::Chubby];
+    pub const ALL: [Form; 3] = [Form::Sheet, Form::Chubby, Form::Cute];
 
     /// As saved (`PetSave.form`).
     pub fn id(self) -> &'static str {
         match self {
             Form::Sheet => "sheet",
             Form::Chubby => "chubby",
+            Form::Cute => "cute",
         }
     }
 
@@ -379,8 +384,9 @@ impl Species {
     /// 「造型」): the red panda, the sand cat and the 曼赤肯 one-to-one with
     /// the concept sheet, the giant panda, the black bear and the koala
     /// with the second one, the fox's beast form with his pictures 平常 and
-    /// 施法狀態 (Roger, 2026-12-05), their chubby ones kept beside; every
-    /// other pet has its one look.
+    /// 施法狀態 (Roger, 2026-12-05), their chubby ones kept beside; the
+    /// rabbit its 萌版 after its usual one (Roger's thirty-seventh pass);
+    /// every other pet has its one look.
     pub fn forms(self) -> &'static [Form] {
         match self {
             Species::RedPanda
@@ -390,6 +396,7 @@ impl Species {
             | Species::BlackBear
             | Species::Koala
             | Species::Fox => &[Form::Sheet, Form::Chubby],
+            Species::Rabbit => &[Form::Chubby, Form::Cute],
             _ => &[Form::Chubby],
         }
     }
@@ -1165,6 +1172,9 @@ mod tests {
         assert_eq!(red.form("sheet"), Form::Sheet);
         assert_eq!(red.form("plush"), Form::Sheet);
         assert_eq!(Species::Shiba.form("sheet"), Form::Chubby);
+        assert_eq!(Species::Rabbit.form(""), Form::Chubby);
+        assert_eq!(Species::Rabbit.form("cute"), Form::Cute);
+        assert_eq!(Species::Rabbit.form("sheet"), Form::Chubby);
         for s in Species::ALL {
             let forms = s.forms();
             assert!(!forms.is_empty(), "{s:?}");

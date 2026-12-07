@@ -200,10 +200,11 @@ pub fn quad(id: &str) -> Result<(Model, Skeleton), String> {
 }
 
 /// A four-legged model in form `form` (PLAN §8, 「造型」): its
-/// one-to-one model ([`builtin::sheet`]) for [`Form::Sheet`] where it has
-/// one, else its usual one ([`quad`]).
+/// one-to-one model ([`builtin::sheet`]) for [`Form::Sheet`], its 萌版
+/// ([`builtin::cute`]) for [`Form::Cute`], where it has that one; else its
+/// usual one ([`quad`]).
 pub fn quad_form(id: &str, form: Form) -> Result<(Model, Skeleton), String> {
-    let Some(src) = builtin::sheet(id).filter(|_| form == Form::Sheet) else {
+    let Some(src) = builtin::form_source(id, form.id()) else {
         return quad(id);
     };
     let model = Model::parse(src, builtin::POSES).map_err(|e| e.to_string())?;

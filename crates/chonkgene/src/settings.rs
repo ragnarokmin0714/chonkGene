@@ -1076,6 +1076,16 @@ fn form_label(form: Form) -> &'static str {
     match form {
         Form::Sheet => tr("原畫"),
         Form::Chubby => tr("肉肉"),
+        Form::Cute => tr("萌版"),
+    }
+}
+
+/// What the 「造型」 row says under its chips, for a species with `forms`.
+fn forms_hint(forms: &[Form]) -> &'static str {
+    if forms.contains(&Form::Cute) {
+        tr("肉肉是圓滾滾的大頭版，萌版是頭更大、眼睛更大的毛球版；動作、毛色和眼神都一樣。")
+    } else {
+        tr("原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。")
     }
 }
 
@@ -1093,6 +1103,7 @@ fn show_forms(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
     };
     let forms = species.forms();
     ui.set_form(p.form().id().into());
+    ui.set_forms_hint(forms_hint(forms).into());
     if forms.len() < 2 {
         ui.set_forms(ModelRc::default());
         return;
@@ -3396,6 +3407,9 @@ mod tests {
             (Species::Shiba, "black"),
             // A ninth, resting too: the red panda, for its 「造型」 row.
             (Species::RedPanda, "maple"),
+            // A tenth, resting: the rabbit, for its 萌版 (Roger's
+            // thirty-seventh pass) in its 「造型」 row.
+            (Species::Rabbit, "white"),
         ]
         .into_iter()
         .enumerate()
@@ -3406,7 +3420,7 @@ mod tests {
             p.on_desktop = i < 7;
             pets.pets.push(p);
         }
-        pets.next_id = 10;
+        pets.next_id = 11;
         store::save(&data.pets(), &pets).unwrap();
 
         let ui = SettingsWindow::new().unwrap();
@@ -3442,6 +3456,8 @@ mod tests {
             ("pets-gaze", 0, false),
             // The red panda's card down to its 「造型」 row (原畫 picked).
             ("pets-form", 0, false),
+            // The rabbit's, its 萌版 picked.
+            ("pets-cute", 0, false),
             // The fox's colour rows, one opened with its picker (her own
             // colour being made); the rest folded.
             ("pets-fox-open", 0, false),
@@ -3454,7 +3470,7 @@ mod tests {
                 ui.invoke_language_picked(pick);
             }
             let tall = name == "pets-fox" || name == "pets-gaze";
-            let (w, h) = if name == "pets-form" {
+            let (w, h) = if name == "pets-form" || name == "pets-cute" {
                 (w, 1320)
             } else if name == "pets-fox-open" {
                 (w, 1700)
@@ -3470,10 +3486,14 @@ mod tests {
                 "pets-fox" => "7",
                 "pets-gaze" => "3",
                 "pets-form" => "9",
+                "pets-cute" => "10",
                 "pets-fox-open" => "7",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
+            if name == "pets-cute" {
+                ui.invoke_form_picked("cute".into());
+            }
             if name == "pets-fox-open" {
                 ui.invoke_paint_toggle(1);
                 ui.invoke_paint_own(1);
