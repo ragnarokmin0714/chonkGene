@@ -85,23 +85,29 @@ pub mod builtin {
     /// The source of species `id`'s model in form `form` (a
     /// `chonkgene_core::species::Form` id) other than its usual one:
     /// `"sheet"` its [`sheet`] model, `"cute"` its [`cute`] one, `"hood"`
-    /// the same wearing its hood ([`wears`]); none for any other form or a
+    /// the same wearing its hood, `"bare"` its usual one with what it has
+    /// on its head taken off ([`wears`]; the skinned-mesh pets', whose
+    /// [`source`] is their `quad.ron`); none for any other form or a
     /// species without that one.
     pub fn form_source(id: &str, form: &str) -> Option<&'static str> {
+        let worn = || !wears(id, form).is_empty();
         match form {
             "sheet" => sheet(id),
             "cute" => cute(id),
-            "hood" => cute(id).filter(|_| !wears(id, form).is_empty()),
+            "hood" => cute(id).filter(|_| worn()),
+            "bare" => source(id).filter(|_| worn()),
             _ => None,
         }
     }
 
     /// What species `id` wears in form `form` (wearables' files, see
     /// [`Model::parse_wearing`]): the rabbit's pink bunny-ear hood in its
-    /// 戴帽子 (Roger's thirty-seventh pass).
+    /// 戴帽子 (Roger's thirty-seventh pass); in the capybara's 不頂柚子
+    /// one that takes the yuzu off its head (the thirty-eighth).
     pub fn wears(id: &str, form: &str) -> &'static [&'static str] {
         match (id, form) {
             ("rabbit", "hood") => &[include_str!("../../../assets/species/rabbit/hood.ron")],
+            ("capybara", "bare") => &[include_str!("../../../assets/species/capybara/bare.ron")],
             _ => &[],
         }
     }
@@ -200,6 +206,23 @@ mod tests {
             hood.coats[0].colors[..cute.slots.len()],
             cute.coats[0].colors[..]
         );
+    }
+
+    #[test]
+    fn a_wearable_can_take_away_alone() {
+        let usual = builtin::load("capybara").unwrap();
+        let bare = builtin::load_form("capybara", "bare").unwrap();
+        let names = |m: &Model| m.parts.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        let yuzu = ["yuzu", "stem", "leaf_l", "leaf_r"];
+        assert!(yuzu.iter().all(|n| names(&usual).contains(&n.to_string())));
+        let kept: Vec<String> = names(&usual)
+            .into_iter()
+            .filter(|n| !yuzu.contains(&n.as_str()))
+            .collect();
+        assert_eq!(names(&bare), kept);
+        assert_eq!(bare.slots, usual.slots);
+        assert_eq!(bare.bones, usual.bones);
+        assert_eq!(bare.canvas, usual.canvas);
     }
 
     #[test]

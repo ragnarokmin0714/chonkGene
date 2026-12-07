@@ -1094,6 +1094,7 @@ fn form_label(form: Form) -> &'static str {
         Form::Chubby => tr("肉肉"),
         Form::Cute => tr("萌版"),
         Form::Hood => tr("戴帽子"),
+        Form::Bare => tr("不頂柚子"),
     }
 }
 
@@ -1103,6 +1104,8 @@ fn forms_hint(forms: &[Form]) -> &'static str {
         tr(
             "肉肉是圓滾滾的大頭版，萌版是照圖還原的毛球版，戴帽子是萌版戴上粉紅兔耳帽；動作、毛色和眼神都一樣。",
         )
+    } else if forms.contains(&Form::Bare) {
+        tr("肉肉頭上頂著一顆柚子，不頂柚子就是拿掉它；動作、毛色和眼神都一樣。")
     } else {
         tr("原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。")
     }
@@ -2567,7 +2570,7 @@ mod tests {
     /// The 「造型」 row's words are there in Japanese and English.
     #[test]
     fn the_form_row_speaks_every_language() {
-        let words = ["造型", "原畫", "肉肉", "萌版", "戴帽子"];
+        let words = ["造型", "原畫", "肉肉", "萌版", "戴帽子", "不頂柚子"];
         for zh in words {
             for lang in [Lang::En, Lang::Ja] {
                 assert_ne!(i18n::tr_in(lang, zh), zh, "{zh} in {lang:?}");

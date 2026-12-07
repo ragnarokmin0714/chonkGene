@@ -1,0 +1,7 @@
+// The capybara's 不頂柚子 (「造型」, Roger: 「柚子頭上有橘子，做一個沒有
+// 橘子的版子」): its usual model with the yuzu off its head, the stem and
+// the two leaves with it. A wearable that only takes away (see
+// `Model::parse_wearing`); everything else of it stays as it is.
+(
+    hides: ["yuzu", "stem", "leaf_l", "leaf_r"],
+)

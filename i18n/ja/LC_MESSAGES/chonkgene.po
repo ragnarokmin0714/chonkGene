@@ -5,311 +5,311 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: ja\n"
 
-#: crates/chonkgene-core/src/species.rs:837
+#: crates/chonkgene-core/src/species.rs:849
 msgid "柴犬"
 msgstr "柴犬"
 
-#: crates/chonkgene-core/src/species.rs:838
+#: crates/chonkgene-core/src/species.rs:850
 msgid "曼赤肯貓"
 msgstr "マンチカン"
 
-#: crates/chonkgene-core/src/species.rs:839
+#: crates/chonkgene-core/src/species.rs:851
 msgid "蘇格蘭折耳貓"
 msgstr "スコティッシュ"
 
-#: crates/chonkgene-core/src/species.rs:840
+#: crates/chonkgene-core/src/species.rs:852
 msgid "貓頭鷹"
 msgstr "フクロウ"
 
-#: crates/chonkgene-core/src/species.rs:841
+#: crates/chonkgene-core/src/species.rs:853
 msgid "小雞"
 msgstr "ひよこ"
 
-#: crates/chonkgene-core/src/species.rs:842
+#: crates/chonkgene-core/src/species.rs:854
 msgid "小鴨"
 msgstr "こがも"
 
-#: crates/chonkgene-core/src/species.rs:843
+#: crates/chonkgene-core/src/species.rs:855
 msgid "九尾狐"
 msgstr "九尾の狐"
 
-#: crates/chonkgene-core/src/species.rs:844
+#: crates/chonkgene-core/src/species.rs:856
 msgid "沙漠貓"
 msgstr "スナネコ"
 
-#: crates/chonkgene-core/src/species.rs:845
+#: crates/chonkgene-core/src/species.rs:857
 msgid "小貓熊"
 msgstr "レッサーパンダ"
 
-#: crates/chonkgene-core/src/species.rs:846
+#: crates/chonkgene-core/src/species.rs:858
 msgid "企鵝寶寶"
 msgstr "ペンギンのヒナ"
 
-#: crates/chonkgene-core/src/species.rs:847
+#: crates/chonkgene-core/src/species.rs:859
 msgid "銀喉長尾山雀"
 msgstr "シマエナガ"
 
-#: crates/chonkgene-core/src/species.rs:848
+#: crates/chonkgene-core/src/species.rs:860
 msgid "天竺鼠"
 msgstr "モルモット"
 
-#: crates/chonkgene-core/src/species.rs:849
+#: crates/chonkgene-core/src/species.rs:861
 msgid "水豚"
 msgstr "カピバラ"
 
-#: crates/chonkgene-core/src/species.rs:850
+#: crates/chonkgene-core/src/species.rs:862
 msgid "熊貓"
 msgstr "パンダ"
 
-#: crates/chonkgene-core/src/species.rs:851
+#: crates/chonkgene-core/src/species.rs:863
 msgid "台灣黑熊"
 msgstr "タイワンツキノワグマ"
 
-#: crates/chonkgene-core/src/species.rs:852
+#: crates/chonkgene-core/src/species.rs:864
 msgid "無尾熊"
 msgstr "コアラ"
 
-#: crates/chonkgene-core/src/species.rs:853
+#: crates/chonkgene-core/src/species.rs:865
 msgid "侏儒兔"
 msgstr "ネザーランドドワーフ"
 
-#: crates/chonkgene-core/src/species.rs:854
+#: crates/chonkgene-core/src/species.rs:866
 msgid "海獺"
 msgstr "ラッコ"
 
-#: crates/chonkgene-core/src/species.rs:866
+#: crates/chonkgene-core/src/species.rs:878
 msgid "阿柴"
 msgstr "しばまる"
 
-#: crates/chonkgene-core/src/species.rs:867
+#: crates/chonkgene-core/src/species.rs:879
 #: crates/chonkgene/src/settings.rs:83
 #: crates/chonkgene/src/settings.rs:84
 msgid "奶茶"
 msgstr "チャイ"
 
-#: crates/chonkgene-core/src/species.rs:868
+#: crates/chonkgene-core/src/species.rs:880
 msgid "芋圓"
 msgstr "タロ"
 
-#: crates/chonkgene-core/src/species.rs:869
+#: crates/chonkgene-core/src/species.rs:881
 msgid "咕咕"
 msgstr "ふくまる"
 
-#: crates/chonkgene-core/src/species.rs:870
+#: crates/chonkgene-core/src/species.rs:882
 msgid "蛋黃"
 msgstr "きみ"
 
-#: crates/chonkgene-core/src/species.rs:871
+#: crates/chonkgene-core/src/species.rs:883
 msgid "湯圓"
 msgstr "だんご"
 
-#: crates/chonkgene-core/src/species.rs:872
+#: crates/chonkgene-core/src/species.rs:884
 #: crates/chonkgene/src/store.rs:816
 msgid "藻藻"
 msgstr "もも"
 
-#: crates/chonkgene-core/src/species.rs:873
+#: crates/chonkgene-core/src/species.rs:885
 msgid "沙琪瑪"
 msgstr "サチ"
 
-#: crates/chonkgene-core/src/species.rs:874
+#: crates/chonkgene-core/src/species.rs:886
 msgid "楓糖"
 msgstr "メープル"
 
-#: crates/chonkgene-core/src/species.rs:875
+#: crates/chonkgene-core/src/species.rs:887
 msgid "芝麻"
 msgstr "ゴマ"
 
-#: crates/chonkgene-core/src/species.rs:876
+#: crates/chonkgene-core/src/species.rs:888
 msgid "大福"
 msgstr "だいふく"
 
-#: crates/chonkgene-core/src/species.rs:877
+#: crates/chonkgene-core/src/species.rs:889
 msgid "布丁"
 msgstr "プリン"
 
-#: crates/chonkgene-core/src/species.rs:878
+#: crates/chonkgene-core/src/species.rs:890
 msgid "柚子"
 msgstr "ゆず"
 
-#: crates/chonkgene-core/src/species.rs:879
+#: crates/chonkgene-core/src/species.rs:891
 msgid "竹筍"
 msgstr "たけのこ"
 
-#: crates/chonkgene-core/src/species.rs:880
+#: crates/chonkgene-core/src/species.rs:892
 msgid "黑糖"
 msgstr "黒糖"
 
-#: crates/chonkgene-core/src/species.rs:881
+#: crates/chonkgene-core/src/species.rs:893
 #: crates/chonkgene/src/settings.rs:81
 msgid "芋泥"
 msgstr "タロイモ"
 
-#: crates/chonkgene-core/src/species.rs:882
+#: crates/chonkgene-core/src/species.rs:894
 #: crates/chonkgene/ui/settings.slint:1560
 msgid "麻糬"
 msgstr "おもち"
 
-#: crates/chonkgene-core/src/species.rs:883
+#: crates/chonkgene-core/src/species.rs:895
 msgid "貝果"
 msgstr "ベーグル"
 
-#: crates/chonkgene-core/src/species.rs:892
+#: crates/chonkgene-core/src/species.rs:904
 #: crates/chonkgene/src/store.rs:809
 #: crates/chonkgene/src/store.rs:810
 msgid "小九"
 msgstr "きゅう"
 
-#: crates/chonkgene-core/src/species.rs:905
+#: crates/chonkgene-core/src/species.rs:917
 msgid "主人"
 msgstr "ご主人"
 
-#: crates/chonkgene-core/src/species.rs:906
+#: crates/chonkgene-core/src/species.rs:918
 #: crates/chonkgene/src/store.rs:780
 msgid "好朋友"
 msgstr "ともだち"
 
-#: crates/chonkgene-core/src/species.rs:907
+#: crates/chonkgene-core/src/species.rs:919
 msgid "奴才"
 msgstr "下僕"
 
-#: crates/chonkgene-core/src/species.rs:908
+#: crates/chonkgene-core/src/species.rs:920
 msgid "同學"
 msgstr "クラスメイト"
 
-#: crates/chonkgene-core/src/species.rs:909
+#: crates/chonkgene-core/src/species.rs:921
 msgid "老大"
 msgstr "親分"
 
-#: crates/chonkgene-core/src/species.rs:910
+#: crates/chonkgene-core/src/species.rs:922
 msgid "領隊"
 msgstr "隊長"
 
-#: crates/chonkgene-core/src/species.rs:911
+#: crates/chonkgene-core/src/species.rs:923
 msgid "小主人"
 msgstr "おチビ"
 
-#: crates/chonkgene-core/src/species.rs:913
+#: crates/chonkgene-core/src/species.rs:925
 msgid "大個子"
 msgstr "でっかいの"
 
-#: crates/chonkgene-core/src/species.rs:915
+#: crates/chonkgene-core/src/species.rs:927
 msgid "大樹"
 msgstr "大きな木"
 
-#: crates/chonkgene-core/src/species.rs:917
+#: crates/chonkgene-core/src/species.rs:929
 msgid "大企鵝"
 msgstr "おおきいペンギン"
 
-#: crates/chonkgene-core/src/species.rs:919
+#: crates/chonkgene-core/src/species.rs:931
 msgid "暖暖包"
 msgstr "カイロ"
 
-#: crates/chonkgene-core/src/species.rs:921
+#: crates/chonkgene-core/src/species.rs:933
 msgid "蔬菜大人"
 msgstr "やさい様"
 
-#: crates/chonkgene-core/src/species.rs:923
+#: crates/chonkgene-core/src/species.rs:935
 msgid "湯友"
 msgstr "湯友さん"
 
-#: crates/chonkgene-core/src/species.rs:925
+#: crates/chonkgene-core/src/species.rs:937
 msgid "飼育員"
 msgstr "飼育員さん"
 
-#: crates/chonkgene-core/src/species.rs:927
+#: crates/chonkgene-core/src/species.rs:939
 msgid "山友"
 msgstr "山友さん"
 
-#: crates/chonkgene-core/src/species.rs:929
+#: crates/chonkgene-core/src/species.rs:941
 msgid "抱抱樹"
 msgstr "だっこの木"
 
-#: crates/chonkgene-core/src/species.rs:931
+#: crates/chonkgene-core/src/species.rs:943
 msgid "月亮"
 msgstr "お月さま"
 
-#: crates/chonkgene-core/src/species.rs:933
+#: crates/chonkgene-core/src/species.rs:945
 msgid "寶貝石"
 msgstr "たからの石"
 
-#: crates/chonkgene-core/src/species.rs:1038
-#: crates/chonkgene-core/src/species.rs:1121
+#: crates/chonkgene-core/src/species.rs:1050
+#: crates/chonkgene-core/src/species.rs:1133
 msgid "肉乾"
 msgstr "ジャーキー"
 
-#: crates/chonkgene-core/src/species.rs:1039
+#: crates/chonkgene-core/src/species.rs:1051
 msgid "罐罐"
 msgstr "缶詰"
 
-#: crates/chonkgene-core/src/species.rs:1040
+#: crates/chonkgene-core/src/species.rs:1052
 msgid "小餅乾"
 msgstr "クッキー"
 
-#: crates/chonkgene-core/src/species.rs:1041
+#: crates/chonkgene-core/src/species.rs:1053
 msgid "玉米粒"
 msgstr "コーン"
 
-#: crates/chonkgene-core/src/species.rs:1042
+#: crates/chonkgene-core/src/species.rs:1054
 msgid "豌豆"
 msgstr "えんどう豆"
 
-#: crates/chonkgene-core/src/species.rs:1043
+#: crates/chonkgene-core/src/species.rs:1055
 msgid "豆皮壽司"
 msgstr "いなり寿司"
 
-#: crates/chonkgene-core/src/species.rs:1044
+#: crates/chonkgene-core/src/species.rs:1056
 msgid "小魚乾"
 msgstr "煮干し"
 
-#: crates/chonkgene-core/src/species.rs:1045
+#: crates/chonkgene-core/src/species.rs:1057
 msgid "磷蝦"
 msgstr "オキアミ"
 
-#: crates/chonkgene-core/src/species.rs:1047
+#: crates/chonkgene-core/src/species.rs:1059
 msgid "樹液冰柱"
 msgstr "樹液のつらら"
 
-#: crates/chonkgene-core/src/species.rs:1049
+#: crates/chonkgene-core/src/species.rs:1061
 msgid "甜椒"
 msgstr "パプリカ"
 
-#: crates/chonkgene-core/src/species.rs:1051
+#: crates/chonkgene-core/src/species.rs:1063
 msgid "西瓜"
 msgstr "スイカ"
 
-#: crates/chonkgene-core/src/species.rs:1053
+#: crates/chonkgene-core/src/species.rs:1065
 msgid "竹子"
 msgstr "竹"
 
-#: crates/chonkgene-core/src/species.rs:1054
+#: crates/chonkgene-core/src/species.rs:1066
 msgid "蜂蜜"
 msgstr "はちみつ"
 
-#: crates/chonkgene-core/src/species.rs:1055
+#: crates/chonkgene-core/src/species.rs:1067
 msgid "尤加利葉"
 msgstr "ユーカリの葉"
 
-#: crates/chonkgene-core/src/species.rs:1056
+#: crates/chonkgene-core/src/species.rs:1068
 msgid "胡蘿蔔"
 msgstr "にんじん"
 
-#: crates/chonkgene-core/src/species.rs:1058
+#: crates/chonkgene-core/src/species.rs:1070
 msgid "蛤蜊"
 msgstr "あさり"
 
-#: crates/chonkgene-core/src/species.rs:1061
+#: crates/chonkgene-core/src/species.rs:1073
 #: crates/chonkgene/src/app.rs:5467
 msgid "竹葉"
 msgstr "竹の葉"
 
-#: crates/chonkgene-core/src/species.rs:1064
+#: crates/chonkgene-core/src/species.rs:1076
 #: crates/chonkgene/src/app.rs:5467
 msgid "蘋果"
 msgstr "りんご"
 
-#: crates/chonkgene-core/src/species.rs:1066
-#: crates/chonkgene-core/src/species.rs:1120
+#: crates/chonkgene-core/src/species.rs:1078
+#: crates/chonkgene-core/src/species.rs:1132
 #: crates/chonkgene/src/app.rs:5467
 msgid "葡萄"
 msgstr "ぶどう"
@@ -819,7 +819,7 @@ msgstr "雪ぎつね"
 
 #: crates/chonkgene/src/settings.rs:112
 #: crates/chonkgene/src/settings.rs:188
-#: crates/chonkgene/src/settings.rs:2520
+#: crates/chonkgene/src/settings.rs:2523
 msgid "其他"
 msgstr "その他"
 
@@ -1261,27 +1261,35 @@ msgstr "もふかわ"
 msgid "戴帽子"
 msgstr "フード"
 
-#: crates/chonkgene/src/settings.rs:1068
+#: crates/chonkgene/src/settings.rs:1063
+msgid "不頂柚子"
+msgstr "ゆずなし"
+
+#: crates/chonkgene/src/settings.rs:1069
 msgid "肉肉是圓滾滾的大頭版，萌版是照圖還原的毛球版，戴帽子是萌版戴上粉紅兔耳帽；動作、毛色和眼神都一樣。"
 msgstr "ぷにぷには頭の大きいまんまる版、もふかわは絵のとおりの毛玉版、フードはもふかわがピンクのうさ耳フードをかぶった版です。動きや毛色、目つきは変わりません。"
 
-#: crates/chonkgene/src/settings.rs:1072
+#: crates/chonkgene/src/settings.rs:1073
+msgid "肉肉頭上頂著一顆柚子，不頂柚子就是拿掉它；動作、毛色和眼神都一樣。"
+msgstr "ぷにぷには頭にゆずをのせています。ゆずなしはそれを外した姿です。動きや毛色、目つきは変わりません。"
+
+#: crates/chonkgene/src/settings.rs:1075
 msgid "原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。"
 msgstr "原画は元の絵のままの体つき、ぷにぷには頭の大きいまんまる版です。動きや毛色、目つきは変わりません。"
 
-#: crates/chonkgene/src/settings.rs:1288
+#: crates/chonkgene/src/settings.rs:1291
 msgid "親密度 Lv.{level}（{progress}%）"
 msgstr "なかよし度 Lv.{level}（{progress}%）"
 
-#: crates/chonkgene/src/settings.rs:1671
+#: crates/chonkgene/src/settings.rs:1674
 msgid "可攜模式：{path}"
 msgstr "ポータブル：{path}"
 
-#: crates/chonkgene/src/settings.rs:2180
+#: crates/chonkgene/src/settings.rs:2183
 msgid "已移除開機自動啟動和應用程式選單的捷徑。要完全移除，請結束肉肉賴桌，再刪除這個資料夾：{path}"
 msgstr "自動起動とアプリメニューのショートカットを削除しました。完全に消すには、chonkGene を終了してこのフォルダを削除してください：{path}"
 
-#: crates/chonkgene/src/settings.rs:2220
+#: crates/chonkgene/src/settings.rs:2223
 msgid "肉肉賴桌目前沒有在執行。改動已經存起來，下次開啟時套用。"
 msgstr "chonkGene は起動していません。変更は保存され、次に起動したときに反映されます。"
 

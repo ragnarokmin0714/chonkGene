@@ -218,11 +218,13 @@ struct ModelFile {
 struct WearFile {
     /// Its colour slots and their colours, the same in every coat, added
     /// after the model's own slots.
+    #[serde(default)]
     slots: Vec<(String, String)>,
     /// The model's parts it covers, by name, left out.
     #[serde(default)]
     hides: Vec<String>,
     /// Drawn after the model's own parts.
+    #[serde(default)]
     parts: Vec<PartFile>,
 }
 

@@ -67,10 +67,20 @@ pub enum Form {
     /// thirty-seventh pass: 「另外加一個帽子版子的免子」; the hood is
     /// `assets/species/<id>/hood.ron`, worn over `cute.ron`).
     Hood,
+    /// 不頂柚子: its usual look with what sits on its head taken off
+    /// (Roger's thirty-eighth pass, the capybara's yuzu: 「做一個沒有橘子的
+    /// 版子」; `assets/species/<id>/bare.ron`, worn over `quad.ron`).
+    Bare,
 }
 
 impl Form {
-    pub const ALL: [Form; 4] = [Form::Sheet, Form::Chubby, Form::Cute, Form::Hood];
+    pub const ALL: [Form; 5] = [
+        Form::Sheet,
+        Form::Chubby,
+        Form::Cute,
+        Form::Hood,
+        Form::Bare,
+    ];
 
     /// As saved (`PetSave.form`).
     pub fn id(self) -> &'static str {
@@ -79,6 +89,7 @@ impl Form {
             Form::Chubby => "chubby",
             Form::Cute => "cute",
             Form::Hood => "hood",
+            Form::Bare => "bare",
         }
     }
 
@@ -403,6 +414,7 @@ impl Species {
             | Species::Koala
             | Species::Fox => &[Form::Sheet, Form::Chubby],
             Species::Rabbit => &[Form::Chubby, Form::Cute, Form::Hood],
+            Species::Capybara => &[Form::Chubby, Form::Bare],
             _ => &[Form::Chubby],
         }
     }
@@ -1181,6 +1193,8 @@ mod tests {
         assert_eq!(Species::Rabbit.form(""), Form::Chubby);
         assert_eq!(Species::Rabbit.form("cute"), Form::Cute);
         assert_eq!(Species::Rabbit.form("hood"), Form::Hood);
+        assert_eq!(Species::Capybara.form("bare"), Form::Bare);
+        assert_eq!(Species::Capybara.form(""), Form::Chubby);
         assert_eq!(Species::Rabbit.form("sheet"), Form::Chubby);
         for s in Species::ALL {
             let forms = s.forms();
