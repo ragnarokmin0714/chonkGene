@@ -998,14 +998,24 @@ TAIL_SPREAD = gen_tails.PRESETS["quad"]["spread"]  # degrees either side of upri
 TAIL_LENGTH = gen_tails.PRESETS["quad"]["length"]
 TAIL_WIDE = gen_tails.PRESETS["quad"]["wide"]
 TAIL_LEAN = 1.0  # how far back they set off (the beast form's 1)
+# Their roots full, not the beast form's narrow ones (Roger's thirty-seventh
+# pass: 「人型九尾，尾巴和身體有距離」): her robe is slim where the beast's
+# rump fluff hid them, and walking, side on, the nine thin stems left a gap
+# between her back and where the plumes swell. Each plume is at least this
+# half-width up to its fullest, so the nine leave her back as one fluffy
+# root.
+TAIL_ROOT_FULL = 0.26
+# How far into her robe's back the nine meet (0.03 before the full roots:
+# sunk deeper, walking side on the fan still starts at her back).
+TAIL_SINK = 0.09
 TAIL_STEPS = 60  # rings along a plume
 TAIL_COLS = 32
 
 
 def tail_root():
-    """Where the nine meet: on the robe's back, a little sunk into it."""
+    """Where the nine meet: on the robe's back, sunk into it."""
     _, _, back = robe_at(TAIL_ROOT_PY)
-    return Vector((0.0, Y(TAIL_ROOT_PY), -back + 0.03))
+    return Vector((0.0, Y(TAIL_ROOT_PY), -back + TAIL_SINK))
 
 
 def tail_hide():
@@ -1048,6 +1058,13 @@ def tail_frame(d):
     return across, depth
 
 
+def tail_radius(s):
+    """A plume's half-width a fraction `s` out: the beast form's, its root
+    filled out to TAIL_ROOT_FULL."""
+    r = gen_tails.radius(s, TAIL_WIDE)
+    return max(r, TAIL_ROOT_FULL * TAIL_WIDE) if s < 0.42 else r
+
+
 def tail(i):
     steps = list(gen_tails.line(i, tuple(tail_root()), TAIL_LENGTH, TAIL_SPREAD, TAIL_STEPS, TAIL_LEAN))
     pts = [Vector(p) for p, _, _, _, _ in steps]
@@ -1071,15 +1088,15 @@ def tail(i):
     rings = []
     # The root a round end, as a round cone's is, then along the plume, then
     # the point's little ball.
-    r0, t0 = gen_tails.radius(0.0, TAIL_WIDE), dirs[0]
+    r0, t0 = tail_radius(0.0), dirs[0]
     for beta in (60, 30):
         b = math.radians(beta)
         rings.append(ring(pts[0] - t0 * (r0 * math.sin(b)), t0, r0 * math.cos(b), 0.0))
     for k, p in enumerate(pts):
         tan = (dirs[max(k - 1, 0)] + dirs[min(k, n - 2)]).normalized()
         s = k / (n - 1)
-        rings.append(ring(p, tan, gen_tails.radius(s, TAIL_WIDE), s))
-    r1, t1 = gen_tails.radius(1.0, TAIL_WIDE), dirs[-1]
+        rings.append(ring(p, tan, tail_radius(s), s))
+    r1, t1 = tail_radius(1.0), dirs[-1]
     for beta in (30, 60):
         b = math.radians(beta)
         rings.append(ring(pts[-1] + t1 * (r1 * math.sin(b)), t1, r1 * math.cos(b), 1.0))
@@ -1093,8 +1110,9 @@ def tail(i):
 def tails():
     for i in range(9):
         tail(i)
-    # The round puff at the root the nine grow out of, as the beast form's.
-    sphere(tail_root() + Vector((0, 0.01, -0.04)), Vector((0.11, 0.1, 0.085)), "fur",
+    # The round puff at the root the nine grow out of, as the beast form's,
+    # as full as their roots now are.
+    sphere(tail_root() + Vector((0, 0.01, -0.04)), Vector((0.2, 0.18, 0.15)), "fur",
            (("hips", 1.0),), gloss=0.0, fuzz=1.0, zone="tail")
 
 
