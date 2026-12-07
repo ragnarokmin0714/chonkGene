@@ -458,6 +458,20 @@ component Row inherits HorizontalLayout {
     alignment: space-between;
 }
 
+/// The lower slice of a two-tone colour dot (a coat's lighter shade, a
+/// colour's second one), filling its circle (`width` × `height`) below 72%
+/// of the way down: drawn as that slice, so it stays inside the circle (a
+/// bar under a round clip needs the renderer to clip round, and the
+/// software renderer clips square: Roger's thirty-eighth pass, the bars
+/// stood out of the circles).
+component DotCap inherits Path {
+    in property <color> colour;
+    viewbox-width: 100;
+    viewbox-height: 100;
+    fill: root.colour;
+    commands: "M 7.34 72 L 92.66 72 A 48 48 0 0 1 7.34 72 Z";
+}
+
 /// One pet's name, with its coat's dot, in 「出場中」 or 「在寵物窩休息」
 /// (Roger, 2026-11-19): click to pick it, drag it to another place,
 /// double-click to make it 常駐 (or not).
@@ -485,7 +499,7 @@ component PetChip inherits Rectangle {
         height: 28px;
         border-radius: 14px;
         background: pet.dot;
-        Rectangle { y: 20px; height: 8px; border-radius: 4px; background: pet.ring; }
+        DotCap { width: 28px; height: 28px; colour: pet.ring; }
     }
     name := Text {
         x: 44px;
@@ -590,7 +604,7 @@ component PetCard inherits Section {
     }
 }
 
-/// A colour dot: `main`, a band of `light` across its foot, a ring when
+/// A colour dot: `main`, its lower slice `light` (`DotCap`), a ring when
 /// picked, its name under it; `rainbow` (the 「自訂」 dot before a colour
 /// is made) a soft rainbow with a plus.
 component ColourDot inherits VerticalLayout {
@@ -611,7 +625,7 @@ component ColourDot inherits VerticalLayout {
             x: 5px; y: 5px; width: 34px; height: 34px; border-radius: 17px;
             background: root.main;
             border-width: 1px; border-color: #00000018;
-            if !root.rainbow: Rectangle { y: 25px; height: 9px; border-radius: 4.5px; background: root.light; }
+            if !root.rainbow: DotCap { width: 34px; height: 34px; colour: root.light; }
         }
         if root.rainbow: Image {
             x: 5px; y: 5px; width: 34px; height: 34px;
@@ -789,8 +803,7 @@ component PaintRowView inherits Rectangle {
                         width: 22px; height: 22px; border-radius: 11px;
                         background: root.paint.now-main;
                         border-width: 1px; border-color: #00000018;
-                        clip: true;
-                        Rectangle { y: 15px; height: 7px; background: root.paint.now-light; }
+                        DotCap { width: 22px; height: 22px; colour: root.paint.now-light; }
                     }
                 }
                 if root.unfolded && root.paint.picked != "": Text {
@@ -1246,7 +1259,7 @@ export component SettingsWindow inherits Window {
                                             border-color: Theme.accent;
                                             Rectangle {
                                                 x: dot / 7; y: dot / 7; width: dot * 5 / 7; height: dot * 5 / 7; border-radius: dot * 5 / 14; background: c.main; border-width: 1px; border-color: #00000018;
-                                                Rectangle { y: dot * 5 / 7 * 0.7; height: dot * 5 / 7 * 0.3; border-radius: dot * 5 / 7 * 0.15; background: c.light; }
+                                                DotCap { width: dot * 5 / 7; height: dot * 5 / 7; colour: c.light; }
                                             }
                                             TouchArea {
                                                 mouse-cursor: pointer;
@@ -1437,7 +1450,7 @@ export component SettingsWindow inherits Window {
                                         border-color: Theme.accent;
                                         Rectangle {
                                             x: 5px; y: 5px; width: 34px; height: 34px; border-radius: 17px; background: c.main; border-width: 1px; border-color: #00000018;
-                                            Rectangle { y: 25px; height: 9px; border-radius: 4.5px; background: c.light; }
+                                            DotCap { width: 34px; height: 34px; colour: c.light; }
                                         }
                                         TouchArea {
                                             mouse-cursor: pointer;

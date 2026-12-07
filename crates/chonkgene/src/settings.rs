@@ -853,7 +853,23 @@ fn chip_image(
     if let Some(p) = PathBuilder::from_circle(22.0, 22.0, 14.0) {
         pm.fill_path(&p, &fill(dot), FillRule::Winding, ts, None);
     }
-    if let Some(p) = pill(8.0, 28.0, 28.0, 8.0) {
+    // Its lower slice in the ring's colour, inside the dot, as `DotCap`
+    // draws it: the circle below 72% of the way down.
+    let slice = {
+        let (cx, cy, r) = (22.0f32, 22.0f32, 14.0 * 0.96);
+        let from = (22.0f32 / 48.0).asin();
+        let at = |a: f32| (cx + r * a.cos(), cy + r * a.sin());
+        let mut pb = PathBuilder::new();
+        let (x, y) = at(from);
+        pb.move_to(x, y);
+        for k in 1..=24 {
+            let (x, y) = at(from + (std::f32::consts::PI - 2.0 * from) * k as f32 / 24.0);
+            pb.line_to(x, y);
+        }
+        pb.close();
+        pb.finish()
+    };
+    if let Some(p) = slice {
         pm.fill_path(&p, &fill(ring), FillRule::Winding, ts, None);
     }
     let baseline = |size: f32, mid: f32, face: &chonkgene_render::text::Face| {

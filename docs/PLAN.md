@@ -2141,6 +2141,12 @@ His notes (`~/docs/開發記事本.md`), with two screen recordings of the fox a
    - **Animal calls**: **MOSS-SoundEffect v2.0** (animal calls among its sounds), Apache-2.0; **Stable Audio Open**, Stability's community licence (commercial use below a revenue threshold). Not usable: Sony's Woosh and Meta's AudioGen (weights non-commercial).
    - **Proposed**: try Qwen3-TTS VoiceDesign for her and MOSS-SoundEffect for the calls on the box (several GB of downloads), takes on a listening page for his picks. **Roger, same day: 「先不用，先記得 plan」** — not now; kept here for when he asks. His notes again the same day: 「聲音 可以先寫到 plan」 — it stays here.
 
+### Roger's thirty-eighth pass (2026-12-07)
+
+His notes (`~/docs/開發記事本.md`, 「回饋報告」), later the same day.
+
+1. **「毛色、髮色-護體魔力 那個圓框中 下方的顏色條會出框」. Fixed, everywhere such a dot is drawn.** A two-tone dot (a coat's dot with its lighter shade, a colour row's dots, the folded row's little dot, the adoption cards' coat dots, the pets' names in 出場中 and 寵物窩) drew its second colour as a bar across its foot as wide as the circle: it stood out of the circle on both sides (a bell, not a dot), and the folded row's, clipped round, showed square corners (the software renderer clips square). Now **the second colour is the circle's own lower slice** (`DotCap`, a path filling the circle below 72% of the way down), inside it whatever the renderer; the name dragged under the cursor (`chip_image`) is painted the same way. Checked in the settings screenshots (`settings-pets-fox-open.png`, `settings-pets-hood.png`, `settings-adopt.png`).
+
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 
 **Built 2026-12-01: the sand cat (沙琪瑪), the first of them.** On the cat build, as planned:
