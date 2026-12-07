@@ -952,9 +952,13 @@ impl App {
                 now,
             ) {
                 Ok(mut pet) => {
-                    if self.hidden || self.fullscreen {
-                        pet.window.set_visible(false);
-                        pet.presenter.restyle();
+                    // Made hidden (see `chonkgene_platform::pet_window`); its
+                    // first picture follows on its next frame.
+                    if !self.hidden
+                        && !self.fullscreen
+                        && let Err(e) = pet.presenter.set_visible(shared, &pet.window, true)
+                    {
+                        eprintln!("{}: {e}", pet.save.name);
                     }
                     // Where it comes back and how, hello at once: the fox
                     // changed form where she stood, in a burst of fox-fire
@@ -1493,6 +1497,9 @@ impl App {
         if let Err(e) = presenter.present(shared, &pixmap) {
             eprintln!("present failed: {e}");
         }
+        if let Err(e) = presenter.set_visible(shared, &window, true) {
+            eprintln!("grass stalk: {e}");
+        }
         let now = Instant::now();
         self.toy = Some(Toy {
             window,
@@ -1545,9 +1552,13 @@ impl App {
 
     fn set_visible(&mut self) {
         let visible = !self.hidden && !self.fullscreen;
+        let Some(shared) = &self.shared else {
+            return;
+        };
         for p in &mut self.pets {
-            p.window.set_visible(visible);
-            p.presenter.restyle();
+            if let Err(e) = p.presenter.set_visible(shared, &p.window, visible) {
+                eprintln!("{}: {e}", p.save.name);
+            }
             if !visible {
                 p.bubble = None;
             }
@@ -1557,14 +1568,13 @@ impl App {
         if !visible {
             self.menu = None;
         }
-        if let Some(toy) = &mut self.toy {
-            toy.window.set_visible(visible);
-            toy.presenter.restyle();
+        if let Some(toy) = &mut self.toy
+            && let Err(e) = toy.presenter.set_visible(shared, &toy.window, visible)
+        {
+            eprintln!("grass stalk: {e}");
         }
-        if let Some(shared) = &self.shared {
-            let now = self.secs(Instant::now());
-            self.play.set_visible(shared, now, visible);
-        }
+        let now = self.secs(Instant::now());
+        self.play.set_visible(shared, now, visible);
     }
 
     fn handle(&mut self, el: &ActiveEventLoop, msg: Msg) {
@@ -1882,6 +1892,9 @@ impl App {
         };
         if let Err(e) = presenter.present(shared, &drawn.pixmap) {
             eprintln!("present failed: {e}");
+        }
+        if let Err(e) = presenter.set_visible(shared, &window, true) {
+            eprintln!("menu: {e}");
         }
         self.menu = Some(Menu {
             pet: p.save.id,
@@ -3871,6 +3884,7 @@ impl Pet {
             .bubble
             .take()
             .filter(|b| b.pixmap.width() == size.0 && b.pixmap.height() == size.1);
+        let fresh = reuse.is_none();
         let (window, presenter) = match reuse {
             Some(b) => (b.window, b.presenter),
             None => {
@@ -3895,6 +3909,9 @@ impl Pet {
         };
         if let Err(e) = b.presenter.present(ctx.shared, &b.pixmap) {
             eprintln!("present failed: {e}");
+        }
+        if fresh && let Err(e) = b.presenter.set_visible(ctx.shared, &b.window, true) {
+            eprintln!("speech bubble: {e}");
         }
         // Over its own pet (a click may have raised the pet since).
         if let Err(e) = b.presenter.raise(ctx.shared) {

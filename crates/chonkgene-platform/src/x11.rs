@@ -343,6 +343,8 @@ pub struct Presenter {
     gc: u32,
     depth: u8,
     buf: Vec<u8>,
+    /// The size of the picture in `buf`, once there is one.
+    drawn: Option<(u16, u16)>,
     frame: u32,
     /// Clicks always go through (see [`Presenter::set_ghost`]).
     ghost: bool,
@@ -371,6 +373,7 @@ impl Presenter {
             gc,
             depth,
             buf: vec![0; (size.width * size.height * 4) as usize],
+            drawn: None,
             frame: 0,
             ghost: false,
         })
@@ -421,17 +424,34 @@ impl Presenter {
         }
     }
 
-    /// Nothing to do on X11: the window keeps its visual and shape.
-    pub fn restyle(&self) -> bool {
-        false
+    /// Map or unmap the window, its last picture put back when mapped (an
+    /// unmapped window's pixels are lost). On this connection rather than
+    /// winit's, so the picture comes after the map, as on Windows (see
+    /// the Windows `Presenter::set_visible`).
+    pub fn set_visible(
+        &mut self,
+        shared: &Shared,
+        _window: &Window,
+        visible: bool,
+    ) -> Result<(), String> {
+        let conn = &shared.conn;
+        if visible {
+            conn.map_window(self.win).map_err(err)?;
+            self.put(shared)?;
+        } else {
+            conn.unmap_window(self.win).map_err(err)?;
+        }
+        conn.flush().map_err(err)
     }
 
-    pub fn present(&mut self, shared: &Shared, pm: &Pixmap) -> Result<(), String> {
-        let conn = &shared.conn;
-        super::swizzle(pm.data(), &mut self.buf);
+    /// Put `buf` into the window, if it holds a picture yet.
+    fn put(&self, shared: &Shared) -> Result<(), String> {
+        let Some((w, h)) = self.drawn else {
+            return Ok(());
+        };
         let image = Image::new(
-            pm.width() as u16,
-            pm.height() as u16,
+            w,
+            h,
             ScanlinePad::Pad32,
             self.depth,
             BitsPerPixel::B32,
@@ -439,7 +459,17 @@ impl Presenter {
             Cow::Borrowed(&self.buf),
         )
         .map_err(err)?;
-        image.put(conn, self.win, self.gc, 0, 0).map_err(err)?;
+        image
+            .put(&shared.conn, self.win, self.gc, 0, 0)
+            .map_err(err)?;
+        Ok(())
+    }
+
+    pub fn present(&mut self, shared: &Shared, pm: &Pixmap) -> Result<(), String> {
+        let conn = &shared.conn;
+        super::swizzle(pm.data(), &mut self.buf);
+        self.drawn = Some((pm.width() as u16, pm.height() as u16));
+        self.put(shared)?;
         if shared.shape && !self.ghost && self.frame.is_multiple_of(SHAPE_EVERY) {
             conn.shape_rectangles(
                 SO::SET,

@@ -30,10 +30,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, BringWindowToTop, EnumWindows, GWL_EXSTYLE, GetClassNameW,
     GetCursorPos, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId,
     HWND_TOPMOST, ICON_BIG, ICON_SMALL, IMAGE_ICON, IsIconic, IsWindowVisible, LR_SHARED,
-    LoadImageW, SM_CXICON, SM_CXSMICON, SPI_GETWORKAREA, SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SendMessageW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    SystemParametersInfoW, ULW_ALPHA, UpdateLayeredWindow, WM_SETICON, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    LoadImageW, SM_CXICON, SM_CXSMICON, SPI_GETWORKAREA, SW_HIDE, SW_RESTORE, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SendMessageW, SetForegroundWindow, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, SystemParametersInfoW, ULW_ALPHA, UpdateLayeredWindow, WM_SETICON,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
@@ -304,12 +304,14 @@ const PET_EX_STYLE: isize = (WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
 
 /// Put the pet styles back if something took them off. winit rewrites the
 /// whole extended style from its own flags whenever one of them changes
-/// (showing or hiding the window, among others), which drops these: the
-/// window then stops being layered and shows as a plain empty window.
+/// (`set_cursor_hittest`, and showing or hiding the window, which is why
+/// that goes through [`Presenter::set_visible`] instead), which drops
+/// these: the window then stops being layered and shows as a plain empty
+/// window.
 ///
 /// # Safety
 /// `hwnd` must be a live window handle.
-unsafe fn restyle(hwnd: HWND, ghost: bool) -> bool {
+unsafe fn restyle(hwnd: HWND, ghost: bool) {
     let want = if ghost {
         PET_EX_STYLE | WS_EX_TRANSPARENT as isize
     } else {
@@ -318,28 +320,50 @@ unsafe fn restyle(hwnd: HWND, ghost: bool) -> bool {
     // SAFETY: reading and writing a live window's extended style.
     unsafe {
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        if ex & want == want {
-            return false;
+        if ex & want != want {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | want);
         }
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | want);
-        true
     }
 }
 
 impl Presenter {
-    /// Make sure the window is still a layered pet window (call after
-    /// showing or hiding it); true if it had lost the styles, so its
-    /// picture must be presented again.
-    pub fn restyle(&self) -> bool {
+    /// Show or hide the window, a layered window all the while.
+    ///
+    /// Not winit's `set_visible`: that writes the extended style afresh
+    /// from winit's own flags, so for a moment the window is not layered
+    /// and Windows draws it as a plain window, a shadow round an empty
+    /// box. Pet windows are made hidden (see [`crate::pet_window`]) and
+    /// shown only through here. winit never hears of it, which is fine
+    /// while nothing changes its flags once the window is up (none of
+    /// our calls after that do: moving it and its cursor are not flags).
+    pub fn set_visible(
+        &mut self,
+        _shared: &Shared,
+        _window: &Window,
+        visible: bool,
+    ) -> Result<(), String> {
         // SAFETY: `hwnd` lives as long as the presenter.
-        unsafe { restyle(self.hwnd, self.ghost) }
+        unsafe {
+            if visible {
+                // `set_cursor_hittest` (a toy the clicks go through) took
+                // the tool-window and no-activate styles off.
+                restyle(self.hwnd, self.ghost);
+                ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+            } else {
+                ShowWindow(self.hwnd, SW_HIDE);
+            }
+        }
+        // Its last picture again (a layered window with none yet shows
+        // nothing at all: a window not drawn yet stays out of sight).
+        if visible { self.blit() } else { Ok(()) }
     }
 
     /// Let every click through, wherever it lands (a toy that follows the
-    /// cursor): a transparent window, kept so by [`Presenter::restyle`].
+    /// cursor): a transparent window, kept so by `restyle`.
     pub fn set_ghost(&mut self, _shared: &Shared) -> Result<(), String> {
         self.ghost = true;
-        self.restyle();
+        // SAFETY: `hwnd` lives as long as the presenter.
+        unsafe { restyle(self.hwnd, true) };
         Ok(())
     }
 
@@ -430,11 +454,17 @@ impl Presenter {
         if pm.data().len() != len {
             return Err("pixmap size does not match the window".into());
         }
-        self.restyle();
+        // SAFETY: `hwnd` lives as long as the presenter.
+        unsafe { restyle(self.hwnd, self.ghost) };
         // SAFETY: `bits` points at the DIB section's width × height × 4 bytes,
         // which live until Drop.
         let dst = unsafe { std::slice::from_raw_parts_mut(self.bits, len) };
         super::swizzle(pm.data(), dst);
+        self.blit()
+    }
+
+    /// Show what the DIB section holds.
+    fn blit(&self) -> Result<(), String> {
         let size = SIZE {
             cx: self.width,
             cy: self.height,

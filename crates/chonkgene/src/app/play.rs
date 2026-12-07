@@ -174,7 +174,8 @@ impl PropWin {
             flip: false,
             born: now,
             drawn: None,
-            shown: true,
+            // Made hidden: shown with its first picture (see `show`).
+            shown: false,
             cursor: (0.0, 0.0),
             grab: None,
             stirs: Vec::new(),
@@ -227,8 +228,9 @@ impl PropWin {
     fn show(&mut self, shared: &Shared, now: f64, visible: bool) {
         let visible = visible && self.carrier.is_none();
         if visible != self.shown {
-            self.window.set_visible(visible);
-            self.presenter.restyle();
+            if let Err(e) = self.presenter.set_visible(shared, &self.window, visible) {
+                eprintln!("a thing on the desktop: {e}");
+            }
             self.shown = visible;
             self.drawn = None;
         }

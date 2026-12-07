@@ -57,8 +57,16 @@ pub fn configure_event_loop<T>(builder: &mut EventLoopBuilder<T>) {
 }
 
 /// Attributes for a frameless, always-on-top pet window of `size` pixels.
+///
+/// Made hidden: show it with `Presenter::set_visible`, never winit's.
+/// Shown at once, winit on Windows puts a new window up at the system's
+/// default size and place before it sizes and moves it, and it is not
+/// layered yet: for a frame, a shadow round a big empty box over the top
+/// left of the screen (the speech bubble at the pond in Roger's clip of
+/// 2026-12-07).
 pub fn pet_window(size: (u32, u32), pos: (i32, i32), title: &str) -> WindowAttributes {
     let attrs = Window::default_attributes()
+        .with_visible(false)
         .with_title(title)
         .with_decorations(false)
         .with_resizable(false)
