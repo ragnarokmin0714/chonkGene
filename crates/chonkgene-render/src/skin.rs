@@ -1156,6 +1156,33 @@ const FLOW_LAG: f32 = 0.85;
 const FLOW_PUSH: f32 = 10.0;
 /// The springs' rate at the root and at the tip, and damping.
 const FLOW_SPRING: (f32, f32, f32) = (3.2, 1.5, 0.32);
+/// Walking and running, the plumes ripple up and down too (Roger's
+/// thirty-ninth pass, item 2: 「走路或跑步時會像波浪擺動一樣，具有飄逸感」):
+/// seen from the side, as a pet mostly is, the sideways swish goes toward
+/// you and away and hardly shows. Degrees at the root at full walking
+/// pace (shared out along the tail as the swish is); galloping, this much
+/// wider, and the swish this much quicker. At 16° the springs carried it
+/// out to ±30° at the tips and the plumes folded flat, their fur streaked.
+pub(crate) const FLOW_RIPPLE: f32 = 10.0;
+const FLOW_RIPPLE_RUN: f32 = 0.5;
+const FLOW_HZ_RUN: f32 = 0.6;
+/// The ripple's share at the root, rising evenly to twice as much less this
+/// at the tip (0.5: half at the root, one and a half at the tip).
+const FLOW_RIPPLE_ROOT: f32 = 0.5;
+/// A flowing tail's ripple at pace `s` (0 … 1) and `tempo` (1 the usual
+/// walk, galloping from [`RUN_PACES`]), degrees (see [`Wave::ripple`]),
+/// and how much quicker its swish goes.
+pub(crate) fn flow_at(s: f32, tempo: f32) -> (f32, f32) {
+    let run = chonkgene_rig::math::smoothstep(RUN_PACES.0, RUN_PACES.1, tempo) * s;
+    (
+        FLOW_RIPPLE * s * (1.0 + FLOW_RIPPLE_RUN * run),
+        1.0 + FLOW_HZ_RUN * run,
+    )
+}
+/// How far apart in the swish the highest tail of a fan and the lowest are
+/// at pace, cycles: the wave through the fan (their own offsets, all over
+/// the cycle, had the nine plumes swaying every which way).
+const FLOW_FAN_PHASE: f32 = 0.5;
 /// Degrees the fan sweeps back at full pace, and how hard a change of
 /// pace swings it.
 const FLOW_TRAIL: f32 = 14.0;
@@ -1175,6 +1202,9 @@ pub(crate) struct Tail {
     /// The base's turn about the vertical: flung out by the body turning.
     fling: Spring,
     offset: f32,
+    /// Where it is in the fan, 0 the lowest … 1 the highest (by its root's
+    /// rise from straight back); 1 for a tail on its own.
+    rank: f32,
     /// The turn (degrees, as [`M3::euler`]) that takes the root from where
     /// it rests to its place sitting: in the fan, or kept where it rests
     /// (see [`Walk::set_sit_fan`]).
@@ -1205,6 +1235,12 @@ pub(crate) struct Tail {
 pub(crate) struct Wave {
     /// Sideways swing at the root, degrees (shared out along the tail).
     pub amp: f32,
+    /// Up and down at the root on top of the swish's own, degrees (shared
+    /// out the same way): flowing tails at pace (see [`FLOW_RIPPLE`]).
+    pub ripple: f32,
+    /// How much of [`FLOW_TRAIL`] the tail sweeps back at pace: all for
+    /// plumes held up, none for a tail held out behind (it would droop).
+    pub trail: f32,
     /// Where the swish is, cycles.
     pub swish: f32,
     /// Pace (0 … 1) and where the steps are, cycles.
@@ -1227,6 +1263,17 @@ impl Tail {
         let chains = sk.tails();
         let turns = fan(sk, &chains, SIT_FAN);
         let blankets = blanket(sk, &chains);
+        let rise = |bones: &[usize]| match bones {
+            [a, b, ..] => {
+                let d = sk.pivots[*b] - sk.pivots[*a];
+                d.y.atan2(-d.z)
+            }
+            _ => 0.0,
+        };
+        let rises: Vec<f32> = chains.iter().map(|c| rise(c)).collect();
+        let (low, high) = rises
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(l, h), &r| (l.min(r), h.max(r)));
         chains
             .into_iter()
             .zip(turns.into_iter().zip(blankets))
@@ -1256,7 +1303,13 @@ impl Tail {
                         _ => V3::ZERO,
                     })
                     .collect();
+                let rank = if high > low {
+                    (rises[i] - low) / (high - low)
+                } else {
+                    1.0
+                };
                 Tail {
+                    rank,
                     swish: vec![Spring::default(); bones.len()],
                     bounce: vec![Spring::default(); bones.len()],
                     bones,
@@ -1285,12 +1338,22 @@ impl Tail {
             self.bounce[0].v -= 160.0;
         }
         let fling = self.fling.step(0.0, -0.5 * w.yaw_acc, 1.8, 0.35, dt);
-        let at = TAU * (w.swish + self.offset);
+        // At pace, a fan's tails take the swish in turn from the highest
+        // down, so a wave is seen running through the fan (standing, each
+        // has its own place in it).
+        let offset = if w.flow {
+            let fan = FLOW_FAN_PHASE * (1.0 - self.rank);
+            self.offset + (fan - self.offset) * w.s
+        } else {
+            self.offset
+        };
+        let at = TAU * (w.swish + offset);
         // The bend is shared out over the segments, so a long tail (a
         // Shiba's seven-segment ring) bends no more in all than a short
         // one and keeps its shape.
         let n = self.bones.len();
         let amp = w.amp * 3.0 / n.max(3) as f32;
+        let ripple = w.ripple * 3.0 / n.max(3) as f32;
         for k in 0..n {
             let bone = self.bones[k];
             let lag = if w.flow {
@@ -1301,7 +1364,11 @@ impl Tail {
             // Sideways, the travelling wave; up and down, a smaller one a
             // quarter behind, plus a bounce with the steps at the root.
             let sw_target = amp * (at - lag).sin();
-            let mut bo_target = 0.4 * amp * (at - lag - 1.6).sin();
+            let along = k as f32 / (n.max(2) - 1) as f32;
+            // The pace's ripple grows out to the tip: the root steady, the
+            // tip flowing.
+            let ripple = ripple * (FLOW_RIPPLE_ROOT + (2.0 - 2.0 * FLOW_RIPPLE_ROOT) * along);
+            let mut bo_target = (0.4 * amp + ripple) * (at - lag - 1.6).sin();
             if k == 0 {
                 bo_target += 5.0 * w.s * (2.0 * TAU * w.ph - 0.8).sin();
             }
@@ -1317,9 +1384,8 @@ impl Tail {
                     ),
                 };
                 if k == 0 {
-                    bo_target -= FLOW_TRAIL * w.s;
+                    bo_target -= FLOW_TRAIL * w.trail * w.s;
                 }
-                let along = k as f32 / (n.max(2) - 1) as f32;
                 let hz = FLOW_SPRING.0 + (FLOW_SPRING.1 - FLOW_SPRING.0) * along;
                 (
                     self.swish[k].step(sw_target, push_sw, hz, FLOW_SPRING.2, dt),
@@ -2167,7 +2233,9 @@ impl Walk {
         } else {
             lie
         };
-        let hz = (SWISH_HZ.0 + (SWISH_HZ.1 - SWISH_HZ.0) * s) * if flow { FLOW_HZ } else { 1.0 };
+        let (ripple, quicker) = flow_at(s, self.tempo);
+        let hz = (SWISH_HZ.0 + (SWISH_HZ.1 - SWISH_HZ.0) * s)
+            * if flow { FLOW_HZ * quicker } else { 1.0 };
         self.swish =
             (self.swish + dt * hz * (1.0 + 2.5 * wag + 0.6 * curl) * (1.0 - 0.45 * sway)).fract();
         // Laughing it thrashes its tail; melted it lies limp; held, it goes
@@ -2182,6 +2250,8 @@ impl Walk {
             * if held_tail { 0.25 } else { 1.0 };
         let wave = Wave {
             amp,
+            ripple: if flow { ripple } else { 0.0 },
+            trail: 1.0,
             swish: self.swish,
             s,
             ph,

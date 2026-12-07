@@ -37,6 +37,11 @@
         "wing_l": (0.5, -0.2, -0.05),
         "wing_r": (-0.5, -0.2, -0.05),
         "tail": (0, -0.8, -0.42),
+        "tail_2": (0, -0.757, -0.678),
+        "tail_3": (0, -0.727, -0.846),
+        "tail_4": (0, -0.697, -1.015),
+        "tail_5": (0, -0.668, -1.183),
+        "tail_6": (0, -0.638, -1.352),
     },
     // The body carries the head, the wings and the tail; the legs hang
     // from the whole pet, so a planted foot stays on the floor as the body
@@ -46,6 +51,11 @@
         "wing_l": "body",
         "wing_r": "body",
         "tail": "body",
+        "tail_2": "tail",
+        "tail_3": "tail_2",
+        "tail_4": "tail_3",
+        "tail_5": "tail_4",
+        "tail_6": "tail_5",
     },
     // Soft spots that wobble: the round belly, the bottom, the chin.
     jiggles: [
@@ -86,15 +96,46 @@
         // as a tit holds it on the ground, a little apart at the tips and
         // cupped so the flat of them shows side on (Roger's thirty-seventh
         // pass: at mid-height and thin, 「大福的尾巴看來有點怪」, a skewer
-        // through a snowball).
-        (name: "tail_l", bone: "tail", shape: Ellipsoid((0.11, 0.05, 0.56)), at: (0.08, -0.7, -1.0),
-            rot: (10, 5, 30), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
-            marks: [(at: (0.1, 0, 0.04), radii: (0.03, 0.08, 0.53), color: "edge", soft: 0.15)]),
-        (name: "tail_r", bone: "tail", shape: Ellipsoid((0.11, 0.05, 0.56)), at: (-0.08, -0.7, -1.0),
-            rot: (10, -5, -30), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
-            marks: [(at: (-0.1, 0, 0.04), radii: (0.03, 0.08, 0.53), color: "edge", soft: 0.15)]),
-        // The soft white under the tail it grows from, melting into the
-        // ball.
+        // through a snowball). Each a chain of six flat round cones, a
+        // bone each, so a wave runs down it (`gen_tail.py`, Roger's
+        // thirty-ninth pass). Last, the soft white under the tail it grows
+        // from, melting into the ball.
+        (name: "tail_l1", bone: "tail", shape: Cone(r1: 0.05, r2: 0.089, h: 0.172, flat: 2.2), at: (0.123, -0.787, -0.509),
+            rot: (-58.525, -68.26, 70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_l2", bone: "tail_2", shape: Cone(r1: 0.089, r2: 0.106, h: 0.172, flat: 2.2), at: (0.108, -0.757, -0.678),
+            rot: (-58.525, -68.26, 70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_l3", bone: "tail_3", shape: Cone(r1: 0.106, r2: 0.11, h: 0.172, flat: 2.2), at: (0.093, -0.727, -0.846),
+            rot: (-58.525, -68.26, 70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_l4", bone: "tail_4", shape: Cone(r1: 0.11, r2: 0.104, h: 0.172, flat: 2.2), at: (0.079, -0.697, -1.015),
+            rot: (-58.525, -68.26, 70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_l5", bone: "tail_5", shape: Cone(r1: 0.104, r2: 0.085, h: 0.172, flat: 2.2), at: (0.064, -0.668, -1.183),
+            rot: (-58.525, -68.26, 70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_l6", bone: "tail_6", shape: Cone(r1: 0.085, r2: 0.036, h: 0.172, flat: 2.2), at: (0.049, -0.638, -1.352),
+            rot: (-58.525, -68.26, 70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_r1", bone: "tail", shape: Cone(r1: 0.05, r2: 0.089, h: 0.172, flat: 2.2), at: (-0.123, -0.787, -0.509),
+            rot: (-58.525, 68.26, -70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (-0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_r2", bone: "tail_2", shape: Cone(r1: 0.089, r2: 0.106, h: 0.172, flat: 2.2), at: (-0.108, -0.757, -0.678),
+            rot: (-58.525, 68.26, -70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (-0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_r3", bone: "tail_3", shape: Cone(r1: 0.106, r2: 0.11, h: 0.172, flat: 2.2), at: (-0.093, -0.727, -0.846),
+            rot: (-58.525, 68.26, -70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (-0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_r4", bone: "tail_4", shape: Cone(r1: 0.11, r2: 0.104, h: 0.172, flat: 2.2), at: (-0.079, -0.697, -1.015),
+            rot: (-58.525, 68.26, -70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (-0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_r5", bone: "tail_5", shape: Cone(r1: 0.104, r2: 0.085, h: 0.172, flat: 2.2), at: (-0.064, -0.668, -1.183),
+            rot: (-58.525, 68.26, -70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (-0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
+        (name: "tail_r6", bone: "tail_6", shape: Cone(r1: 0.085, r2: 0.036, h: 0.172, flat: 2.2), at: (-0.049, -0.638, -1.352),
+            rot: (-58.525, 68.26, -70.575), blend: 0.02, color: "tail", fuzz: 0.2, gloss: 0.3, zone: "tail",
+            marks: [(at: (-0.1, 0.086, 0), radii: (0.03, 0.6, 0.08), color: "edge", soft: 0.15)]),
         (name: "tail_root", bone: "tail", shape: Ellipsoid((0.18, 0.12, 0.2)), at: (0, -0.8, -0.46),
             rot: (10, 0, 0), blend: 0.16, color: "down", zone: "bottom"),
         // Thin black legs and toes, so the toes stay on as they step.

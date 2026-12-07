@@ -21,8 +21,8 @@ use super::{HAIR_BLOW, HAIR_BOB, HAIR_FLUTTER, HAIR_HANG, HAIR_PACE, HAIR_TRAIL,
 use super::{SEAT_CALM, SEAT_FAN_UP, SEAT_SPLAY, SIT_DROP, SIT_LEGS, Shake, Waddle};
 use crate::fidget::{Kind, Out};
 use crate::skin::{
-    FLOW_HZ, Gesture, Joint, Levels, SWISH_HZ, SWISH_REST, SWISH_WALK, Skeleton, SleepPose, Wave,
-    aim, bite, peck,
+    FLOW_HZ, FLOW_RIPPLE, Gesture, Joint, Levels, SWISH_HZ, SWISH_REST, SWISH_WALK, Skeleton,
+    SleepPose, Wave, aim, bite, peck,
 };
 
 /// Her tails, as the beast form's, grew out of her waist straight up her
@@ -527,6 +527,8 @@ impl Waddle {
                     * (1.0 + 0.9 * lv.laugh)
                     * (1.0 - 0.8 * lv.melt)
                     * (1.0 + 1.6 * wag),
+                ripple: FLOW_RIPPLE * s,
+                trail: 1.0,
                 swish: self.swish,
                 s,
                 ph: k.ph,

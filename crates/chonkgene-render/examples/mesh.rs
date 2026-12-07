@@ -636,6 +636,13 @@ fn run(
     };
     let mut frame = Pixmap::new(w, h).expect("frame");
     let mut walker = Mover::new(sk, 1.0, model).expect("walk");
+    // `PACE=2.5`: walking that much quicker (2 and over, running).
+    if let Some(pace) = std::env::var("PACE")
+        .ok()
+        .and_then(|p| p.parse::<f32>().ok())
+    {
+        walker.set_pace(pace);
+    }
     let mut x = 0.0f32;
     let mut wall = 0.0f64;
     let mut gpu_secs = Vec::new();

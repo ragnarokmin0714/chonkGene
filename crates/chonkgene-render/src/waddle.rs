@@ -25,7 +25,9 @@ use crate::skin::{
     SPEED_UP, STILL_GOING, SULK_BACK, SULK_YAW, Skeleton, SleepPose, Spring, TURN_HZ, WALK_YAW,
     Walk, bite, peck, tempo_split,
 };
-use crate::skin::{JIGGLE, JIGGLE_MOST, Tail, Travel, aim, drift, hold};
+use crate::skin::{
+    FLOW_HZ, JIGGLE, JIGGLE_MOST, SWISH_HZ, Tail, Travel, Wave, aim, drift, flow_at, hold,
+};
 pub(crate) use human::hands;
 
 /// Toppled over (the penguin chick's `Act::Topple`): how far over it is on
@@ -162,6 +164,10 @@ const SEAT_SPLAY: f32 = 62.0;
 const SEAT_FLARE: f32 = 0.2;
 const SEAT_LEAN: f32 = 4.0;
 const SEAT_LOW: f32 = 0.57;
+/// A long tail's swish standing and at full pace, degrees at the root
+/// (see [`Wave::amp`]), and its share of a plume's ripple at pace.
+const LONG_TAIL_SWISH: (f32, f32) = (4.0, 7.0);
+const LONG_TAIL_RIPPLE: f32 = 1.0;
 /// Her human form sitting on her heels: how much calmer her tails' sway
 /// is (a share taken off it), so the fan behind her does not swing down
 /// out of the bottom of her picture.
@@ -560,7 +566,8 @@ pub struct Waddle {
     breath: f32,
     /// The owl: it dances bobbing and tilting its head, not foot to foot.
     owl: bool,
-    /// Several tails (the fox's human form: nine): they flow as the
+    /// Several tails (the fox's human form: nine), or one long one over
+    /// several bones (the long-tailed tit's): they flow as the
     /// four-legged fox's do (see [`Tail::wave`]); the body's turn speed
     /// last frame, which flings them.
     tails: Vec<Tail>,
@@ -672,9 +679,9 @@ impl Waddle {
             fidget: Out::default(),
             breath: 0.0,
             owl: model.species == "owl",
-            // A bird's one tail wags its own way (`tail`).
+            // A bird's one short tail wags its own way (`tail`).
             tails: Some(Tail::chains(sk))
-                .filter(|t| t.len() > 1)
+                .filter(|t| t.len() > 1 || t.iter().any(|c| c.bones.len() > 1))
                 .unwrap_or_default(),
             yaw_v: 0.0,
             arms: human::Arms::new(sk, model),
@@ -916,9 +923,13 @@ impl Waddle {
                 j[w].rot.x -= 10.0 * tuck;
             }
         }
-        // The tail wags faster at pace, and bobs with the steps.
-        self.swish = (self.swish + dt * (0.8 + 1.6 * s)).fract();
-        if let Some(t) = self.tail {
+        // The tail wags faster at pace, and bobs with the steps (a long
+        // one flows, below).
+        let long_tail = self.arms.is_none() && !self.tails.is_empty();
+        if !long_tail {
+            self.swish = (self.swish + dt * (0.8 + 1.6 * s)).fract();
+        }
+        if let Some(t) = self.tail.filter(|_| !long_tail) {
             j[t].rot = v3(
                 -3.0 * s * (2.0 * TAU * ph).sin(),
                 0.0,
@@ -934,6 +945,33 @@ impl Waddle {
         self.nod = [nod, self.nod[0]];
         let pace_acc = (s - self.pace) / dt;
         self.pace = s;
+        // A long tail (the long-tailed tit's two feathers over three
+        // bones) flows as the fox's plumes do, a wave running down it that
+        // ripples up and down at pace (Roger's thirty-ninth pass, item 2:
+        // 「大福的尾巴走路或跑步時會像波浪擺動一樣」); swishing less wide
+        // than a plume (a small bird's tail held out stiff behind it).
+        if long_tail {
+            let (ripple, quicker) = flow_at(s, self.tempo);
+            let hz = (SWISH_HZ.0 + (SWISH_HZ.1 - SWISH_HZ.0) * s) * FLOW_HZ * quicker;
+            self.swish = (self.swish + dt * hz).fract();
+            let yaw_acc = (self.yaw.v - self.yaw_v) / dt;
+            self.yaw_v = self.yaw.v;
+            let wave = Wave {
+                amp: LONG_TAIL_SWISH.0 + (LONG_TAIL_SWISH.1 - LONG_TAIL_SWISH.0) * s,
+                ripple: LONG_TAIL_RIPPLE * ripple,
+                trail: 0.0,
+                swish: self.swish,
+                s,
+                ph,
+                pace_acc,
+                yaw_acc,
+                flick: false,
+                flow: true,
+            };
+            for tail in &mut self.tails {
+                tail.wave(&mut j, &wave, dt);
+            }
+        }
         if let Some(i) = self.soft[0] {
             // The belly rises and falls with each breath, more settled
             // down asleep (Roger's fifteenth pass).
