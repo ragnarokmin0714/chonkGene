@@ -2198,6 +2198,59 @@ fn four_legged_pets_sleep_with_their_heads_down() {
     }
 }
 
+/// Roger's thirty-seventh pass: 「轉一圈寵物下半身會有裁掉的問題」. Looking
+/// down on it, the end of a pet turned toward you shows lower than its
+/// feet: in the settings preview's 360° the red panda's chest and paws, her
+/// skirt, went off the bottom of the picture. Shown whole (framed), turned
+/// any way round, none of it reaches the bottom row; the desktop's
+/// picture (not framed, its bottom under the floor it stands on) does.
+#[test]
+fn shown_whole_a_pet_turned_round_is_not_cut_off_along_the_bottom() {
+    use chonkgene_core::anim::{Animator, Expression};
+    let in_bottom_row = |pm: &Pixmap| {
+        let w = pm.width() as usize;
+        let row = &pm.data()[(pm.height() as usize - 1) * w * 4..];
+        row.as_chunks::<4>().0.iter().filter(|p| p[3] > 200).count()
+    };
+    let models = [
+        ("redpanda", mesh_model("redpanda").unwrap().0),
+        ("fox-human", human_model("fox").unwrap()),
+    ];
+    for (name, model) in models {
+        for framed in [false, true] {
+            let Some(mut r) = model_renderer(model.clone(), 0.33) else {
+                eprintln!("skipped: no GPU");
+                return;
+            };
+            r.set_framed(framed);
+            let mut anim = Animator::new(1, 0.33, 0.0).with_pops(false);
+            // The bake lands, the pet settles.
+            for _ in 0..10 {
+                anim.step(0.1);
+                r.render(&anim.params(), Expression::Neutral);
+                r.finish();
+            }
+            let mut cut = Vec::new();
+            for k in 0..12 {
+                anim.step(0.05);
+                let mut params = anim.params();
+                params.turn = k as f32 * 30.0;
+                r.render(&params, Expression::Neutral);
+                r.finish();
+                let n = in_bottom_row(r.pixmap());
+                if n > 0 {
+                    cut.push((k * 30, n));
+                }
+            }
+            if framed {
+                assert!(cut.is_empty(), "{name}: cut off (degrees, pixels) {cut:?}");
+            } else {
+                assert!(!cut.is_empty(), "{name}: never reaches the bottom unframed");
+            }
+        }
+    }
+}
+
 /// Roger's thirty-seventh pass: the koala asleep on its back floated, its
 /// head upside down with the body and an ear propping it up off the floor
 /// (the cats' ears, the bears', a Shiba's curled tail under its back the

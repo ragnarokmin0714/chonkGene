@@ -1323,6 +1323,8 @@ fn make_preview(st: &mut State, p: &PetSave) {
         // The only pet in this window: each frame shows in the tick that
         // asks for it.
         renderer.set_eager(true);
+        // Shown whole: turned round, nothing cut off along the bottom.
+        renderer.set_framed(true);
         st.preview = Some(Preview {
             pet: p.id,
             form: p.form(),

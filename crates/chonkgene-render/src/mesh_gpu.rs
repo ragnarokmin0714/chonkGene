@@ -61,6 +61,9 @@ impl Default for Draw {
 /// One pet's mesh on the GPU, and where it draws.
 pub struct MeshCanvas {
     cam: Camera,
+    /// The camera's floor line over the bottom edge with nothing lifted
+    /// (see [`MeshCanvas::lift`]), pixels.
+    floor_px: f32,
     pet: wgpu::RenderPipeline,
     /// The same, its back faces culled: for the closed part of the mesh.
     pet_culled: wgpu::RenderPipeline,
@@ -325,6 +328,7 @@ impl MeshCanvas {
             wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         );
         Self {
+            floor_px: cam.floor_px,
             cam,
             pet,
             pet_culled,
@@ -371,6 +375,17 @@ impl MeshCanvas {
     /// Where world point `p` lands on the canvas, in pixels.
     pub fn project(&self, p: V3) -> (f32, f32) {
         self.cam.project(p)
+    }
+
+    /// Everything it draws (the pet and its shadow) `px` pixels higher on
+    /// the canvas than at rest, from the next frame on.
+    pub fn lift(&mut self, px: f32) {
+        self.cam.floor_px = self.floor_px + px.max(0.0);
+    }
+
+    /// How far [`MeshCanvas::lift`] has it up, pixels.
+    pub fn lifted(&self) -> f32 {
+        self.cam.floor_px - self.floor_px
     }
 
     /// Into the screen, the way the camera looks (world).

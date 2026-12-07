@@ -142,6 +142,11 @@ const HUG_HOLD: f32 = 1.0;
 /// far over the picture's bottom edge (pixels at 100%).
 const HUG_EDGE: f32 = 1.5;
 const HUG_LAND: f32 = 0.15;
+/// Shown whole, its picture lifted to keep it clear of the bottom edge
+/// (see [`MeshRenderer::keep_framed`]) comes back down no faster than an
+/// exponential fall with this time constant, seconds: not bobbing with
+/// every breath or step.
+const FRAMED_FALL: f32 = 0.6;
 
 /// How far into its pose a gesture `secs` long is, `t` seconds in (0 … 1):
 /// eased in and out over [`GESTURE_EASE`] at each end, held between. It
@@ -215,6 +220,9 @@ pub struct MeshRenderer {
     /// Wait for each frame in the call that sends it (see
     /// [`MeshRenderer::set_eager`]).
     eager: bool,
+    /// Shown whole in a picture of its own (the settings preview): never
+    /// cut off along the bottom edge (see [`MeshRenderer::keep_framed`]).
+    framed: bool,
     /// Counted since the app last asked (see [`FrameStats`]).
     stats: FrameStats,
     /// The canvas's GPU seconds and frames when the app last asked.
@@ -317,6 +325,7 @@ impl MeshRenderer {
             sent_at: None,
             urgent: false,
             eager: false,
+            framed: false,
             stats: FrameStats::default(),
             gpu_seen: (0.0, 0),
             clock: None,
@@ -529,6 +538,14 @@ impl MeshRenderer {
     /// sixteenth pass", item 2).
     pub fn set_eager(&mut self, eager: bool) {
         self.eager = eager;
+    }
+
+    /// Keep all of it inside its picture, lifting the picture as far as
+    /// needed: for a window that shows it whole (the settings preview;
+    /// on the desktop the picture's bottom is under the floor it stands
+    /// on, the taskbar or a window's top, which covers it there).
+    pub fn set_framed(&mut self, framed: bool) {
+        self.framed = framed;
     }
 
     /// Wait for the bake and for the frame on its way (tests, screenshots),
@@ -840,6 +857,7 @@ impl MeshRenderer {
         self.smooth_fps = wanted.max(self.smooth_fps - SMOOTH_FALL * dt).min(60.0);
         self.bones = bones;
         self.settle(params, dt);
+        self.keep_framed(dt);
         self.dent(params, dt);
         self.hand_dent(params, dt);
         self.look = look;
@@ -1435,6 +1453,40 @@ impl MeshRenderer {
         }
         for b in &mut self.bones {
             *b = world.then(b);
+        }
+    }
+
+    /// Shown whole ([`MeshRenderer::set_framed`]; Roger's thirty-seventh
+    /// pass: 「轉一圈寵物下半身會有裁掉的問題」): looking down on it, the
+    /// end of it toward you shows lower than its feet, turned round (or
+    /// just facing you) the red panda's chest and paws went below the
+    /// bottom of its picture. The whole picture, its shadow with it, goes
+    /// up at once as far as the lowest of it needs (no further than its top
+    /// allows), and back down slowly.
+    fn keep_framed(&mut self, dt: f32) {
+        let Some(live) = &self.live else {
+            return;
+        };
+        let lifted = live.canvas.lifted();
+        let mut need = 0.0f32;
+        if self.framed {
+            let edge = HUG_EDGE * self.scale;
+            let bottom = live.canvas.size().1 as f32 - edge;
+            let (mut low, mut high) = (f32::MIN, f32::MAX);
+            for i in (0..live.mesh.vertices.len()).step_by(5) {
+                if let Some(p) = self.posed(i) {
+                    let y = live.canvas.project(p).1;
+                    (low, high) = (low.max(y), high.min(y));
+                }
+            }
+            if low > f32::MIN {
+                // On an unlifted canvas a point at y needs y - bottom.
+                need = (low + lifted - bottom).min(high + lifted - edge).max(0.0);
+            }
+        }
+        let lift = need.max(lifted * (-dt / FRAMED_FALL).exp());
+        if let Some(live) = &mut self.live {
+            live.canvas.lift(if lift < 0.05 { 0.0 } else { lift });
         }
     }
 

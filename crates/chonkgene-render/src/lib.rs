@@ -232,6 +232,15 @@ impl Renderer {
         }
     }
 
+    /// Keep all of the pet inside its picture, lifting the picture as far
+    /// as needed (a skinned pet): for a window that shows it whole (the
+    /// settings preview).
+    pub fn set_framed(&mut self, framed: bool) {
+        if let Self::Mesh(r) = self {
+            r.set_framed(framed);
+        }
+    }
+
     /// Take in sprites finished in the background. True if any arrived, so
     /// the caller can redraw.
     pub fn poll(&mut self) -> bool {
