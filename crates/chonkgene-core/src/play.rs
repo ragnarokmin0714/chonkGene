@@ -668,6 +668,33 @@ impl Scene {
     /// sunbeam to lie in.
     pub const SHARED: [Scene; 2] = [Scene::Pond, Scene::Sunbeam];
 
+    /// The scenes pets start on their own (every species' own, see
+    /// [`Species::scenes`]; the dance only when asked for or a spotlight
+    /// is put down), in the order settings lists them.
+    pub const OWN: [Scene; 7] = [
+        Scene::Pond,
+        Scene::Sunbeam,
+        Scene::Perch,
+        Scene::Butterfly,
+        Scene::Seeds,
+        Scene::Bone,
+        Scene::Foxfire,
+    ];
+
+    /// Its name in the settings file.
+    pub fn id(self) -> &'static str {
+        match self {
+            Scene::Perch => "perch",
+            Scene::Pond => "pond",
+            Scene::Seeds => "seeds",
+            Scene::Sunbeam => "sunbeam",
+            Scene::Butterfly => "butterfly",
+            Scene::Bone => "bone",
+            Scene::Foxfire => "foxfire",
+            Scene::Dance => "dance",
+        }
+    }
+
     /// Its thing is put down on the floor beside the pet, so it needs a
     /// floor under it (not a window's top).
     pub fn on_floor(self) -> bool {
@@ -709,6 +736,24 @@ impl Scene {
 
 /// Between one pet's scenes, seconds (and up to as long again).
 pub const SCENE_GAP: f64 = 150.0;
+
+/// Some of the scenes: those pets may start on their own (Roger's
+/// fortieth pass, item 5: 「多一個場景開關的功能」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scenes(u16);
+
+impl Scenes {
+    pub const ALL: Scenes = Scenes(u16::MAX);
+    pub const NONE: Scenes = Scenes(0);
+
+    pub fn contains(self, scene: Scene) -> bool {
+        self.0 & (1 << scene as u16) != 0
+    }
+
+    pub fn without(self, scene: Scene) -> Scenes {
+        Scenes(self.0 & !(1 << scene as u16))
+    }
+}
 
 impl Species {
     /// Its scenes.
@@ -825,6 +870,23 @@ pub fn stay_secs(command: Command) -> f64 {
 mod tests {
     use super::*;
     use crate::motion::Area;
+
+    /// Settings can turn off any scene a pet starts on its own, each by a
+    /// name of its own.
+    #[test]
+    fn every_scene_a_pet_starts_on_its_own_can_be_turned_off() {
+        for s in Species::ALL {
+            for scene in s.scenes() {
+                assert!(Scene::OWN.contains(scene), "{s:?}'s {scene:?}");
+            }
+        }
+        let ids: std::collections::HashSet<_> = Scene::OWN.iter().map(|s| s.id()).collect();
+        assert_eq!(ids.len(), Scene::OWN.len());
+        let some = Scenes::ALL.without(Scene::Pond);
+        assert!(!some.contains(Scene::Pond));
+        assert!(Scene::OWN[1..].iter().all(|&s| some.contains(s)));
+        assert!(!Scenes::NONE.contains(Scene::Sunbeam));
+    }
 
     #[test]
     fn dunes_rise_and_fall_smoothly_beside_the_pond() {

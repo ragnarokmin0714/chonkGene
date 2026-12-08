@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{Animator, Expression};
 use chonkgene_core::mind::XP_PER_LEVEL;
+use chonkgene_core::play::Scene;
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Form, Species};
 use chonkgene_render::sprites::{Variant, render_one};
@@ -1270,6 +1271,12 @@ fn coat_rows(species: Species, coats: Vec<(String, [u8; 4], [u8; 4])>) -> ModelR
 /// .slint file (Slint's bundled translations) and the ones made here (the
 /// adoption cards' names and blurbs; the rest is made afresh by
 /// [`show_pet`]).
+/// Each of [`Scene::OWN`], on or off under 「讓牠們自己開場景」.
+fn show_scenes(ui: &SettingsWindow, s: &Settings) {
+    let on: Vec<bool> = Scene::OWN.into_iter().map(|sc| s.scene_on(sc)).collect();
+    ui.set_scenes_on(ModelRc::new(VecModel::from(on)));
+}
+
 fn use_language(ui: &SettingsWindow, st: &mut State) {
     use slint::Model as _;
     let lang = st.settings.lang();
@@ -1727,6 +1734,8 @@ fn setup(
         );
         use_language(ui, &mut st);
         ui.set_hide_fullscreen(s.hide_in_fullscreen);
+        ui.set_own_scenes(s.own_scenes);
+        show_scenes(ui, &s);
         ui.set_react_input(s.react_to_input);
         ui.set_start_login(s.start_at_login);
         ui.set_desktop_limit(s.on_desktop.min(i32::MAX as u32) as i32);
@@ -2228,6 +2237,19 @@ fn setup(
     });
     on!(on_hide_fullscreen_toggled, |_ui, st, v: bool| {
         st.settings.hide_in_fullscreen = v;
+        st.send_settings();
+    });
+    on!(on_own_scenes_toggled, |_ui, st, v: bool| {
+        st.settings.own_scenes = v;
+        st.send_settings();
+    });
+    on!(on_scene_toggled, |ui, st, i: i32| {
+        let Some(&scene) = usize::try_from(i).ok().and_then(|i| Scene::OWN.get(i)) else {
+            return;
+        };
+        let on = !st.settings.scene_on(scene);
+        st.settings.set_own_scene(scene, on);
+        show_scenes(&ui, &st.settings);
         st.send_settings();
     });
     on!(on_react_input_toggled, |_ui, st, v: bool| {
@@ -3516,6 +3538,8 @@ mod tests {
             // The fox's colour rows, one opened with its picker (her own
             // colour being made); the rest folded.
             ("pets-fox-open", 0, false),
+            // 互動與聲音 down to 「場景」, 玩水池 and 狐火 turned off.
+            ("play-scenes", 1, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -3524,7 +3548,7 @@ mod tests {
             if name == "pets" {
                 ui.invoke_language_picked(pick);
             }
-            let tall = name == "pets-fox" || name == "pets-gaze";
+            let tall = name == "pets-fox" || name == "pets-gaze" || name == "play-scenes";
             let (w, h) = if name == "pets-form" || name == "pets-hood" {
                 (w, 1320)
             } else if name == "pets-fox-open" {
@@ -3579,6 +3603,13 @@ mod tests {
             } else if name == "adopt-twin" {
                 ui.invoke_pick_adopt_species("fox".into());
                 ui.invoke_adopt();
+            }
+            // Two scenes off for 「play-scenes」, on again for the rest.
+            for i in [0, 6] {
+                let on = st.borrow().settings.scene_on(Scene::OWN[i]);
+                if on == (name == "play-scenes") {
+                    ui.invoke_scene_toggled(i as i32);
+                }
             }
             // The preview once it can be seen (its frames are drawn on
             // other threads), and a frame drawn after that: it draws one

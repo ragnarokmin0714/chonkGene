@@ -11,7 +11,7 @@ use chonkgene_core::Zone;
 use chonkgene_core::anim::{Act, Animator, Expression, HOLD_SECS, HUG_SECS, Hug, HugHold, HugMood};
 use chonkgene_core::mind::{Line, Mind, Out, World, XP_PER_LEVEL};
 use chonkgene_core::motion::{Area, Body, Heading, Motion};
-use chonkgene_core::play::{Command as Ask, Scene, Thing};
+use chonkgene_core::play::{Command as Ask, Scene, Scenes, Thing};
 use chonkgene_core::shake::ShakeDetector;
 use chonkgene_core::skit::{Actor, Awe, Cmd, Director, Spell};
 use chonkgene_core::sound::Sound;
@@ -470,6 +470,8 @@ struct Ctx<'a> {
     volume: f32,
     /// 「大家怎麼叫你」 (empty: unset), see [`PetSave::calls_you`].
     everyone_you: &'a str,
+    /// The scenes pets may start on their own ([`Settings::own_scenes`]).
+    own_scenes: Scenes,
 }
 
 /// Which sound goes with a line: a patted cat purrs (its chin scratched,
@@ -1437,6 +1439,7 @@ impl App {
             sounds,
             sound_on: settings.sound,
             everyone_you: &settings.you,
+            own_scenes: settings.own_scenes(),
             volume: f32::from(settings.volume) / 100.0,
             area: *area,
             terrain,
@@ -2027,6 +2030,7 @@ impl App {
                     sounds,
                     sound_on: settings.sound,
                     everyone_you: &settings.you,
+                    own_scenes: settings.own_scenes(),
                     volume: f32::from(settings.volume) / 100.0,
                     area: *area,
                     terrain,
@@ -2068,6 +2072,7 @@ impl App {
                     sounds,
                     sound_on: settings.sound,
                     everyone_you: &settings.you,
+                    own_scenes: settings.own_scenes(),
                     volume: f32::from(settings.volume) / 100.0,
                     area: *area,
                     terrain,
@@ -2128,6 +2133,7 @@ impl App {
             sounds,
             sound_on: settings.sound,
             everyone_you: &settings.you,
+            own_scenes: settings.own_scenes(),
             volume: f32::from(settings.volume) / 100.0,
             area: *area,
             terrain,
@@ -4681,6 +4687,7 @@ impl ApplicationHandler<UserEvent> for App {
                                 sounds,
                                 sound_on: settings.sound,
                                 everyone_you: &settings.you,
+                                own_scenes: settings.own_scenes(),
                                 volume: f32::from(settings.volume) / 100.0,
                                 area: *area,
                                 terrain,
@@ -4768,6 +4775,7 @@ impl ApplicationHandler<UserEvent> for App {
                                 sounds,
                                 sound_on: settings.sound,
                                 everyone_you: &settings.you,
+                                own_scenes: settings.own_scenes(),
                                 volume: f32::from(settings.volume) / 100.0,
                                 area: *area,
                                 terrain,
@@ -4814,6 +4822,7 @@ impl ApplicationHandler<UserEvent> for App {
                                 sounds,
                                 sound_on: settings.sound,
                                 everyone_you: &settings.you,
+                                own_scenes: settings.own_scenes(),
                                 volume: f32::from(settings.volume) / 100.0,
                                 area: *area,
                                 terrain,
@@ -5022,6 +5031,7 @@ impl ApplicationHandler<UserEvent> for App {
             sounds,
             sound_on: settings.sound,
             everyone_you: &settings.you,
+            own_scenes: settings.own_scenes(),
             volume: f32::from(settings.volume) / 100.0,
             area: *area,
             terrain,

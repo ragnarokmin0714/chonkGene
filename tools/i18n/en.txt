@@ -466,3 +466,8 @@
 你已經有{name}了，還要再帶一隻{species}回家嗎？ → You already have {name}. Bring home another {species}?
 名字沒改的話，會自動加上一號、二號。這只會問一次。 → If you keep the name, they get numbers: No. 1, No. 2. You'll only be asked once.
 要！ → Yes!
+# Roger's fortieth pass, item 5: a switch for scenes they start on their own.
+場景 → Scenes
+讓牠們自己開場景 → Let them start scenes on their own
+牠們偶爾會自己去玩水池、曬太陽、上樹枝。點下面的場景可以個別關掉；從牠的選單或系統匣叫，還是會開始。 → Now and then they go off to the pond, sunbathe or climb a branch by themselves. Click a scene below to turn it off; asked for from a pet's menu or the tray, it still starts.
+牠們不會自己開場景。從牠的選單或系統匣叫，還是會開始。 → They won't start scenes by themselves. Asked for from a pet's menu or the tray, a scene still starts.

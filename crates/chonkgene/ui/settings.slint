@@ -863,6 +863,29 @@ component PaintRowView inherits Rectangle {
     }
 }
 
+// A scene that may start on its own, on (peach) or off; a click turns it
+// over.
+component SceneChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback clicked();
+    height: 38px;
+    border-radius: 19px;
+    background: on ? Theme.peach : (ta.has-hover ? Theme.hover : Theme.track);
+    animate background { duration: 200ms; }
+    Text {
+        text: root.text;
+        color: root.on ? Theme.ink : Theme.muted;
+        font-size: 14px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 component SectionTitle inherits Text {
     color: Theme.muted;
     font-size: 13px;
@@ -1038,6 +1061,12 @@ export component SettingsWindow inherits Window {
     // Don't disturb.
     in-out property <bool> hide-fullscreen;
     callback hide-fullscreen-toggled(bool);
+    // 「讓牠們自己開場景」, and each scene under it (one for each of
+    // `Scene::OWN`, in its order: settings.rs `show_scenes`).
+    in-out property <bool> own-scenes;
+    callback own-scenes-toggled(bool);
+    in property <[bool]> scenes-on;
+    callback scene-toggled(int);
     in-out property <bool> react-input;
     callback react-input-toggled(bool);
 
@@ -1779,6 +1808,35 @@ export component SettingsWindow inherits Window {
                                     options: [@tr("偶爾"), @tr("常常"), @tr("超常")];
                                     selected <=> root.squabble;
                                     picked(i) => { root.squabble-picked(i); }
+                                }
+                            }
+                        }
+                    }
+                    // Roger's fortieth pass, item 5: 「多一個場景開關的功能」.
+                    SectionTitle { text: @tr("場景"); }
+                    Section {
+                        VerticalLayout {
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            padding-bottom: root.own-scenes ? 16px : 0px;
+                            Row {
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Label { text: @tr("讓牠們自己開場景"); }
+                                    Hint { text: root.own-scenes ? @tr("牠們偶爾會自己去玩水池、曬太陽、上樹枝。點下面的場景可以個別關掉；從牠的選單或系統匣叫，還是會開始。") : @tr("牠們不會自己開場景。從牠的選單或系統匣叫，還是會開始。"); }
+                                }
+                                PawSwitch { checked <=> root.own-scenes; toggled(v) => { root.own-scenes-toggled(v); } }
+                            }
+                            if root.own-scenes: GridLayout {
+                                spacing: 8px;
+                                // The same order as `Scene::OWN`.
+                                for name[i] in [@tr("玩水池"), @tr("曬太陽"), @tr("上樹枝"), @tr("追蝴蝶"), @tr("啄種子"), @tr("啃骨頭"), @tr("狐火")]: SceneChip {
+                                    col: mod(i, 4);
+                                    row: floor(i / 4);
+                                    text: name;
+                                    on: root.scenes-on[i];
+                                    clicked => { root.scene-toggled(i); }
                                 }
                             }
                         }

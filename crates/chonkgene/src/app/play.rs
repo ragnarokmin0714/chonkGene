@@ -2567,7 +2567,8 @@ fn sniff_act(species: Species) -> Act {
 }
 
 /// Now and then, a pet with nothing on starts its own little scene
-/// (one at a time on the desktop); true if one began.
+/// (one at a time on the desktop), one of those settings let start on
+/// their own; true if one began.
 fn maybe_scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
     let now = ctx.world.now;
     if p.fun.next_scene == 0.0 {
@@ -2585,7 +2586,12 @@ fn maybe_scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
         return false;
     }
     p.fun.next_scene = now + SCENE_GAP * (1.0 + f64::from(ground.roll()));
-    let scenes = p.species.scenes();
+    let scenes: Vec<Scene> = (p.species.scenes().iter().copied())
+        .filter(|&s| ctx.own_scenes.contains(s))
+        .collect();
+    if scenes.is_empty() {
+        return false;
+    }
     let pick = scenes[(ground.roll() * scenes.len() as f32) as usize % scenes.len()];
     start_scene(ground, p, ctx, pick)
 }

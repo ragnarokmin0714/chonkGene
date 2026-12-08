@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use chonkgene_core::Personality;
 use chonkgene_core::i18n::{self, Lang};
 use chonkgene_core::mind::Affinity;
+use chonkgene_core::play::{Scene, Scenes};
 use chonkgene_core::species::{Form, Species};
 use chonkgene_rig::Gaze;
 use serde::{Deserialize, Serialize};
@@ -121,6 +122,13 @@ pub struct Settings {
     /// once and gone ahead with: it is not asked again (Roger's
     /// thirty-third pass).
     pub asked_twin: bool,
+    /// 「讓牠們自己開場景」 (Roger's fortieth pass, item 5): off, no pet
+    /// starts a scene on its own; asked for (its menu, the tray) one still
+    /// plays, and others still join it.
+    pub own_scenes: bool,
+    /// The scenes turned off one by one under it (`Scene::id`s), so one
+    /// added later starts on.
+    pub scenes_off: Vec<String>,
 }
 
 /// The intervals 「讓牠們隨機輪班」 offers, minutes (0: off). 15 minutes
@@ -145,6 +153,8 @@ impl Default for Settings {
             you: String::new(),
             taps: 2,
             asked_twin: false,
+            own_scenes: true,
+            scenes_off: Vec::new(),
         }
     }
 }
@@ -176,6 +186,30 @@ impl Settings {
     pub fn sanitise(&mut self) {
         self.you = clean_you(&self.you);
         self.taps = self.taps.clamp(1, 2);
+    }
+
+    /// The scenes pets may start on their own.
+    pub fn own_scenes(&self) -> Scenes {
+        if !self.own_scenes {
+            return Scenes::NONE;
+        }
+        Scene::OWN
+            .into_iter()
+            .filter(|&s| !self.scene_on(s))
+            .fold(Scenes::ALL, Scenes::without)
+    }
+
+    /// `scene` is not turned off on its own (under 「讓牠們自己開場景」).
+    pub fn scene_on(&self, scene: Scene) -> bool {
+        !self.scenes_off.iter().any(|id| id == scene.id())
+    }
+
+    /// Turns `scene` on or off for starting on its own.
+    pub fn set_own_scene(&mut self, scene: Scene, on: bool) {
+        self.scenes_off.retain(|id| id != scene.id());
+        if !on {
+            self.scenes_off.push(scene.id().to_string());
+        }
     }
 }
 
@@ -1417,6 +1451,34 @@ mod tests {
         };
         save(&path, &s).unwrap();
         assert_eq!(load::<Settings>(&path).unwrap(), Some(s));
+    }
+
+    /// 「讓牠們自己開場景」 (Roger's fortieth pass, item 5): all on to
+    /// begin with (a settings file from before it too), each turned off on
+    /// its own, all off under the switch, kept across a save.
+    #[test]
+    fn scenes_pets_start_on_their_own_can_be_turned_off() {
+        let old: Settings = ron::from_str("(volume: 40)").unwrap();
+        assert!(old.own_scenes);
+        assert_eq!(old.own_scenes(), Scenes::ALL);
+        let mut s = Settings::default();
+        s.set_own_scene(Scene::Pond, false);
+        s.set_own_scene(Scene::Pond, false);
+        assert_eq!(s.scenes_off, ["pond"]);
+        let scenes = s.own_scenes();
+        assert!(!scenes.contains(Scene::Pond));
+        assert!(scenes.contains(Scene::Sunbeam) && scenes.contains(Scene::Foxfire));
+        let dir = temp_dir("scenes");
+        let path = dir.join("settings.ron");
+        save(&path, &s).unwrap();
+        assert_eq!(load::<Settings>(&path).unwrap().as_ref(), Some(&s));
+        s.own_scenes = false;
+        assert!(Scene::OWN.iter().all(|&sc| !s.own_scenes().contains(sc)));
+        // Back on, the one turned off on its own stays off.
+        s.own_scenes = true;
+        assert!(!s.own_scenes().contains(Scene::Pond));
+        s.set_own_scene(Scene::Pond, true);
+        assert_eq!(s.own_scenes(), Scenes::ALL);
     }
 
     #[test]
