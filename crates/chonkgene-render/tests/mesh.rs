@@ -688,6 +688,8 @@ fn a_rabbit_hops_and_binkies() {
         let legs = ["leg_bl", "leg_br", "leg_fl", "leg_fr"].map(|n| sk.bone(n).unwrap());
         let (mut hind, mut front) = (0.0f32, 0.0f32);
         let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        // The lowest foot, frame by frame: how far it ever rises.
+        let (mut low, mut high) = (f32::MAX, f32::MIN);
         for f in 0..300 {
             let joints = walk.step(1.0 / 60.0, true, 1.0);
             if f < 120 {
@@ -695,25 +697,27 @@ fn a_rabbit_hops_and_binkies() {
             }
             let pose = sk.pose(&joints);
             let unturn = M3::rot_y(-walk.yaw().to_radians());
-            let z = legs.map(|b| {
-                unturn
-                    .apply(pose[b].apply(sk.pivots[b] + v3(0.0, -0.3, 0.0)))
-                    .z
-            });
+            let foot = legs.map(|b| unturn.apply(pose[b].apply(sk.pivots[b] + v3(0.0, -0.3, 0.0))));
+            let z = foot.map(|f| f.z);
+            let lowest = foot.iter().map(|f| f.y).fold(f32::MAX, f32::min);
+            low = low.min(lowest);
+            high = high.max(lowest);
             hind = hind.max((z[0] - z[1]).abs());
             front = front.max((z[2] - z[3]).abs());
             lo = lo.min(joints[0].rot.x);
             hi = hi.max(joints[0].rot.x);
         }
-        (hind, front, hi - lo)
+        (hind, front, hi - lo, high - low)
     };
-    let (hind, front, tip) = gait("rabbit");
+    let (hind, front, tip, air) = gait("rabbit");
     assert!(hind < 0.06, "rabbit: hind feet {hind:.2} apart");
     assert!(front < 0.12, "rabbit: front feet {front:.2} apart");
     assert!(tip > 15.0, "rabbit: tips only {tip:.1}°");
-    let (hind, _, tip) = gait("shiba");
+    assert!(air > 0.2, "rabbit: all four feet up only {air:.2}");
+    let (hind, _, tip, air) = gait("shiba");
     assert!(hind > 0.1, "shiba: hind feet only {hind:.2} apart");
     assert!(tip < 5.0, "shiba: tips {tip:.1}°");
+    assert!(air < 0.08, "shiba: all four feet up {air:.2}");
 
     let (model, sk) = mesh_model("rabbit").unwrap();
     let mut walk = Mover::new(&sk, 1.0, &model).unwrap();

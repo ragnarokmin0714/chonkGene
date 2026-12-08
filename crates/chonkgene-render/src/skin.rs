@@ -875,12 +875,24 @@ const GALLOP: [f32; 4] = [0.075, 0.575, 0.175, 0.675];
 const RUN_DUTY: f32 = 0.45;
 /// Running, the walk turns into a gallop between these paces.
 const RUN_PACES: (f32, f32) = (1.3, 2.0);
-/// The rabbit's hop, its gait at any pace (PLAN §8): the hind feet swing
-/// forward together, the front ones together half a step on (one a touch
-/// ahead of the other), in [`LEGS`]' order.
-const HOP: [f32; 4] = [0.0, 0.45, 0.03, 0.52];
-/// Hopping, each foot is down for half its step.
-const HOP_DUTY: f32 = 0.5;
+/// The rabbit's hop, its gait at any pace (PLAN §8), in [`LEGS`]' order:
+/// the hind feet push off together; the whole rabbit is in the air until
+/// the front paws come down, one a touch after the other; the hind feet
+/// swing forward under it and land as the front ones lift, to push off
+/// again (Roger's fortieth pass: 「兔子應該是用跳的吧」: until then its
+/// feet never left the floor).
+const HOP: [f32; 4] = [0.0, 0.65, 0.03, 0.7];
+/// Hopping, each foot is down for this much of its step: the hind feet's
+/// push, then the air until the front paws land (`HOP[1]`).
+const HOP_DUTY: f32 = 0.35;
+/// How high the rabbit leaves the floor in a hop at the usual pace, world
+/// units (its hips nearly half their height), and how it tilts in
+/// the air: nose up as it leaves, nose down to land (degrees).
+const HOP_LIFT: f32 = 0.42;
+const HOP_TILT: f32 = 5.0;
+/// Hopping, its steps come this much slower than a walk's: fewer, longer
+/// bounds.
+const HOP_CADENCE: f32 = 0.75;
 /// A binky (see `Act::Binky`): seconds in the air (from the animator's
 /// `BINKY_JUMP`: twice its speed over the fall's), the twist at its height
 /// (the head's turn, the rump's turn the other way and its roll, degrees)
@@ -892,9 +904,9 @@ const BINKY_TWIST: (f32, f32, f32) = (40.0, 45.0, 26.0);
 /// the other way (degrees), side to side from one hop to the next.
 const POPCORN_FLICK: (f32, f32, f32) = (30.0, 18.0, 22.0);
 const BINKY_KICK: (f32, f32) = (40.0, 40.0);
-/// Hopping at the usual pace, as the hind feet swing forward the body
-/// tips nose down this far (degrees) over the planted front paws, the rump
-/// coming up.
+/// Hopping at the usual pace, as the hind feet swing forward under it the
+/// body tips nose down this far (degrees) over the planted front paws, the
+/// rump coming up.
 const HOP_PITCH: f32 = 24.0;
 
 /// Where a leg is in its step, `run` (0 walking … 1 galloping) of the way
@@ -1920,7 +1932,8 @@ impl Walk {
         // Faster walking takes both quicker and longer steps.
         let (quicker, longer) = tempo_split(self.tempo);
         if s > 0.0 {
-            self.phase = (self.phase + dt * STEP_HZ * (0.4 + 0.6 * s) * quicker).fract();
+            let cadence = if self.hops { HOP_CADENCE } else { 1.0 };
+            self.phase = (self.phase + dt * STEP_HZ * (0.4 + 0.6 * s) * quicker * cadence).fract();
         }
         let going = walking || s > STILL_GOING;
         let lv = self.moods.step(&self.feel, dt);
@@ -2082,14 +2095,24 @@ impl Walk {
         } else {
             chonkgene_rig::math::smoothstep(RUN_PACES.0, RUN_PACES.1, self.tempo) * s
         };
-        // The rabbit hops at any pace, as soon as it is going.
+        // The rabbit hops at any pace, as soon as it is going, in its hop's
+        // timing all the way (eased in from a walk's, a planted paw was
+        // pushed along as the timing changed under it, starting or
+        // stopping); its hops grow with its pace (`hop`).
         let hop = if self.hops { s } else { 0.0 };
         let duty = if self.hops {
-            DUTY + (HOP_DUTY - DUTY) * hop
+            HOP_DUTY
         } else {
             DUTY + (RUN_DUTY - DUTY) * run
         };
-        let (gait, mix) = if self.hops { (HOP, hop) } else { (GALLOP, run) };
+        let (gait, mix) = if self.hops { (HOP, 1.0) } else { (GALLOP, run) };
+        // Hopping, a foot is down for less of a slower step: it sweeps back
+        // through less, or it would slide on the floor under the window.
+        let reach = if self.hops {
+            HOP_DUTY / (DUTY * HOP_CADENCE)
+        } else {
+            1.0
+        };
         for (&(leg, offset, _), at) in self.legs.iter().zip(gait) {
             let psi = leg_phase(ph, offset, at, mix);
             let (fwd, lift) = if psi < duty {
@@ -2100,7 +2123,11 @@ impl Walk {
                 (-1.0 + 2.0 * e, (PI * t).sin())
             };
             j[leg] = Joint {
-                rot: v3(-(self.swing * longer).min(MAX_SWING) * s * fwd, 0.0, 0.0),
+                rot: v3(
+                    -(self.swing * longer).min(MAX_SWING) * s * reach * fwd,
+                    0.0,
+                    0.0,
+                ),
                 shift: v3(0.0, LIFT * s * lift * (1.0 + 0.6 * run), 0.0),
                 swell: 0.0,
             };
@@ -2130,26 +2157,39 @@ impl Walk {
             swell: 0.0,
         };
         // Hopping, both sides go together, so nothing rolls or twists side
-        // to side; as the hind feet swing forward the body tips nose down
-        // over the planted front paws, the rump coming up (tipped about
-        // the paws, as sitting is); the head keeps level, taking back half.
+        // to side. The hind feet push off and the whole rabbit leaves the
+        // floor, nose up, coming down nose first onto its front paws; then,
+        // as the hind feet swing forward under it, it tips nose down over
+        // those paws, the rump coming up (tipped about the paws, as sitting
+        // is). The head keeps level, taking back half.
         let mut hop_pitch = 0.0;
         if hop > 0.0 {
             for bone in [b.body, b.hips] {
                 j[bone].rot = j[bone].rot * (1.0 - hop);
             }
-            let psi = leg_phase(ph, LEGS[0].1, HOP[0], hop);
-            let arc = if psi >= duty {
-                (PI * (psi - duty) / (1.0 - duty)).sin()
+            let psi = [0, 1, 2, 3].map(|k| leg_phase(ph, LEGS[k].1, HOP[k], 1.0));
+            let front = psi[1];
+            // In the air only while no foot is down (starting or stopping,
+            // a front paw may still be): from the last foot up to the
+            // first one down again.
+            let (gone, left) = psi.iter().fold((f32::MAX, f32::MAX), |(g, l), &p| {
+                (g.min(p - duty), l.min(1.0 - p))
+            });
+            let up_at = (gone >= 0.0).then(|| gone / (gone + left).max(1e-4));
+            let up = up_at.map_or(0.0, |a| (PI * a).sin());
+            let tilt = up_at.map_or(0.0, |a| -HOP_TILT * (TAU * a).sin());
+            let rump = if front < duty {
+                (PI * front / duty).sin()
             } else {
                 0.0
             };
-            let pitch = HOP_PITCH * hop * arc;
+            let pitch = hop * (HOP_PITCH * rump + tilt);
             hop_pitch = pitch;
             j[0].rot.x += pitch;
             let d = FRONT_PAWS - ROOT_PIVOT;
             let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
             j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+            j[0].shift.y += HOP_LIFT * hop * up;
         }
         // The head stays steadier than the body (a little nod, a beat
         // late) and turns toward you, more so at rest.
