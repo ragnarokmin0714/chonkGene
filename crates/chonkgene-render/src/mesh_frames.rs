@@ -159,6 +159,10 @@ fn envelope(t: f32, secs: f32) -> f32 {
     smoothstep(0.0, ease, t) * (1.0 - smoothstep(secs - ease, secs, t))
 }
 
+/// On a mesh baked on its model's own cell, every how many vertices one
+/// is looked at for the lowest of its skin (see `MeshRenderer::skin_step`).
+const SKIN_STEP: usize = 5;
+
 /// Pixel size of `model`'s picture at `scale` (1.0 = 100%).
 pub fn pixel_size(model: &Model, scale: f32) -> (u32, u32) {
     let (w, h) = model.canvas.unwrap_or(UNITS);
@@ -185,6 +189,12 @@ pub struct MeshRenderer {
     /// The grid cell it is baked on, for its size on screen
     /// ([`crate::mesh::cell_for`]).
     cell: f32,
+    /// Every how many of its vertices one is looked at, finding the
+    /// lowest of its skin (lifting it in a hug, framing it): as dense over
+    /// it as one in [`SKIN_STEP`] on its model's own cell, however coarse
+    /// it is baked. Kept at one in five on a coarser mesh, a hug missed
+    /// the lowest of a cradled sand cat and cut it off.
+    skin_step: usize,
     chonk: f32,
     coat: usize,
     /// None until the first bake has landed.
@@ -302,6 +312,9 @@ impl MeshRenderer {
         let (w, h) = pixel_size(&model, scale);
         let bones = sk.pose(&[]);
         let cell = crate::mesh::cell_for(&model, scale);
+        let skin_step = ((SKIN_STEP as f32) * (model.bake_cell / cell).powi(2))
+            .round()
+            .max(1.0) as usize;
         let baking = Some(spawn_bake(&model, &sk, coat, chonk, cell));
         Some(Self {
             gpu,
@@ -310,6 +323,7 @@ impl MeshRenderer {
             sk,
             scale,
             cell,
+            skin_step,
             chonk,
             coat,
             live: None,
@@ -1389,7 +1403,7 @@ impl MeshRenderer {
             // its length carries it off to one side).
             let (mut low, mut left, mut right) = (f32::MAX, f32::MAX, f32::MIN);
             let mut skin = Vec::new();
-            for v in live.mesh.vertices.iter().step_by(5) {
+            for v in live.mesh.vertices.iter().step_by(self.skin_step) {
                 let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
                 let mut p = V3::ZERO;
                 for (b, w) in v.bones.iter().zip(v.weights) {
@@ -1450,7 +1464,7 @@ impl MeshRenderer {
             let bottom =
                 live.canvas.size().1 as f32 - (crate::raymarch::FLOOR_PX - LIFT_UNDER) * self.scale;
             let (mut under, mut low) = (0.0f32, f32::MAX);
-            for v in live.mesh.vertices.iter().step_by(5) {
+            for v in live.mesh.vertices.iter().step_by(self.skin_step) {
                 // (A tail's skin has mouth.w under -0.5, see mesh.rs.)
                 if v.mouth[3] < -0.5 {
                     continue;
@@ -1499,7 +1513,7 @@ impl MeshRenderer {
             let edge = HUG_EDGE * self.scale;
             let bottom = live.canvas.size().1 as f32 - edge;
             let (mut low, mut high) = (f32::MIN, f32::MAX);
-            for i in (0..live.mesh.vertices.len()).step_by(5) {
+            for i in (0..live.mesh.vertices.len()).step_by(self.skin_step) {
                 if let Some(p) = self.posed(i) {
                     let y = live.canvas.project(p).1;
                     (low, high) = (low.max(y), high.min(y));

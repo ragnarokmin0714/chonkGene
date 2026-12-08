@@ -11,8 +11,10 @@
 (
     species: "redpanda",
     // Its long tail, held out behind, needs more room than the usual
-    // picture (4.5 x 3.3).
-    canvas: Some((5.0, 3.6)),
+    // picture (4.5 x 3.3); and up on its hind legs (威嚇站立) its ears
+    // came within 3 px of the top once baked as coarse as its picture
+    // needs (2026-12-08), so a little more headroom.
+    canvas: Some((5.0, 3.7)),
     slots: ["fur", "light", "dark", "ring", "tip", "tear", "ear", "eye", "ink", "nose", "blush"],
     coats: [
         // 楓紅, the sheet's.
