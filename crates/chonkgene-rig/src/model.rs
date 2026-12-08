@@ -259,6 +259,7 @@ struct GaitFile {
     neck: f32,
     tuck: f32,
     sit_fan: f32,
+    sit_gather: f32,
 }
 
 impl Default for GaitFile {
@@ -273,6 +274,7 @@ impl Default for GaitFile {
             neck: 1.0,
             tuck: 0.0,
             sit_fan: 95.0,
+            sit_gather: 0.0,
         }
     }
 }
@@ -618,9 +620,17 @@ pub struct Gait {
     pub tuck: f32,
     /// Sitting, several tails open behind the pet like a fan, up to this
     /// far either side of straight up, degrees, so all of them show (95,
-    /// short tails); 0 keeps each where it rests, long plumes rising
-    /// behind as a bouquet (the fox's one-to-one form).
+    /// short tails); 0 keeps each where it rests, drawn in by
+    /// `sit_gather` (the fox's one-to-one form: long plumes fanned out
+    /// spread low to the sides, and turned out from a bouquet the skin
+    /// between them stretched).
     pub sit_fan: f32,
+    /// With `sit_fan` 0, how far tails that rest fanned out to the sides
+    /// draw in sitting (0 … 1): that share of the way each leans out to
+    /// the side is turned back and a little up, so a fan opened wide
+    /// standing (the fox's one-to-one form, as in Roger's 三視圖) rises
+    /// behind her as a bouquet sitting (as in his 平常).
+    pub sit_gather: f32,
 }
 
 /// A soft spot (a belly, a bottom, a chin) that wobbles on a spring bone
@@ -1354,6 +1364,7 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
             neck: file.gait.neck.clamp(0.0, 1.0),
             tuck: file.gait.tuck.clamp(0.0, 1.0),
             sit_fan: file.gait.sit_fan.clamp(0.0, 120.0),
+            sit_gather: file.gait.sit_gather.clamp(0.0, 1.0),
         },
         parts,
         face,

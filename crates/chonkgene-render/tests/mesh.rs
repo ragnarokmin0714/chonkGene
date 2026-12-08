@@ -609,15 +609,16 @@ fn a_sitting_fox_fans_all_nine_tails_out_where_they_show() {
     assert!(left >= 4 && right >= 4, "{left} tails left, {right} right");
 }
 
-/// Each tail's root, which way it points in the pet's own frame (the turn
-/// toward you taken back out), for `joints`.
+/// Each tail, which way it points in the pet's own frame (the turn
+/// toward you taken back out), for `joints`: from its root to its last
+/// joint, the way the plume goes.
 fn tail_dirs(sk: &Skeleton, joints: &[skin::Joint], yaw: f32) -> Vec<V3> {
     let pose = sk.pose(joints);
     let unturn = M3::rot_y(-yaw.to_radians());
     sk.tails()
         .iter()
         .map(|c| {
-            let (a, b) = (c[0], c[1]);
+            let (a, b) = (c[0], c[c.len() - 1]);
             unturn
                 .apply(pose[b].apply(sk.pivots[b]) - pose[a].apply(sk.pivots[a]))
                 .normalize()
@@ -625,17 +626,19 @@ fn tail_dirs(sk: &Skeleton, joints: &[skin::Joint], yaw: f32) -> Vec<V3> {
         .collect()
 }
 
-/// Roger's pictures of her (平常, 施法狀態), 2026-12-06: sitting, the
-/// one-to-one fox's great plumes rise behind her as a bouquet; fanned out
-/// as the chubby one's, they lay out low to the sides. Each keeps where it
-/// points standing (`Gait::sit_fan` 0); dancing, they still open in the
-/// wide fan.
+/// Roger's pictures of her: standing, the one-to-one fox's great plumes
+/// fan out wide to the sides, as in his 三視圖 (2026-12-08: 「要」);
+/// sitting they draw in, rising behind her as a bouquet, as in 平常 (left
+/// fanned, they lay out low to the sides like wings; turned out from a
+/// bouquet instead, the skin between them stretched). Dancing, they open
+/// in the wide fan.
 #[test]
-fn a_sitting_one_to_one_fox_keeps_her_plumes_rising_behind() {
+fn the_one_to_one_fox_fans_her_plumes_standing_and_gathers_them_sitting() {
     use chonkgene_core::anim::Act;
     use chonkgene_render::skin::Gesture;
     let (model, sk) = mesh_model("fox-sheet").unwrap();
     assert_eq!(model.gait.sit_fan, 0.0);
+    assert!(model.gait.sit_gather > 0.0);
     // Where each points on average over two seconds, once settled: the
     // tails sway all the while.
     let settle = |w: &mut Mover| {
@@ -650,16 +653,27 @@ fn a_sitting_one_to_one_fox_keeps_her_plumes_rising_behind() {
         }
         sum.into_iter().map(V3::normalize).collect::<Vec<_>>()
     };
+    // How many point further out to the side than up.
+    let wide = |dirs: &[V3]| dirs.iter().filter(|d| d.x.abs() > d.y.max(0.0)).count();
+    let out = |dirs: &[V3]| dirs.iter().map(|d| d.x.abs()).sum::<f32>() / dirs.len() as f32;
     let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
     let stand = settle(&mut walk);
+    assert!(
+        wide(&stand) >= 6,
+        "standing, {} out wide: {stand:?}",
+        wide(&stand)
+    );
+    // Sitting, each nearer the middle than it stood, all rising (none
+    // lying out low), the fan narrowed by a third or so.
     walk.sit(true);
     let sat = settle(&mut walk);
     for (k, (a, b)) in stand.iter().zip(&sat).enumerate() {
-        let off = a.dot(*b).clamp(-1.0, 1.0).acos().to_degrees();
-        assert!(off < 8.0, "tail {k}: {off:.1}° from where it stood");
+        assert!(
+            b.x.abs() < a.x.abs().max(0.05) && b.x.abs() < 0.75 && b.y > -0.05,
+            "tail {k}: {a:?} standing, {b:?} sitting"
+        );
     }
-    // The middle one rises as standing; none lies down out to the side.
-    assert!(sat.iter().all(|d| d.y > -0.1), "{sat:?}");
+    assert!(out(&sat) < 0.75 * out(&stand), "{sat:?} against {stand:?}");
     // Dancing (肉肉舞), the peacock's fan as before.
     walk.sit(false);
     settle(&mut walk);
@@ -669,15 +683,20 @@ fn a_sitting_one_to_one_fox_keeps_her_plumes_rising_behind() {
         t: 0.5,
     }));
     let danced = settle(&mut walk);
-    let wide = danced.iter().filter(|d| d.x.abs() > 0.8).count();
-    assert!(wide >= 4, "dancing, {wide} tails out wide: {danced:?}");
+    let peacock = danced.iter().filter(|d| d.x.abs() > 0.8).count();
+    assert!(
+        peacock >= 4,
+        "dancing, {peacock} tails out wide: {danced:?}"
+    );
 }
 
 /// The rabbit's step 2 (PLAN §8): it hops, its hind feet swinging forward
 /// together and its front ones together, the body tipping nose down over
 /// its front paws as the hind feet come up (the Shiba walks, one foot at a
-/// time, level); pleased, it binkies: in the air its head turns one way
-/// and its rump the other, the hind feet kicked out.
+/// time, level), and in each hop all four feet leave the floor together
+/// (Roger's fortieth pass: 「兔子應該是用跳的吧」; they never had); pleased,
+/// it binkies: in the air its head turns one way and its rump the other,
+/// the hind feet kicked out.
 #[test]
 fn a_rabbit_hops_and_binkies() {
     use chonkgene_core::anim::Act;

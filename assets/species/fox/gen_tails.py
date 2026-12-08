@@ -4,10 +4,11 @@
 # the small of her back, the fan a little narrower so the outer ones stay
 # off the floor); for her one-to-one form, `python3 gen_tails.py sheet |
 # python3 ../splice.py sheet.ron` (Roger's pictures 平常 and 施法狀態: the
-# plumes much longer and fuller, rising behind her like a bouquet of
-# flames, the outer ones sweeping back; white but for a tint over the
-# outer third, as in 平常: casting, the shader burns them gold and red, as
-# in 施法狀態, mesh.wgsl `flame_tails`).
+# plumes much longer and fuller; standing, fanned out wide to the sides as
+# in his 三視圖, the outer ones level, bending up only at the tips, so
+# sitting they draw in to a bouquet, `Gait::sit_gather`; white but for a
+# tint over the outer third, as in 平常: casting, the shader burns them
+# gold and red, as in 施法狀態, mesh.wgsl `flame_tails`).
 #
 # Nine fat plumes opening behind her like the petals of a lotus, as in
 # Roger's picture of her parts (PLAN §8, twenty-second pass, item 3,
@@ -49,7 +50,7 @@ import sys
 PRESETS = {
     "quad": dict(base=(0.0, 0.1, -0.88), length=1.9, wide=1.0, spread=112.0),
     "human": dict(base=(0.0, -0.3, -0.3), length=1.55, wide=0.8, spread=96.0),
-    "sheet": dict(base=(0.0, 0.34, -0.64), length=2.35, wide=1.22, spread=100.0, tinted=True, lean=0.62, fan=0.8, trail=0.75),
+    "sheet": dict(base=(0.0, 0.34, -0.64), length=2.35, wide=1.22, spread=120.0, tinted=True, lean=0.9, fan=2.1, trail=0.3, curl=0.15),
 }
 BONES = 5
 PER = 3  # cones to a bone
@@ -66,18 +67,19 @@ def radius(s, wide=1.0):
     return wide * (0.03 + 0.4 * max(0.0, math.cos(0.5 * math.pi * (s - 0.42) / 0.58)) ** 1.25)
 
 
-def bend(s):
+def bend(s, curl=1.0):
     """How the centre line turns toward upright (+) or away (-), and up,
     per unit length, a fraction `s` of the way out: the S, out and down
-    from the root, back up through the middle, the tip flicking up."""
+    from the root, back up through the middle (times `curl`), the tip
+    flicking up."""
     if s < 0.3:
         return -0.8, 0.1
     if s < 0.72:
-        return 0.6, 0.0
+        return 0.6 * curl, 0.0
     return 2.2, 0.3
 
 
-def line(i, base, length, spread, steps=CONES, lean=1.0, fan=1.15, trail=0.0):
+def line(i, base, length, spread, steps=CONES, lean=1.0, fan=1.15, trail=0.0, curl=1.0):
     """Tail `i`'s centre line (0 out to her right … 8 her left) in `steps`
     equal steps, root to point: (start, direction, step length, s at the
     start, s at the end) for each step. `lean` > 1 sets the plumes off
@@ -100,14 +102,14 @@ def line(i, base, length, spread, steps=CONES, lean=1.0, fan=1.15, trail=0.0):
         s0, s1 = k / steps, (k + 1) / steps
         # Turn half before and half after the step (midpoint rule), so the
         # cones meet at the same angle on both sides of each joint.
-        o, up = bend((s0 + s1) / 2)
+        o, up = bend((s0 + s1) / 2, curl)
         d = norm(add(add(d, out, o * step * 0.5), [0, 1, 0], up * step * 0.5))
         yield p, d, step, s0, s1
         p = add(p, [x * step for x in d])
         d = norm(add(add(d, out, o * step * 0.5), [0, 1, 0], up * step * 0.5))
 
 
-def ron(base, length, wide, spread, tinted=False, lean=1.0, fan=1.15, trail=0.0):
+def ron(base, length, wide, spread, tinted=False, lean=1.0, fan=1.15, trail=0.0, curl=1.0):
     """The nine plumes as round cones for a model file, and their lowest
     point; `tinted`: white but for the outer third, the middle colour
     there and the tip colour over the last part (the one-to-one form)."""
@@ -116,7 +118,7 @@ def ron(base, length, wide, spread, tinted=False, lean=1.0, fan=1.15, trail=0.0)
     reach = [0.0, 0.0, 0.0]
     for i in range(9):
         names = [f"tail{i + 1}{s}" for s in SEG]
-        for k, (p, d, step, s0, s1) in enumerate(line(i, base, length, spread, lean=lean, fan=fan, trail=trail)):
+        for k, (p, d, step, s0, s1) in enumerate(line(i, base, length, spread, lean=lean, fan=fan, trail=trail, curl=curl)):
             bone = names[k // PER]
             if k % PER == 0:
                 pivots.append(f'        "{bone}": {f(p)},')

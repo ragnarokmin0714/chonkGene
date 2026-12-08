@@ -989,6 +989,10 @@ const SIT_FAN_BACK: f32 = 0.35;
 /// The fan leaves a gap this wide either side of straight up, where the
 /// head and ears would hide a tail.
 const SIT_FAN_GAP: f32 = 24.0;
+/// Gathered sitting (`Gait::sit_gather`): each unit of lean out to the
+/// side a tail gives up goes this far back and this far up, so the fan
+/// rises behind as a bouquet rather than folding flat behind the body.
+const SIT_GATHER: (f32, f32) = (0.5, 1.2);
 /// Asleep, several tails fold forward over the pet's back like a blanket:
 /// the whole bunch tips forward this far (degrees) at the root, spreading
 /// a little side to side, and each segment past the root droops on this
@@ -1221,6 +1225,9 @@ pub(crate) struct Tail {
     /// it rests to its place sitting: in the fan, or kept where it rests
     /// (see [`Walk::set_sit_fan`]).
     pub(crate) sit_turn: V3,
+    /// Sitting, its second bone's turn drawing it in from a wide fan
+    /// (see [`gather`]); none for most.
+    sit_bend: V3,
     /// The turn to its place in the wide fan (see [`SIT_FAN`]): the fox's
     /// tails dancing (肉肉舞), like a peacock's.
     dance_turn: V3,
@@ -1328,6 +1335,7 @@ impl Tail {
                     fling: Spring::default(),
                     offset: i as f32 * 0.37,
                     sit_turn,
+                    sit_bend: V3::ZERO,
                     dance_turn: sit_turn,
                     lie_turn,
                     lie_curl,
@@ -1734,13 +1742,21 @@ impl Walk {
     /// How its tails open sitting, the model's own (`Gait::sit_fan`): a fan
     /// `spread` degrees either side of straight up (see [`SIT_FAN`]), or,
     /// for 0, each kept where it rests, only rising against the body
-    /// tipping back (long plumes rising behind as a bouquet: the fox's
-    /// one-to-one form; fanned, they spread out low to the sides and the
-    /// skin between them stretches).
-    pub fn set_sit_fan(&mut self, sk: &Skeleton, spread: f32) {
-        let turns = fan(sk, &sk.tails(), spread);
-        for (tail, turn) in self.tails.iter_mut().zip(turns) {
+    /// tipping back (fanned, long plumes spread out low to the sides and
+    /// the skin between them stretches), and drawn in by `gather`
+    /// (`Gait::sit_gather`): the fox's one-to-one form, fanned wide
+    /// standing, a bouquet rising behind her sitting.
+    pub fn set_sit_fan(&mut self, sk: &Skeleton, spread: f32, gather: f32) {
+        let chains = sk.tails();
+        let turns = fan(sk, &chains, spread);
+        let gather = if spread > 0.0 {
+            vec![V3::ZERO; chains.len()]
+        } else {
+            self::gather(sk, &chains, gather)
+        };
+        for ((tail, turn), bend) in self.tails.iter_mut().zip(turns).zip(gather) {
             tail.sit_turn = turn;
+            tail.sit_bend = bend;
         }
     }
 
@@ -2334,8 +2350,12 @@ impl Walk {
                     TailStyle::Curl => {}
                 }
             }
-            let turn = tail.dance_turn * peacock + tail.sit_turn * (fan.max(peacock) - peacock);
+            let sat = fan.max(peacock) - peacock;
+            let turn = tail.dance_turn * peacock + tail.sit_turn * sat;
             j[base].rot = j[base].rot + turn + tail.lie_turn * fold;
+            if let Some(&next) = tail.bones.get(1) {
+                j[next].rot = j[next].rot + tail.sit_bend * sat;
+            }
             for &bone in &tail.bones[1..] {
                 j[bone].rot = j[bone].rot + tail.lie_curl * fold;
             }
@@ -4050,6 +4070,31 @@ fn fan(sk: &Skeleton, chains: &[Vec<usize>], spread: f32) -> Vec<V3> {
         turns[t] = aim(dirs[t], want);
     }
     turns
+}
+
+/// Several tails fanned wide drawn in sitting (`Gait::sit_gather`): for
+/// each, the turn of its second bone (degrees, as [`M3::euler`]) that
+/// takes the rest of it from out to the side back and up by `gather` (see
+/// [`SIT_GATHER`]). The root stays as it rests (kept in place against the
+/// body tipping back, [`fan`] with no spread): their roots share the skin
+/// of her rump, and turned each its own way they stretched it.
+fn gather(sk: &Skeleton, chains: &[Vec<usize>], gather: f32) -> Vec<V3> {
+    chains
+        .iter()
+        .map(|c| match c[..] {
+            [_, b, n, ..] if chains.len() > 1 && gather > 0.0 => {
+                let d = (sk.pivots[n] - sk.pivots[b]).normalize();
+                let moved = gather * d.x.abs();
+                let want = v3(
+                    d.x * (1.0 - gather),
+                    d.y + SIT_GATHER.1 * moved,
+                    d.z - SIT_GATHER.0 * moved,
+                );
+                aim(d, want)
+            }
+            _ => V3::ZERO,
+        })
+        .collect()
 }
 
 fn cross(a: V3, b: V3) -> V3 {
