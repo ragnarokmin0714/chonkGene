@@ -455,7 +455,8 @@ impl Species {
     /// Its eyes' 眼神 unless set otherwise, by the name saves use
     /// (`chonkgene_rig::Gaze::name`; PLAN §8, Roger's thirty-second pass):
     /// the chick 無辜 beside the duckling's 厭世 (the pair told apart at a
-    /// glance), the cats 無辜, the fox's beast form 奸詐, the Shiba 呆萌,
+    /// glance), the cats 無辜, the fox 無辜 (Roger's fortieth pass: his 平
+    /// 常 picture's big round glossy eyes; she was 奸詐), the Shiba 呆萌,
     /// the Fold 睏睏, the owl's stare 厭世.
     pub fn gaze(self) -> &'static str {
         match self {
@@ -468,9 +469,9 @@ impl Species {
             | Species::GuineaPig
             | Species::BlackBear
             | Species::Rabbit
-            | Species::SeaOtter => "innocent",
+            | Species::SeaOtter
+            | Species::Fox => "innocent",
             Species::Duck | Species::Owl => "jaded",
-            Species::Fox => "sly",
             Species::Shiba => "dopey",
             Species::Fold | Species::Capybara | Species::Panda | Species::Koala => "sleepy",
         }

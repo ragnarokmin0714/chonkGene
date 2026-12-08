@@ -407,21 +407,17 @@ struct FaceFile {
     /// (a fox spirit's red liner).
     #[serde(default)]
     liner: Option<String>,
-    /// A colour slot for a flame painted on the forehead (a fox spirit's
-    /// mark).
+    /// A colour slot for the seal painted on the face (the fox's 咒印).
     #[serde(default)]
     forehead: Option<String>,
+    /// Where the seal lands on this face (see [`Face::seal_frame`]).
+    #[serde(default)]
+    seal_frame: Option<(f32, f32, f32)>,
     /// Big chibi eyes: a heavy upper lash line flicking up at the outer
     /// corner, the white showing, a gradient iris with a dark rim, a big
     /// pupil, two highlights (the fox's human form).
     #[serde(default)]
     chibi: bool,
-    /// The marks are her seal (咒印): three leaves between the eyes and
-    /// three fine strokes on each cheek, in the `forehead` colour, laid out
-    /// for her human form's round face (growing into a lotus crest as she
-    /// casts).
-    #[serde(default)]
-    seal: bool,
     /// How far off the `on` part's surface its paint still lands (world
     /// units; 0.05 if not given): her human form's cheeks and chin are
     /// parts of their own, standing out further than that.
@@ -517,6 +513,11 @@ pub struct Coat {
 /// pale blue the fox-fire always was.
 pub const MAGIC: [u8; 4] = [0xA8, 0xD4, 0xFF, 255];
 
+/// The eyes the fox's seal is laid out on where a face has its own
+/// [`Face::seal_frame`] (the same in paint.wgsl `SEAL_EYE`): her human
+/// form's (`human.ron`), their middle x, y and radii.
+pub const SEAL_EYE: (f32, f32, f32, f32) = (0.34, -0.09, 0.205, 0.25);
+
 impl Coat {
     /// The two colours that stand for this coat in menus and settings.
     pub fn swatch(&self) -> ([u8; 4], [u8; 4]) {
@@ -575,13 +576,18 @@ pub struct Face {
     pub whiskers: bool,
     /// Eyeliner colour slot.
     pub liner: Option<usize>,
-    /// The fox's marks' colour slot: the leaves on the forehead and the
-    /// strokes on the cheeks (face.rs `fox_marks`).
+    /// The fox's seal's colour slot (咒印, face.rs `seal_marks`), placed
+    /// from her eyes, the same in both her forms (Roger's fortieth pass:
+    /// 「人型與獸型的咒印要一致，以人型咒印為主」).
     pub forehead: Option<usize>,
+    /// The seal is laid out on her human form's face (its eyes at
+    /// [`SEAL_EYE`]); on another face (her beast form's) it lands with x
+    /// times `.0`, y times `.1` and then raised by `.2`, its crest on the
+    /// forehead and its strokes on the cheeks. None: laid out on this
+    /// face's own eyes (her human forms).
+    pub seal_frame: Option<(f32, f32, f32)>,
     /// Big chibi eyes (face.rs `chibi_eye`).
     pub chibi: bool,
-    /// The marks at rest are the seal (face.rs `seal_marks`).
-    pub seal: bool,
     /// How far off the face part's surface its paint still lands.
     pub paint: f32,
 }
@@ -1227,8 +1233,8 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
         whiskers: f.whiskers,
         liner: f.liner.as_deref().map(slot).transpose()?,
         forehead: f.forehead.as_deref().map(slot).transpose()?,
+        seal_frame: f.seal_frame.filter(|&(x, y, _)| x > 0.0 && y > 0.0),
         chibi: f.chibi,
-        seal: f.seal,
         paint: f.paint,
     };
 

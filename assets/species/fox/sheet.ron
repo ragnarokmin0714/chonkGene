@@ -9,8 +9,8 @@
 // **tall pointed ears**, 0.6 of the head tall, set high on the sides and
 // leaning out a little, coral red inside to the tip, white outside; big
 // round eyes 0.25 across, set a third of the head apart, dark lashes with
-// a flick; the three leaves on her forehead and the two strokes along
-// each cheek (painted, face.rs `fox_marks`), soft round brow dots; a short
+// a flick; her seal painted on (face.rs `seal_marks`, as her human
+// form's), soft round brow dots; a short
 // muzzle, a small black nose, a cat's smile; the twisted cord round her
 // neck and the bell; **nine great plumes** rising behind her like a
 // bouquet of flames, each fuller than her head and longer than her body,
@@ -198,8 +198,7 @@
             blend: 0.2, color: "fur", zone: "head",
             marks: [
                 (at: (0, -0.38, 0.34), radii: (0.8, 0.44, 0.54), color: "light", soft: 0.2),
-                // Her marks (leaves on the forehead, strokes along the
-                // cheeks) are painted: face.rs `fox_marks`.
+                // Her seal is painted: face.rs `seal_marks`.
             ]),
         // Thick fluff flaring out from the cheeks, two a side, soft at the
         // root, the lower one the fuller (the pictures' cheeks widen to
@@ -657,8 +656,12 @@
         eye: (at: (0.37, 0.04), r: (0.165, 0.18), iris: Some(("iris", 0.62))),
         liner: Some("ink"),
         forehead: Some("mark"),
+        // Her seal is her human form's (Roger's fortieth pass: 「人型與獸
+        // 型的咒印要一致，以人型咒印為主」), carried from her face onto this
+        // one: its crest up the forehead, its strokes along the cheeks.
+        seal_frame: Some((1.45, 1.1, 0.3)),
         // 麻呂眉: two soft round dots above the eyes (Roger's picture
-        // 施法狀態); casting, leaves are drawn over them (paint.wgsl).
+        // 施法狀態).
         brows: Some((at: (0.25, 0.34), r: (0.07, 0.045), color: "brow")),
         blush: (at: (0.52, -0.18), r: (0.13, 0.08), color: "blush"),
     ),

@@ -1039,13 +1039,13 @@ pub(crate) fn uniforms(
             frame.lean.to_radians(),
             frame.lift / crate::raymarch::PPU,
         ],
-        [
-            if face.chibi { 1.0 } else { 0.0 },
-            if face.seal { 1.0 } else { 0.0 },
-            0.0,
-            0.0,
-        ],
-        [f32::from(scene.gaze().index()), 0.0, 0.0, 0.0],
+        [if face.chibi { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+        {
+            // Where the seal lands (paint.wgsl `seal_at`; x 0: on the
+            // face's own eyes).
+            let (sx, sy, lift) = face.seal_frame.unwrap_or((0.0, 1.0, 0.0));
+            [f32::from(scene.gaze().index()), sx, sy, lift]
+        },
     ];
     // Each slot's colour with its opacity (a clear one's marks are not
     // drawn, pet.wgsl), the rest of the 16 empty.

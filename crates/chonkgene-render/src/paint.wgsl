@@ -29,9 +29,6 @@ fn tapered(uv: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r1: f32, r2: f32) -> f32 {
     return length(pa - ba * h) - (r1 + (r2 - r1) * h);
 }
 
-// Where the fox's forehead mark stands, and her crest when casting.
-const CREST_AT: vec2<f32> = vec2<f32>(0.0, 0.45);
-
 // A leaf from `a` to `b`, `w` wide at its middle, pointed at both ends, as
 // face.rs `leaf`.
 fn leaf(uv: vec2<f32>, a: vec2<f32>, b: vec2<f32>, w: f32) -> f32 {
@@ -45,31 +42,18 @@ fn leaf(uv: vec2<f32>, a: vec2<f32>, b: vec2<f32>, w: f32) -> f32 {
     return length(pa - ba * h) - r;
 }
 
-// The fox's marks at rest, as face.rs `fox_marks`: three leaves fanned up
-// on the forehead, two long strokes back along each cheek. x: coverage
-// (of the marks grown by `grow`, for an edge round them; so the others);
-// y: how far out toward the ears (the strokes pale toward their ends).
-fn fox_marks(uv: vec2<f32>, aa: f32, grow: f32) -> vec2<f32> {
-    var d = leaf(uv, vec2<f32>(0.0, 0.45), vec2<f32>(0.0, 0.71), 0.05);
-    for (var k = 0; k < 2; k++) {
-        let side = select(-1.0, 1.0, k == 1);
-        d = min(d, leaf(uv, vec2<f32>(0.03 * side, 0.44), vec2<f32>(0.15 * side, 0.62), 0.038));
-        d = min(d, tapered(uv, vec2<f32>(0.5 * side, -0.2), vec2<f32>(0.88 * side, -0.1), 0.04, 0.005));
-        d = min(d, tapered(uv, vec2<f32>(0.52 * side, -0.31), vec2<f32>(0.86 * side, -0.25), 0.034, 0.005));
-    }
-    return vec2<f32>(ink(d - grow, aa), ss(0.55, 0.86, abs(uv.x)));
-}
-
-// The seal in the fox's human form, as face.rs `seal_marks` at rest,
+// The fox's seal (咒印), in both her forms (Roger's fortieth pass: 「人型與
+// 獸型的咒印要一致，以人型咒印為主」), as face.rs `seal_marks` at rest,
 // placed from the eyes (`eye`: their middle x, y and radii): three leaves
 // between the upper halves of her eyes, three fine strokes fanned on each
 // cheek. Casting (`g`, 0 … 1; Roger's 拆解圖2 faces), it grows from that
 // into the lotus crest: the middle leaf a tall flame drop with a hollow in
 // it, a wing curling up out of its foot either side; the cheek strokes
 // longer and bolder; a flick of eyeliner at each eye's outer corner, all
-// in the mark's colour (no rings round the eyes: the beast's seal has
-// them, hers does not). x: coverage; y: a soft halo round them.
-fn seal_marks(uv: vec2<f32>, aa: f32, eye: vec4<f32>, g: f32, grow: f32) -> vec2<f32> {
+// in the mark's colour (no rings round the eyes: 「這樣很像被揍過」; her
+// eyes glow instead, `spell_glow`). x: coverage; y: a soft halo round
+// them.
+fn seal_marks(uv: vec2<f32>, aa: f32, eye: vec4<f32>, g: f32, grow: f32, flick: f32) -> vec2<f32> {
     let ex = eye.x;
     let ey = eye.y;
     let rx = eye.z;
@@ -117,10 +101,30 @@ fn seal_marks(uv: vec2<f32>, aa: f32, eye: vec4<f32>, g: f32, grow: f32) -> vec2
         }
         let f0 = vec2<f32>((ex + 0.9 * rx) * side, ey + 0.35 * ry);
         let f1 = vec2<f32>((ex + (0.9 + 0.5 * ss(0.3, 1.0, g)) * rx) * side, ey + 0.75 * ry);
-        d = min(d, tapered(uv, f0, f1, 0.016 * ss(0.2, 0.5, g), 0.002));
+        if flick > 0.0 {
+            d = min(d, tapered(uv, f0, f1, 0.016 * ss(0.2, 0.5, g), 0.002));
+        }
     }
     let main = max(ink(d - grow, aa), 0.75 * ink(pale - grow, aa));
     return vec2<f32>(main, ink(min(d, pale) - 0.04, aa * 6.0));
+}
+
+// The eyes her seal is laid out on where a face has a frame of its own,
+// as model.rs `SEAL_EYE` (her human form's).
+const SEAL_EYE: vec4<f32> = vec4<f32>(0.34, -0.09, 0.205, 0.25);
+
+// Her seal on this face (`seal_marks`): on its own eyes (her human forms),
+// or, where the face has a frame (u.gaze.yzw: x and y scales, a lift; her
+// beast form's), laid out on `SEAL_EYE` and carried there: its crest on
+// the forehead, its strokes on the cheeks, without the corner flicks (the
+// beast has eyeliner of its own).
+fn seal_at(uv: vec2<f32>, aa: f32, g: f32, grow: f32) -> vec2<f32> {
+    let f = u.gaze.yzw;
+    if f.x <= 0.0 {
+        return seal_marks(uv, aa, u.eye, g, grow, 1.0);
+    }
+    let q = vec2<f32>(uv.x / f.x, (uv.y - f.z) / f.y);
+    return seal_marks(q, aa / min(f.x, f.y), SEAL_EYE, g, grow / min(f.x, f.y), 0.0);
 }
 
 // Her cheek stroke `i` (0 the top) on side `side`, cast (the CPU's face
@@ -437,37 +441,19 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
         // gold fur) gets a thin edge round it, dark or light, so it shows
         // (Roger's twenty-eighth pass, item 3).
         let edge = seal_edge(mark, c);
-        if u.style.y > 0.5 {
-            // Her human form: her seal grows from its rest into the lotus.
-            if edge.a > 0.0 {
-                c = mix(c, edge.rgb, edge.a * seal_marks(uv, aa, u.eye, g, SEAL_EDGE).x);
-            }
-            c = mix(c, mix(mark, mark * 0.85, g), seal_marks(uv, aa, u.eye, g, 0.0).x);
-        } else {
-            // Casting, the rest marks give way to the seal (咒印) as it
-            // grows.
-            let rest = 1.0 - ss(0.2, 0.7, g);
-            let spell = min(2.0 * g, 1.0);
-            if edge.a > 0.0 {
-                var e = fox_marks(uv, aa, SEAL_EDGE).x * rest;
-                if g > 0.0 {
-                    e = max(e, spell_marks(uv, aa, g, SEAL_EDGE).x * spell);
-                }
-                c = mix(c, edge.rgb, edge.a * e);
-            }
-            let m0 = fox_marks(uv, aa, 0.0);
-            c = mix(c, mix(mark, white, 0.35 * m0.y), m0.x * rest);
-            if g > 0.0 {
-                let m = spell_marks(uv, aa, g, 0.0);
-                c = mix(c, mark * 0.85, m.x * spell);
-            }
+        // Her seal, in either form, grows from its rest into the lotus.
+        if edge.a > 0.0 {
+            c = mix(c, edge.rgb, edge.a * seal_at(uv, aa, g, SEAL_EDGE).x);
         }
+        c = mix(c, mix(mark, mark * 0.85, g), seal_at(uv, aa, g, 0.0).x);
     }
     return c;
 }
 
 // How far out the edge round a seal reaches past it, face units.
 const SEAL_EDGE: f32 = 0.014;
+// How strongly the light of her eyes lies just round them as she casts.
+const EYE_GLOW: f32 = 0.5;
 
 // The edge a seal of colour `mark` needs over `under` (see the marks
 // above): rgb its colour (the mark darkened, or lightened if it is dark),
@@ -504,50 +490,9 @@ fn magic_light(m: vec3<f32>) -> vec3<f32> {
     return mix(m, vec3<f32>(1.0), clamp((0.5 - lum) * 1.6, 0.0, 0.6));
 }
 
-// The fox casting (u.fwd.w, 0 … 1; mesh.wgsl only): her seal (咒印, after
-// Roger's 紅髮版配件 picture): on the forehead a crest drawing itself up from
-// its foot, a tall flame drop with a round hollow in it and a curling flame
-// wing either side (a trident, a lotus seen from the front); a leaf at each
-// brow; three stacked stripes along each cheek, drawn out toward the ears;
-// a ring round each eye.
-// x: how much of `uv` they cover; y: a soft halo round them.
-fn spell_marks(uv: vec2<f32>, aa: f32, g: f32, grow: f32) -> vec2<f32> {
-    let rise = ss(0.0, 0.6, g);
-    let top = CREST_AT + vec2<f32>(0.0, 0.36 * rise);
-    var d = tapered(uv, CREST_AT, top, 0.065 * rise, 0.004);
-    // The hollow in the drop, cut out once it has risen past it.
-    d = max(d, -(length(uv - vec2<f32>(0.0, 0.53)) - 0.026 * ss(0.3, 0.7, g)));
-    let wing = ss(0.25, 0.8, g);
-    for (var k = 0; k < 2; k++) {
-        let side = select(-1.0, 1.0, k == 1);
-        // A wing: up and out from the crest's foot, curling back in at its
-        // tip (two leaves meeting at an elbow).
-        let w0 = vec2<f32>(0.035 * side, 0.43);
-        let w1 = vec2<f32>(0.17 * side, 0.57);
-        let w2 = vec2<f32>(0.12 * side, 0.72);
-        d = min(d, leaf(uv, w0, mix(w0, w1, wing), 0.04 * wing + 0.001));
-        d = min(d, tapered(uv, w1, mix(w1, w2, ss(0.5, 0.9, g)), 0.022 * wing, 0.003));
-        // The brow leaves.
-        let bl = ss(0.45, 1.0, g);
-        let b0 = vec2<f32>(0.2 * side, 0.33);
-        d = min(d, leaf(uv, b0, mix(b0, vec2<f32>(0.4 * side, 0.4), bl), 0.045 * bl + 0.001));
-        for (var i = 0; i < 3; i++) {
-            let fi = f32(i);
-            let a = vec2<f32>((0.5 + 0.01 * fi) * side, -0.16 - 0.085 * fi);
-            let b = vec2<f32>((0.93 - 0.05 * fi) * side, -0.04 - 0.07 * fi);
-            d = min(d, tapered(uv, a, mix(a, b, g), 0.036, 0.006));
-        }
-        // A ring round the eye (the picture's full eyeliner).
-        let ec = vec2<f32>(u.eye.x * side, u.eye.y);
-        let ring = length((uv - ec) / vec2<f32>(u.eye.z * 1.22, u.eye.w * 1.18)) - 1.0;
-        d = min(d, abs(ring) * u.eye.z - 0.01 * ss(0.5, 1.0, g));
-    }
-    return vec2<f32>(ink(d - grow, aa), ink(d - 0.04, aa * 6.0));
-}
-
-// Light the casting fox gives off, over the lit colour `lit`: the forehead
-// flame blazing with a halo, the irises lit up round dark pupils, the seal
-// lines shining; `hot`, the colour it glows (her light round her, 護體魔力:
+// Light the casting fox gives off, over the lit colour `lit`: the crest
+// blazing with a halo, her eyes glowing (the irises lit up round dark
+// pupils, a soft light round them), the seal lines shining; `hot`, the colour it glows (her light round her, 護體魔力:
 // Roger's thirtieth pass, item 5).
 fn spell_glow(q: vec3<f32>, r: vec3<f32>, lit: vec3<f32>, px: f32, hot: vec3<f32>) -> vec3<f32> {
     let g = u.fwd.w;
@@ -558,18 +503,19 @@ fn spell_glow(q: vec3<f32>, r: vec3<f32>, lit: vec3<f32>, px: f32, hot: vec3<f32
     let uv = n.xy;
     let aa = px / r.y;
     let white = vec3<f32>(1.0);
-    let mark = u.palette[u32(u.spots.w)].rgb;
     var c = lit;
-    var eye_c = mix(hot, white, 0.35);
+    var iris_c = mix(hot, white, 0.35);
     var pupil = 0.55;
-    // Her human form's eyes stay their own deep colour, only a little lit
-    // (Roger's 施法狀態 pictures); the beast's light right up.
-    let human = u.style.y > 0.5;
     if u.iris.x >= 0.0 {
-        eye_c = mix(u.palette[u32(u.iris.x)].rgb, white, select(0.45, 0.12, human));
+        iris_c = u.palette[u32(u.iris.x)].rgb;
         pupil = u.iris.y;
     }
-    let eye_w = select(0.75, 0.3, human);
+    // Her eyes glow, in either form (Roger's fortieth pass: 「改為眼睛發
+    // 光」, in place of the rings round them): the iris lit up round its
+    // dark pupil, and a thin near-white light just round the opening, no
+    // wider (a ring or a disc of colour round the eyes looked bruised).
+    let eye_c = mix(iris_c, white, 0.5);
+    let glow_c = mix(iris_c, white, 0.8);
     // The eye as its gaze cuts it: a lid stays fur, unlit.
     let cut = gaze_cut(gaze());
     for (var k = 0; k < 2; k++) {
@@ -577,18 +523,20 @@ fn spell_glow(q: vec3<f32>, r: vec3<f32>, lit: vec3<f32>, px: f32, hot: vec3<f32
         let ec = vec2<f32>(u.eye.x * side, u.eye.y);
         let er = vec2<f32>(u.eye.z, u.eye.w) * cut.scale;
         let pc = vec2<f32>(ec.x + cut.glance * er.x, ec.y);
-        let ring = ink(eye_open(uv, ec, er, side, cut), aa) * (1.0 - ink(ell(uv, pc, er * pupil * cut.pupil), aa));
-        let halo = ink(ell(uv, ec, er * vec2<f32>(1.6, 1.5)), aa * 10.0);
-        c = mix(c, eye_c, g * (0.2 * halo + eye_w * ring));
+        let open = eye_open(uv, ec, er, side, cut);
+        let ring = ink(open, aa) * (1.0 - ink(ell(uv, pc, er * pupil * cut.pupil), aa));
+        let bloom = ink(open - 0.15 * er.x, aa * 6.0) * (1.0 - ink(open, aa));
+        c = mix(c, glow_c, g * EYE_GLOW * bloom);
+        c = mix(c, eye_c, g * 0.8 * ring);
     }
-    var m = spell_marks(uv, aa, g, 0.0);
-    var crest = CREST_AT + vec2<f32>(0.0, 0.16);
-    var crest_r = vec2<f32>(0.24, 0.3);
-    if u.style.y > 0.5 {
-        // Her human form's seal, and its crest between her eyes.
-        m = seal_marks(uv, aa, u.eye, g, 0.0);
-        crest = vec2<f32>(0.0, u.eye.y + 1.0 * u.eye.w);
-        crest_r = vec2<f32>(0.18, 0.22);
+    let m = seal_at(uv, aa, g, 0.0);
+    // Its crest between her eyes (on the beast's forehead, carried there).
+    var crest = vec2<f32>(0.0, u.eye.y + 1.0 * u.eye.w);
+    var crest_r = vec2<f32>(0.18, 0.22);
+    let f = u.gaze.yzw;
+    if f.x > 0.0 {
+        crest = vec2<f32>(0.0, (SEAL_EYE.y + SEAL_EYE.w) * f.y + f.z);
+        crest_r = crest_r * f.xy;
     }
     // A soft glow round the seal, not over it: the seal itself stays the
     // mark's deep colour (Roger's picture).

@@ -597,6 +597,11 @@ impl MeshRenderer {
         if params.grin && expression != Expression::Asleep {
             look = if dog { Look::Pant } else { Look::Happy };
         }
+        // Casting, the fox's eyes are open, glowing (Roger's fortieth
+        // pass: 「改為眼睛發光」): a squint or a laugh would shut them.
+        if params.glow > 0.0 && expression != Expression::Asleep {
+            look = Look::Open;
+        }
         // Catnip: rolled over, eyes glazed.
         if params.act == Act::Bliss {
             look = Look::Half;

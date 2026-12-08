@@ -1,8 +1,8 @@
 // 九尾狐 on all fours, for the skinned-mesh spike: a white fox spirit,
 // drawn the way chibi kitsune are. A round, short-legged body; a round,
 // cat-like face with a short muzzle, big eyes with a pink iris, red
-// eyeliner, three red leaves on the forehead and two long strokes along
-// each cheek (painted, face.rs `fox_marks`), soft round brow dots; big rounded ears red from the tip down, flaring
+// eyeliner, her seal painted on (face.rs `seal_marks`, as her human
+// form's), soft round brow dots; big rounded ears red from the tip down, flaring
 // cheek tufts, a fluffy ruff and a tuft on the throat, a red cord with a
 // gold bell; and nine little flame tails opening behind like the petals of
 // a flower, white through pink to red, flickering as they sway.
@@ -587,8 +587,12 @@
         eye: (at: (0.36, 0.03), r: (0.13, 0.15), iris: Some(("iris", 0.55))),
         liner: Some("mark"),
         forehead: Some("mark"),
+        // Her seal is her human form's (Roger's fortieth pass: 「人型與獸
+        // 型的咒印要一致，以人型咒印為主」), carried from her face onto this
+        // one: its crest up the forehead, its strokes along the cheeks.
+        seal_frame: Some((1.45, 1.1, 0.3)),
         // 麻呂眉: two soft round dots above the eyes (Roger's picture
-        // 施法狀態); casting, leaves are drawn over them (paint.wgsl).
+        // 施法狀態).
         brows: Some((at: (0.26, 0.31), r: (0.07, 0.045), color: "brow")),
         blush: (at: (0.52, -0.18), r: (0.13, 0.08), color: "blush"),
     ),

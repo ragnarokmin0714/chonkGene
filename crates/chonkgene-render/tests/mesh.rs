@@ -308,6 +308,7 @@ fn the_fox_eyeliner_lands_in_the_same_place_on_the_gpu_and_the_cpu() {
     feature_lands_in_the_same_place("liner", |m| m.face.liner = None);
 }
 
+/// Her beast form wears her human form's seal (Roger's fortieth pass).
 #[test]
 fn the_fox_marks_land_in_the_same_place_on_the_gpu_and_the_cpu() {
     let (model, _) = quad("fox").unwrap();
@@ -3558,10 +3559,10 @@ fn chain_name<'a>(sk: &'a Skeleton, tails: &[Vec<usize>]) -> &'a str {
 #[test]
 fn the_human_forms_seal_and_eyes_land_in_the_same_place_on_the_gpu_and_the_cpu() {
     let (mut model, sk) = human("fox", "ponytail", "white").unwrap();
-    assert!(model.face.seal && model.face.chibi);
+    assert!(model.face.forehead.is_some() && model.face.chibi);
     // The ray-marcher draws only what is baked: compare her bare head.
     model.meshes.clear();
-    lands_in_the_same_place("seal", &model, &sk, |m| m.face.seal = false);
+    lands_in_the_same_place("seal", &model, &sk, |m| m.face.forehead = None);
     lands_in_the_same_place("chibi eyes", &model, &sk, |m| m.face.chibi = false);
 }
 

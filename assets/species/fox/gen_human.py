@@ -588,7 +588,6 @@ FOOTER = '''    ],
         eye: (at: (0.34, -0.09), r: (0.205, 0.25), iris: Some(("iris", 0.55))),
         chibi: true,
         forehead: Some("mark"),
-        seal: true,
         // Her cheeks and chin stand out of the head: the seal's cheek
         // strokes reach them.
         paint: 0.16,

@@ -1476,7 +1476,8 @@ mod tests {
         // The pair that looked like twins, told apart at a glance.
         assert_ne!(Species::Chick.gaze(), Species::Duck.gaze());
         assert_eq!(species_gaze(Species::Duck), Gaze::Jaded);
-        assert_eq!(species_gaze(Species::Fox), Gaze::Sly);
+        // Her 平常 picture's round glossy eyes (Roger's fortieth pass).
+        assert_eq!(species_gaze(Species::Fox), Gaze::Innocent);
     }
 
     #[test]

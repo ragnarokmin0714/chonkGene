@@ -44,27 +44,8 @@ fn leaf(uv: P, a: P, b: P, w: f32) -> f32 {
     len((pa.0 - ba.0 * h, pa.1 - ba.1 * h)) - r
 }
 
-/// The fox's marks at rest (Roger's picture 施法狀態, PLAN §8 twenty-third
-/// pass, item 3), the same in paint.wgsl `fox_marks`: on the forehead three
-/// leaves fanned up from one point, the middle one tallest; on each cheek
-/// two long strokes tapering back toward the ear. Returns the coverage of
-/// the marks, and how far out toward the ears it is (0 … 1: the strokes
-/// pale toward their ends).
-pub(crate) fn fox_marks(uv: P, aa: f32) -> (f32, f32) {
-    let mut d = leaf(uv, (0.0, 0.45), (0.0, 0.71), 0.05);
-    for side in [-1.0, 1.0] {
-        d = d.min(leaf(uv, (0.03 * side, 0.44), (0.15 * side, 0.62), 0.038));
-        for (a, b, r) in [
-            ((0.5, -0.2), (0.88, -0.1), 0.04),
-            ((0.52, -0.31), (0.86, -0.25), 0.034),
-        ] {
-            d = d.min(tapered(uv, (a.0 * side, a.1), (b.0 * side, b.1), r, 0.005));
-        }
-    }
-    (ink(d, aa), smoothstep(0.55, 0.86, uv.0.abs()))
-}
-
-/// The fox's seal in her human form at rest, the same in paint.wgsl
+/// The fox's seal at rest, in both her forms (Roger's fortieth pass:
+/// 「人型與獸型的咒印要一致，以人型咒印為主」), the same in paint.wgsl
 /// `seal_marks` (which also grows it as she casts), placed from the eyes
 /// (`eye`: their middle x, y and radii), after Roger's 平常 picture
 /// (2026-11-25: 「平時、施法時的咒印，還是和預計有點差距」): between the
@@ -359,7 +340,6 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
     let face = &scene.model().face;
     let aa = px / ry;
     let ink_c = scene.color(face.ink);
-    let white = v3(1.0, 1.0, 1.0);
     let mut c = base;
     // Her human form keeps its own chibi eye whatever the gaze.
     let gaze = (!face.chibi).then_some(scene.gaze());
@@ -467,19 +447,19 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
     }
     if let Some(slot) = face.forehead {
         let mark = scene.color(slot);
-        if face.seal {
-            c = c.lerp(
-                mark,
-                seal_marks(
-                    uv,
-                    aa,
-                    (face.eye_at.0, face.eye_at.1, face.eye_r.0, face.eye_r.1),
-                ),
-            );
-        } else {
-            let (whole, out) = fox_marks(uv, aa);
-            c = c.lerp(mark.lerp(white, 0.35 * out), whole);
-        }
+        let seal = match face.seal_frame {
+            Some((sx, sy, lift)) => seal_marks(
+                (uv.0 / sx, (uv.1 - lift) / sy),
+                aa / sx.min(sy),
+                crate::SEAL_EYE,
+            ),
+            None => seal_marks(
+                uv,
+                aa,
+                (face.eye_at.0, face.eye_at.1, face.eye_r.0, face.eye_r.1),
+            ),
+        };
+        c = c.lerp(mark, seal);
     }
     c
 }
