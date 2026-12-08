@@ -117,6 +117,10 @@ pub struct Settings {
     /// head a pat, a front paw 握手, …) and one tap is a poke; 1, one tap
     /// does it, pokes and tickles only on the belly and cheeks.
     pub taps: u8,
+    /// Adopting one more of a species already here has been asked about
+    /// once and gone ahead with: it is not asked again (Roger's
+    /// thirty-third pass).
+    pub asked_twin: bool,
 }
 
 /// The intervals 「讓牠們隨機輪班」 offers, minutes (0: off). 15 minutes
@@ -140,6 +144,7 @@ impl Default for Settings {
             rotate_minutes: 0,
             you: String::new(),
             taps: 2,
+            asked_twin: false,
         }
     }
 }
@@ -347,6 +352,16 @@ impl PetSave {
             self.name = i18n::tr_in(lang, species.default_name_zh()).into();
             changed = true;
         }
+        // Numbered as one of several (藻藻二號): the number kept.
+        if let Some((_, n)) = default_number(&self.name, species.default_name_zh())
+            && n > 0
+        {
+            let now = numbered(lang, i18n::tr_in(lang, species.default_name_zh()), n);
+            if self.name != now {
+                self.name = now;
+                changed = true;
+            }
+        }
         let mut fields = vec![(&mut self.name, species.default_name_zh())];
         if !self.own_you {
             fields.push((&mut self.you, species.default_you_zh()));
@@ -491,6 +506,86 @@ fn is_default(text: &str, key: &'static str) -> bool {
     Lang::ALL.iter().any(|&l| text == i18n::tr_in(l, key))
 }
 
+/// Pets sharing a name get a number after it (Roger's fortieth pass:
+/// 「新增同樣的寵物名稱，若名稱沒改，後面就加一號、二號，如藻藻一號、藻藻二
+/// 號」): `name` with number `n`, as `lang` writes it.
+fn numbered(lang: Lang, name: &str, n: u32) -> String {
+    match lang {
+        Lang::ZhTw => format!("{name}{}號", zh_number(n)),
+        Lang::Ja => format!("{name}{n}号"),
+        Lang::En => format!("{name} No. {n}"),
+    }
+}
+
+const ZH_DIGITS: [char; 10] = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+/// 1 … 99 in Chinese numerals (一, 十, 十二, 二十, 九十九); past that, digits.
+fn zh_number(n: u32) -> String {
+    let digit = |d: u32| ZH_DIGITS[d as usize];
+    match n {
+        1..=9 => digit(n).to_string(),
+        10..=99 => {
+            let (tens, ones) = (n / 10, n % 10);
+            let mut s = String::new();
+            if tens > 1 {
+                s.push(digit(tens));
+            }
+            s.push('十');
+            if ones > 0 {
+                s.push(digit(ones));
+            }
+            s
+        }
+        _ => n.to_string(),
+    }
+}
+
+/// [`zh_number`] read back.
+fn parse_zh_number(s: &str) -> Option<u32> {
+    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
+        return s.parse().ok().filter(|&n| n > 99);
+    }
+    let digit = |c: char| ZH_DIGITS.iter().position(|&d| d == c).map(|d| d as u32);
+    let chars: Vec<char> = s.chars().collect();
+    match chars.as_slice() {
+        [] => None,
+        [d] if *d != '十' => digit(*d).filter(|&n| n > 0),
+        _ => {
+            let ten = chars.iter().position(|&c| c == '十')?;
+            let tens = match &chars[..ten] {
+                [] => 1,
+                [d] => digit(*d).filter(|&n| n > 1)?,
+                _ => return None,
+            };
+            let ones = match &chars[ten + 1..] {
+                [] => 0,
+                [d] => digit(*d).filter(|&n| n > 0)?,
+                _ => return None,
+            };
+            Some(tens * 10 + ones)
+        }
+    }
+}
+
+/// `text` as the default name `key` in some language and the number after
+/// it, if any, in some language's way ([`numbered`]): `Some((lang, 0))` for
+/// the bare name, `Some((lang, n))` numbered, none for a name of one's own.
+fn default_number(text: &str, key: &'static str) -> Option<(Lang, u32)> {
+    Lang::ALL.iter().find_map(|&l| {
+        let rest = text.strip_prefix(i18n::tr_in(l, key))?;
+        if rest.is_empty() {
+            return Some((l, 0));
+        }
+        let n = rest
+            .strip_suffix('號')
+            .and_then(parse_zh_number)
+            .or_else(|| rest.strip_suffix('号').and_then(|d| d.parse().ok()))
+            .or_else(|| rest.strip_prefix(" No. ").and_then(|d| d.parse().ok()))
+            .filter(|&n| n > 0)?;
+        Some((l, n))
+    })
+}
+
 /// Whether the fox changes form by herself (Roger, 2026-11-16: 「她偶爾會
 /// 自己變，我也可以叫他維持原型和人型」).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -546,6 +641,54 @@ pub struct Pets {
 }
 
 impl Pets {
+    /// The size the pets share, for one adopted now: the one most of them
+    /// have (to the percent; a tie goes to the one nearest 100%); none
+    /// without pets.
+    pub fn shared_size(&self) -> Option<f32> {
+        let mut counts: Vec<(i32, usize)> = Vec::new();
+        for p in &self.pets {
+            let pct = (p.size * 100.0).round() as i32;
+            match counts.iter_mut().find(|(s, _)| *s == pct) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((pct, 1)),
+            }
+        }
+        counts
+            .into_iter()
+            .max_by_key(|&(s, n)| (n, -(s - 100).abs()))
+            .map(|(s, _)| s as f32 / 100.0)
+    }
+
+    /// `save`, about to be adopted with its species' name, takes a number
+    /// if a pet has that name too, untouched (Roger's fortieth pass): the
+    /// next after the highest, and one of them still bare becomes 一號
+    /// (藻藻 and a new 藻藻: 藻藻一號, 藻藻二號). A name one typed is no
+    /// one's to share.
+    fn number(&mut self, save: &mut PetSave) {
+        let Some(species) = save.species() else {
+            return;
+        };
+        let key = species.default_name_zh();
+        let Some((lang, 0)) = default_number(&save.name, key) else {
+            return;
+        };
+        let taken: Vec<(usize, Lang, u32)> = self
+            .pets
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| default_number(&p.name, key).map(|(l, n)| (i, l, n)))
+            .collect();
+        if taken.is_empty() {
+            return;
+        }
+        let one = taken.iter().any(|&(_, _, n)| n == 1);
+        if !one && let Some(&(i, l, _)) = taken.iter().find(|&&(_, _, n)| n == 0) {
+            self.pets[i].name = numbered(l, i18n::tr_in(l, key), 1);
+        }
+        let top = taken.iter().map(|&(_, _, n)| n.max(1)).max().unwrap_or(1);
+        save.name = numbered(lang, i18n::tr_in(lang, key), top + 1);
+    }
+
     /// How many are out on the desktop (not resting in 寵物窩).
     pub fn out(&self) -> usize {
         self.pets.iter().filter(|p| p.on_desktop).count()
@@ -649,8 +792,15 @@ impl Pets {
     /// last of those out, making room as [`Pets::seat`] does (Roger
     /// 2026-11-19: one just adopted rested unseen in 寵物窩 when the
     /// desktop was full).
+    /// It also takes the size the others share (「大家的大小」 sets every
+    /// pet's own size; Roger's fortieth pass: one adopted after 小 still
+    /// came 中).
     pub fn adopt(&mut self, mut save: PetSave, cap: u32) -> Room {
         let id = save.id;
+        if let Some(size) = self.shared_size() {
+            save.size = size;
+        }
+        self.number(&mut save);
         save.on_desktop = false;
         self.pets.push(save);
         self.call_out(id, cap)
@@ -835,6 +985,77 @@ mod tests {
         assert_eq!(munchkin.name, "小麻糬");
     }
 
+    /// Roger's fortieth pass: 「新增同樣的寵物名稱，若名稱沒改，後面就加一
+    /// 號、二號，如藻藻一號、藻藻二號」.
+    #[test]
+    fn pets_sharing_their_species_name_are_numbered() {
+        let mut rng = fastrand::Rng::with_seed(4);
+        let fox = |id, rng: &mut fastrand::Rng| {
+            let mut p = PetSave::adopt(id, Species::Fox, "white", rng);
+            p.name = "藻藻".into();
+            p
+        };
+        let mut pets = Pets::default();
+        pets.adopt(fox(1, &mut rng), 7);
+        assert_eq!(pets.pets[0].name, "藻藻", "the first keeps her name");
+        pets.adopt(fox(2, &mut rng), 7);
+        pets.adopt(fox(3, &mut rng), 7);
+        let names: Vec<&str> = pets.pets.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["藻藻一號", "藻藻二號", "藻藻三號"]);
+        // Two gone: the next is after the highest still here.
+        pets.pets.retain(|p| p.id == 3);
+        pets.adopt(fox(4, &mut rng), 7);
+        assert_eq!(pets.pets[1].name, "藻藻四號");
+        // Other species and names typed by hand share nothing.
+        let mut pets = Pets::default();
+        let mut mine = fox(1, &mut rng);
+        mine.name = "小白".into();
+        pets.adopt(mine, 7);
+        let mut shiba = PetSave::adopt(2, Species::Shiba, "red", &mut rng);
+        shiba.name = "阿柴".into();
+        pets.adopt(shiba, 7);
+        pets.adopt(fox(3, &mut rng), 7);
+        let names: Vec<&str> = pets.pets.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["小白", "阿柴", "藻藻"]);
+        // Numbered, the name still follows the language, the number kept.
+        let mut p = fox(5, &mut rng);
+        p.name = "藻藻十二號".into();
+        assert!(p.localize_defaults_in(Lang::Ja));
+        assert_eq!(p.name, format!("{}12号", i18n::tr_in(Lang::Ja, "藻藻")));
+        assert!(p.localize_defaults_in(Lang::En));
+        assert_eq!(p.name, format!("{} No. 12", i18n::tr_in(Lang::En, "藻藻")));
+        assert!(p.localize_defaults_in(Lang::ZhTw));
+        assert_eq!(p.name, "藻藻十二號");
+        // Adopted in English beside a bare Chinese one: each in its own.
+        let mut pets = Pets::default();
+        pets.adopt(fox(1, &mut rng), 7);
+        let mut momo = fox(2, &mut rng);
+        momo.name = i18n::tr_in(Lang::En, "藻藻").into();
+        pets.adopt(momo, 7);
+        assert_eq!(pets.pets[0].name, "藻藻一號");
+        assert_eq!(
+            pets.pets[1].name,
+            format!("{} No. 2", i18n::tr_in(Lang::En, "藻藻"))
+        );
+    }
+
+    #[test]
+    fn chinese_numbers_read_back() {
+        for n in 1..=150 {
+            assert_eq!(
+                parse_zh_number(&zh_number(n)),
+                Some(n),
+                "{n}: {}",
+                zh_number(n)
+            );
+        }
+        assert_eq!(zh_number(10), "十");
+        assert_eq!(zh_number(21), "二十一");
+        assert_eq!(parse_zh_number("十十"), None);
+        assert_eq!(parse_zh_number("一十"), None);
+        assert_eq!(parse_zh_number("〇"), None);
+    }
+
     /// Roger, 2026-11-27: the fox's default name is 藻藻 now (after 玉藻前).
     /// A fox still called 小九 in any language was never renamed: she
     /// takes the new name in the language shown; one renamed keeps hers.
@@ -1015,6 +1236,36 @@ mod tests {
         let new = PetSave::adopt(5, Species::Chick, "yellow", &mut rng);
         assert_eq!(pets.adopt(new, 7), Room::Free);
         assert_eq!(out_ids(&pets), [1, 2, 4, 5]);
+    }
+
+    /// Roger's fortieth pass: 「大家的大小已設定小，但新增的寵物還是中」.
+    #[test]
+    fn a_pet_adopted_takes_the_size_the_others_share() {
+        let mut rng = fastrand::Rng::with_seed(3);
+        let mut pets = shibas(3, 7);
+        for p in &mut pets.pets {
+            p.size = 0.7;
+        }
+        let new = PetSave::adopt(4, Species::Owl, "brown", &mut rng);
+        pets.adopt(new, 7);
+        assert_eq!(
+            pets.pets.iter().find(|p| p.id == 4).map(|p| p.size),
+            Some(0.7)
+        );
+        // One made bigger on its own: the others' size still wins.
+        pets.pets[0].size = 1.5;
+        let new = PetSave::adopt(5, Species::Chick, "yellow", &mut rng);
+        pets.adopt(new, 7);
+        assert_eq!(
+            pets.pets.iter().find(|p| p.id == 5).map(|p| p.size),
+            Some(0.7)
+        );
+        // A tie goes to the one nearest 100%; with no pets, its own.
+        let mut two = shibas(2, 7);
+        two.pets[0].size = 0.5;
+        two.pets[1].size = 1.3;
+        assert_eq!(two.shared_size(), Some(1.3));
+        assert_eq!(shibas(0, 7).shared_size(), None);
     }
 
     /// 上場順序 by dragging (Roger, 2026-11-19): a name dropped on another

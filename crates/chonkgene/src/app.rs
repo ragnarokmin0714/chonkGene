@@ -806,6 +806,20 @@ impl App {
         self.terrain = terrain;
     }
 
+    /// The names and 「牠怎麼叫你」 in the save, on the desktop too (the
+    /// language changed, or adopting numbered one: 藻藻一號).
+    fn take_names(&mut self) {
+        for p in &mut self.pets {
+            if let Some(s) = self.store.pets.iter().find(|s| s.id == p.save.id)
+                && (p.save.name != s.name || p.save.you != s.you)
+            {
+                p.save.name = s.name.clone();
+                p.save.you = s.you.clone();
+                p.window.set_title(&s.name);
+            }
+        }
+    }
+
     fn collect_affinity(&mut self) {
         for p in &self.pets {
             if let Some(s) = self.store.pets.iter_mut().find(|s| s.id == p.save.id) {
@@ -1625,13 +1639,7 @@ impl App {
                     // on the desktop as in the save.
                     if self.store.localize_defaults() {
                         self.dirty = true;
-                        for p in &mut self.pets {
-                            if let Some(s) = self.store.pets.iter().find(|s| s.id == p.save.id) {
-                                p.save.name = s.name.clone();
-                                p.save.you = s.you.clone();
-                                p.window.set_title(&s.name);
-                            }
-                        }
+                        self.take_names();
                     }
                 }
                 self.sync_autostart();
@@ -1734,6 +1742,8 @@ impl App {
                 if self.store.adopt(save, self.settings.on_desktop) == Room::Over {
                     self.limit_to_fit();
                 }
+                // One that shared its name may be 一號 now.
+                self.take_names();
                 self.dirty = true;
                 self.sync_desktop(el);
             }

@@ -462,3 +462,7 @@
 從 → From
 到 → to
 這段時間放著牠不管，牠就會睡著；其他時間會自己醒來。 → Left alone in these hours, it falls asleep; at other times it wakes up by itself.
+# Roger's fortieth pass: adopting one more of a species, asked once.
+你已經有{name}了，還要再帶一隻{species}回家嗎？ → You already have {name}. Bring home another {species}?
+名字沒改的話，會自動加上一號、二號。這只會問一次。 → If you keep the name, they get numbers: No. 1, No. 2. You'll only be asked once.
+要！ → Yes!

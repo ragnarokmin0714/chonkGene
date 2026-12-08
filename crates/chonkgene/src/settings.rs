@@ -1602,6 +1602,22 @@ fn commit_everyone(ui: &SettingsWindow, st: &mut State, typed: &str) -> SharedSt
     clean.into()
 }
 
+/// Adopt one of species `s` in the coat picked: the pet process saves it,
+/// the send timer reads it back (or, the pet process not running, it is
+/// ours at once).
+fn adopt_now(ui: &SettingsWindow, st: &mut State, s: Species) {
+    let coat = st.adopt_coat.clone();
+    st.send(Msg::Adopt {
+        species: s.id().into(),
+        coat,
+    });
+    ui.set_adopting(false);
+    if !st.reachable {
+        st.selected = st.pets.pets.last().map(|p| p.id);
+        show_pet(ui, st);
+    }
+}
+
 /// Store the boxes as they stand (another pet picked, the page or the
 /// window left while typing), and show what was stored.
 fn commit_fields(ui: &SettingsWindow, st: &mut State) {
@@ -1783,6 +1799,7 @@ fn setup(
         }
         st.selected = id;
         ui.set_adopting(false);
+        ui.set_confirm_twin(SharedString::new());
         // Another pet's page opens with its colour rows folded.
         st.paint_unfolded = None;
         st.paint_open = None;
@@ -1790,6 +1807,7 @@ fn setup(
     });
     on!(on_start_adopting, |ui, st| {
         commit_fields(&ui, st);
+        ui.set_confirm_twin(SharedString::new());
         ui.set_adopting(true);
         ui.set_adopt_species(SharedString::new());
         if let Some(old) = st.adopt_species.take() {
@@ -1797,6 +1815,7 @@ fn setup(
         }
     });
     on!(on_pick_adopt_species, |ui, st, id: SharedString| {
+        ui.set_confirm_twin(SharedString::new());
         if let Some(s) = Species::from_id(&id) {
             // The card left shows its first coat again.
             if let Some(old) = st.adopt_species.replace(s)
@@ -1821,16 +1840,27 @@ fn setup(
     });
     on!(on_adopt, |ui, st| {
         let Some(s) = st.adopt_species else { return };
-        let coat = st.adopt_coat.clone();
-        // The pet process saves the new pet; the send timer reads it back.
-        st.send(Msg::Adopt {
-            species: s.id().into(),
-            coat,
-        });
-        ui.set_adopting(false);
-        if !st.reachable {
-            st.selected = st.pets.pets.last().map(|p| p.id);
-            show_pet(&ui, st);
+        // One more of a species already here: asked once (Roger's
+        // thirty-third pass: 「會出現一次提示。若使用者仍堅持要，之後就不
+        // 用再出現提示了」).
+        if !st.settings.asked_twin
+            && let Some(have) = st.pets.pets.iter().find(|p| p.species() == Some(s))
+        {
+            let ask = trf(
+                "你已經有{name}了，還要再帶一隻{species}回家嗎？",
+                &[("name", &have.name), ("species", s.label())],
+            );
+            ui.set_confirm_twin(ask.into());
+            return;
+        }
+        adopt_now(&ui, st, s);
+    });
+    on!(on_adopt_anyway, |ui, st| {
+        ui.set_confirm_twin(SharedString::new());
+        st.settings.asked_twin = true;
+        st.send_settings();
+        if let Some(s) = st.adopt_species {
+            adopt_now(&ui, st, s);
         }
     });
     // The name and 「牠怎麼叫你」 are stored when typing ends (Enter, a
@@ -3462,6 +3492,9 @@ mod tests {
             ("adopt-munchkin", 0, true),
             ("adopt-munchkin-narrow", 0, true),
             ("adopt-fox-narrow", 0, true),
+            // Adopting one more fox: asked once (Roger's thirty-third and
+            // fortieth passes).
+            ("adopt-twin", 0, true),
             ("play", 1, false),
             ("quiet", 2, false),
             ("general", 3, false),
@@ -3543,6 +3576,9 @@ mod tests {
                 ui.invoke_pick_adopt_coat("night".into());
             } else if name.starts_with("adopt-munchkin") {
                 ui.invoke_pick_adopt_species("munchkin".into());
+            } else if name == "adopt-twin" {
+                ui.invoke_pick_adopt_species("fox".into());
+                ui.invoke_adopt();
             }
             // The preview once it can be seen (its frames are drawn on
             // other threads), and a frame drawn after that: it draws one

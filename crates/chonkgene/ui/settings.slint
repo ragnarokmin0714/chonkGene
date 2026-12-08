@@ -967,6 +967,10 @@ export component SettingsWindow inherits Window {
     in property <string> preview-line;
     in property <string> level-text;
     in-out property <bool> confirm-release;
+    // Asked once before adopting one more of a species already here (its
+    // question; empty: not asking).
+    in-out property <string> confirm-twin;
+    callback adopt-anyway();
     // The name and 「牠怎麼叫你」 as typed: stored, and what was stored
     // given back (see CuteField); `keep-first` keeps the first so many
     // characters; `commit-fields` stores both as they stand (the page
@@ -1127,7 +1131,7 @@ export component SettingsWindow inherits Window {
                     // its own place on top, and the names wrap onto rows.
                     // 說再見… sits here too (Roger, 2026-11-19: easier to
                     // reach than under the pet), asking first in this row.
-                    if !root.confirm-release || root.adopting: HorizontalLayout {
+                    if (!root.confirm-release || root.adopting) && root.confirm-twin == "": HorizontalLayout {
                         spacing: 12px;
                         Text {
                             text: root.adopting ? @tr("領養新寵物") : @tr("我的寵物");
@@ -1156,6 +1160,18 @@ export component SettingsWindow inherits Window {
                             text: @tr("＋ 領養新寵物");
                             clicked => { root.start-adopting(); }
                         }
+                    }
+                    if root.adopting && root.confirm-twin != "": HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            Label { text: root.confirm-twin; }
+                            Hint { text: @tr("名字沒改的話，會自動加上一號、二號。這只會問一次。"); }
+                        }
+                        CuteButton { text: @tr("再想想"); primary: false; clicked => { root.confirm-twin = ""; } }
+                        CuteButton { text: @tr("要！"); clicked => { root.adopt-anyway(); } }
                     }
                     if root.confirm-release && !root.adopting: HorizontalLayout {
                         spacing: 12px;
