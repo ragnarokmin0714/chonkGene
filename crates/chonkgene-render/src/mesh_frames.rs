@@ -182,6 +182,9 @@ pub struct MeshRenderer {
     /// middle of its palm at rest.
     sk_hands: Option<[(usize, V3); 2]>,
     scale: f32,
+    /// The grid cell it is baked on, for its size on screen
+    /// ([`crate::mesh::cell_for`]).
+    cell: f32,
     chonk: f32,
     coat: usize,
     /// None until the first bake has landed.
@@ -298,13 +301,15 @@ impl MeshRenderer {
         walk.set_fidgets(&model.species, 0.5, seed);
         let (w, h) = pixel_size(&model, scale);
         let bones = sk.pose(&[]);
-        let baking = Some(spawn_bake(&model, &sk, coat, chonk));
+        let cell = crate::mesh::cell_for(&model, scale);
+        let baking = Some(spawn_bake(&model, &sk, coat, chonk, cell));
         Some(Self {
             gpu,
             model,
             sk_hands: crate::waddle::hands(&sk),
             sk,
             scale,
+            cell,
             chonk,
             coat,
             live: None,
@@ -412,7 +417,13 @@ impl MeshRenderer {
             }
         };
         if std::mem::take(&mut self.rebake) {
-            self.baking = Some(spawn_bake(&self.model, &self.sk, self.coat, self.chonk));
+            self.baking = Some(spawn_bake(
+                &self.model,
+                &self.sk,
+                self.coat,
+                self.chonk,
+                self.cell,
+            ));
         }
         landed
     }
@@ -423,7 +434,13 @@ impl MeshRenderer {
         if self.baking.is_some() {
             self.rebake = true;
         } else {
-            self.baking = Some(spawn_bake(&self.model, &self.sk, self.coat, self.chonk));
+            self.baking = Some(spawn_bake(
+                &self.model,
+                &self.sk,
+                self.coat,
+                self.chonk,
+                self.cell,
+            ));
         }
     }
 
@@ -1999,12 +2016,13 @@ fn spawn_bake(
     sk: &Skeleton,
     coat: usize,
     chonk: f32,
+    cell: f32,
 ) -> Receiver<Result<Mesh, String>> {
     let (tx, rx) = channel();
     let (model, sk) = (Arc::clone(model), sk.clone());
     std::thread::spawn(move || {
         // The receiver is gone if the pet was; nobody to tell then.
-        let _ = tx.send(bake(&model, &sk, coat, chonk, model.bake_cell));
+        let _ = tx.send(bake(&model, &sk, coat, chonk, cell));
     });
     rx
 }

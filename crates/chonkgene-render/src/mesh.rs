@@ -56,6 +56,23 @@ pub struct Mesh {
     pub closed: usize,
 }
 
+/// How many pixels across a grid cell of the bake comes to on screen.
+/// Roger's fortieth pass, item 1 (his `--gpu-check` on a UHD 770): baked
+/// on the model's own cell, a pet at 100% had a cell every 1.45 pixels,
+/// about four triangles to a pixel, and shading every one of them was
+/// most of a frame.
+const BAKE_PX: f32 = 2.0;
+
+/// The grid cell to bake `model` on for a pet drawn at `scale` (pixels
+/// a world unit over [`crate::raymarch::PPU`]): about [`BAKE_PX`] pixels
+/// a cell, never finer than the model's own [`Model::bake_cell`] (a big
+/// pet keeps the detail it was made with) nor coarser than twice it
+/// (ears, paws and tails' tips keep their shape).
+pub fn cell_for(model: &Model, scale: f32) -> f32 {
+    let px = crate::raymarch::PPU * scale.max(0.05);
+    (BAKE_PX / px).clamp(model.bake_cell, 2.0 * model.bake_cell)
+}
+
 /// Bake `model` at rest (coat `coat`, body value `chonk`) with grid cells
 /// `cell` world units across.
 pub fn bake(
@@ -710,4 +727,29 @@ pub fn import(
         mesh.crown = top;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::raymarch::PPU;
+    use crate::skin::mesh_model;
+
+    /// Roger's fortieth pass, item 1: a pet is baked about two pixels a
+    /// cell for its size on screen, within its model's own cell and twice
+    /// it, so a pet at 70% bakes about a quarter of the vertices it did.
+    #[test]
+    fn a_pet_is_baked_as_fine_as_its_picture_needs() {
+        let (shiba, sk) = mesh_model("shiba").unwrap();
+        let px = |scale: f32| cell_for(&shiba, scale) * PPU * scale;
+        assert!((px(1.0) - BAKE_PX).abs() < 1e-4, "{}", px(1.0));
+        assert_eq!(cell_for(&shiba, 0.6), 2.0 * shiba.bake_cell);
+        assert_eq!(cell_for(&shiba, 2.0), shiba.bake_cell);
+        let count = |cell| bake(&shiba, &sk, 0, 0.33, cell).unwrap().vertices.len();
+        let (own, small) = (count(shiba.bake_cell), count(cell_for(&shiba, 0.7)));
+        assert!(
+            small * 3 < own,
+            "{small} vertices at 70%, {own} on its own cell"
+        );
+    }
 }

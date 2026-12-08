@@ -321,6 +321,9 @@ pub struct Gpu {
     /// Nanoseconds a GPU timestamp tick, if the GPU can time its passes.
     tick_ns: Option<f32>,
     budget: Mutex<Budget>,
+    /// The fur's grain for mesh pets, made the first time one needs it
+    /// (see [`crate::mesh_gpu::fur_grain`]).
+    fur: std::sync::OnceLock<(wgpu::TextureView, wgpu::Sampler)>,
 }
 
 /// One pet's render targets and buffers.
@@ -424,7 +427,14 @@ impl Gpu {
             software,
             tick_ns,
             budget: Mutex::new(Budget::new(share, Instant::now())),
+            fur: std::sync::OnceLock::new(),
         })
+    }
+
+    /// The fur's grain texture and its sampler (mesh pets).
+    pub(crate) fn fur_grain(&self) -> &(wgpu::TextureView, wgpu::Sampler) {
+        self.fur
+            .get_or_init(|| crate::mesh_gpu::fur_grain(&self.device, &self.queue))
     }
 
     pub(crate) fn device(&self) -> &wgpu::Device {

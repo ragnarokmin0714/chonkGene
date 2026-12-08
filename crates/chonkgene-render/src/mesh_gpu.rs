@@ -26,6 +26,121 @@ pub const MAX_BONES: usize = 64;
 const GUESS: f32 = 0.004;
 const GUESS_PIXELS: f32 = 261.0 * 192.0;
 
+/// The fur's grain (mesh.wgsl `fs_pet`), read from a texture rather than
+/// worked out a fragment at a time. Roger's fortieth pass, item 1: its
+/// four value noises (32 hashes a fragment) were a third of a frame on
+/// his UHD 770. Red, green and blue are three value noises on a lattice
+/// `FUR_TILE` across, which bend the normal; alpha one on a lattice
+/// `FUR_TILE_FINE` across, 1.7 times finer, which shades the albedo. Each
+/// tiles, so the texture repeats over the pet; `FUR_TEXELS` texels each
+/// way (4 a lattice cell), filtered between them.
+const FUR_TILE: u32 = 16;
+const FUR_TILE_FINE: u32 = 27;
+const FUR_TEXELS: u32 = 64;
+
+/// The grain texture's texels, RGBA8 (see [`FUR_TILE`]).
+fn fur_texels() -> Vec<u8> {
+    // A lattice point's value, 0 … 1, by an integer hash.
+    fn hash(p: [u32; 3], seed: u32) -> f32 {
+        let mut h = p[0].wrapping_mul(0x8DA6_B343)
+            ^ p[1].wrapping_mul(0xD816_3841)
+            ^ p[2].wrapping_mul(0xCB1A_B31F)
+            ^ seed.wrapping_mul(0x1656_67B1);
+        h ^= h >> 15;
+        h = h.wrapping_mul(0x2C1B_3C6D);
+        h ^= h >> 12;
+        h = h.wrapping_mul(0x297A_2D39);
+        h ^= h >> 15;
+        (h >> 8) as f32 / (1u32 << 24) as f32
+    }
+    // Value noise at `q` (lattice units) repeating every `period`: the
+    // eight corners round it eased between (as paint.wgsl `vnoise`).
+    fn noise(q: [f32; 3], period: u32, seed: u32) -> f32 {
+        let i = q.map(f32::floor);
+        let w = [0, 1, 2].map(|a| {
+            let t = q[a] - i[a];
+            t * t * (3.0 - 2.0 * t)
+        });
+        let corner = |d: [u32; 3]| {
+            let p = [0, 1, 2]
+                .map(|a| (i[a] as i64 + i64::from(d[a])).rem_euclid(i64::from(period)) as u32);
+            hash(p, seed)
+        };
+        let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
+        let edge = |y, z| lerp(corner([0, y, z]), corner([1, y, z]), w[0]);
+        let face = |z| lerp(edge(0, z), edge(1, z), w[1]);
+        lerp(face(0), face(1), w[2])
+    }
+    let n = FUR_TEXELS as usize;
+    let mut out = Vec::with_capacity(n * n * n * 4);
+    for z in 0..n {
+        for y in 0..n {
+            for x in 0..n {
+                // The texel's centre, as a share of the tile.
+                let at = [x, y, z].map(|c| (c as f32 + 0.5) / n as f32);
+                let q = at.map(|c| c * FUR_TILE as f32);
+                let fine = at.map(|c| c * FUR_TILE_FINE as f32);
+                let v = [
+                    noise(q, FUR_TILE, 1),
+                    noise(q, FUR_TILE, 2),
+                    noise(q, FUR_TILE, 3),
+                    noise(fine, FUR_TILE_FINE, 4),
+                ];
+                out.extend(v.map(|c| (c * 255.0).round() as u8));
+            }
+        }
+    }
+    out
+}
+
+/// The grain texture on `device`, and a sampler that repeats it and
+/// filters between its texels (made once a GPU: [`Gpu::fur_grain`]).
+pub(crate) fn fur_grain(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+) -> (wgpu::TextureView, wgpu::Sampler) {
+    let size = wgpu::Extent3d {
+        width: FUR_TEXELS,
+        height: FUR_TEXELS,
+        depth_or_array_layers: FUR_TEXELS,
+    };
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("fur grain"),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D3,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        &fur_texels(),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * FUR_TEXELS),
+            rows_per_image: Some(FUR_TEXELS),
+        },
+        size,
+    );
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("fur grain"),
+        address_mode_u: wgpu::AddressMode::Repeat,
+        address_mode_v: wgpu::AddressMode::Repeat,
+        address_mode_w: wgpu::AddressMode::Repeat,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    (texture.create_view(&Default::default()), sampler)
+}
+
 /// How a canvas draws a frame. The default is what pets use; the rest is
 /// for `--gpu-check`'s breakdown, which times a frame with one part taken
 /// out at a time (PLAN, Roger's thirty-third pass, item 1).
@@ -153,16 +268,34 @@ impl MeshCanvas {
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D3,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
@@ -178,7 +311,10 @@ impl MeshCanvas {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &attributes,
         })];
-        let fur = [("FUR_NOISE", if how.fur_noise { 1.0 } else { 0.0 })];
+        let fur = [
+            ("FUR_NOISE", if how.fur_noise { 1.0 } else { 0.0 }),
+            ("FUR_TILE", f64::from(FUR_TILE)),
+        ];
         let pipeline = |vs: &str,
                         fs: &str,
                         buffers: &[Option<wgpu::VertexBufferLayout>],
@@ -280,13 +416,24 @@ impl MeshCanvas {
             (UNIFORM_VECS * 16) as u64,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         );
+        let (grain, grain_sampler) = gpu.fur_grain();
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniforms.as_entire_binding(),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniforms.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(grain),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(grain_sampler),
+                },
+            ],
         });
         let texture = |format, samples, usage| {
             device.create_texture(&wgpu::TextureDescriptor {

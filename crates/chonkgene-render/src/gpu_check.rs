@@ -19,7 +19,7 @@ use tiny_skia::{IntSize, Pixmap, PixmapPaint, Transform};
 use chonkgene_core::anim::Animator;
 
 use crate::gpu::{Frame, Gpu};
-use crate::mesh::{Mesh, bake};
+use crate::mesh::{Mesh, bake, cell_for};
 use crate::mesh_frames::pixel_size;
 use crate::mesh_gpu::{Draw, MeshCanvas};
 use crate::skin::{BIPED_SPECIES, QUAD_SPECIES, Skeleton, mesh_model};
@@ -248,21 +248,22 @@ fn mesh_check(gpu: &Gpu, out: &Path, report: &mut String) -> Result<(), String> 
     );
     for id in QUAD_SPECIES.iter().chain(&BIPED_SPECIES) {
         let (model, sk) = mesh_model(id)?;
-        let started = Instant::now();
-        let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell)?;
-        let baked = started.elapsed();
-        let _ = writeln!(
-            report,
-            "  {}: mesh baked in {} ({} vertices, {} triangles, {} bones; once a pet, as \
-             it comes out)",
-            english(id),
-            ms(baked),
-            mesh.vertices.len(),
-            mesh.indices.len() / 3,
-            sk.names.len()
-        );
+        let _ = writeln!(report, "  {} ({} bones):", english(id), sk.names.len());
         let face = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
         for scale in [1.0, 1.5, 2.0] {
+            // Baked for its size, as the app bakes each pet.
+            let started = Instant::now();
+            let mesh = bake(&model, &sk, 0, 0.33, cell_for(&model, scale))?;
+            let baked = started.elapsed();
+            let _ = writeln!(
+                report,
+                "    {:.0}%: mesh baked in {} ({} vertices, {} triangles; once a pet, as it \
+                 comes out)",
+                scale * 100.0,
+                ms(baked),
+                mesh.vertices.len(),
+                mesh.indices.len() / 3,
+            );
             let (w, h) = pixel_size(&model, scale);
             let mut canvas = MeshCanvas::new(gpu, &mesh, w, h, scale);
             let mut pm = Pixmap::new(w, h).ok_or("pixmap")?;
@@ -354,8 +355,9 @@ impl Way {
 /// each after a rest, as the GPU rests between a pet's frames.
 pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<Way>, String> {
     let (model, sk) = mesh_model(id)?;
-    let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell)?;
-    let halved = bake(&model, &sk, 0, 0.33, model.bake_cell * SQRT_2)?;
+    let cell = cell_for(&model, scale);
+    let mesh = bake(&model, &sk, 0, 0.33, cell)?;
+    let halved = bake(&model, &sk, 0, 0.33, cell * SQRT_2)?;
     let size = pixel_size(&model, scale);
     let small = pixel_size(&model, scale * FRAC_1_SQRT_2);
     let face = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);

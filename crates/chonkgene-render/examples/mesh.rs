@@ -35,7 +35,7 @@ use chonkgene_core::anim::{Act, gesture_secs};
 use chonkgene_core::species::Form;
 use chonkgene_render::fidget::Tongue;
 use chonkgene_render::gpu::Gpu;
-use chonkgene_render::mesh::{Mesh, bake, import};
+use chonkgene_render::mesh::{Mesh, bake, cell_for, import};
 use chonkgene_render::mesh_gpu::MeshCanvas;
 use chonkgene_render::raymarch;
 use chonkgene_render::skin::{Gesture, Joint, Skeleton, human, mesh_form, mesh_model};
@@ -557,7 +557,11 @@ fn gaze(model: &Model) -> Gaze {
 /// The mesh at rest from the front, three quarters, the side and the
 /// back, side by side in `still.png`, as the app's renderer draws it.
 fn still(model: &Model, sk: &Skeleton, coat: usize, out: &str, scale: f32) {
-    let mesh = baked(model, sk, coat, model.bake_cell);
+    let cell: f32 = std::env::var("CELL")
+        .ok()
+        .and_then(|c| c.parse().ok())
+        .unwrap_or_else(|| cell_for(model, scale));
+    let mesh = baked(model, sk, coat, cell);
     println!(
         "baked {} vertices, {} bones",
         mesh.vertices.len(),
@@ -606,11 +610,12 @@ fn run(
     (secs, script): (f32, Script),
 ) {
     let t0 = Instant::now();
-    // `CELL=0.03` overrides the model's own grid cell.
+    // `CELL=0.03` overrides the grid cell the app would bake on at this
+    // size (`cell_for`).
     let cell: f32 = std::env::var("CELL")
         .ok()
         .and_then(|c| c.parse().ok())
-        .unwrap_or(model.bake_cell);
+        .unwrap_or_else(|| cell_for(model, scale));
     let mesh = baked(model, sk, coat, cell);
     println!(
         "baked {} vertices, {} triangles in {:.2} s",
