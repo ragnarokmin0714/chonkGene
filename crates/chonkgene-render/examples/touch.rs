@@ -283,6 +283,9 @@ fn main() {
         let (mut chin_down, mut chin_was) = (false, false);
         let mut mound = None;
         let mut joy = Joy::default();
+        // Its bubbles and peak, as the app keeps them (`Pet::joy_step`).
+        let mut bubbles: Option<(f32, Option<f32>)> = None;
+        let mut peak: Option<f32> = None;
         let frames = (scene.secs * FPS * slow).round() as u32;
         for f in 0..frames {
             let t = f as f32 / FPS / slow;
@@ -445,8 +448,21 @@ fn main() {
                 .or(pat.map(|_| Zone::Head))
                 .or(chin.map(|_| Zone::Chin))
                 .map(|zone| species.fondness(zone));
+            let was = joy.stage();
             joy.step(f64::from(t), hand);
             a.set_joy(joy.stage());
+            {
+                use chonkgene_core::joy::JoyStage;
+                let bubbling = joy.stage() >= JoyStage::Overjoyed;
+                match bubbles {
+                    None | Some((_, Some(_))) if bubbling => bubbles = Some((t, None)),
+                    Some((since, None)) if !bubbling => bubbles = Some((since, Some(t))),
+                    _ => {}
+                }
+                if joy.stage() == JoyStage::Peak && was != JoyStage::Peak {
+                    peak = Some(t);
+                }
+            }
             a.expression = expression;
             for _ in 0..4 {
                 a.step(0.25 / FPS / slow);
@@ -496,6 +512,37 @@ fn main() {
                 r.finish();
             }
             let path = format!("{out}/{}-{f:03}.png", scene.name);
+            // Joy's glow behind it, its bubbles and gush over it, as the
+            // app composes them.
+            if bubbles.is_some() || peak.is_some() {
+                use chonkgene_render::props::{joy_bubbles, joy_glow, joy_gush};
+                let base = r.pixmap();
+                let mut pm = tiny_skia::Pixmap::new(base.width(), base.height()).expect("frame");
+                let (w, h) = (base.width() as f32, base.height() as f32);
+                let floor = h - chonkgene_render::raymarch::FLOOR_PX * scale;
+                let head = r.anchor();
+                let middle = (w / 2.0, 0.5 * (head.1 + floor));
+                let round = (0.46 * w, 0.62 * (floor - head.1) + 10.0 * scale);
+                if let Some(since) = peak {
+                    joy_glow(&mut pm, middle, round, t - since);
+                }
+                pm.draw_pixmap(
+                    0,
+                    0,
+                    base.as_ref(),
+                    &tiny_skia::PixmapPaint::default(),
+                    tiny_skia::Transform::identity(),
+                    None,
+                );
+                if let Some((since, stop)) = bubbles {
+                    joy_bubbles(&mut pm, head, scale, t - since, stop.map(|s| s - since));
+                }
+                if let Some(since) = peak {
+                    joy_gush(&mut pm, middle, round, scale, t - since);
+                }
+                pm.save_png(&path).expect("write frame");
+                continue;
+            }
             if let (Some(cb), Some(at)) = (chin, r.chin_at()) {
                 let mut pm = r.pixmap().clone();
                 let hand = chin_hand(at, a.facing, scale, &cb, r.hook_at(), build);

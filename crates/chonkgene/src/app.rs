@@ -3841,6 +3841,18 @@ impl Pet {
         if stage != was {
             diag!("{}: joy {was:?} -> {stage:?}", self.save.name);
         }
+        // 超開心 and up, pink bubbles rise round its head (new ones once
+        // it is calmer stop coming, the last still rising); at its peak a
+        // gush of them and a glow round it.
+        let bubbling = stage >= JoyStage::Overjoyed;
+        match self.fun.joy_bubbles {
+            None | Some((_, Some(_))) if bubbling => self.fun.joy_bubbles = Some((t, None)),
+            Some((since, None)) if !bubbling => self.fun.joy_bubbles = Some((since, Some(t))),
+            _ => {}
+        }
+        if stage == JoyStage::Peak && was != JoyStage::Peak {
+            self.fun.joy_peak = Some(t);
+        }
         if out != Out::default() {
             self.apply(ctx, out);
         }

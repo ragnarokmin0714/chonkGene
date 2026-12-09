@@ -710,6 +710,13 @@ pub(super) struct Fun {
     cower_until: f64,
     /// Effects under way, since when.
     pub fx: Vec<(Fx, f64)>,
+    /// Joy under your hand (PLAN §8, Roger's twenty-seventh pass, item 5):
+    /// pink bubbles rising since then, and when they stopped coming (calmer
+    /// than 超開心 again; the last of them still rising).
+    pub joy_bubbles: Option<(f64, Option<f64>)>,
+    /// Its peak (high到不行): the gush of bubbles and the glow round it,
+    /// since then.
+    pub joy_peak: Option<f64>,
     /// Lying about while you read, until then; little things to do there.
     lounge_until: f64,
     next_habit: f64,
@@ -1339,7 +1346,23 @@ impl Pet {
         // The fox casting: her magic circle and her light blazing round her
         // for as long as her face glows (Roger, 2026-11-30: more 中二).
         let casting = self.glow_at(t);
+        // Joy's bubbles gone once the last has risen, its peak once the
+        // glow and the gush are over.
+        if let Some((_, Some(stop))) = self.fun.joy_bubbles
+            && t - stop > f64::from(props::JOY_LIFE)
+        {
+            self.fun.joy_bubbles = None;
+        }
+        if self
+            .fun
+            .joy_peak
+            .is_some_and(|since| t - since > f64::from(props::joy_glow_secs()))
+        {
+            self.fun.joy_peak = None;
+        }
         let any = sun > 0.0
+            || self.fun.joy_bubbles.is_some()
+            || self.fun.joy_peak.is_some()
             || casting > 0.0
             || lifted
             || self.fun.hands.is_some()
@@ -1400,6 +1423,13 @@ impl Pet {
             .map_or(0.0, |(since, _)| (t - since) as f32);
         if let Some(hands) = &self.fun.hands {
             props::draw_hug_hands(canvas, hands, props::HandLayer::Behind, s, hug_t);
+        }
+        // At its peak, a pink glow round it, behind it.
+        let head = self.renderer.anchor();
+        let middle = (w / 2.0, 0.5 * (head.1 + floor));
+        let round = (0.46 * w, 0.62 * (floor - head.1) + 10.0 * s);
+        if let Some(since) = self.fun.joy_peak {
+            props::joy_glow(canvas, middle, round, (t - since) as f32);
         }
         canvas.draw_pixmap(
             0,
@@ -1511,7 +1541,6 @@ impl Pet {
                 _ => props::carried(canvas, thing, at, self.anim.facing, s, look),
             }
         }
-        let head = self.renderer.anchor();
         let mouth = self.renderer.mouth(self.anim.facing);
         let hidden_part = hide.map(|h| {
             // Nothing of it past the edge of the screens shows (across a
@@ -1546,6 +1575,14 @@ impl Pet {
             };
             let aura = self.renderer.aura();
             props::effect(canvas, fx, at, s, (t - since) as f32, magic, aura);
+        }
+        // Joy's bubbles over it, and its peak's gush.
+        if let Some((since, stop)) = self.fun.joy_bubbles {
+            let until = stop.map(|stop| (stop - since) as f32);
+            props::joy_bubbles(canvas, head, s, (t - since) as f32, until);
+        }
+        if let Some(since) = self.fun.joy_peak {
+            props::joy_gush(canvas, middle, round, s, (t - since) as f32);
         }
         if let Some((x0, x1)) = hidden_part
             && let Some(r) = tiny_skia::Rect::from_ltrb(x0, 0.0, x1, h)

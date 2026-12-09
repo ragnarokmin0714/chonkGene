@@ -187,6 +187,198 @@ fn glow(pm: &mut Pixmap, x: f32, y: f32, r: f32, c: [u8; 4]) {
     }
 }
 
+/// Joy under your hand (PLAN §8, Roger's twenty-seventh pass, item 5:
+/// 「觸發到一定程度是不是可以出粉紅泡泡」): the colours of its bubbles, a
+/// pale pink body, a deeper pink rim and a white gleam.
+const JOY_BODY: [u8; 4] = [0xFF, 0xB8, 0xD2, 80];
+const JOY_RIM: [u8; 4] = [0xF2, 0x7B, 0xA8, 210];
+const JOY_GLEAM: [u8; 4] = [0xFF, 0xFF, 0xFF, 235];
+/// 超開心: a bubble rises from round its head this often, seconds, each
+/// for this long, this fast (pixels a second at 100%).
+const JOY_EVERY: f32 = 0.18;
+pub const JOY_LIFE: f32 = 2.4;
+const JOY_RISE: f32 = 19.0;
+/// The peak's gush: this many bubbles at once, each for about this long.
+const GUSH_COUNT: u32 = 22;
+const GUSH_LIFE: f32 = 1.8;
+/// The peak's glow round it: in, held, out, seconds.
+const JOY_GLOW: (f32, f32, f32) = (0.3, 2.9, 0.8);
+
+/// A number from 0 to 1 for `i`, the same each time (`k` picks which).
+fn hash01(i: u32, k: u32) -> f32 {
+    let mut h = i
+        .wrapping_mul(0x9E37_79B9)
+        .wrapping_add(k.wrapping_mul(0x85EB_CA6B));
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2C1B_3C6D);
+    h ^= h >> 12;
+    (h & 0xFFFF) as f32 / 65536.0
+}
+
+/// One soap bubble of joy at `x`, `y`, radius `r`, `a` opaque; fading
+/// out near the edges of its window rather than cut off by them.
+fn joy_bubble(pm: &mut Pixmap, x: f32, y: f32, r: f32, a: f32) {
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    let room = (x - r).min(y - r).min(w - x - r).min(h - y - r);
+    let a = a * (room / (2.0 * r).max(4.0)).clamp(0.0, 1.0);
+    if a <= 0.0 {
+        return;
+    }
+    circle(pm, x, y, r, with_alpha(JOY_BODY, a));
+    let mut pb = PathBuilder::new();
+    pb.push_circle(x, y, r.max(0.5));
+    stroke_path(
+        pm,
+        pb,
+        with_alpha(JOY_RIM, a),
+        (0.18 * r).clamp(0.6, 1.6),
+        Transform::identity(),
+    );
+    circle(
+        pm,
+        x - 0.38 * r,
+        y - 0.38 * r,
+        0.26 * r,
+        with_alpha(JOY_GLEAM, a),
+    );
+}
+
+/// A bubble popping at `x`, `y`: a ring of droplets flying apart, `k` 0 … 1
+/// through it.
+fn joy_pop(pm: &mut Pixmap, x: f32, y: f32, r: f32, k: f32) {
+    let room = (y - 2.6 * r)
+        .min(x - 2.6 * r)
+        .min(pm.width() as f32 - x - 2.6 * r);
+    let a = (1.0 - k) * (room / (2.0 * r).max(4.0)).clamp(0.0, 1.0);
+    for j in 0..6 {
+        let ang = TAU * j as f32 / 6.0 + 0.3;
+        let d = r * (0.8 + 1.6 * k);
+        circle(
+            pm,
+            x + ang.cos() * d,
+            y + ang.sin() * d,
+            0.22 * r.max(2.0),
+            with_alpha(JOY_RIM, a),
+        );
+    }
+}
+
+/// Pink bubbles rising slowly from round its head while a hand makes it
+/// 超開心 (and through its peak), swaying as they go; now and then one
+/// pops. `head` is the top of its head on `pm`, `t` seconds since they
+/// began; `until`: they stopped coming so many seconds in (calmer again),
+/// the last of them still rising (its afterglow).
+pub fn joy_bubbles(pm: &mut Pixmap, head: (f32, f32), s: f32, t: f32, until: Option<f32>) {
+    let last = (until.unwrap_or(t).min(t) / JOY_EVERY).floor() as u32;
+    let first = ((t - JOY_LIFE) / JOY_EVERY).ceil().max(0.0) as u32;
+    for i in first..=last {
+        let born = i as f32 * JOY_EVERY;
+        let age = t - born;
+        if !(0.0..JOY_LIFE).contains(&age) {
+            continue;
+        }
+        let (h1, h2, h3, h4) = (hash01(i, 1), hash01(i, 2), hash01(i, 3), hash01(i, 4));
+        // From either side of its head (not over its face), up.
+        let side = if h1 < 0.5 { -1.0 } else { 1.0 };
+        let x0 = head.0 + side * (16.0 + 28.0 * (2.0 * h1 - 1.0).abs()) * s;
+        let y0 = head.1 + 14.0 * h2 * s;
+        let x = x0 + 3.5 * s * (TAU * 0.8 * age + 6.0 * h3).sin();
+        let y = y0 - age * JOY_RISE * s * (0.8 + 0.4 * h4);
+        let r = (2.6 + 3.4 * h3) * s * (age / 0.25).min(1.0);
+        let v = age / JOY_LIFE;
+        // About a third pop part way up; the rest fade out at the top.
+        let pop_at = 0.55 + 0.35 * h4;
+        if h4 < 0.35 {
+            let pop = (v - pop_at) * JOY_LIFE / 0.2;
+            if pop < 0.0 {
+                joy_bubble(pm, x, y, r, 1.0);
+            } else if pop < 1.0 {
+                joy_pop(pm, x, y, r, pop);
+            }
+        } else {
+            let a = ((1.0 - v) / 0.25).min(1.0);
+            joy_bubble(pm, x, y, r, a);
+        }
+    }
+}
+
+/// The peak's gush (high到不行): a burst of bubbles off it all at once,
+/// flying up and out and slowing, from round its outline (an oval about
+/// `at`, its middle, of radii `size`: the glow's), `t` seconds in.
+pub fn joy_gush(pm: &mut Pixmap, at: (f32, f32), size: (f32, f32), s: f32, t: f32) {
+    for i in 0..GUSH_COUNT {
+        let (h1, h2, h3, h4) = (hash01(i, 11), hash01(i, 12), hash01(i, 13), hash01(i, 14));
+        let born = 0.25 * h4;
+        let life = GUSH_LIFE * (0.75 + 0.35 * h2);
+        let age = t - born;
+        if !(0.0..life).contains(&age) {
+            continue;
+        }
+        // Up and out: a fan from low on one side over the top to the other.
+        let ang = -PI * (0.05 + 0.9 * (i as f32 + h1) / GUSH_COUNT as f32);
+        let speed = (70.0 + 70.0 * h3) * s;
+        // Off its outline (not over its face), slowing as it flies
+        // (drag), drifting up all the while.
+        let go = (1.0 - (-2.6 * age).exp()) / 2.6;
+        let (sx, sy) = (
+            at.0 + 0.62 * size.0 * ang.cos(),
+            at.1 + 0.7 * size.1 * ang.sin(),
+        );
+        let x = sx + ang.cos() * speed * go * 1.3;
+        let y = sy + ang.sin() * speed * go - 14.0 * s * age;
+        let r = (2.8 + 3.2 * h2) * s * (age / 0.12).min(1.0);
+        let v = age / life;
+        if h1 < 0.3 && v > 0.7 {
+            joy_pop(pm, x, y, r, ((v - 0.7) / 0.3).min(1.0));
+        } else {
+            joy_bubble(pm, x, y, r, ((1.0 - v) / 0.3).min(1.0));
+        }
+    }
+}
+
+/// How long the peak's glow shows, seconds.
+pub fn joy_glow_secs() -> f32 {
+    JOY_GLOW.0 + JOY_GLOW.1 + JOY_GLOW.2
+}
+
+/// A soft pink glow round it at its peak, pulsing, drawn behind it: an
+/// oval about `at` (its middle) of radii `size`, `t` seconds in.
+pub fn joy_glow(pm: &mut Pixmap, at: (f32, f32), size: (f32, f32), t: f32) {
+    let (fade_in, hold, fade_out) = JOY_GLOW;
+    let a = (t / fade_in).min(1.0) * (1.0 - ((t - fade_in - hold) / fade_out).clamp(0.0, 1.0));
+    if a <= 0.0 {
+        return;
+    }
+    let a = a * (0.8 + 0.2 * (TAU * 1.4 * t).sin());
+    let (rx, ry) = (size.0.max(1.0), size.1.max(1.0));
+    let c = |k: f32| Color::from_rgba8(0xFF, 0x9C, 0xC4, (255.0 * k * a) as u8);
+    let stops = vec![
+        GradientStop::new(0.0, c(0.55)),
+        GradientStop::new(0.55, c(0.38)),
+        GradientStop::new(1.0, c(0.0)),
+    ];
+    let ts = Transform::from_translate(at.0, at.1).pre_scale(1.0, ry / rx);
+    let Some(shader) = RadialGradient::new(
+        Point::from_xy(0.0, 0.0),
+        0.0,
+        Point::from_xy(0.0, 0.0),
+        rx,
+        stops,
+        SpreadMode::Pad,
+        ts,
+    ) else {
+        return;
+    };
+    let p = Paint {
+        shader,
+        anti_alias: true,
+        ..Paint::default()
+    };
+    if let Some(path) = oval_path(at.0, at.1, rx, ry) {
+        pm.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None);
+    }
+}
+
 /// The shadow under something on the floor at `x`, `y`, `w` wide.
 fn shadow(pm: &mut Pixmap, x: f32, y: f32, w: f32, s: f32) {
     oval(
@@ -4636,5 +4828,80 @@ mod magic_colours {
         });
         let [r0, _, b0] = spell(night);
         assert!(r - b > r0 - b0 + 0.05, "night's fire with red in it");
+    }
+}
+
+#[cfg(test)]
+mod joy {
+    use super::*;
+
+    /// How much is painted (sum of opacity, 0 … 1 a pixel) in `rect`.
+    fn ink(pm: &Pixmap, x0: u32, y0: u32, x1: u32, y1: u32) -> f32 {
+        let mut sum = 0.0;
+        for y in y0..y1.min(pm.height()) {
+            for x in x0..x1.min(pm.width()) {
+                sum += f32::from(pm.pixel(x, y).map_or(0, |p| p.alpha())) / 255.0;
+            }
+        }
+        sum
+    }
+
+    /// Roger's twenty-seventh pass, item 5: 超開心, pink bubbles rise from
+    /// either side of its head, not over its face; they keep coming while
+    /// it lasts and stop once it is calmer, the last of them gone a
+    /// bubble's life later.
+    #[test]
+    fn joy_bubbles_rise_beside_its_head_and_stop_when_it_calms() {
+        let head = (150.0, 120.0);
+        // Its eyes, nose and mouth: below the top of its head, in the middle.
+        let face = |pm: &Pixmap| ink(pm, 143, 134, 157, 180);
+        let mut busy = 0.0;
+        for k in 0..40 {
+            let t = 0.6 + 0.1 * k as f32;
+            let mut pm = Pixmap::new(300, 240).unwrap();
+            joy_bubbles(&mut pm, head, 1.0, t, None);
+            let all = ink(&pm, 0, 0, 300, 240);
+            assert!(all > 20.0, "{t}: hardly any bubbles ({all})");
+            assert!(face(&pm) < 0.02 * all, "{t}: over its face");
+            busy += all;
+        }
+        assert!(busy > 0.0);
+        let mut pm = Pixmap::new(300, 240).unwrap();
+        joy_bubbles(&mut pm, head, 1.0, 5.0 + JOY_LIFE + 0.01, Some(5.0));
+        assert_eq!(
+            ink(&pm, 0, 0, 300, 240),
+            0.0,
+            "still bubbling after it calmed"
+        );
+    }
+
+    /// Its peak: the gush flies off its outline, never starting over its
+    /// middle, and is gone with the glow; the glow lies round it.
+    #[test]
+    fn the_peak_gushes_off_its_outline_and_glows_round_it_a_while() {
+        let (at, round) = ((150.0, 150.0), (70.0, 60.0));
+        for k in 0..6 {
+            let t = 0.02 + 0.04 * k as f32;
+            let mut pm = Pixmap::new(300, 300).unwrap();
+            joy_gush(&mut pm, at, round, 1.0, t);
+            assert!(
+                ink(&pm, 120, 120, 180, 180) < 1.0,
+                "{t}: bubbles over its middle"
+            );
+        }
+        let mut pm = Pixmap::new(300, 300).unwrap();
+        joy_gush(&mut pm, at, round, 1.0, 0.6);
+        assert!(ink(&pm, 0, 0, 300, 150) > 50.0, "no gush above it");
+        let glow = |t: f32| {
+            let mut pm = Pixmap::new(300, 300).unwrap();
+            joy_glow(&mut pm, at, round, t);
+            (ink(&pm, 130, 130, 170, 170), ink(&pm, 0, 0, 300, 40))
+        };
+        let (middle, top) = glow(1.5);
+        assert!(middle > 300.0 && top == 0.0, "{middle} {top}");
+        assert_eq!(glow(joy_glow_secs() + 0.01).0, 0.0);
+        let mut pm = Pixmap::new(300, 300).unwrap();
+        joy_gush(&mut pm, at, round, 1.0, joy_glow_secs());
+        assert_eq!(ink(&pm, 0, 0, 300, 300), 0.0, "the gush outlasts the glow");
     }
 }
