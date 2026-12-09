@@ -49,6 +49,22 @@ const SPELL_SHARE: f32 = 0.35;
 /// line up this far apart either side of it.
 const CALL_SECS: f64 = 5.0;
 const CALL_GAP: f32 = 80.0;
+/// 天雷 (PLAN §8, Roger's twenty-eighth pass, item 4): struck, it stands
+/// there dazed, fur on end and smoking, this long; then shakes itself out
+/// like a wet dog (`Act::Shake`, 1.2 s) and a breath more.
+pub const ZAP_DAZED: f32 = 1.6;
+const ZAP_SHAKE: f64 = 1.5;
+/// 重力: pressed flat this long; let go, it springs up and wobbles this
+/// long more before the spell is over.
+const PRESS_SECS: f32 = 1.6;
+const SPRING_SECS: f64 = 1.2;
+/// Of the spells the fox casts by itself, this share is 重力 and this
+/// 天雷 (on the one it picked on); the rest 定身術.
+const GRAVITY_SHARE: f32 = 0.25;
+const ZAP_SHARE: f32 = 0.25;
+/// In 非理性模式, in a squabble with another, the fox zaps it this often
+/// instead of being chased (then it chases her, fur still on end).
+const ZAP_IN_SQUABBLE: f32 = 0.35;
 /// Hugging, pets come this close (pixels between centres): face to face,
 /// cheek to cheek. Still this far apart when the time is up, they give it
 /// up.
@@ -139,6 +155,21 @@ pub enum Cmd {
     Bless {
         id: u64,
     },
+    /// Struck by `by`'s 天雷: a bolt from above in its magic's colour, a
+    /// white flash, fur on end, a wisp of smoke from its head, eyes
+    /// spinning for [`ZAP_DAZED`] (the director sends the shake after).
+    Zap {
+        id: u64,
+        by: u64,
+    },
+    /// Pressed flat by `by`'s 重力 for `secs`, its face scrunched up, a
+    /// flash ring and speed lines, its own window shaking; let go, it
+    /// springs up past its height and wobbles back.
+    Press {
+        id: u64,
+        secs: f32,
+        by: u64,
+    },
     /// Hug `with`, face to face, as `role`; the one in front (or the one
     /// in the fox's arms) has its window raised over the other's.
     Hug {
@@ -171,6 +202,8 @@ impl Cmd {
             | Cmd::Scare { id, .. }
             | Cmd::Awe { id, .. }
             | Cmd::Bless { id }
+            | Cmd::Zap { id, .. }
+            | Cmd::Press { id, .. }
             | Cmd::Hug { id, .. } => id,
         }
     }
@@ -222,6 +255,11 @@ pub enum Spell {
     Bless,
     /// 招喚術: everyone comes running to the fox.
     Call,
+    /// 天雷: a bolt from above on one pet (the one squabbling with her, or
+    /// the nearest).
+    Zap,
+    /// 重力: everyone else pressed flat for a moment.
+    Gravity,
 }
 
 /// How each species plays at fighting (PLAN §8, Roger's fourth pass,
@@ -322,6 +360,10 @@ enum Phase {
     Float,
     /// Pets running to the fox, called.
     Called,
+    /// Struck by 天雷: dazed (0), then shaking itself out (1).
+    Zapped(u32),
+    /// Pressed flat by 重力, then springing back.
+    Pressed,
     /// Hugging.
     Hugging,
 }
@@ -348,6 +390,9 @@ pub struct Director {
     called: Vec<u64>,
     /// The spell a forced [`Kind::Spell`] casts (see [`Director::rush`]).
     forced_spell: Option<Spell>,
+    /// 非理性模式 on, as of the last tick: a pet zapped by the fox chases
+    /// her instead of sulking.
+    wild: bool,
 }
 
 /// Mean seconds between skits for 偶爾 / 常常 / 超常 (Roger: they hardly
@@ -366,18 +411,21 @@ fn pair(a: u64, b: u64) -> (u64, u64) {
 
 impl Director {
     /// For trying skits out (`CHONKGENE_SKIT`): the next one starts within
-    /// seconds, and is a `spell` (定身術, or `call` 招喚術, `bless` 祝福術),
-    /// a `play`-fight or a `squabble` as named (anything else: as it
-    /// comes). True if the name was known.
+    /// seconds, and is a `spell` (定身術, or `call` 招喚術, `bless` 祝福術,
+    /// `zap` 天雷, `gravity` 重力), a `play`-fight or a `squabble` as named
+    /// (anything else: as it comes). True if the name was known.
     pub fn rush(&mut self, kind: &str) -> bool {
         self.next_at = Some(3.0);
         self.forced_spell = match kind {
+            "spell" => Some(Spell::Freeze),
             "call" => Some(Spell::Call),
             "bless" => Some(Spell::Bless),
+            "zap" => Some(Spell::Zap),
+            "gravity" => Some(Spell::Gravity),
             _ => None,
         };
         self.forced = match kind {
-            "spell" | "call" | "bless" => Some(Kind::Spell),
+            "spell" | "call" | "bless" | "zap" | "gravity" => Some(Kind::Spell),
             "play" => Some(Kind::Play),
             "hug" => Some(Kind::Hug),
             "squabble" => Some(Kind::GlareChase),
@@ -464,6 +512,7 @@ impl Director {
         actors: &[Actor],
         rng: &mut fastrand::Rng,
     ) -> Vec<Cmd> {
+        self.wild = enabled;
         let gap = mean_gap(frequency);
         let next_at = *self
             .next_at
@@ -486,7 +535,10 @@ impl Director {
         // but the skit goes on.
         let own_mood = matches!(s.phase, Phase::Argue(_) | Phase::Sulk | Phase::Sorry(_));
         if !own_mood
-            && !matches!(s.phase, Phase::MakeUp | Phase::Float | Phase::Hugging)
+            && !matches!(
+                s.phase,
+                Phase::MakeUp | Phase::Float | Phase::Hugging | Phase::Zapped(_) | Phase::Pressed
+            )
             && (!a.available || !b.available)
         {
             return self.make_up(now, actors);
@@ -572,6 +624,18 @@ impl Director {
                 s.until = now;
             }
             Phase::Argue(round) if now >= s.until => {
+                // In 非理性模式 the fox loses her temper: 天雷 on the other
+                // one instead of the chase.
+                let fox = [(a, b), (b, a)]
+                    .into_iter()
+                    .find(|(f, o)| f.species == Species::Fox && o.species != Species::Fox);
+                if round >= ARGUE_ROUNDS
+                    && self.wild
+                    && let Some((fox, other)) = fox
+                    && rng.f32() < ZAP_IN_SQUABBLE
+                {
+                    return self.begin_spell(now, actors, fox, other, Spell::Zap);
+                }
                 if round >= ARGUE_ROUNDS {
                     s.phase = Phase::Chase;
                     s.until = now + CHASE_SECS;
@@ -609,7 +673,11 @@ impl Director {
             }
             Phase::Chase => {
                 if now >= s.until {
-                    // Run out of steam: back to back, sulking.
+                    // Run out of steam: back to back, sulking. Chased for
+                    // her 天雷, the fox is the one to come and say sorry.
+                    if s.spell == Spell::Zap {
+                        (s.a, s.b) = (s.b, s.a);
+                    }
                     s.phase = Phase::Sulk;
                     s.until = now + SULK_SECS;
                     for (p, q) in [(a, b), (b, a)] {
@@ -747,6 +815,134 @@ impl Director {
                     }
                 }
                 out.extend(cmds);
+            }
+            Phase::Cast if now >= s.until && s.spell == Spell::Zap => {
+                // A bolt on the one it picked on (alone: on itself).
+                out.extend([
+                    Cmd::Zap { id: b.id, by: a.id },
+                    Cmd::Say {
+                        id: b.id,
+                        line: Line::Zapped,
+                    },
+                ]);
+                s.phase = Phase::Zapped(0);
+                s.until = now + f64::from(ZAP_DAZED);
+            }
+            Phase::Zapped(0) if now >= s.until => {
+                // It shakes itself out like a wet dog, fur settling.
+                out.push(Cmd::Act {
+                    id: b.id,
+                    act: Act::Shake,
+                });
+                s.phase = Phase::Zapped(1);
+                s.until = now + ZAP_SHAKE;
+            }
+            Phase::Zapped(_) if now >= s.until => {
+                self.rested.insert(pair(s.a, s.b), now);
+                if b.id == a.id {
+                    // Struck by her own bolt: put out.
+                    self.skit = None;
+                    return vec![Cmd::Express {
+                        id: a.id,
+                        expression: Expression::FedUp,
+                    }];
+                }
+                if self.wild {
+                    // 非理性模式: after her! The fox runs off giggling;
+                    // later she says sorry and they make up (see Chase).
+                    s.kind = Kind::GlareChase;
+                    (s.a, s.b) = (b.id, a.id);
+                    s.phase = Phase::Chase;
+                    s.until = now + CHASE_SECS;
+                    out.extend([
+                        Cmd::Say {
+                            id: b.id,
+                            line: Line::SkitChase,
+                        },
+                        Cmd::Express {
+                            id: a.id,
+                            expression: Expression::Giggle,
+                        },
+                    ]);
+                    self.skit = Some(s);
+                    return out;
+                }
+                // Otherwise it sulks at her a while, its back turned; she
+                // giggles.
+                self.skit = None;
+                return vec![
+                    Cmd::Face {
+                        id: b.id,
+                        x: 2.0 * b.x - a.x,
+                    },
+                    Cmd::Express {
+                        id: b.id,
+                        expression: Expression::Sulk,
+                    },
+                    Cmd::Say {
+                        id: b.id,
+                        line: Line::SkitHuff,
+                    },
+                    Cmd::Express {
+                        id: a.id,
+                        expression: Expression::Giggle,
+                    },
+                ];
+            }
+            Phase::Cast if now >= s.until && s.spell == Spell::Gravity => {
+                // Everyone else free pressed flat (a sleeper is left to
+                // sleep); with nobody else, the fox herself.
+                let pressed: Vec<u64> = actors
+                    .iter()
+                    .filter(|p| p.available && p.id != a.id)
+                    .map(|p| p.id)
+                    .collect();
+                let pressed = if pressed.is_empty() {
+                    s.b = a.id;
+                    vec![a.id]
+                } else {
+                    pressed
+                };
+                for &id in &pressed {
+                    out.push(Cmd::Press {
+                        id,
+                        secs: PRESS_SECS,
+                        by: a.id,
+                    });
+                }
+                let says = if pressed.contains(&b.id) {
+                    b.id
+                } else {
+                    pressed[0]
+                };
+                out.push(Cmd::Say {
+                    id: says,
+                    line: Line::Pressed,
+                });
+                s.phase = Phase::Pressed;
+                s.until = now + f64::from(PRESS_SECS) + SPRING_SECS;
+            }
+            Phase::Pressed if now >= s.until => {
+                // Back up: the fox giggles (pressed herself, put out); the
+                // rest are fed up with her.
+                self.rested.insert(pair(s.a, s.b), now);
+                self.skit = None;
+                let mut out = vec![Cmd::Express {
+                    id: a.id,
+                    expression: if b.id == a.id {
+                        Expression::FedUp
+                    } else {
+                        Expression::Giggle
+                    },
+                }];
+                for p in actors.iter().filter(|p| p.available && p.id != a.id) {
+                    out.push(Cmd::Face { id: p.id, x: a.x });
+                    out.push(Cmd::Express {
+                        id: p.id,
+                        expression: Expression::FedUp,
+                    });
+                }
+                return out;
             }
             Phase::Cast if now >= s.until => {
                 // The owl stares the spell back: the fox floats instead.
@@ -1008,6 +1204,8 @@ impl Director {
             Spell::Freeze => Line::SkitSpell,
             Spell::Bless => Line::SpellBless,
             Spell::Call => Line::SpellCall,
+            Spell::Zap => Line::SpellZap,
+            Spell::Gravity => Line::SpellGravity,
         };
         let mut out = vec![
             Cmd::Face {
@@ -1083,7 +1281,17 @@ impl Director {
         if let Some((fox, other)) = fox
             && spell
         {
-            let which = self.forced_spell.take().unwrap_or(Spell::Freeze);
+            // By itself, now and then 重力 or 天雷 instead of 定身術
+            // (all of them only in 非理性模式: the director starts nothing
+            // otherwise).
+            let roll = rng.f32();
+            let which = self.forced_spell.take().unwrap_or(if roll < GRAVITY_SHARE {
+                Spell::Gravity
+            } else if roll < GRAVITY_SHARE + ZAP_SHARE {
+                Spell::Zap
+            } else {
+                Spell::Freeze
+            });
             return self.begin_spell(now, actors, *fox, *other, which);
         }
         // A chick and a duckling present always get to talk past each other.
@@ -1768,11 +1976,23 @@ mod tests {
 
     /// Every command from ticking `dir` until the skit is over.
     fn until_over(dir: &mut Director, cast: &mut [Actor], start: f64) -> Vec<Cmd> {
-        let mut rng = fastrand::Rng::with_seed(3);
+        until_over_with(dir, cast, start, true, 3)
+    }
+
+    /// [`until_over`], with 非理性模式 on or off (`wild`) and the dice
+    /// seeded with `seed`.
+    fn until_over_with(
+        dir: &mut Director,
+        cast: &mut [Actor],
+        start: f64,
+        wild: bool,
+        seed: u64,
+    ) -> Vec<Cmd> {
+        let mut rng = fastrand::Rng::with_seed(seed);
         let mut all = Vec::new();
         let mut t = start;
         while dir.skit.is_some() {
-            for cmd in dir.tick(t, true, 2, cast, &mut rng) {
+            for cmd in dir.tick(t, wild, 2, cast, &mut rng) {
                 if let Cmd::Walk { id, x, .. } = cmd {
                     let p = cast.iter_mut().find(|p| p.id == id).unwrap();
                     p.x += (x - p.x).clamp(-8.0, 8.0);
@@ -1866,6 +2086,199 @@ mod tests {
                 .iter()
                 .any(|c| matches!(c, Cmd::Freeze { .. } | Cmd::Say { .. }))
         );
+    }
+
+    /// 天雷 (PLAN §8, Roger's twenty-eighth pass, item 4): a bolt on the
+    /// nearest one, a shake after its daze; then it sulks at her, or in
+    /// 非理性模式 chases her, and she comes to say sorry.
+    #[test]
+    fn the_fox_zaps_one_pet_which_sulks_or_chases_her() {
+        let three = || {
+            let mut cast = actors([Species::Fox, Species::Shiba], [500.0, 700.0]);
+            cast.push(Actor {
+                id: 3,
+                species: Species::Chick,
+                x: 100.0,
+                available: true,
+                asleep: false,
+                energy: 0.5,
+            });
+            cast
+        };
+        let index = |cmds: &[Cmd], c: Cmd| cmds.iter().position(|&x| x == c);
+        // Tame: struck, shaken out, a sulk with its back turned.
+        let mut cast = three();
+        let mut dir = Director::default();
+        let first = dir.cast(1, Spell::Zap, 0.0, &cast);
+        assert!(first.contains(&Cmd::Say {
+            id: 1,
+            line: Line::SpellZap
+        }));
+        let cmds = until_over_with(&mut dir, &mut cast, 0.0, false, 3);
+        let zap = index(&cmds, Cmd::Zap { id: 2, by: 1 }).expect("the Shiba struck");
+        assert!(!cmds.iter().any(|c| matches!(c, Cmd::Zap { id: 3, .. })));
+        let shake = index(
+            &cmds,
+            Cmd::Act {
+                id: 2,
+                act: Act::Shake,
+            },
+        )
+        .expect("a shake");
+        let sulk = index(
+            &cmds,
+            Cmd::Express {
+                id: 2,
+                expression: Expression::Sulk,
+            },
+        )
+        .expect("a sulk");
+        assert!(zap < shake && shake < sulk);
+        assert!(cmds.contains(&Cmd::Say {
+            id: 2,
+            line: Line::Zapped
+        }));
+        assert!(cmds.contains(&Cmd::Express {
+            id: 1,
+            expression: Expression::Giggle
+        }));
+        // 非理性模式: it chases her, then she says sorry and they make up
+        // (and hug it out).
+        let mut cast = three();
+        let mut dir = Director::default();
+        dir.cast(1, Spell::Zap, 0.0, &cast);
+        let cmds = until_over_with(&mut dir, &mut cast, 0.0, true, 3);
+        let chase = index(
+            &cmds,
+            Cmd::Say {
+                id: 2,
+                line: Line::SkitChase,
+            },
+        )
+        .expect("a chase");
+        let sorry = index(
+            &cmds,
+            Cmd::Say {
+                id: 1,
+                line: Line::SkitSorry,
+            },
+        )
+        .expect("her sorry");
+        assert!(chase < sorry);
+        assert!(cmds.contains(&Cmd::Say {
+            id: 2,
+            line: Line::SkitForgive
+        }));
+        assert!(
+            cmds.iter()
+                .any(|c| matches!(c, Cmd::Walk { id: 1, pace, .. } if *pace > 2.0)),
+            "she runs off"
+        );
+        // Alone, she strikes herself, and is put out.
+        let mut alone = vec![three()[0]];
+        let mut dir = Director::default();
+        dir.cast(1, Spell::Zap, 0.0, &alone);
+        let cmds = until_over_with(&mut dir, &mut alone, 0.0, true, 3);
+        assert!(cmds.contains(&Cmd::Zap { id: 1, by: 1 }));
+        assert!(cmds.contains(&Cmd::Express {
+            id: 1,
+            expression: Expression::FedUp
+        }));
+    }
+
+    /// 重力: everyone else free pressed flat at once (a sleeper left to
+    /// sleep), fed up with her after; alone, she presses herself.
+    #[test]
+    fn gravity_presses_everyone_else_flat() {
+        let mut cast = actors([Species::Fox, Species::Shiba], [500.0, 700.0]);
+        for (id, x, asleep) in [(3, 100.0, false), (4, 1200.0, true)] {
+            cast.push(Actor {
+                id,
+                species: Species::Chick,
+                x,
+                available: !asleep,
+                asleep,
+                energy: 0.5,
+            });
+        }
+        let mut dir = Director::default();
+        let first = dir.cast(1, Spell::Gravity, 0.0, &cast);
+        assert!(first.contains(&Cmd::Say {
+            id: 1,
+            line: Line::SpellGravity
+        }));
+        let cmds = until_over(&mut dir, &mut cast, 0.0);
+        let pressed: Vec<u64> = cmds
+            .iter()
+            .filter_map(|c| match *c {
+                Cmd::Press { id, by: 1, .. } => Some(id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(pressed, [2, 3]);
+        assert!(cmds.contains(&Cmd::Say {
+            id: 2,
+            line: Line::Pressed
+        }));
+        for id in [2, 3] {
+            assert!(cmds.contains(&Cmd::Express {
+                id,
+                expression: Expression::FedUp
+            }));
+        }
+        assert!(cmds.contains(&Cmd::Express {
+            id: 1,
+            expression: Expression::Giggle
+        }));
+        let mut alone = vec![cast[0]];
+        let mut dir = Director::default();
+        dir.cast(1, Spell::Gravity, 0.0, &alone);
+        let cmds = until_over(&mut dir, &mut alone, 0.0);
+        assert!(cmds.iter().any(|c| matches!(c, Cmd::Press { id: 1, .. })));
+        assert!(cmds.contains(&Cmd::Express {
+            id: 1,
+            expression: Expression::FedUp
+        }));
+    }
+
+    /// In 非理性模式, squabbling with another, the fox sometimes loses her
+    /// temper and zaps it instead of being chased; never when it is off.
+    #[test]
+    fn a_wild_fox_sometimes_zaps_the_one_she_squabbles_with() {
+        let cast = actors([Species::Fox, Species::Shiba], [500.0, 560.0]);
+        let (base, start) = started_as(Kind::GlareChase, &cast);
+        let mut zapped = 0;
+        for seed in 0..24 {
+            let mut dir = base.clone();
+            let mut c = cast.clone();
+            let cmds = until_over_with(&mut dir, &mut c, start, true, seed);
+            if cmds.contains(&Cmd::Zap { id: 2, by: 1 }) {
+                zapped += 1;
+                assert!(cmds.contains(&Cmd::Say {
+                    id: 1,
+                    line: Line::SkitSorry
+                }));
+            }
+            let mut dir = base.clone();
+            let mut c = cast.clone();
+            let tame = until_over_with(&mut dir, &mut c, start, false, seed);
+            assert!(!tame.iter().any(|c| matches!(c, Cmd::Zap { .. })));
+        }
+        assert!((2..22).contains(&zapped), "zapped {zapped} of 24");
+    }
+
+    #[test]
+    fn the_new_spells_can_be_rushed() {
+        for (name, spell) in [("zap", Spell::Zap), ("gravity", Spell::Gravity)] {
+            let mut dir = Director::default();
+            assert!(dir.rush(name));
+            let cast = actors([Species::Fox, Species::Shiba], [500.0, 700.0]);
+            started(&mut dir, &cast);
+            assert!(
+                dir.skit
+                    .is_some_and(|s| s.kind == Kind::Spell && s.spell == spell)
+            );
+        }
     }
 
     /// Roger saw pets squabble with themselves: two that cannot get to

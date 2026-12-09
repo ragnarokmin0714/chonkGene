@@ -44,6 +44,8 @@
 狐火 → Fox-fire
 祝福術 → Blessing
 招喚術 → Summoning
+天雷 → Thunderbolt
+重力術 → Gravity
 返回 → Back
 目前 → now
 環抱 → Hug from behind

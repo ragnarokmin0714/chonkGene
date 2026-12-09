@@ -791,8 +791,9 @@ pub(super) struct Fun {
     pub chin_hand: Option<props::ChinHand>,
     pub chin_down: bool,
     pub chin_out: Option<chonkgene_core::mind::Out>,
-    /// The magic colour of whoever put it in a spell's bubble (her coat's;
-    /// PLAN §8, Roger's twenty-eighth pass, item 3).
+    /// The magic colour of whoever put it in a spell's bubble, struck it
+    /// with 天雷 or pressed it with 重力 (her coat's; PLAN §8, Roger's
+    /// twenty-eighth pass, items 3 and 4).
     pub bubble_magic: props::Magic,
     /// When it last finished a 肉肉舞 (it does not dance again at once).
     pub danced: f64,
@@ -1560,17 +1561,24 @@ impl Pet {
                 continue;
             }
             let at = match fx {
-                Fx::Hearts | Fx::Heart | Fx::Fright | Fx::Notes | Fx::Soaked => head,
+                Fx::Hearts
+                | Fx::Heart
+                | Fx::Fright
+                | Fx::Notes
+                | Fx::Soaked
+                | Fx::Bolt
+                | Fx::Smoke => head,
+                Fx::Impact => (w / 2.0, floor),
                 Fx::Sparkles => mouth,
                 Fx::Dust | Fx::Sand => (w / 2.0, floor),
                 Fx::Splash => (w / 2.0, floor - 0.13 * PPU * s),
                 Fx::Spell => (w / 2.0, floor),
                 Fx::Bubble | Fx::Dream | Fx::Brawl => (w / 2.0, floor - 0.95 * PPU * s),
             };
-            // A bubble in its caster's magic; her casting ring in her
-            // light round her.
+            // A bubble, a bolt, a press in its caster's magic; her
+            // casting ring in her light round her.
             let magic = match fx {
-                Fx::Bubble | Fx::Dream => self.fun.bubble_magic,
+                Fx::Bubble | Fx::Dream | Fx::Bolt | Fx::Impact => self.fun.bubble_magic,
                 _ => self.renderer.magic(),
             };
             let aura = self.renderer.aura();

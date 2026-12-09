@@ -377,7 +377,7 @@ impl GpuRenderer {
         let step = ((params.breath.clamp(-1.0, 1.0) + 1.0) / 2.0 * f32::from(BREATH_STEPS - 1))
             .round() as u8;
         let mut frame = Frame {
-            squash: 0.35 * params.squash + 0.15 * params.belly,
+            squash: 0.35 * params.squash + 0.15 * params.belly + crate::FLAT_SQUASH * params.flat,
             breath: params.breath,
             lean: params.sway,
             lift: -params.bob,

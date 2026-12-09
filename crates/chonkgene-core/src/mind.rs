@@ -155,10 +155,18 @@ pub enum Line {
     /// Her tails stroked until she is beside herself: 「笨、笨蛋！」, hiding
     /// behind them.
     TailPeak,
+    /// The fox casting 天雷 (PLAN §8, Roger's twenty-eighth pass, item 4).
+    SpellZap,
+    /// The fox casting 重力.
+    SpellGravity,
+    /// Struck by the fox's 天雷, fur on end.
+    Zapped,
+    /// Pressed flat by the fox's 重力.
+    Pressed,
 }
 
 impl Line {
-    pub const ALL: [Line; 69] = [
+    pub const ALL: [Line; 73] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -228,6 +236,10 @@ impl Line {
         Line::JoyPeak,
         Line::TailShy,
         Line::TailPeak,
+        Line::SpellZap,
+        Line::SpellGravity,
+        Line::Zapped,
+        Line::Pressed,
     ];
 
     /// Key in the line tables.
@@ -302,6 +314,10 @@ impl Line {
             Line::JoyPeak => "joy_peak",
             Line::TailShy => "tail_shy",
             Line::TailPeak => "tail_peak",
+            Line::SpellZap => "spell_zap",
+            Line::SpellGravity => "spell_gravity",
+            Line::Zapped => "zapped",
+            Line::Pressed => "pressed",
         }
     }
 
@@ -312,7 +328,10 @@ impl Line {
             Line::Buried => Some(Species::Shiba),
             // Only a pet with a favourite among its snacks says these.
             Line::EatFave | Line::FaveTomorrow => Some(Species::RedPanda),
-            Line::TailShy | Line::TailPeak => Some(Species::Fox),
+            // Only she casts them.
+            Line::TailShy | Line::TailPeak | Line::SpellZap | Line::SpellGravity => {
+                Some(Species::Fox)
+            }
             _ => None,
         }
     }

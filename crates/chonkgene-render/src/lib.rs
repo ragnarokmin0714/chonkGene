@@ -38,6 +38,11 @@ pub use crate::mesh_frames::{FrameStats, MeshRenderer, pixel_size as mesh_pixel_
 pub use crate::sprite_frames::{SpriteRenderer, frame_transform};
 pub use crate::sprites::{KEYS, Key, Variant};
 
+/// How much of a squash pressed flat by the fox's 重力 is
+/// ([`PoseParams::flat`] at 1): as far again as a finger presses, wider
+/// and lower.
+pub(crate) const FLAT_SQUASH: f32 = 0.4;
+
 /// The shared GPU, if real-time frames are worth it here: a real GPU (an
 /// integrated one counts), not the CPU pretending to be one.
 /// `CHONKGENE_RENDERER=sprites` or `=gpu` overrides the choice (`gpu`

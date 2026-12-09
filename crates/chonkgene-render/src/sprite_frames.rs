@@ -450,7 +450,7 @@ fn over_rows(c: &Cached, dst: &mut Pixmap, dy: i32) {
 }
 
 fn squash(p: &PoseParams) -> f32 {
-    0.35 * p.squash + 0.15 * p.belly
+    0.35 * p.squash + 0.15 * p.belly + crate::FLAT_SQUASH * p.flat
 }
 
 /// Squash and breathe about the point under the pet, then sway, bob and

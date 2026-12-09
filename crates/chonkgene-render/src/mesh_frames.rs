@@ -1379,8 +1379,11 @@ impl MeshRenderer {
         } else {
             HAND_SQUEEZE * (self.hand_dent.x / HAND_DENT).clamp(-0.5, 1.5)
         };
-        let sq = (0.35 * params.squash + 0.15 * params.belly + self.walk.flatten() - hug)
-            .clamp(-0.3, 0.3);
+        // Pressed flat by 重力 it goes past the usual squash.
+        let sq = ((0.35 * params.squash + 0.15 * params.belly + self.walk.flatten() - hug)
+            .clamp(-0.3, 0.3)
+            + crate::FLAT_SQUASH * params.flat)
+            .clamp(-0.4, 0.5);
         let breath = 0.03 * params.breath;
         let wide = 1.0 + 0.5 * sq;
         let feet = v3(0.0, FLOOR, crate::skin::ROOT_PIVOT.z);

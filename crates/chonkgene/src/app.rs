@@ -363,6 +363,8 @@ struct Pet {
     draw_gap: Duration,
     /// Held up by the fox's spell.
     float: Option<Float>,
+    /// Struck by the fox's 天雷 or pressed flat by her 重力.
+    struck: Option<Struck>,
     /// The fox's face glowing with a spell: since when, until when.
     glow: Option<(f64, f64)>,
     /// Frames asked for since the log's last summary.
@@ -513,6 +515,8 @@ fn line_sound(line: Line, species: Species) -> Sound {
         | Line::SkitShrug => Sound::Sigh,
         Line::Grumpy
         | Line::Dizzy
+        | Line::Zapped
+        | Line::Pressed
         | Line::GrudgePoke
         | Line::GrudgePat
         | Line::SkitGlare
@@ -2399,6 +2403,8 @@ fn menu_page(page: Page, f: &MenuFacts) -> (Vec<Item>, Vec<Action>) {
                     (tr("狐火"), Icon::Flame, Magic::Foxfire),
                     (tr("祝福術"), Icon::Heart, Magic::Spell(Spell::Bless)),
                     (tr("招喚術"), Icon::Paw, Magic::Spell(Spell::Call)),
+                    (tr("天雷"), Icon::Bolt, Magic::Spell(Spell::Zap)),
+                    (tr("重力術"), Icon::Weight, Magic::Spell(Spell::Gravity)),
                 ];
                 for (n, &(label, icon, magic)) in spells.iter().enumerate() {
                     let row = r.add(label, icon, Action::Magic(magic));
@@ -2621,6 +2627,7 @@ fn actors(pets: &[Pet], now: f64) -> Vec<Actor> {
                 && !p.mind.grumpy()
                 && p.act.is_none()
                 && p.press.is_none()
+                && p.struck.is_none()
                 && p.body.motion != Motion::Fall
                 && p.anim.expression != Expression::Sulk
                 // Busy with a toy, a scene, catnip or something asked.
@@ -2650,7 +2657,7 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
         let id = cmd.id();
         // A spell's bubble takes its caster's magic colour.
         let caster = match cmd {
-            Cmd::Freeze { by, .. } => pets
+            Cmd::Freeze { by, .. } | Cmd::Zap { by, .. } | Cmd::Press { by, .. } => pets
                 .iter()
                 .find(|q| q.save.id == by)
                 .map(|q| q.renderer.magic()),
@@ -2668,6 +2675,8 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 | Cmd::Scare { .. }
                 | Cmd::Awe { .. }
                 | Cmd::Bless { .. }
+                | Cmd::Zap { .. }
+                | Cmd::Press { .. }
         ) {
             diag!("{}: {cmd:?}", p.save.name);
         }
@@ -2893,6 +2902,53 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 p.anim.expression = Expression::Happy;
                 p.happy_until = now + HAPPY_SECS;
             }
+            Cmd::Zap { .. } => {
+                // A bolt from above and a white flash, a start, a wisp of
+                // smoke from its head; dazed, swaying, it stays where it
+                // is through the shake the director sends after.
+                if p.press.is_none() && !matches!(p.body.motion, Motion::Held | Motion::Fly) {
+                    let now = ctx.world.now;
+                    p.stop_here();
+                    p.anim.walking = false;
+                    p.anim.startle(p.renderer.anchor());
+                    p.anim.expression = Expression::Neutral;
+                    p.fun.effect(Fx::Bolt, now);
+                    p.fun.effect(Fx::Smoke, now);
+                    p.fun.bubble_magic = caster.unwrap_or_default();
+                    p.struck = Some(Struck {
+                        spell: Spell::Zap,
+                        since: now,
+                        until: now + ZAP_HOLD,
+                    });
+                    if ctx.sound_on {
+                        ctx.sounds
+                            .play(p.save.id, p.species, Sound::Land, now, ctx.volume, 0.8);
+                    }
+                }
+            }
+            Cmd::Press { secs, .. } => {
+                // Slammed flat where it stands, face scrunched, a ring of
+                // light and speed lines, its window shaking; let go, it
+                // springs up and wobbles back.
+                if p.press.is_none() && !matches!(p.body.motion, Motion::Held | Motion::Fly) {
+                    let now = ctx.world.now;
+                    p.stop_here();
+                    p.anim.walking = false;
+                    p.anim.flatten(secs);
+                    p.anim.expression = Expression::FedUp;
+                    p.fun.effect(Fx::Impact, now);
+                    p.fun.bubble_magic = caster.unwrap_or_default();
+                    p.struck = Some(Struck {
+                        spell: Spell::Gravity,
+                        since: now,
+                        until: now + f64::from(secs) + PRESS_SPRING,
+                    });
+                    if ctx.sound_on {
+                        ctx.sounds
+                            .play(p.save.id, p.species, Sound::Land, now, ctx.volume, 0.9);
+                    }
+                }
+            }
         }
     }
 }
@@ -2964,6 +3020,30 @@ struct Float {
 /// how far it bobs.
 const FLOAT_RISE: f32 = 72.0;
 const FLOAT_BOB: f32 = 4.0;
+
+/// Struck by one of the fox's spells (天雷, 重力; PLAN §8, Roger's
+/// twenty-eighth pass, item 4): which, since when, and until when it stays
+/// where it is (dazed and shaking itself out, or pressed flat and
+/// springing back up).
+#[derive(Clone, Copy, Debug)]
+struct Struck {
+    spell: Spell,
+    since: f64,
+    until: f64,
+}
+
+/// Zapped, it stays put through the daze and its shake (`Act::Shake`).
+const ZAP_HOLD: f64 = chonkgene_core::skit::ZAP_DAZED as f64 + 1.2;
+/// How far it sways, dazed (degrees), and how fast.
+const ZAP_SWAY: f32 = 7.0;
+const ZAP_SWAY_HZ: f32 = 1.4;
+/// Pressed flat, it stays put this long after it is let go, springing
+/// back.
+const PRESS_SPRING: f64 = 0.9;
+/// Pressed, its own window shakes this long and this far (pixels at
+/// 100%; never the whole screen).
+const PRESS_SHAKE_SECS: f64 = 0.35;
+const PRESS_SHAKE_PX: f32 = 5.0;
 
 /// Whether a pet of `species` can change form here: the fox, on a real GPU
 /// (her human form is meshes made in Blender; the CPU's sprites are
@@ -3098,6 +3178,7 @@ fn spawn(
         frozen: false,
         draw_gap: Duration::ZERO,
         float: None,
+        struck: None,
         glow: None,
         draws: 0,
         giggle_until: None,
@@ -3201,6 +3282,19 @@ impl Pet {
             self.body.motion = Motion::Idle;
         }
         self.body.pace = 1.0;
+    }
+
+    /// Pressed flat by 重力 just now: how far its window is pushed aside
+    /// this moment, shaking (pixels), or 0.
+    fn press_shake(&self, t: f64) -> f32 {
+        match self.struck {
+            Some(st) if st.spell == Spell::Gravity && t - st.since < PRESS_SHAKE_SECS => {
+                let k = 1.0 - ((t - st.since) / PRESS_SHAKE_SECS) as f32;
+                let age = (t - st.since) as f32;
+                PRESS_SHAKE_PX * self.fun.scale * k * (std::f32::consts::TAU * 18.0 * age).sin()
+            }
+            _ => 0.0,
+        }
     }
 
     /// Held up by the spell: rise, hang there bobbing, frozen mid-pose;
@@ -4330,7 +4424,18 @@ impl Pet {
             } else {
                 self.glide_checked = false;
             }
-            let busy = self.fun.busy(t);
+            // Struck by the fox's 天雷 or 重力, it stays where it is.
+            if self.struck.is_some_and(|st| t >= st.until) {
+                self.struck = None;
+            }
+            if let Some(st) = self.struck
+                && st.spell == Spell::Zap
+                && t - st.since < f64::from(chonkgene_core::skit::ZAP_DAZED)
+            {
+                let age = (t - st.since) as f32;
+                self.anim.sway = ZAP_SWAY * (std::f32::consts::TAU * ZAP_SWAY_HZ * age).sin();
+            }
+            let busy = self.fun.busy(t) || self.struck.is_some();
             let free = !self.mind.asleep() && self.act.is_none() && !self.in_skit && !busy;
             if !self.in_skit
                 && self.act.is_none()
@@ -4499,7 +4604,7 @@ impl Pet {
         // has it raised for what hangs below the edge: the window lower by
         // as much (as last drawn).
         let placed = (
-            self.body.pos.0.round() as i32,
+            (self.body.pos.0 + self.press_shake(t)).round() as i32,
             (self.body.pos.1 - self.fun.pond_lift() - self.fun.hug_lift(t) - self.fun.dune_lift
                 + self.renderer.raised_px())
             .round() as i32,
@@ -5698,11 +5803,12 @@ mod tests {
         assert_eq!(actions.last(), Some(&Action::Back));
         let (items, actions) = menu_page(Page::Commands, &facts(false, true, free()));
         let first = actions.iter().position(|a| magic(&a)).unwrap();
-        assert_eq!(actions.iter().filter(magic).count(), 4);
+        // 定身術, 狐火, 祝福術, 招喚術, 天雷, 重力術.
+        assert_eq!(actions.iter().filter(magic).count(), 6);
         assert!(items[first].caption.is_some());
         assert_eq!(
             first,
-            actions.len() - 5,
+            actions.len() - 7,
             "the spells end the page, before 返回"
         );
         // Alone on the desktop: nobody to go and hug.

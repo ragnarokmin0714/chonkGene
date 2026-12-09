@@ -923,10 +923,22 @@ pub enum Fx {
     /// Hit by water in a water fight: drops bursting off its head and
     /// running down; `at` is the top of the head.
     Soaked,
+    /// Struck by the fox's 天雷 (PLAN §8, Roger's twenty-eighth pass, item
+    /// 4): a zigzag bolt from the top of the picture down onto the head in
+    /// her magic's light, flickering, and a white flash over the pet; `at`
+    /// is the top of the head.
+    Bolt,
+    /// A wisp of smoke curling up from the head after the bolt (no soot:
+    /// cute, not hurt); `at` is the top of the head.
+    Smoke,
+    /// Pressed flat by the fox's 重力: a ring of light flashing out over
+    /// the floor round its feet in her magic's light, and speed lines
+    /// streaking down beside and over it; `at` is the feet.
+    Impact,
 }
 
 impl Fx {
-    pub const ALL: [Fx; 13] = [
+    pub const ALL: [Fx; 16] = [
         Fx::Hearts,
         Fx::Heart,
         Fx::Sparkles,
@@ -940,6 +952,9 @@ impl Fx {
         Fx::Notes,
         Fx::Sand,
         Fx::Soaked,
+        Fx::Bolt,
+        Fx::Smoke,
+        Fx::Impact,
     ];
 
     /// How long it shows, seconds.
@@ -955,6 +970,9 @@ impl Fx {
             Fx::Fright => 1.8,
             Fx::Notes => 2.2,
             Fx::Soaked => 1.1,
+            Fx::Bolt => 0.55,
+            Fx::Smoke => 2.6,
+            Fx::Impact => 0.6,
         }
     }
 }
@@ -1058,6 +1076,9 @@ pub fn effect(pm: &mut Pixmap, fx: Fx, at: (f32, f32), s: f32, t: f32, magic: Ma
         Fx::Brawl => brawl(pm, at, s, t, 1.0 - ((u - 0.9) / 0.1).max(0.0)),
         Fx::Fright => fright(pm, at, s, t, fade),
         Fx::Notes => notes(pm, at, s, t, fade),
+        Fx::Bolt => bolt(pm, at, s, t, magic),
+        Fx::Smoke => smoke(pm, at, s, t),
+        Fx::Impact => impact(pm, at, s, t, u, magic),
         Fx::Soaked => {
             // A burst of drops off the head, then a few running down.
             let burst = (t / 0.35).min(1.0);
@@ -2518,6 +2539,169 @@ fn fright(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, fade: f32) {
         0.3 * r,
         with_alpha([255, 255, 255, 230], fade),
     );
+}
+
+/// The bolt of 天雷 (see [`Fx::Bolt`]): it strikes down from the top of
+/// the picture in the first moment, flickers and is gone; a white flash
+/// over the pet with it, and sparks where it lands.
+fn bolt(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, magic: Magic) {
+    let (x, y) = at;
+    let id = Transform::identity();
+    let h = pm.height() as f32;
+    // The flash: white over the pet, gone in a quarter of a second.
+    let flash = (1.0 - t / 0.25).max(0.0);
+    if flash > 0.0 {
+        let a = (235.0 * flash * flash) as u8;
+        glow(pm, x, y + 0.3 * h, 0.75 * h, [255, 255, 255, a]);
+    }
+    // Down from the top in 0.08 s, flickering after, gone by 0.45 s.
+    let reach = (t / 0.08).min(1.0);
+    let on = t < 0.45 && ((t * 30.0) as u32 % 3 != 2 || t < 0.12);
+    if on {
+        // Its zigzag, the same each time.
+        let kinks: [(f32, f32); 6] = [
+            (0.0, 6.0),
+            (0.22, -9.0),
+            (0.4, 7.0),
+            (0.58, -6.0),
+            (0.78, 8.0),
+            (1.0, 0.0),
+        ];
+        let top = 0.0;
+        let mut pb = PathBuilder::new();
+        let mut first = true;
+        for &(k, dx) in &kinks {
+            let k = k.min(reach);
+            let (px, py) = (x + dx * s, top + (y - top) * k);
+            if first {
+                pb.move_to(px, py);
+                first = false;
+            } else {
+                pb.line_to(px, py);
+            }
+            if k >= reach {
+                break;
+            }
+        }
+        let fade = 1.0 - (t / 0.45).powi(2);
+        // A soft halo, the bolt in her light, a white-hot core.
+        stroke_path(
+            pm,
+            pb.clone(),
+            magic.light(0.3, (90.0 * fade) as u8),
+            18.0 * s,
+            id,
+        );
+        stroke_path(
+            pm,
+            pb.clone(),
+            magic.light(0.0, (235.0 * fade) as u8),
+            9.0 * s,
+            id,
+        );
+        stroke_path(pm, pb, with_alpha([255, 255, 255, 255], fade), 3.6 * s, id);
+    }
+    // Sparks flying off where it landed.
+    if reach >= 1.0 && t < 0.5 {
+        let v = ((t - 0.08) / 0.42).clamp(0.0, 1.0);
+        for k in 0..6 {
+            let a = PI * (0.1 + 0.8 * k as f32 / 5.0);
+            let (d0, d1) = ((6.0 + 14.0 * v) * s, (10.0 + 20.0 * v) * s);
+            let mut pb = PathBuilder::new();
+            pb.move_to(x - a.cos() * d0, y - a.sin() * d0 * 0.8);
+            pb.line_to(x - a.cos() * d1, y - a.sin() * d1 * 0.8);
+            stroke_path(
+                pm,
+                pb,
+                magic.light(0.4, (230.0 * (1.0 - v)) as u8),
+                2.0 * s,
+                id,
+            );
+        }
+    }
+}
+
+/// The wisp of smoke after 天雷 (see [`Fx::Smoke`]): three small grey
+/// puffs, one after another, curling up from the head and fading.
+fn smoke(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32) {
+    let (x, y) = at;
+    let id = Transform::identity();
+    for k in 0..3 {
+        let start = 0.15 + 0.45 * k as f32;
+        let life = 1.5;
+        let v = (t - start) / life;
+        if !(0.0..1.0).contains(&v) {
+            continue;
+        }
+        let px = x + (6.0 + 9.0 * (TAU * (0.6 * v + 0.2 * k as f32)).sin()) * s;
+        let py = y - (4.0 + 44.0 * v) * s;
+        let r = (6.0 + 8.0 * v) * s;
+        let a = 0.9 * (1.0 - v) * (v / 0.15).min(1.0);
+        oval(
+            pm,
+            px,
+            py,
+            r,
+            0.85 * r,
+            with_alpha([0xA9, 0xA4, 0xA0, 220], a),
+            id,
+        );
+        circle(
+            pm,
+            px - 0.3 * r,
+            py - 0.3 * r,
+            0.45 * r,
+            with_alpha([0xEE, 0xEB, 0xE8, 200], a),
+        );
+    }
+}
+
+/// 重力 landing (see [`Fx::Impact`]): a ring flashing out over the floor
+/// round its feet, and speed lines streaking down beside and over it.
+fn impact(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, magic: Magic) {
+    let (x, y) = at;
+    let id = Transform::identity();
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    // The ring: out fast, thinning as it goes.
+    let grow = 1.0 - (1.0 - u).powi(3);
+    let rx = (0.18 + 0.3 * grow) * w;
+    if let Some(r) = Rect::from_xywh(x - rx, y - 0.22 * rx, 2.0 * rx, 0.44 * rx)
+        && let Some(path) = PathBuilder::from_oval(r)
+    {
+        let fade = 1.0 - u * u;
+        let stroke = Stroke {
+            width: (5.0 - 3.5 * u) * s,
+            ..Stroke::default()
+        };
+        pm.stroke_path(
+            &path,
+            &paint(magic.light(0.2, (230.0 * fade) as u8)),
+            &stroke,
+            id,
+            None,
+        );
+    }
+    // The speed lines: down beside it and over its head in the first
+    // moment, fading.
+    let v = (t / 0.4).min(1.0);
+    if v < 1.0 {
+        let ink = with_alpha([0x4A, 0x36, 0x30, 210], 1.0 - v);
+        let slide = 0.08 * h * v;
+        for (dx, y0, y1) in [
+            (-0.44, 0.2, 0.62),
+            (-0.32, 0.1, 0.45),
+            (0.32, 0.12, 0.48),
+            (0.44, 0.22, 0.6),
+            (-0.1, 0.0, 0.16),
+            (0.1, 0.02, 0.18),
+        ] {
+            let lx = x + dx * w;
+            let mut pb = PathBuilder::new();
+            pb.move_to(lx, y0 * h + slide);
+            pb.line_to(lx, y1 * h + slide);
+            stroke_path(pm, pb, ink, 2.0 * s, id);
+        }
+    }
 }
 
 /// A tussle's dust cloud (see [`Fx::Brawl`]): puffs rolling about, big

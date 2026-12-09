@@ -40,6 +40,10 @@ pub enum Icon {
     Bubble,
     /// A flame licking up: 狐火.
     Flame,
+    /// A zigzag bolt of lightning: 天雷.
+    Bolt,
+    /// A weight with a ring on top, pressing down on a line: 重力術.
+    Weight,
     /// A music note: 跳舞.
     Note,
     /// A stage light shining down on the floor: 放聚光燈.
@@ -623,6 +627,32 @@ fn icon(pm: &mut Pixmap, icon: Icon, ts: Transform, bg: [u8; 4]) {
                 ('Z', &[]),
             ],
         ),
+        Icon::Bolt => stroke(
+            pm,
+            &[
+                ('M', &[14.0, 2.5]),
+                ('L', &[6.5, 13.0]),
+                ('L', &[11.5, 13.0]),
+                ('L', &[9.5, 21.5]),
+                ('L', &[17.5, 10.5]),
+                ('L', &[12.5, 10.5]),
+                ('Z', &[]),
+            ],
+        ),
+        Icon::Weight => {
+            ring(pm, 12.0, 6.0, 2.5);
+            stroke(
+                pm,
+                &[
+                    ('M', &[8.0, 9.5]),
+                    ('L', &[16.0, 9.5]),
+                    ('L', &[18.0, 18.0]),
+                    ('L', &[6.0, 18.0]),
+                    ('Z', &[]),
+                ],
+            );
+            stroke(pm, &[('M', &[3.0, 21.0]), ('L', &[21.0, 21.0])]);
+        }
         Icon::Note => {
             // ♪: an oval head, a stem, a flag.
             stroke(

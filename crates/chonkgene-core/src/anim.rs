@@ -23,6 +23,11 @@ const TURN_SECS: f32 = 0.3;
 pub const HOP_GRAVITY: f32 = 1800.0;
 /// How far a held finger squashes the body, in spring units.
 const PRESS_SQUASH: f32 = 0.28;
+/// The fox's 重力 (PLAN §8, Roger's twenty-eighth pass, item 4): the slam
+/// that presses it flat, and the push up past its height when let go (the
+/// flat spring's kicks; see [`Animator::flatten`]).
+const FLAT_SLAM: f32 = 9.0;
+const FLAT_POP: f32 = -7.0;
 /// The kick of the first of two taps: about a third of a poke on the head.
 const TAP_KICK: f32 = 0.8;
 /// How long the Shiba kicks and looks back when patted on the bottom.
@@ -654,6 +659,10 @@ pub struct PoseParams {
     pub glow: f32,
     /// Its part in a hug under way (see [`Act::Hug`]).
     pub hug: Hug,
+    /// Pressed flat by the fox's 重力, 0 … 1 (a little past 1 as it is
+    /// slammed down); below 0 springing up past its height when let go,
+    /// wobbling back (「ㄉㄨㄞ ㄉㄨㄞ」). See [`Animator::flatten`].
+    pub flat: f32,
     /// Degrees the whole pet is turned round on top of how it holds
     /// itself (positive: its front swings to the right): the settings
     /// preview's 360°. Never set by the animator.
@@ -687,6 +696,7 @@ impl Default for PoseParams {
             ledge: false,
             glow: 0.0,
             hug: Hug::default(),
+            flat: 0.0,
             turn: 0.0,
         }
     }
@@ -697,6 +707,9 @@ pub struct Animator {
     t: f32,
     body: Spring,
     belly: Spring,
+    /// Pressed flat by 重力 (see [`PoseParams::flat`]), and until when.
+    flat: Spring,
+    flat_until: f32,
     next_blink: f32,
     /// The last blink: when it began and how long it lasts.
     blink: (f32, f32),
@@ -792,6 +805,10 @@ impl Animator {
             t,
             body: Spring::for_chonk(chonk),
             belly: Spring::new(220.0, 7.0),
+            // Stiff and bouncy: slammed down at once, springing back up
+            // past its height and wobbling a few times.
+            flat: Spring::new(260.0, 9.0),
+            flat_until: f32::MIN,
             next_blink: t + 1.0 + rng.f32() * 3.0,
             blink: (f32::NEG_INFINITY, BLINK_SECS),
             slow_blinks: false,
@@ -1033,6 +1050,20 @@ impl Animator {
         self.body.kick(3.0);
     }
 
+    /// Pressed flat by the fox's 重力 for `secs`: slammed down, held there,
+    /// then let go, it springs up past its height and wobbles back.
+    pub fn flatten(&mut self, secs: f32) {
+        self.flat_until = self.t + secs;
+        self.flat.target = 1.0;
+        self.flat.kick(FLAT_SLAM);
+        self.gesture = None;
+    }
+
+    /// Still pressed flat by 重力.
+    pub fn flattened(&self) -> bool {
+        self.t < self.flat_until
+    }
+
     /// Out of breath for `secs` (after a tussle).
     pub fn puff(&mut self, secs: f32) {
         self.puffed_until = self.puffed_until.max(self.t + secs);
@@ -1146,6 +1177,8 @@ impl Animator {
     fn free(&self) -> bool {
         !self.walking
             && !self.pressed
+            && !self.flattened()
+            && self.flat.is_resting()
             && !self.hopping()
             && matches!(self.expression, Expression::Neutral | Expression::Happy)
     }
@@ -1203,13 +1236,13 @@ impl Animator {
     }
 
     pub fn is_settling(&self) -> bool {
-        !self.body.is_resting() || !self.belly.is_resting()
+        !self.body.is_resting() || !self.belly.is_resting() || !self.flat.is_resting()
     }
 
     /// Wobbling enough to need every frame; the last of a wobble is a pixel
     /// or so, and half the frames show it as well.
     fn is_wobbling(&self) -> bool {
-        self.body.is_wobbling() || self.belly.is_wobbling()
+        self.body.is_wobbling() || self.belly.is_wobbling() || self.flat.is_wobbling()
     }
 
     fn wagging(&self) -> bool {
@@ -1263,8 +1296,14 @@ impl Animator {
                 }
             }
         }
+        // Let go of 重力: up past its height, wobbling back.
+        if self.flat.target > 0.0 && !self.flattened() {
+            self.flat.target = 0.0;
+            self.flat.kick(FLAT_POP);
+        }
         self.body.step(dt);
         self.belly.step(dt);
+        self.flat.step(dt);
         // A scratch fades once the finger stops, quicker once it lets go.
         let fade = if self.held.is_some() {
             SCRATCH_FADE
@@ -1583,6 +1622,7 @@ impl Animator {
             ledge: false,
             glow: 0.0,
             hug: self.hug,
+            flat: self.flat.pos,
             turn: 0.0,
         }
     }
@@ -1599,6 +1639,29 @@ mod tests {
             a.step(DT);
             each(a);
         }
+    }
+
+    /// 重力 (PLAN §8, Roger's twenty-eighth pass, item 4): slammed flat at
+    /// once and held there; let go, up past its height, wobbling back to
+    /// rest, with no gesture of its own meanwhile.
+    #[test]
+    fn gravity_presses_it_flat_and_it_springs_back_past_its_height() {
+        let mut a = Animator::new(8, 0.33, 0.35);
+        a.flatten(1.6);
+        let mut first = 0.0f32;
+        run(&mut a, 0.15, |a| first = first.max(a.params().flat));
+        assert!(first > 0.9, "slammed down: {first}");
+        run(&mut a, 1.2, |a| {
+            assert!(a.doing().is_none());
+            assert!(a.params().flat > 0.6, "held flat: {}", a.params().flat);
+        });
+        assert!(a.flattened());
+        let mut tall = 0.0f32;
+        run(&mut a, 0.9, |a| tall = tall.min(a.params().flat));
+        assert!(!a.flattened());
+        assert!(tall < -0.3, "springs up past its height: {tall}");
+        run(&mut a, 2.0, |_| {});
+        assert_eq!(a.params().flat, 0.0);
     }
 
     /// The threat pose starts whatever face it is making (it comes with
