@@ -697,6 +697,10 @@ pub fn draw(pm: &mut Pixmap, thing: Thing, at: (f32, f32), s: f32, look: Look) {
 pub enum Fx {
     /// Hearts floating up from over the head (pleased).
     Hearts,
+    /// One heart floating up from over the head, now and then while a hand
+    /// makes it 舒服 (PLAN §8, Roger's twenty-seventh pass, item 5: fewer
+    /// hearts).
+    Heart,
     /// Sparkles twinkling round a point (a catch, a level up).
     Sparkles,
     /// Puffs of dust at the feet (a hard landing, skidding to a stop).
@@ -730,8 +734,9 @@ pub enum Fx {
 }
 
 impl Fx {
-    pub const ALL: [Fx; 12] = [
+    pub const ALL: [Fx; 13] = [
         Fx::Hearts,
+        Fx::Heart,
         Fx::Sparkles,
         Fx::Dust,
         Fx::Splash,
@@ -748,7 +753,7 @@ impl Fx {
     /// How long it shows, seconds.
     pub fn secs(self) -> f32 {
         match self {
-            Fx::Hearts => 1.6,
+            Fx::Hearts | Fx::Heart => 1.6,
             Fx::Sparkles => 0.9,
             Fx::Dust | Fx::Sand => 0.7,
             Fx::Splash => 0.8,
@@ -788,6 +793,19 @@ pub fn effect(pm: &mut Pixmap, fx: Fx, at: (f32, f32), s: f32, t: f32, magic: Ma
                     with_alpha([0xF2, 0x7B, 0x9A, 240], 1.0 - v * v),
                 );
             }
+        }
+        Fx::Heart => {
+            let v = u;
+            let hx = x + 6.0 * s + 4.0 * s * (TAU * 1.2 * t).sin();
+            let hy = y - 6.0 * s - v * 32.0 * s;
+            let size = 5.5 * s * (0.6 + 0.4 * (v * 4.0).min(1.0));
+            heart(
+                pm,
+                hx,
+                hy,
+                size,
+                with_alpha([0xF2, 0x7B, 0x9A, 240], 1.0 - v * v),
+            );
         }
         Fx::Sparkles => {
             for k in 0..5 {

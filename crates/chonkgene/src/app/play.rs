@@ -1531,7 +1531,7 @@ impl Pet {
                 continue;
             }
             let at = match fx {
-                Fx::Hearts | Fx::Fright | Fx::Notes | Fx::Soaked => head,
+                Fx::Hearts | Fx::Heart | Fx::Fright | Fx::Notes | Fx::Soaked => head,
                 Fx::Sparkles => mouth,
                 Fx::Dust | Fx::Sand => (w / 2.0, floor),
                 Fx::Splash => (w / 2.0, floor - 0.13 * PPU * s),

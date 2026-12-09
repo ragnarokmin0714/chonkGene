@@ -19,12 +19,15 @@
 //! sand piled over it and burst out of). `fox-human` is the fox's human
 //! form, in hairdo `STYLE` and hair colour `HAIR` from the environment;
 //! `COAT=` picks a coat by name; `FORM=sheet` its one-to-one 「造型」
-//! where it has one; `SCALE=` draws it bigger.
+//! where it has one; `SCALE=` draws it bigger. `joy` holds its head nine
+//! seconds: joy building under your hand (舒服, 超開心, high到不行 on a
+//! head it loves), as the app's `Pet::joy_step` does in every scene.
 
 use std::sync::Arc;
 
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{Act, Animator, Expression, HOLD_SECS, Hug, HugHold, Posture};
+use chonkgene_core::joy::Joy;
 use chonkgene_core::species::{Form, Species};
 use chonkgene_render::MeshRenderer;
 use chonkgene_render::gpu::Gpu;
@@ -162,6 +165,7 @@ fn scenes() -> Vec<Scene> {
         touch("rub", Zone::Belly, 0.3, 3.3, 4.5),
         touch("chin", Zone::Chin, 0.3, 2.8, 3.8),
         touch("head", Zone::Head, 0.3, 2.8, 3.8),
+        touch("joy", Zone::Head, 0.3, 9.3, 11.0),
         touch("cheek", Zone::Cheek, 0.3, 2.3, 3.2),
         touch("squeeze", Zone::Cheek, 0.3, 2.3, 6.0),
         touch("tail", Zone::Tail, 0.3, 1.8, 3.2),
@@ -278,6 +282,7 @@ fn main() {
         let (mut pat_down, mut pat_was) = (false, false);
         let (mut chin_down, mut chin_was) = (false, false);
         let mut mound = None;
+        let mut joy = Joy::default();
         let frames = (scene.secs * FPS * slow).round() as u32;
         for f in 0..frames {
             let t = f as f32 / FPS / slow;
@@ -434,6 +439,14 @@ fn main() {
                     expression = Expression::Happy;
                 }
             }
+            // Joy under your hand, as the app's `Pet::joy_step` builds it.
+            let hand = pressed
+                .map(|(zone, _)| zone)
+                .or(pat.map(|_| Zone::Head))
+                .or(chin.map(|_| Zone::Chin))
+                .map(|zone| species.fondness(zone));
+            joy.step(f64::from(t), hand);
+            a.set_joy(joy.stage());
             a.expression = expression;
             for _ in 0..4 {
                 a.step(0.25 / FPS / slow);

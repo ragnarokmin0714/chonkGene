@@ -5,6 +5,7 @@
 //! it (lines in bubbles, expressions, actions, sounds).
 
 use crate::anim::Expression;
+use crate::joy::{Joy, JoyStage};
 use crate::species::{BottomPat, ChinScratch, Fondness, Grumpiness, Species, Treat, in_hours};
 use crate::tickle::{Reaction, Tickle};
 use crate::{Personality, Zone};
@@ -14,6 +15,8 @@ pub const XP_PER_LEVEL: u32 = 100;
 /// Most experience a pet can gain in one day.
 pub const XP_PER_DAY: u32 = 150;
 pub const SNACKS_PER_DAY: u8 = 3;
+/// 親密度 for petting it to high到不行 (a pat on a spot it loves gives 16).
+const JOY_PEAK_XP: u32 = 20;
 /// Two pokes this close together wake a sleeping pet gently.
 const WAKE_POKE_GAP: f64 = 2.0;
 /// How long the grumpiness act lasts before its follow-up.
@@ -138,10 +141,14 @@ pub enum Line {
     /// trying the new name out at once (Roger, 2026-11-20: changed, and the
     /// lines never seemed to use it).
     CalledYou,
+    /// Petted on a spot it loves until it is beside itself (high到不行,
+    /// PLAN §8, Roger's twenty-seventh pass, item 5): the fox's 傲嬌 gives
+    /// way, 「才、才沒有很舒服！」.
+    JoyPeak,
 }
 
 impl Line {
-    pub const ALL: [Line; 66] = [
+    pub const ALL: [Line; 67] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -208,6 +215,7 @@ impl Line {
         Line::FaveTomorrow,
         Line::ToDen,
         Line::CalledYou,
+        Line::JoyPeak,
     ];
 
     /// Key in the line tables.
@@ -279,6 +287,7 @@ impl Line {
             Line::CradleMelt => "cradle_melt",
             Line::ToDen => "to_den",
             Line::CalledYou => "called_you",
+            Line::JoyPeak => "joy_peak",
         }
     }
 
@@ -400,6 +409,8 @@ pub struct Mind {
     /// The day it last had its favourite snack (one a day).
     fave_day: i64,
     tickle: Tickle,
+    /// Happiness that builds while you pet it (see [`Joy`]).
+    joy: Joy,
     sleep: Option<Sleep>,
     grudge_until: Option<f64>,
     /// When the grumpiness act ends, and whether to fall asleep then.
@@ -419,6 +430,7 @@ impl Mind {
             snacks: 0,
             fave_day: i64::MIN,
             tickle: Tickle::default(),
+            joy: Joy::default(),
             sleep: None,
             grudge_until: None,
             act_until: None,
@@ -461,6 +473,7 @@ impl Mind {
     }
 
     fn fall_asleep(&mut self, now: f64, huffy: bool, rng: &mut fastrand::Rng) {
+        self.joy.calm();
         self.sleep = Some(Sleep {
             since: now,
             next_talk: now + 6.0 + f64::from(rng.f32()) * 6.0,
@@ -536,6 +549,30 @@ impl Mind {
         out.bliss = line == Line::PatLove;
         self.gain(&mut out, xp, w.day);
         out
+    }
+
+    /// One update of how happy a hand on it is making it (PLAN §8, Roger's
+    /// twenty-seventh pass, item 5): `hand` is how it likes the spot a hand
+    /// is on now (a finger held there, your hand patting its head or
+    /// scratching its chin; none: no hand). Asleep or in a mood it takes no
+    /// joy in it. Its stage now and, at the peak, what to show: its peak
+    /// line and some 親密度, once (the peak cools down for a while after).
+    pub fn joy_step(&mut self, w: &World, hand: Option<Fondness>) -> (JoyStage, Out) {
+        let hand = hand.filter(|_| self.sleep.is_none() && !self.grumpy());
+        let mut out = Out::default();
+        if hand.is_some() {
+            self.last_touch = w.now;
+        }
+        if self.joy.step(w.now, hand) == Some(JoyStage::Peak) {
+            out = Out::say(Line::JoyPeak).with(Expression::Happy);
+            self.gain(&mut out, JOY_PEAK_XP, w.day);
+        }
+        (self.joy.stage(), out)
+    }
+
+    /// How happy a hand on it has made it (see [`Mind::joy_step`]).
+    pub fn joy(&self) -> JoyStage {
+        self.joy.stage()
     }
 
     /// A hand held on a spot it does not like: it pulls away and says so,
@@ -884,6 +921,54 @@ mod tests {
                 zones.iter().any(|&z| s.fondness(z) == Dislikes),
                 "{s:?} minds nothing"
             );
+        }
+    }
+
+    /// Petted on a spot it loves: 舒服, 超開心, then high到不行 with its
+    /// line and 親密度, once; asleep or in a mood it takes no joy in it.
+    #[test]
+    fn petting_builds_joy_to_a_peak_that_says_so_once() {
+        let mut m = mind();
+        let (mut t, mut peaks, mut stages) = (10.0, 0, Vec::new());
+        let xp = m.affinity.total();
+        while t < 30.0 {
+            t += 1.0 / 30.0;
+            let (stage, out) = m.joy_step(&world(t), Some(Fondness::Loves));
+            if stages.last() != Some(&stage) {
+                stages.push(stage);
+            }
+            if out.line == Some(Line::JoyPeak) {
+                peaks += 1;
+                assert_eq!(out.expression, Some(Expression::Happy));
+            }
+        }
+        assert_eq!(peaks, 1);
+        assert_eq!(
+            stages,
+            [
+                JoyStage::Calm,
+                JoyStage::Comfy,
+                JoyStage::Overjoyed,
+                JoyStage::Peak,
+                JoyStage::Overjoyed
+            ]
+        );
+        assert_eq!(m.affinity.total(), xp + u64::from(JOY_PEAK_XP));
+
+        let mut r = rng();
+        let mut asleep = mind();
+        asleep.put_to_sleep(&world(10.0), &mut r);
+        let mut grumpy = mind();
+        grumpy.grudge_until = Some(1e9);
+        for m in [&mut asleep, &mut grumpy] {
+            let mut t = 10.0;
+            while t < 20.0 {
+                t += 1.0 / 30.0;
+                assert_eq!(
+                    m.joy_step(&world(t), Some(Fondness::Loves)).0,
+                    JoyStage::Calm
+                );
+            }
         }
     }
 

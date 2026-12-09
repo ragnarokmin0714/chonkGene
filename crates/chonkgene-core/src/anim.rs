@@ -3,6 +3,7 @@
 //! to a few numbers every renderer understands.
 
 use crate::Zone;
+use crate::joy::JoyStage;
 use crate::species::{ChinScratch, Fondness};
 use crate::spring::Spring;
 
@@ -544,6 +545,11 @@ pub struct Touch {
     /// twenty-seventh pass, item 2): how it takes it and how many seconds
     /// in (see [`crate::chin::ChinScratch::beats`]).
     pub chin: Option<(ChinScratch, f32)>,
+    /// How happy a hand on it has made it, and how many seconds it has
+    /// been so (PLAN §8, Roger's twenty-seventh pass, item 5; see
+    /// [`crate::joy::Joy`]): 舒服 a content ^ ^, 超開心 the mouth open too,
+    /// both blush; high到不行 is each species' own.
+    pub joy: (JoyStage, f32),
 }
 
 impl Touch {
@@ -738,6 +744,8 @@ pub struct Animator {
     rosy_from: f32,
     /// A chin scratch under way, since when (see [`Touch::chin`]).
     chin: Option<(ChinScratch, f32)>,
+    /// See [`Touch::joy`]: the stage, since when; set by the app.
+    joy: (JoyStage, f32),
     watch: Option<(f32, f32)>,
     /// See [`Touch::scratch`].
     scratch: f32,
@@ -818,6 +826,7 @@ impl Animator {
             rump_until: f32::MIN,
             rosy_from: f32::MIN,
             chin: None,
+            joy: (JoyStage::Calm, 0.0),
             scratch: 0.0,
             licks: 0,
             watch: None,
@@ -951,6 +960,13 @@ impl Animator {
     /// none: over, or cut short.
     pub fn scratch_chin(&mut self, how: Option<ChinScratch>) {
         self.chin = how.map(|k| (k, self.t));
+    }
+
+    /// How happy a hand on it has made it now (see [`Touch::joy`]).
+    pub fn set_joy(&mut self, stage: JoyStage) {
+        if stage != self.joy.0 {
+            self.joy = (stage, self.t);
+        }
     }
 
     /// Your hand off its chin a moment in a chin scratch (the Shiba's jowls
@@ -1524,6 +1540,11 @@ impl Animator {
                     .chin
                     .map(|(k, since)| (k, self.t - since))
                     .filter(|&(k, t)| t < k.secs()),
+                // Calm, no clock running, so resting frames repeat.
+                joy: match self.joy.0 {
+                    JoyStage::Calm => (JoyStage::Calm, 0.0),
+                    stage => (stage, self.t - self.joy.1),
+                },
             },
             posture: self.posture,
             lively: match self.expression {

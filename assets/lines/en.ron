@@ -75,6 +75,7 @@
         "bear_hugged": ["Whoa~ tight, Sis~", "Hehe, caught~"],
         "to_den": ["Your turn! Nap time~", "See you, {you}~"],
         "called_you": ["{you}! Got it!"],
+        "joy_peak": ["Woof woof! I could fly!", "Arf~ I love you most!"],
     },
     "munchkin": {
         "hello": ["Morning, {you}"],
@@ -140,6 +141,7 @@
         "bear_hugged": ["C-can't breathe", "Sis... gentler..."],
         "to_den": ["I-I'll go rest now..."],
         "called_you": ["{you}... got it!"],
+        "joy_peak": ["Purrr! C-can't stop!", "Hehe… I'm melting~"],
     },
     "fold": {
         "hello": ["...Oh. You."],
@@ -204,6 +206,7 @@
         "bear_hugged": ["...Let go...", "...Too tight."],
         "to_den": ["...Your turn. Bye."],
         "called_you": ["...{you}. Fine."],
+        "joy_peak": ["...Melted. ...Don't look.", "...Purrrrrr."],
     },
     "owl": {
         "hello": ["Hoo hoo, hi {you}."],
@@ -268,6 +271,7 @@
         "bear_hugged": ["Hoo! Feet off the ground!", "Hoo... caught"],
         "to_den": ["Hoo... shift's over."],
         "called_you": ["Hoo, {you}."],
+        "joy_peak": ["Hoo hoo hoo~! Spinning!", "Hoo~! All fluffed up!"],
     },
     "chick": {
         "hello": ["Peep! Hi, {you}!"],
@@ -332,6 +336,7 @@
         "bear_hugged": ["Peep! I'm flying!", "Peep peep! Put me down!"],
         "to_den": ["Peep! Swap!"],
         "called_you": ["Peep! {you}!"],
+        "joy_peak": ["Peep peep peep peep!", "Peep! Peep! Boing!"],
     },
     "duck": {
         "hello": ["...{you}. Quack."],
@@ -396,6 +401,7 @@
         "bear_hugged": ["...Quack, feet up.", "...Sis... quack."],
         "to_den": ["...Your turn. Quack."],
         "called_you": ["...{you}. Quack."],
+        "joy_peak": ["...Spinning~ quack quack!", "...So happy... quack!"],
     },
     "fox": {
         "hello": ["{you}. Sis is here.", "Hmph, remembered me?"],
@@ -460,6 +466,7 @@
         "bear_hugged": ["...Let go of Sis."],
         "to_den": ["Your turn. Sis rests.", "Minions, take over."],
         "called_you": ["Hmph, {you}."],
+        "joy_peak": ["I-it's NOT that nice!", "Hmph! I'm not happy!"],
     },
     "sandcat": {
         "hello": ["Hah! The Desert King!", "{you}, I'm here."],
@@ -524,6 +531,7 @@
         "bear_hugged": ["Hah—! Let me go!"],
         "to_den": ["Shift's over. Nap time.", "Off to my burrow."],
         "called_you": ["{you}? Got it."],
+        "joy_peak": ["Purr... n-not melting!", "Desert king... yields..."],
     },
     "redpanda": {
         "hello": ["Morning, {you}~", "I'm up… yawn~"],
@@ -588,6 +596,7 @@
         "bear_hugged": ["Mm! T-too tight!"],
         "to_den": ["Nap time~", "Shift change. Off to nap."],
         "called_you": ["{you}, got it~"],
+        "joy_peak": ["Mmm~! Best tree ever~!", "Haa~ floating on joy~"],
         "eat_fave": ["Grapes!! My favourite~", "(Hugs the grape, beaming)"],
         "fave_tomorrow": ["Grapes… tomorrow?", "Had one today… aww."],
     },
@@ -654,6 +663,7 @@
         "bear_hugged": ["Peep! T-too tight!"],
         "to_den": ["Off for a nap~", "Off to huddle in the den."],
         "called_you": ["{you}, got it~"],
+        "joy_peak": ["Chee-ee! Flappy flaps!", "Chee~ so happy I topple~"],
     },
     "longtail": {
         "hello": ["Chee-ree-ree! Morning~", "Morning, {you}!"],
@@ -718,6 +728,7 @@
         "bear_hugged": ["Chee! T-too tight!"],
         "to_den": ["Off for a nap~", "Off to huddle in the den."],
         "called_you": ["{you}, got it~"],
+        "joy_peak": ["Chirrr! A fluffy ball!", "Chirr~ fluffed to bits~"],
     },
     "guineapig": {
         "hello": ["Morning, {you}!", "I'm up! Breakfast first!"],
@@ -782,6 +793,7 @@
         "bear_hugged": ["Wheek! T-too tight!"],
         "to_den": ["Off to munch in my den~", "My break, nap time."],
         "called_you": ["Got it, {you}!"],
+        "joy_peak": ["Wheek! Popcorn time!", "Wheek~ jumping for joy!"],
     },
     "capybara": {
         "hello": ["Morning, {you}.", "Morning… slowly…"],
@@ -846,6 +858,7 @@
         "bear_hugged": ["Mm— a bit tight…"],
         "to_den": ["Off to lie down…", "My break… nap…"],
         "called_you": ["{you}… got it."],
+        "joy_peak": ["Mm—... life is complete...", "Mm—... toppling... happy..."],
     },
     "panda": {
         "hello": ["Morning, {you}…", "Morning… five more mins…"],
@@ -910,6 +923,7 @@
         "bear_hugged": ["Oof— tight…"],
         "to_den": ["Off to lie down…", "My break… flop…"],
         "called_you": ["{you}… got it."],
+        "joy_peak": ["Happy... a roll for it...", "Too happy to get up..."],
     },
     "blackbear": {
         "hello": ["Morning, {you}!", "Morning! Nice day!"],
@@ -974,6 +988,7 @@
         "bear_hugged": ["Huff— tight!"],
         "to_den": ["Back to my den!", "My break! Nap time!"],
         "called_you": ["{you}! Got it!"],
+        "joy_peak": ["Grr~! Up on my feet!", "Haha! Love it!"],
     },
     "koala": {
         "hello": ["Morning, {you}…", "Morning… still sleepy…"],
@@ -1038,6 +1053,7 @@
         "bear_hugged": ["Mm… too tight…"],
         "to_den": ["Off to sleep…", "My break… bedtime…"],
         "called_you": ["{you}… got it…"],
+        "joy_peak": ["Mm... happy... sleepy...", "...Never letting go..."],
     },
     "rabbit": {
         "hello": ["Morning, {you}!", "Morning! Hop hop!"],
@@ -1102,6 +1118,7 @@
         "bear_hugged": ["Eek! Too tight!"],
         "to_den": ["Back to my burrow!", "My break! Hop home!"],
         "called_you": ["{you}! Got it!"],
+        "joy_peak": ["Boing! Jumping for joy!", "Teeth purring~ so happy!"],
     },
     "seaotter": {
         "hello": ["Morning, {you}!", "Morning! (rubs face)"],
@@ -1166,5 +1183,6 @@
         "bear_hugged": ["Oof— tight!"],
         "to_den": ["Back to my den!", "My break! Float time!"],
         "called_you": ["{you}! Got it!"],
+        "joy_peak": ["Hehe! Rolling with joy!", "Love it! Face rub~"],
     },
 }

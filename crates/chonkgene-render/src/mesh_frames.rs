@@ -19,8 +19,9 @@ use std::time::{Duration, Instant};
 
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{
-    Act, BITE_SECS, EAT_SECS, Expression, HOLD_SECS, PoseParams, Posture, Touch, gesture_secs,
+    Act, BITE_SECS, EAT_SECS, Expression, PoseParams, Posture, Touch, gesture_secs,
 };
+use chonkgene_core::joy::JoyStage;
 use chonkgene_core::species::Fondness;
 use chonkgene_rig::math::{M3, V3, v3};
 use chonkgene_rig::{FLOOR, Gaze, Layer, Look, Model, Pose, Scene, ZONES};
@@ -280,8 +281,11 @@ pub struct MeshRenderer {
     floor_shadow: bool,
     /// The fox's spell glowing on its face (`PoseParams::glow`).
     glow: f32,
-    /// Its cheeks rosy from a squeeze (`Touch::rosy`).
+    /// Its cheeks rosy from a squeeze (`Touch::rosy`), or blushing with
+    /// joy, whichever is the more.
     rosy: f32,
+    /// Blushing with joy under your hand (`Touch::joy`), 0 … 1, eased.
+    joy_blush: f32,
     /// The animator's clock, seconds (the flame tails flicker by it).
     flame_clock: f32,
     /// Degrees the whole pet is turned round on top of how it holds
@@ -370,6 +374,7 @@ impl MeshRenderer {
             floor_shadow: true,
             glow: 0.0,
             rosy: 0.0,
+            joy_blush: 0.0,
             flame_clock: 0.0,
             turn: 0.0,
             hug_floor: None,
@@ -613,7 +618,7 @@ impl MeshRenderer {
             look = Look::Pant;
         }
         if matches!(expression, Expression::Neutral | Expression::Happy) {
-            look = touched_look(&params.touch, dog).unwrap_or(look);
+            look = touched_look(&params.touch, dog, self.gaze).unwrap_or(look);
             // The tongue out (a blep, a lick, panting), unless it blinks
             // or has its mouth full (eating, gnawing a bone).
             let full = matches!(params.act, Act::Eat | Act::Chew);
@@ -833,7 +838,6 @@ impl MeshRenderer {
             );
         self.glow = params.glow;
         self.walk.set_glow(params.glow);
-        self.rosy = params.touch.rosy;
         self.flame_clock = params.clock;
         // A poke jiggles the animator's belly: jolt the mesh's.
         if params.belly > 0.15 && self.belly <= 0.15 {
@@ -845,6 +849,11 @@ impl MeshRenderer {
             .clock
             .map_or(MAX_STEP, |c| (params.clock - c).clamp(0.0, 0.25));
         self.clock = Some(params.clock);
+        // Happy under your hand it blushes, the deeper the happier (PLAN §8,
+        // Roger's twenty-seventh pass, item 5), easing in and out.
+        let goal = joy_blush(params.touch.joy.0);
+        self.joy_blush += (goal - self.joy_blush) * (1.0 - (-dt / JOY_BLUSH_EASE).exp());
+        self.rosy = params.touch.rosy.max(self.joy_blush);
         let steps = (dt / MAX_STEP).ceil().max(1.0);
         let mut joints = Vec::new();
         for _ in 0..steps as usize {
@@ -1968,10 +1977,40 @@ fn dent_for(zone: Zone) -> (f32, f32) {
     }
 }
 
-/// The face a touch puts on: content ^ ^ for a hand held on its head, chin
-/// or cheek (or a long belly rub), eyes shut in bliss for a scratch (a dog
-/// with its tongue out), a squint for a poke on the head.
-fn touched_look(touch: &Touch, dog: bool) -> Option<Look> {
+/// How much it blushes at each stage of joy (see [`Touch::joy`]).
+fn joy_blush(stage: JoyStage) -> f32 {
+    match stage {
+        JoyStage::Calm => 0.0,
+        JoyStage::Comfy => 0.35,
+        JoyStage::Overjoyed => 0.7,
+        JoyStage::Peak => 1.0,
+    }
+}
+
+/// The blush of joy comes and goes over about this long, seconds.
+const JOY_BLUSH_EASE: f32 = 0.35;
+
+/// The face joy under your hand puts on (PLAN §8, Roger's twenty-seventh
+/// pass, item 5): 舒服 a content ^ ^, 超開心 and up the same with the
+/// mouth open (a dog panting); a 厭世 one keeps a straight face
+/// (its bubbles give it away). None: calm, or its face its own.
+fn joy_look(stage: JoyStage, dog: bool, gaze: Gaze) -> Option<Option<Look>> {
+    match stage {
+        JoyStage::Calm => None,
+        _ if gaze == Gaze::Jaded => Some(None),
+        // Half-shut lids read as 厭世 on these faces: a closed smile.
+        JoyStage::Comfy => Some(Some(Look::Happy)),
+        JoyStage::Overjoyed | JoyStage::Peak => {
+            Some(Some(if dog { Look::Pant } else { Look::Laugh }))
+        }
+    }
+}
+
+/// The face a touch puts on: as joy builds under your hand (see
+/// [`joy_look`]), eyes shut in bliss for a scratch (a dog with its tongue
+/// out), a squint for a poke on the head.
+fn touched_look(touch: &Touch, dog: bool, gaze: Gaze) -> Option<Look> {
+    let joy = joy_look(touch.joy.0, dog, gaze);
     // The belly trap: laughing as it kicks.
     if touch.trap > 0.2 {
         return Some(Look::Laugh);
@@ -1987,6 +2026,8 @@ fn touched_look(touch: &Touch, dog: bool) -> Option<Look> {
             ChinScratch::Topple if cb.own > 0.3 => return Some(Look::Asleep),
             ChinScratch::Puff if cb.own > 0.2 => return Some(Look::Happy),
             ChinScratch::Bliss if cb.own > 0.3 => return Some(Look::Half),
+            // Happier and happier under the hand (see [`joy_look`]).
+            _ if joy.is_some() => return joy.flatten(),
             // The hand there: content all through, not only while it
             // presses (the Shiba's pats let go between): a dog's grin, eyes
             // squeezed shut.
@@ -2003,20 +2044,16 @@ fn touched_look(touch: &Touch, dog: bool) -> Option<Look> {
     if touch.fond == Some(Fondness::Dislikes) && touch.held.is_some_and(|(.., secs)| secs > 0.12) {
         return Some(Look::Pout);
     }
-    // A spot it loves: eyes shut in bliss (a dog panting) once held a moment.
-    if touch.fond == Some(Fondness::Loves) && touch.held.is_some_and(|(.., secs)| secs > 0.3) {
-        return Some(if dog { Look::Pant } else { Look::Happy });
+    if let Some(look) = joy {
+        return look;
     }
     if touch.scratch > 0.35 {
         return Some(if dog { Look::Pant } else { Look::Happy });
     }
-    if let Some((zone, _, secs)) = touch.held {
-        let nice = match zone {
-            Zone::Head | Zone::Chin | Zone::Cheek => secs > 0.25,
-            Zone::Belly => secs > HOLD_SECS,
-            _ => false,
-        };
-        return nice.then_some(Look::Happy);
+    // A hand on it before joy has built (or none can: in a mood): as it
+    // was, eyes open.
+    if touch.held.is_some() {
+        return None;
     }
     match touch.last {
         Some((Zone::Head, _, ago)) if ago < 0.35 => Some(Look::Shut),

@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{Act, Animator, Expression, HOLD_SECS, HUG_SECS, Hug, HugHold, HugMood};
+use chonkgene_core::joy::JoyStage;
 use chonkgene_core::mind::{Line, Mind, Out, World, XP_PER_LEVEL};
 use chonkgene_core::motion::{Area, Body, Heading, Motion};
 use chonkgene_core::play::{Command as Ask, Scene, Scenes, Thing};
@@ -148,10 +149,13 @@ fn tap_action(human: bool, zone: Zone) -> Option<TapAction> {
         _ => None,
     }
 }
-/// Held on a spot it loves: hearts from this long on, seconds, and again
-/// this often.
-const LOVE_HEARTS_AFTER: f32 = 0.8;
-const LOVE_HEARTS_EVERY: f64 = 1.6;
+/// 舒服 under your hand (PLAN §8, Roger's twenty-seventh pass, item 5):
+/// a single heart this often, seconds; 超開心 and up have bubbles instead.
+const COMFY_HEART_EVERY: f64 = 1.6;
+/// A purr (a dog's pant) this often under your hand, seconds, and how much
+/// louder 超開心 and high到不行 make it.
+const PURR_EVERY: f64 = 2.6;
+const PURR_LOUDER: [f32; 2] = [1.3, 1.6];
 /// A giggle the app or the director starts lasts this long.
 const GIGGLE_SECS: f64 = 3.0;
 /// The log notes the program held up for longer than this, and a pet's
@@ -330,7 +334,7 @@ struct Pet {
     pounce_at: Option<f64>,
     /// Scratched: when a cat may purr (or a dog pant) again.
     purr_at: f64,
-    /// Held on a spot it loves: when the next hearts rise.
+    /// 舒服 under your hand: when the next heart rises.
     love_at: f64,
     /// A quick tap on a spot with an action, let go then (and the spot,
     /// kept: it may move before the second): a second tap soon after does
@@ -480,7 +484,9 @@ fn line_sound(line: Line, species: Species) -> Sound {
     match line {
         Line::Pat | Line::PatLove | Line::ChinScratch if species.purrs() => Sound::Purr,
         Line::Hugged if species.purrs() => Sound::Purr,
-        Line::PatLove | Line::ChinScratch | Line::Hug | Line::Hugged => Sound::Greet,
+        Line::PatLove | Line::ChinScratch | Line::Hug | Line::Hugged | Line::JoyPeak => {
+            Sound::Greet
+        }
         Line::BearHugged => Sound::Laugh,
         Line::Dislike => Sound::Grumpy,
         Line::Trap => Sound::Laugh,
@@ -3743,10 +3749,9 @@ impl Pet {
 
     /// A finger held on it, every frame: by the spot (PLAN §8, Roger's
     /// sixteenth pass, item 4). One it does not like: it pulls away at once
-    /// and says so. One it loves: hearts and purring (a dog panting) while
-    /// it lasts. The 曼赤肯's belly rubbed long: the trap.
+    /// and says so. The 曼赤肯's belly rubbed long: the trap. How happy a
+    /// hand makes it is [`Pet::joy_step`]'s.
     fn touch_step(&mut self, ctx: &mut Ctx) {
-        let t = ctx.world.now;
         let Some((zone, _, held)) = self.anim.params().touch.held else {
             return;
         };
@@ -3792,31 +3797,82 @@ impl Pet {
             let out = self.mind.trap(&ctx.world);
             diag!("{}: the belly trap", self.save.name);
             self.apply(ctx, out);
-            return;
         }
-        if fond == Fondness::Loves && held >= LOVE_HEARTS_AFTER && t >= self.love_at {
-            self.love_at = t + LOVE_HEARTS_EVERY;
-            self.fun
-                .effect(chonkgene_render::props::Fx::Hearts, ctx.world.now);
-            let sound = match self.species {
-                s if s.purrs() => Some(Sound::Purr),
-                Species::Shiba | Species::Fox => Some(Sound::Pant),
-                _ => None,
-            };
-            if let Some(sound) = sound
-                && ctx.sound_on
-                && t >= self.purr_at
-            {
-                self.purr_at = t + 2.6;
-                ctx.sounds.play(
-                    self.save.id,
-                    self.species,
-                    sound,
-                    t,
-                    ctx.volume,
-                    self.pitch(),
-                );
-            }
+    }
+
+    /// How it likes the spot your hand is on now, if one is: a finger held
+    /// on it (not dragging it, not squeezing its cheeks, not already
+    /// answered with a dislike or the trap), your hand patting its head
+    /// (摸摸頭) or scratching its chin.
+    fn hand_on(&self) -> Option<Fondness> {
+        if self.in_skit {
+            return None;
+        }
+        let touch = self.anim.params().touch;
+        if let Some((zone, ..)) = touch.held
+            && self.press.as_ref().is_some_and(|p| !p.moved && !p.answered)
+            && touch.squeeze == 0.0
+        {
+            return Some(self.species.fondness(zone));
+        }
+        if self
+            .fun
+            .pat_by_you
+            .is_some_and(|(_, kind)| kind == props::PatKind::Pat)
+        {
+            return Some(self.species.fondness(Zone::Head));
+        }
+        self.fun
+            .chin_by_you
+            .map(|_| self.species.fondness(Zone::Chin))
+    }
+
+    /// Happiness that builds while you pet it, every frame (PLAN §8,
+    /// Roger's twenty-seventh pass, item 5; see [`chonkgene_core::joy`]):
+    /// 舒服 under your hand, a single heart now and then; 超開心, its purr
+    /// (a dog's pant) louder, bubbles in place of hearts; high到不行, its
+    /// peak line and louder still.
+    fn joy_step(&mut self, ctx: &mut Ctx) {
+        let t = ctx.world.now;
+        let hand = self.hand_on();
+        let was = self.mind.joy();
+        let (stage, out) = self.mind.joy_step(&ctx.world, hand);
+        self.anim.set_joy(stage);
+        if stage != was {
+            diag!("{}: joy {was:?} -> {stage:?}", self.save.name);
+        }
+        if out != Out::default() {
+            self.apply(ctx, out);
+        }
+        let Some(fond) = hand else {
+            return;
+        };
+        if stage == JoyStage::Comfy && t >= self.love_at {
+            self.love_at = t + COMFY_HEART_EVERY;
+            self.fun.effect(props::Fx::Heart, t);
+        }
+        let louder = match stage {
+            JoyStage::Calm => return,
+            JoyStage::Comfy if fond == Fondness::Loves => 1.0,
+            JoyStage::Comfy => return,
+            JoyStage::Overjoyed => PURR_LOUDER[0],
+            JoyStage::Peak => PURR_LOUDER[1],
+        };
+        let sound = match self.species {
+            s if s.purrs() => Sound::Purr,
+            Species::Shiba | Species::Fox => Sound::Pant,
+            _ => return,
+        };
+        if ctx.sound_on && t >= self.purr_at {
+            self.purr_at = t + PURR_EVERY;
+            ctx.sounds.play(
+                self.save.id,
+                self.species,
+                sound,
+                t,
+                (ctx.volume * louder).min(1.0),
+                self.pitch(),
+            );
         }
     }
 
@@ -3827,7 +3883,7 @@ impl Pet {
         // A good scratch: a cat purrs, a dog pants, every few seconds.
         let t = ctx.world.now;
         if self.anim.params().touch.scratch > 0.5 && t >= self.purr_at {
-            self.purr_at = t + 2.6;
+            self.purr_at = t + PURR_EVERY;
             let sound = match self.species {
                 s if s.purrs() => Some(Sound::Purr),
                 Species::Shiba | Species::Fox => Some(Sound::Pant),
@@ -3973,12 +4029,22 @@ impl Pet {
             let done = ctx.world.now + f64::from(chonkgene_core::anim::EAT_SECS) + 1.0;
             self.switch_at = self.switch_at.max(done);
         }
+        // 超開心 and up, bubbles rise in place of hearts; at the peak the
+        // species' own takes the place of a hop.
+        let joy = self.mind.joy();
+        let hearts = joy < JoyStage::Overjoyed;
         if let Some(e) = out.expression {
             // Cheered up (a pat): a happy double hop, and hearts.
-            if e == Expression::Happy && self.anim.expression != Expression::Happy && !eating {
+            if e == Expression::Happy
+                && self.anim.expression != Expression::Happy
+                && !eating
+                && joy < JoyStage::Peak
+            {
                 self.anim.cheer();
-                self.fun
-                    .effect(chonkgene_render::props::Fx::Hearts, ctx.world.now);
+                if hearts {
+                    self.fun
+                        .effect(chonkgene_render::props::Fx::Hearts, ctx.world.now);
+                }
             }
             self.anim.expression = e;
             if e == Expression::Happy {
@@ -4017,7 +4083,7 @@ impl Pet {
             }
         }
         // A spot it loves: hearts whether or not it was happy already.
-        if out.bliss {
+        if out.bliss && hearts {
             self.fun
                 .effect(chonkgene_render::props::Fx::Hearts, ctx.world.now);
         }
@@ -4046,6 +4112,7 @@ impl Pet {
         self.cradle_step(ctx);
         self.pat_step(ctx);
         self.chin_step(ctx);
+        self.joy_step(ctx);
         if let Some((due, zone)) = self.poke_due
             && now >= due
         {
@@ -4870,7 +4937,12 @@ impl ApplicationHandler<UserEvent> for App {
                                 return;
                             }
                             let out = if rub {
-                                p.mind.pat(&world, zone)
+                                let mut out = p.mind.pat(&world, zone);
+                                // At its peak it has just said so.
+                                if p.mind.joy() == JoyStage::Peak {
+                                    out.line = None;
+                                }
+                                out
                             } else {
                                 let mut rng = p.rng.clone();
                                 let out = p.mind.poke(&world, zone, &mut rng);
