@@ -237,6 +237,9 @@ struct Press {
     /// it does not like, or the belly trap sprung (PLAN §8, Roger's
     /// sixteenth pass, item 4).
     answered: bool,
+    /// It slipped out from under the finger into its peak of joy (see
+    /// [`Pet::burst_of_joy`]): let go, nothing more (no poke, no pat).
+    peaked: bool,
 }
 
 struct Bubble {
@@ -3852,6 +3855,7 @@ impl Pet {
         }
         if stage == JoyStage::Peak && was != JoyStage::Peak {
             self.fun.joy_peak = Some(t);
+            self.burst_of_joy(ctx);
         }
         if out != Out::default() {
             self.apply(ctx, out);
@@ -3886,6 +3890,70 @@ impl Pet {
                 self.pitch(),
             );
         }
+    }
+
+    /// Its peak of joy (high到不行): out from under your hand into its own
+    /// way of being beside itself (see [`Species::joy_peak`]). The finger
+    /// held on it no longer counts (as after the trap), a pat or a chin
+    /// scratch under way ends there (its words already said). Not free for
+    /// it (held up, in the water or the air, in a hug, a skit): its face,
+    /// bubbles and glow only.
+    fn burst_of_joy(&mut self, ctx: &mut Ctx) {
+        use chonkgene_core::species::JoyPeak;
+        let now = ctx.world.now;
+        if let Some(p) = &mut self.press {
+            p.answered = true;
+            p.peaked = true;
+        }
+        if self.anim.params().touch.held.is_some() {
+            self.anim.let_go();
+        }
+        if self.fun.pat_by_you.take().is_some() {
+            self.fun.pat_down = false;
+            self.anim.patted = false;
+            if let Some(mut out) = self.fun.pat_out.take() {
+                out.line = None;
+                self.apply(ctx, out);
+            }
+        }
+        if self.fun.chin_by_you.take().is_some() {
+            self.fun.chin_down = false;
+            self.anim.scratch_chin(None);
+            if let Some(mut out) = self.fun.chin_out.take() {
+                out.line = None;
+                self.apply(ctx, out);
+            }
+        }
+        let peak = self.species.joy_peak();
+        if self.in_skit
+            || self.act.is_some()
+            || self.fun.hug_by_you.is_some()
+            || !matches!(self.body.motion, Motion::Idle | Motion::Walk)
+        {
+            diag!("{}: beside itself, not free for {peak:?}", self.save.name);
+            return;
+        }
+        diag!("{}: beside itself ({peak:?})", self.save.name);
+        self.fun.end_leisure();
+        self.body.motion = Motion::Idle;
+        self.body.speed = 0.0;
+        self.body.pace = 1.0;
+        self.anim.walking = false;
+        match peak {
+            JoyPeak::Zoomies => {
+                self.act = Some((Grumpiness::Zoomies, now + ACT_SECS));
+                self.body.motion = Motion::Walk;
+                self.body.pace = 4.0;
+            }
+            JoyPeak::Act(act) => self.anim.burst(act),
+            JoyPeak::Chin(how) => self.anim.scratch_chin_from(how, how.peak_skip()),
+            JoyPeak::Both(how, act) => {
+                self.anim.scratch_chin_from(how, how.peak_skip());
+                self.anim.burst(act);
+            }
+        }
+        let over = now + f64::from(chonkgene_core::joy::PEAK_SECS) + 0.5;
+        self.switch_at = self.switch_at.max(over);
     }
 
     /// The sound of a fidget that just began: the Shiba panting, the fox's
@@ -4785,6 +4853,7 @@ impl ApplicationHandler<UserEvent> for App {
                             moved: false,
                             last: now,
                             answered: false,
+                            peaked: false,
                         });
                         p.shake = ShakeDetector::default();
                         // It squishes in under the finger at once, where
@@ -4872,6 +4941,8 @@ impl ApplicationHandler<UserEvent> for App {
                         if press.moved {
                             diag!("{}: put down", p.save.name);
                             p.body.release();
+                        } else if press.peaked {
+                            diag!("{}: let go after its peak of joy", p.save.name);
                         } else {
                             let zone = p
                                 .anim

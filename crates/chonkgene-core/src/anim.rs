@@ -969,6 +969,13 @@ impl Animator {
         }
     }
 
+    /// Its chin scratch's bliss as its peak of joy, without the hand: as
+    /// [`Animator::scratch_chin`], `skip` seconds in (see
+    /// [`ChinScratch::peak_skip`]).
+    pub fn scratch_chin_from(&mut self, how: ChinScratch, skip: f32) {
+        self.chin = Some((how, self.t - skip));
+    }
+
     /// Your hand off its chin a moment in a chin scratch (the Shiba's jowls
     /// patted from below): the flesh springs back, but it is no poke, so
     /// no start and no look round.
@@ -1117,6 +1124,13 @@ impl Animator {
     pub fn rear(&mut self) {
         self.walking = false;
         self.start(Act::Rear);
+    }
+
+    /// Burst into `act` now, whatever it was doing, stopping a walk: its
+    /// peak of joy (see `Species::joy_peak`), the finger already let go.
+    pub fn burst(&mut self, act: Act) {
+        self.walking = false;
+        self.start(act);
     }
 
     /// Free for an idle gesture: sitting about with nothing else going on.

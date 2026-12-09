@@ -133,6 +133,22 @@ pub enum Grumpiness {
     Thump,
 }
 
+/// How it shows high到不行, the peak of joy under your hand (see
+/// [`Species::joy_peak`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoyPeak {
+    /// Off on zoomies, laps at full tilt (the Shiba).
+    Zoomies,
+    /// A gesture of its own: rolled over kicking, a spin, a binky,
+    /// popcorning, its paws over its face.
+    Act(Act),
+    /// Its own chin scratch's bliss, without the hand: keeling over, the
+    /// owl's head going round, puffed into a ball, chin up and eyes shut.
+    Chin(ChinScratch),
+    /// Both at once (the chick: puffed round, bouncing like a ball).
+    Both(ChinScratch, Act),
+}
+
 /// What a light pat on the bottom gets (see [`Species::bottom_pat`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BottomPat {
@@ -338,6 +354,42 @@ impl Species {
             // Eyes half shut, its teeth softly grinding (a rabbit's purr).
             Species::Rabbit => ChinScratch::Bliss,
             Species::SeaOtter => ChinScratch::Knuckles,
+        }
+    }
+
+    /// Petted on a spot it loves until it is beside itself (high到不行,
+    /// PLAN §8, Roger's twenty-seventh pass, item 5): what it does, its
+    /// own way. Roger's planned ones: the Shiba's zoomies, the 曼赤肯 rolled
+    /// over kicking the air, the 折耳貓 melted over, the owl's head round,
+    /// the chick puffed and bouncing, the duckling spinning, the fox's paws
+    /// over her face (her 傲嬌 giving way). The new species', ours, from
+    /// what each already does.
+    pub fn joy_peak(self) -> JoyPeak {
+        match self {
+            Species::Shiba => JoyPeak::Zoomies,
+            Species::Munchkin => JoyPeak::Act(Act::Bliss),
+            Species::Fold => JoyPeak::Chin(ChinScratch::Topple),
+            Species::Owl => JoyPeak::Chin(ChinScratch::Round),
+            Species::Chick => JoyPeak::Both(ChinScratch::Puff, Act::Bounce),
+            Species::Duck => JoyPeak::Act(Act::Spin),
+            Species::Fox => JoyPeak::Act(Act::CheekRub),
+            // Chin up and up, eyes half shut, the big ears flattening out.
+            Species::SandCat => JoyPeak::Chin(ChinScratch::Bliss),
+            // Its bottom wiggling, the ringed tail going.
+            Species::RedPanda => JoyPeak::Act(Act::Wiggle),
+            // Its flippers going and going.
+            Species::Penguin => JoyPeak::Act(Act::Flap),
+            // Puffed into a round ball of fluff.
+            Species::LongTail => JoyPeak::Chin(ChinScratch::Puff),
+            Species::GuineaPig => JoyPeak::Act(Act::Popcorn),
+            // Slowly over it goes, in bliss.
+            Species::Capybara | Species::Panda => JoyPeak::Chin(ChinScratch::Topple),
+            Species::BlackBear => JoyPeak::Act(Act::Wiggle),
+            // Eyes shut, it dozes off happy.
+            Species::Koala => JoyPeak::Chin(ChinScratch::Bliss),
+            Species::Rabbit => JoyPeak::Act(Act::Binky),
+            // Rubbing its face with both paws.
+            Species::SeaOtter => JoyPeak::Act(Act::CheekRub),
         }
     }
 
@@ -1155,6 +1207,37 @@ pub fn in_hours(hour: f32, (from, until): (f32, f32)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Its peak of joy is something it can already do: a gesture with a
+    /// length, or its own chin scratch's bliss (the renderers draw each
+    /// species' own only); zoomies for the Shiba alone.
+    #[test]
+    fn every_peak_of_joy_is_its_own_and_can_be_drawn() {
+        for s in Species::ALL {
+            let (chin, act) = match s.joy_peak() {
+                JoyPeak::Zoomies => {
+                    assert_eq!(s, Species::Shiba);
+                    (None, None)
+                }
+                JoyPeak::Act(a) => (None, Some(a)),
+                JoyPeak::Chin(k) => (Some(k), None),
+                JoyPeak::Both(k, a) => (Some(k), Some(a)),
+            };
+            if let Some(k) = chin {
+                assert_eq!(
+                    k,
+                    s.chin_scratch(),
+                    "{s:?} peaks with another's chin scratch"
+                );
+            }
+            if let Some(a) = act {
+                assert!(
+                    crate::anim::gesture_secs(a).is_some(),
+                    "{s:?}: {a:?} has no length"
+                );
+            }
+        }
+    }
 
     /// Every pet has a snack; the red panda's three go from the everyday
     /// to its favourite (PLAN §8), and its favourite is the one named.

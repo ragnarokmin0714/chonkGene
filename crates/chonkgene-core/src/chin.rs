@@ -133,6 +133,18 @@ impl ChinScratch {
         }
     }
 
+    /// How far into it a peak of joy starts it, seconds (see
+    /// `Species::joy_peak`): the lead-up under a scratching hand skipped,
+    /// so the 折耳貓 melts over about half a second in, not three, and the
+    /// chin goes up at once.
+    pub fn peak_skip(self) -> f32 {
+        match self {
+            ChinScratch::Topple => IN + TILT - 0.5,
+            ChinScratch::Bliss => IN + 1.2,
+            _ => 0.0,
+        }
+    }
+
     /// When what it says comes: once it is being scratched, seconds.
     pub fn say_at(self) -> f32 {
         match self {

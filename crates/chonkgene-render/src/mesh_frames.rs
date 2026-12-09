@@ -2015,6 +2015,18 @@ fn touched_look(touch: &Touch, dog: bool, gaze: Gaze) -> Option<Look> {
     if touch.trap > 0.2 {
         return Some(Look::Laugh);
     }
+    // 超開心 and at its peak its joy shows on its face whatever is done
+    // with its head (the owl's going round, a chin up: their half-shut
+    // eyes read as 厭世), unless it has melted over (the 折耳貓's lines).
+    if touch.joy.0 >= JoyStage::Overjoyed
+        && !matches!(
+            touch.chin,
+            Some((chonkgene_core::chin::ChinScratch::Topple, _))
+        )
+        && let Some(look) = joy
+    {
+        return look;
+    }
     // A chin scratch: the owl's eyes half shut as its head goes round, the
     // 折耳貓 melted with its eyes lines, the chick's shut as it puffs up.
     if let Some((kind, t)) = touch.chin

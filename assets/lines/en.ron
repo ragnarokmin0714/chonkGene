@@ -663,7 +663,7 @@
         "bear_hugged": ["Peep! T-too tight!"],
         "to_den": ["Off for a nap~", "Off to huddle in the den."],
         "called_you": ["{you}, got it~"],
-        "joy_peak": ["Chee-ee! Flappy flaps!", "Chee~ so happy I topple~"],
+        "joy_peak": ["Chee-ee! Flappy flaps!", "Chee~ happy enough to fly~"],
     },
     "longtail": {
         "hello": ["Chee-ree-ree! Morning~", "Morning, {you}!"],
@@ -988,7 +988,7 @@
         "bear_hugged": ["Huff— tight!"],
         "to_den": ["Back to my den!", "My break! Nap time!"],
         "called_you": ["{you}! Got it!"],
-        "joy_peak": ["Grr~! Up on my feet!", "Haha! Love it!"],
+        "joy_peak": ["Grr~! Happy wiggles!", "Haha! Love it!"],
     },
     "koala": {
         "hello": ["Morning, {you}…", "Morning… still sleepy…"],

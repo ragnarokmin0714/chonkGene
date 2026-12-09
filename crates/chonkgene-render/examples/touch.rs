@@ -21,7 +21,8 @@
 //! `COAT=` picks a coat by name; `FORM=sheet` its one-to-one 「造型」
 //! where it has one; `SCALE=` draws it bigger. `joy` holds its head nine
 //! seconds: joy building under your hand (舒服, 超開心, high到不行 on a
-//! head it loves), as the app's `Pet::joy_step` does in every scene.
+//! head it loves, then its own peak), as the app's `Pet::joy_step` does in
+//! every scene; `joychin` the same on its chin.
 
 use std::sync::Arc;
 
@@ -166,6 +167,7 @@ fn scenes() -> Vec<Scene> {
         touch("chin", Zone::Chin, 0.3, 2.8, 3.8),
         touch("head", Zone::Head, 0.3, 2.8, 3.8),
         touch("joy", Zone::Head, 0.3, 9.3, 11.0),
+        touch("joychin", Zone::Chin, 0.3, 9.3, 11.0),
         touch("cheek", Zone::Cheek, 0.3, 2.3, 3.2),
         touch("squeeze", Zone::Cheek, 0.3, 2.3, 6.0),
         touch("tail", Zone::Tail, 0.3, 1.8, 3.2),
@@ -286,12 +288,15 @@ fn main() {
         // Its bubbles and peak, as the app keeps them (`Pet::joy_step`).
         let mut bubbles: Option<(f32, Option<f32>)> = None;
         let mut peak: Option<f32> = None;
+        // Slipped out from under the finger into its peak: not pressed again.
+        let mut peaked = false;
+        let mut zoomies_until = f32::MIN;
         let frames = (scene.secs * FPS * slow).round() as u32;
         for f in 0..frames {
             let t = f as f32 / FPS / slow;
             let mut expression = scene.expression;
             if let Some(h) = &scene.hold {
-                if pressed.is_none() && t >= h.from && t < h.to {
+                if pressed.is_none() && !peaked && t >= h.from && t < h.to {
                     let Some(at) = spot(&r, h.zone) else {
                         println!("{}: no {:?} in sight", scene.name, h.zone);
                         break;
@@ -461,6 +466,40 @@ fn main() {
                 }
                 if joy.stage() == JoyStage::Peak && was != JoyStage::Peak {
                     peak = Some(t);
+                    // Out from under the finger into its own peak, as the
+                    // app's `Pet::burst_of_joy`.
+                    use chonkgene_core::species::JoyPeak;
+                    a.let_go();
+                    pressed = None;
+                    peaked = true;
+                    a.expression = Expression::Happy;
+                    expression = Expression::Happy;
+                    match species.joy_peak() {
+                        JoyPeak::Zoomies => zoomies_until = t + 3.2,
+                        JoyPeak::Act(act) => a.burst(act),
+                        JoyPeak::Chin(how) => a.scratch_chin_from(how, how.peak_skip()),
+                        JoyPeak::Both(how, act) => {
+                            a.scratch_chin_from(how, how.peak_skip());
+                            a.burst(act);
+                        }
+                    }
+                }
+                if peaked {
+                    expression = Expression::Happy;
+                }
+                // Zoomies: running on the spot, turning back every half
+                // second (the app runs its window about).
+                if t < zoomies_until {
+                    a.walking = true;
+                    a.pace = 4.0;
+                    a.facing = if ((zoomies_until - t) * 2.0) as i32 % 2 == 0 {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                } else if zoomies_until > f32::MIN {
+                    a.walking = false;
+                    a.pace = 1.0;
                 }
             }
             a.expression = expression;
