@@ -1,5 +1,5 @@
 {
-  "about": "The recorded clips the pets' calls are made from (PLAN §8, fifteenth pass, item 5). Picked by Roger on 2026-11-10 from a listening page; every source checked CC0 on its own page that day. Times are seconds in the source; pitch is baked in (the app varies each take a little around it). bake.py turns this into assets/sounds/*.wav and licenses/sounds.md.",
+  "about": "The recorded clips the pets' calls are made from (PLAN §8, fifteenth pass, item 5). Picked by Roger on 2026-11-10 from a listening page, and the new species' calls on 2026-12-09 from a second one; every source checked CC0 on its own page when picked. Times are seconds in the source; pitch is baked in (the app varies each take a little around it). bake.py turns this into assets/sounds/*.wav and licenses/sounds.md.",
   "sources": {
     "361544": { "title": "Small Dog Barking", "author": "Jofae", "page": "https://freesound.org/s/361544/", "audio": "https://cdn.freesound.org/previews/361/361544_6512973-hq.mp3", "license": "CC0 1.0" },
     "427127": { "title": "82-PerritoGimoteaFeliz.wav", "author": "Caap", "page": "https://freesound.org/s/427127/", "audio": "https://cdn.freesound.org/previews/427/427127_8343580-hq.mp3", "license": "CC0 1.0" },
@@ -13,6 +13,10 @@
     "864872": { "title": "Tawny Owl in Molkom, Sweden - Cleaned", "author": "sound368", "page": "https://freesound.org/s/864872/", "audio": "https://cdn.freesound.org/previews/864/864872_4846901-hq.mp3", "license": "CC0 1.0" },
     "842314": { "title": "Waterfowl - Ducklings, Take 2", "author": "TheKingOfGeeks360", "page": "https://freesound.org/s/842314/", "audio": "https://cdn.freesound.org/previews/842/842314_15895934-hq.mp3", "license": "CC0 1.0" },
     "577384": { "title": "snoring", "author": "Podcapocalipsis", "page": "https://freesound.org/s/577384/", "audio": "https://cdn.freesound.org/previews/577/577384_11490791-hq.mp3", "license": "CC0 1.0" },
+    "479607": { "title": "R28-21-Close Hungry Guinea Pig.wav", "author": "craigsmith", "page": "https://freesound.org/s/479607/", "audio": "https://cdn.freesound.org/previews/479/479607_2524442-hq.mp3", "license": "CC0 1.0" },
+    "commons-rabbit": { "title": "Rabbit oinks and squeaks.wav", "author": "kessir", "page": "https://commons.wikimedia.org/wiki/File:Rabbit_oinks_and_squeaks.wav", "audio": "https://upload.wikimedia.org/wikipedia/commons/4/49/Rabbit_oinks_and_squeaks.wav", "license": "CC0 1.0" },
+    "763026": { "title": "Bear Angry Growl", "author": "celldroid", "page": "https://freesound.org/s/763026/", "audio": "https://cdn.freesound.org/previews/763/763026_1764719-hq.mp3", "license": "CC0 1.0" },
+    "705839": { "title": "Penguin Squeak", "author": "Breviceps", "page": "https://freesound.org/s/705839/", "audio": "https://cdn.freesound.org/previews/705/705839_9159316-hq.mp3", "license": "CC0 1.0" },
     "commons-chick": { "title": "মুরগির বাচ্চার ডাক.oga", "author": "Md. Tahmid Hossain", "page": "https://commons.wikimedia.org/wiki/File:%E0%A6%AE%E0%A7%81%E0%A6%B0%E0%A6%97%E0%A6%BF%E0%A6%B0_%E0%A6%AC%E0%A6%BE%E0%A6%9A%E0%A7%8D%E0%A6%9A%E0%A6%BE%E0%A6%B0_%E0%A6%A1%E0%A6%BE%E0%A6%95.oga", "audio": "https://upload.wikimedia.org/wikipedia/commons/a/a9/%E0%A6%AE%E0%A7%81%E0%A6%B0%E0%A6%97%E0%A6%BF%E0%A6%B0_%E0%A6%AC%E0%A6%BE%E0%A6%9A%E0%A7%8D%E0%A6%9A%E0%A6%BE%E0%A6%B0_%E0%A6%A1%E0%A6%BE%E0%A6%95.oga", "license": "CC0 1.0" }
   },
   "clips": {
@@ -28,6 +32,10 @@
     "owl-hoot":       { "source": "864872", "start": 1.58, "end": 2.70, "use": "the owl's 咕 (貓頭鷹 A)" },
     "chick-peep":     { "source": "commons-chick", "start": 0.17, "end": 0.37, "denoise": true, "use": "the chick's 啾 (小雞 D)" },
     "duckling-peeps": { "source": "842314", "start": 0.02, "end": 0.55, "use": "the duckling's call: peeps, not a quack, by Roger's pick (小鴨 E)" },
+    "guineapig-wheek": { "source": "479607", "start": 7.25, "end": 7.99, "use": "the guinea pig's 噗依, one wheek the app strings into two or three (2026-12-05 page, 天竺鼠 A)" },
+    "rabbit-oinks":   { "source": "commons-rabbit", "start": 20.0, "end": 21.1, "highpass": 150, "lowpass": 2600, "use": "the rabbit's soft 哼哼 when pleased; the lowpass takes off the rubbing in the source (兔子 B)" },
+    "blackbear-growl": { "source": "763026", "start": 2.28, "end": 4.42, "denoise": true, "highpass": 70, "use": "the black bear fed up only; its other calls stay the Shiba's bark well down, by Roger's pick (台灣黑熊 A)" },
+    "penguin-squeak": { "source": "705839", "start": 0.02, "end": 0.58, "use": "the penguin's call, two short squeaks (企鵝 A)" },
     "snore":          { "source": "577384", "start": 0.14, "end": 2.52, "highpass": 60, "use": "everyone asleep (打呼 A)" }
   }
 }

@@ -58,6 +58,9 @@ def cut(ffmpeg, src, clip, dst):
         "asetpts=PTS-STARTPTS",
         f"highpass=f={clip.get('highpass', 110)}",
     ]
+    if clip.get("lowpass"):
+        # For a source with rubbing or hiss above the call.
+        chain.append(f"lowpass=f={clip['lowpass']}")
     if clip.get("denoise"):
         chain.append("afftdn=nr=14:nf=-45")
     if pitch != 1.0:

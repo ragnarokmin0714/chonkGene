@@ -462,6 +462,10 @@ enum Clip {
     OwlHoot,
     ChickPeep,
     DucklingPeeps,
+    GuineaPigWheek,
+    RabbitOinks,
+    BlackBearGrowl,
+    PenguinSqueak,
     Snore,
 }
 
@@ -480,6 +484,10 @@ impl Clip {
             Clip::OwlHoot => include_bytes!("../../../assets/sounds/owl-hoot.wav"),
             Clip::ChickPeep => include_bytes!("../../../assets/sounds/chick-peep.wav"),
             Clip::DucklingPeeps => include_bytes!("../../../assets/sounds/duckling-peeps.wav"),
+            Clip::GuineaPigWheek => include_bytes!("../../../assets/sounds/guineapig-wheek.wav"),
+            Clip::RabbitOinks => include_bytes!("../../../assets/sounds/rabbit-oinks.wav"),
+            Clip::BlackBearGrowl => include_bytes!("../../../assets/sounds/blackbear-growl.wav"),
+            Clip::PenguinSqueak => include_bytes!("../../../assets/sounds/penguin-squeak.wav"),
             Clip::Snore => include_bytes!("../../../assets/sounds/snore.wav"),
         }
     }
@@ -499,6 +507,9 @@ impl Clip {
             .collect()
     }
 }
+
+/// How much of [`Clip::PenguinSqueak`] is its first squeak alone.
+const PENGUIN_ONE: f32 = 0.45;
 
 /// `sound` in `species`' voice from the recorded clips, take `take`, or
 /// `None` where the sound is still synthesised (pokes, landings, eating,
@@ -522,30 +533,30 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
         // peeps a little lower and cut short, until a CC0 red panda is
         // found.
         RedPanda => Clip::ChickPeep,
-        // An emperor chick whistles for its parents (a two-note trill):
-        // the chick's peeps lower and drawn out, until a CC0 one is found.
-        Penguin => Clip::ChickPeep,
+        // Two short squeaks, recorded (Roger's pick, 2026-12-09).
+        Penguin => Clip::PenguinSqueak,
         // A tit's 「啾哩哩」: the chick's peeps higher and quicker, until a
         // CC0 one is found.
         LongTail => Clip::ChickPeep,
-        // A guinea pig's wheek (「噗依噗依！」): the chick's peeps drawn out
-        // and rising, until a CC0 one is found.
-        GuineaPig => Clip::ChickPeep,
+        // A hungry guinea pig's wheek (「噗依——」), recorded close: one,
+        // rising and loudest at its end (Roger's pick, 2026-12-09).
+        GuineaPig => Clip::GuineaPigWheek,
         // A capybara's long contented 「嗯——」: the owl's hoot higher and
         // softer, until a CC0 one is found.
         Capybara => Clip::OwlHoot,
         // A panda bleats (soft, goat-like, not a roar): the Fold's meow
         // well down and drawn out, until a CC0 panda is found.
         Panda => Clip::FoldMeow,
-        // A black bear's huff: the Shiba's bark well down and cut short,
-        // until a CC0 one is found.
+        // A black bear's huff: the Shiba's bark well down and cut short.
+        // A real black bear's growl is only for when it is fed up (Roger:
+        // the rest stays as it is, or something better if one turns up).
         BlackBear => Clip::ShibaBark,
         // A koala's bellow, deep and loud for its size: the owl's hoot
         // well down and drawn out, until a CC0 one is found.
         Koala => Clip::OwlHoot,
-        // A rabbit is nearly silent: a soft honk when pleased, from the
-        // chick's peeps well down and cut short, until a CC0 one is found.
-        Rabbit => Clip::ChickPeep,
+        // A rabbit is nearly silent but for soft honks when pleased: a
+        // recorded string of them, each louder (Roger's pick, 2026-12-09).
+        Rabbit => Clip::RabbitOinks,
         // A sea otter squeals and whistles, high: the chick's peeps a
         // little up and drawn out, until a CC0 one is found.
         SeaOtter => Clip::ChickPeep,
@@ -619,19 +630,15 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                 ],
                 &[0.025, 0.03, 0.025],
             ),
-            // Wheeks: three or four, each rising.
+            // Wheeks, two or three, each a little higher. Always whole:
+            // a wheek is loudest at its end.
             GuineaPig => {
-                let n = 3 + take as usize % 2;
+                let n = 2 + take as usize % 2;
                 row(
                     b,
                     call,
-                    &[
-                        (1.12, 0.9, 0.9),
-                        (1.2, 0.9, 1.0),
-                        (1.26, 0.85, 0.95),
-                        (1.3, 0.8, 0.85),
-                    ][..n],
-                    &[0.04, 0.05, 0.04],
+                    &[(1.0, 1.0, 0.9), (1.06, 1.0, 1.0), (1.12, 1.0, 0.95)][..n],
+                    &[0.05, 0.04],
                 )
             }
             // One long, low hum.
@@ -658,22 +665,15 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                     &[0.05, 0.06],
                 )
             }
-            // Two soft little honks.
-            Rabbit => row(b, call, &[(0.7, 0.3, 0.7), (0.66, 0.3, 0.6)], &[0.06]),
             // One long, deep bellow, a second lower now and then.
             Koala => {
                 let n = 1 + take as usize % 2;
                 row(b, call, &[(0.6, 1.6, 1.0), (0.55, 1.4, 0.9)][..n], &[0.12])
             }
-            // A whistle going up, two notes or three.
+            // Its two squeaks, now and then twice over.
             Penguin => {
-                let n = 2 + take as usize % 2;
-                row(
-                    b,
-                    call,
-                    &[(0.76, 1.3, 1.0), (0.86, 1.15, 0.92), (0.8, 1.2, 0.85)][..n],
-                    &[0.05, 0.07],
-                )
+                let n = 1 + take as usize % 2;
+                row(b, call, &[(1.0, 1.0, 1.0), (1.06, 1.0, 0.9)][..n], &[0.08])
             }
             Chick => {
                 let n = 2 + take as usize % 2;
@@ -692,6 +692,16 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
             _ if cat => b.clip(0.0, Clip::CatTrill, small, 1.0, 1.0),
             Owl => b.clip(0.0, call, 1.12, 1.0, 1.0),
             Duck => b.clip(0.0, call, 1.1, 1.0, 1.0),
+            // Its honks, a little higher (circling your feet).
+            Rabbit => b.clip(0.0, call, 1.08, 1.0, 1.0),
+            GuineaPig => row(b, call, &[(1.0, 1.0, 0.85), (1.12, 1.0, 1.0)], &[0.06]),
+            // One squeak, then both higher.
+            Penguin => row(
+                b,
+                call,
+                &[(1.0, PENGUIN_ONE, 0.85), (1.15, 1.0, 1.0)],
+                &[0.06],
+            ),
             _ => row(b, call, &[(1.0, 0.8, 0.85), (1.15, 1.0, 1.0)], &[0.06]),
         },
         Sound::Laugh => {
@@ -701,12 +711,17 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                 _ if cat => (Clip::CatTrill, 0.7, small),
                 Owl => (call, 0.3, 1.1),
                 Duck => (call, 0.55, 1.12),
+                Penguin => (call, PENGUIN_ONE, 1.1),
+                // Whole, quicker: a wheek is loudest at its end.
+                GuineaPig => (call, 1.0, 1.25),
+                Rabbit => (call, 1.0, 1.12),
                 _ => (call, 1.0, 1.1),
             };
-            let n = if species == Duck {
-                3
-            } else {
-                4 + take as usize % 2
+            let n = match species {
+                Duck => 3,
+                GuineaPig => 3,
+                Rabbit => 2,
+                _ => 4 + take as usize % 2,
             };
             let calls: Vec<_> = (0..n)
                 .map(|k| (base - 0.05 * k as f32, keep, 1.0 - 0.1 * k as f32))
@@ -720,6 +735,17 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
             // Birds: their own call, lower, short and sharp, twice or thrice.
             Owl => row(b, call, &[(0.85, 0.3, 1.0), (0.8, 0.3, 0.9)], &[0.08]),
             Duck => row(b, call, &[(0.9, 0.4, 1.0), (0.86, 0.4, 0.9)], &[0.06]),
+            // A real black bear's growl (Roger's pick, 2026-12-09).
+            BlackBear => b.clip(0.0, Clip::BlackBearGrowl, 1.0, 1.0, 1.0),
+            // Lower, as grunts.
+            Rabbit => b.clip(0.0, call, 0.82, 1.0, 1.0),
+            GuineaPig => row(b, call, &[(0.86, 1.0, 1.0), (0.82, 1.0, 0.9)], &[0.04]),
+            Penguin => row(
+                b,
+                call,
+                &[(0.84, 1.0, 1.0), (0.8, PENGUIN_ONE, 0.9)],
+                &[0.05],
+            ),
             _ => row(
                 b,
                 call,
@@ -1505,6 +1531,10 @@ mod tests {
             OwlHoot,
             ChickPeep,
             DucklingPeeps,
+            GuineaPigWheek,
+            RabbitOinks,
+            BlackBearGrowl,
+            PenguinSqueak,
             Snore,
         ] {
             let s = clip.samples();

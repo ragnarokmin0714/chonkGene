@@ -20,4 +20,8 @@ tools/soundbake/sounds.json.
 | `owl-hoot` | [Tawny Owl in Molkom, Sweden - Cleaned](https://freesound.org/s/864872/) | sound368 | CC0 1.0 |
 | `chick-peep` | [মুরগির বাচ্চার ডাক.oga](https://commons.wikimedia.org/wiki/File:%E0%A6%AE%E0%A7%81%E0%A6%B0%E0%A6%97%E0%A6%BF%E0%A6%B0_%E0%A6%AC%E0%A6%BE%E0%A6%9A%E0%A7%8D%E0%A6%9A%E0%A6%BE%E0%A6%B0_%E0%A6%A1%E0%A6%BE%E0%A6%95.oga) | Md. Tahmid Hossain | CC0 1.0 |
 | `duckling-peeps` | [Waterfowl - Ducklings, Take 2](https://freesound.org/s/842314/) | TheKingOfGeeks360 | CC0 1.0 |
+| `guineapig-wheek` | [R28-21-Close Hungry Guinea Pig.wav](https://freesound.org/s/479607/) | craigsmith | CC0 1.0 |
+| `rabbit-oinks` | [Rabbit oinks and squeaks.wav](https://commons.wikimedia.org/wiki/File:Rabbit_oinks_and_squeaks.wav) | kessir | CC0 1.0 |
+| `blackbear-growl` | [Bear Angry Growl](https://freesound.org/s/763026/) | celldroid | CC0 1.0 |
+| `penguin-squeak` | [Penguin Squeak](https://freesound.org/s/705839/) | Breviceps | CC0 1.0 |
 | `snore` | [snoring](https://freesound.org/s/577384/) | Podcapocalipsis | CC0 1.0 |
