@@ -17,6 +17,9 @@ pub const XP_PER_DAY: u32 = 150;
 pub const SNACKS_PER_DAY: u8 = 3;
 /// 親密度 for petting it to high到不行 (a pat on a spot it loves gives 16).
 const JOY_PEAK_XP: u32 = 20;
+/// Flustered on its shy spot, it says so again only after this long,
+/// seconds (stroke after stroke, not every time).
+const SHY_AGAIN: f64 = 30.0;
 /// Two pokes this close together wake a sleeping pet gently.
 const WAKE_POKE_GAP: f64 = 2.0;
 /// How long the grumpiness act lasts before its follow-up.
@@ -145,10 +148,17 @@ pub enum Line {
     /// PLAN §8, Roger's twenty-seventh pass, item 5): the fox's 傲嬌 gives
     /// way, 「才、才沒有很舒服！」.
     JoyPeak,
+    /// Her tails stroked, 舒服 (the fox only, PLAN §8, Roger's
+    /// twenty-seventh pass, item 6 (c)): 傲嬌, flustered, 「尾、尾巴不准隨便
+    /// 摸……」, while they curl round your hand.
+    TailShy,
+    /// Her tails stroked until she is beside herself: 「笨、笨蛋！」, hiding
+    /// behind them.
+    TailPeak,
 }
 
 impl Line {
-    pub const ALL: [Line; 67] = [
+    pub const ALL: [Line; 69] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -216,6 +226,8 @@ impl Line {
         Line::ToDen,
         Line::CalledYou,
         Line::JoyPeak,
+        Line::TailShy,
+        Line::TailPeak,
     ];
 
     /// Key in the line tables.
@@ -288,6 +300,8 @@ impl Line {
             Line::ToDen => "to_den",
             Line::CalledYou => "called_you",
             Line::JoyPeak => "joy_peak",
+            Line::TailShy => "tail_shy",
+            Line::TailPeak => "tail_peak",
         }
     }
 
@@ -298,6 +312,7 @@ impl Line {
             Line::Buried => Some(Species::Shiba),
             // Only a pet with a favourite among its snacks says these.
             Line::EatFave | Line::FaveTomorrow => Some(Species::RedPanda),
+            Line::TailShy | Line::TailPeak => Some(Species::Fox),
             _ => None,
         }
     }
@@ -411,6 +426,8 @@ pub struct Mind {
     tickle: Tickle,
     /// Happiness that builds while you pet it (see [`Joy`]).
     joy: Joy,
+    /// When it last said its shy line (see [`Line::TailShy`]).
+    shy_said: Option<f64>,
     sleep: Option<Sleep>,
     grudge_until: Option<f64>,
     /// When the grumpiness act ends, and whether to fall asleep then.
@@ -431,6 +448,7 @@ impl Mind {
             fave_day: i64::MIN,
             tickle: Tickle::default(),
             joy: Joy::default(),
+            shy_said: None,
             sleep: None,
             grudge_until: None,
             act_until: None,
@@ -554,18 +572,36 @@ impl Mind {
     /// One update of how happy a hand on it is making it (PLAN §8, Roger's
     /// twenty-seventh pass, item 5): `hand` is how it likes the spot a hand
     /// is on now (a finger held there, your hand patting its head or
-    /// scratching its chin; none: no hand). Asleep or in a mood it takes no
-    /// joy in it. Its stage now and, at the peak, what to show: its peak
-    /// line and some 親密度, once (the peak cools down for a while after).
-    pub fn joy_step(&mut self, w: &World, hand: Option<Fondness>) -> (JoyStage, Out) {
+    /// scratching its chin; none: no hand), `shy` whether the joy is on
+    /// its shy spot (the fox's tails, [`Species::shy_spot`]). Asleep or in a
+    /// mood it takes no joy in it. Its stage now and what to show: at the
+    /// peak its peak line and some 親密度, once (the peak cools down for a
+    /// while after); on its shy spot, flustered at 舒服 (not again for
+    /// [`SHY_AGAIN`] seconds) and its own peak line.
+    pub fn joy_step(&mut self, w: &World, hand: Option<Fondness>, shy: bool) -> (JoyStage, Out) {
         let hand = hand.filter(|_| self.sleep.is_none() && !self.grumpy());
         let mut out = Out::default();
         if hand.is_some() {
             self.last_touch = w.now;
         }
-        if self.joy.step(w.now, hand) == Some(JoyStage::Peak) {
-            out = Out::say(Line::JoyPeak).with(Expression::Happy);
-            self.gain(&mut out, JOY_PEAK_XP, w.day);
+        match self.joy.step(w.now, hand) {
+            Some(JoyStage::Peak) if shy => {
+                out = Out::say(Line::TailPeak);
+                self.gain(&mut out, JOY_PEAK_XP, w.day);
+            }
+            Some(JoyStage::Peak) => {
+                out = Out::say(Line::JoyPeak).with(Expression::Happy);
+                self.gain(&mut out, JOY_PEAK_XP, w.day);
+            }
+            Some(JoyStage::Comfy)
+                if shy
+                    && hand.is_some()
+                    && self.shy_said.is_none_or(|at| w.now - at >= SHY_AGAIN) =>
+            {
+                self.shy_said = Some(w.now);
+                out = Out::say(Line::TailShy);
+            }
+            _ => {}
         }
         (self.joy.stage(), out)
     }
@@ -933,7 +969,7 @@ mod tests {
         let xp = m.affinity.total();
         while t < 30.0 {
             t += 1.0 / 30.0;
-            let (stage, out) = m.joy_step(&world(t), Some(Fondness::Loves));
+            let (stage, out) = m.joy_step(&world(t), Some(Fondness::Loves), false);
             if stages.last() != Some(&stage) {
                 stages.push(stage);
             }
@@ -965,11 +1001,45 @@ mod tests {
             while t < 20.0 {
                 t += 1.0 / 30.0;
                 assert_eq!(
-                    m.joy_step(&world(t), Some(Fondness::Loves)).0,
+                    m.joy_step(&world(t), Some(Fondness::Loves), false).0,
                     JoyStage::Calm
                 );
             }
         }
+    }
+
+    /// Her tails stroked (the fox's shy spot): flustered at 舒服, once in a
+    /// while however often she is stroked, and her own peak line in place
+    /// of the usual; the same 親密度.
+    #[test]
+    fn stroked_on_her_shy_spot_she_is_flustered_and_peaks_her_own_way() {
+        let mut m = of(Species::Fox);
+        let xp = m.affinity.total();
+        let (mut t, mut said) = (10.0, Vec::new());
+        // Stroke after stroke, two seconds each with a gap (舒服 each
+        // time), then a while without.
+        for (secs, hand) in [(2.0, Some(Fondness::Loves)), (6.0, None)]
+            .repeat(3)
+            .into_iter()
+            .chain([(10.0, None)])
+        {
+            let end = t + secs;
+            while t < end {
+                t += 1.0 / 30.0;
+                let (_, out) = m.joy_step(&world(t), hand, true);
+                said.extend(out.line);
+            }
+        }
+        assert_eq!(said, [Line::TailShy], "said again within {SHY_AGAIN} s");
+        said.clear();
+        let end = t + 8.0;
+        while t < end {
+            t += 1.0 / 30.0;
+            let (_, out) = m.joy_step(&world(t), Some(Fondness::Loves), true);
+            said.extend(out.line);
+        }
+        assert_eq!(said, [Line::TailShy, Line::TailPeak]);
+        assert_eq!(m.affinity.total(), xp + u64::from(JOY_PEAK_XP));
     }
 
     #[test]

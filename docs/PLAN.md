@@ -1844,6 +1844,27 @@ Roger's 「20261125 回饋報告」, talked through with him the same day (his a
 - **Its face at 超開心 and up** is joy's ^ ^ whatever is done with its head: the owl's head round and a chin up had half-shut eyes, which read as 厭世 (seen in the pictures); melted over (the topple), its eyes stay the closed lines.
 - **Test**: `every_peak_of_joy_is_its_own_and_can_be_drawn` (species: a gesture with a length, or its own chin scratch's kind, zoomies the Shiba's alone). The touch example plays each peak (and gains `joychin`, its chin held). Review: `inbox/joy-peaks.png` (all eighteen, 0.1, 0.6, 1.2 and 2 s into the peak).
 
+**Item 5, step 4 built 2026-12-09: 6 (c), her tails make her shy** (both forms, the four-legged one's poses only: her human form is parked). Her tails are still her favourite spot, so joy builds there as on any spot she loves (舒服 1 s, 超開心 3 s, high到不行 6 s); her face and her tails say the opposite things.
+- **Her shy spot** (`Species::shy_spot`: the fox's tails, no one else's). The app keeps whether the joy under way began there (`Pet::joy_shy`): set by a hand on it, kept through the fade and the peak, cleared by a hand on another spot or by calm. It is passed to the mind (`Mind::joy_step(…, shy)`) and the animator (`Touch::shy`).
+- **Her words** (new `Line::TailShy`, `Line::TailPeak`, the fox's only, in three languages): at 舒服 「尾、尾巴不准隨便摸……」 / 「誰、誰准你摸姊姊尾巴的……」, not again within 30 s (`SHY_AGAIN`), stroke after stroke. At her peak 「笨、笨蛋！」 / 「笨、笨蛋！不准看！」 in place of 「才、才沒有很舒服！」, which stays for her other loved spots. The same 20 親密度, no happy face. Tone 傲嬌, embarrassed, never suggestive.
+- **Her face** (mesh_frames `shy_look`, `joy_blush`):
+  - 舒服: her own open eyes, and she looks away (the head does not follow the finger), blushing at 0.6 rather than 0.35.
+  - 超開心: eyes squeezed shut (`Look::Pout`, the sweat drop with it), blushing all the way.
+  - Her peak: open again, peeking out over her tails.
+  - Red to her ears is **not built**: the blush is only on the cheeks in the shader.
+- **Her body** (skin.rs `Fluster`, eased springs in `Moods`):
+  - 舒服: her head turned 40° away from you and down a little, her ears back. She does not lean into your hand.
+  - 超開心: she sits down, both front paws up under her face, shivering, her head bowed into them. Her short chibi legs cannot reach any higher: at 95–115° the paws went inside her big head and out of sight. 78°, much as `Act::CheekRub` uses, keeps them in sight under her chin.
+  - Her peak: all nine swung round her front (`hide_behind`), each on its own side. The higher a tail sits in the fan, the further out it goes, since aimed up through the middle the highest came out through her forehead. They are aimed as seen from outside her, so sitting tipping her hips back does not throw them upward. Curled in toward the middle, they come up in front of her cheeks and chest, and she peeks out over them.
+- **The tails fluff up**: 0.35 of `FLUSTER_FLUFF` at 超開心 and all of it at her peak, half as big again (about twice the size you see). The spring is underdamped, so they poof past their size and settle. Her human form's tails fluff too.
+- **The stroked tail curls round your hand** (`curl_round`, 110° along it, hooked in toward the middle of her fan and a little forward). It is **faint at her usual three-quarter view**: the stroked tail lies inside the fan of nine, and even curled hard it hardly shows. A clearer look is still owed. Curled only toward you, it did not show at all.
+- After her peak she cools down the usual way: back through 超開心 (paws up, about 1.5 s) and 舒服 (looking away, about 4 s) to calm. Hearts at 舒服 and purring stay as on any loved spot, her tails' "yes".
+- **Tests**:
+  - `stroked_on_her_shy_spot_she_is_flustered_and_peaks_her_own_way` (mind): flustered once in 30 s, then her own peak line.
+  - `stroked_on_her_tails_the_fox_is_flustered` (mesh): looking away, the stroked tail bent, sat down with paws up, fluffing then fluffed more, and the tips well forward at her peak (z 0.45 against −1.71).
+  - The touch example has a `joytail` scene (her tail held nine seconds) and `TURN=` to see a pose from the side.
+- **Review**: `inbox/fox-tail-shy.png`, front and turned 40°.
+
 ### Roger's twenty-eighth pass (ideas, 2026-11-26; proposals, his answers owed)
 
 Roger: 「你覺得這個主意如何」, four ideas for the fox, with `inbox/full.jpeg` (a face from an anime, for the gravity spell: a reference for the look only, as the Shiba's 安西教練 was; nothing from that work in the app, the lines or a store page). Picture of today's colours: `inbox/fox-colours-now.png`.

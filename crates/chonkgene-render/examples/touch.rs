@@ -19,10 +19,12 @@
 //! sand piled over it and burst out of). `fox-human` is the fox's human
 //! form, in hairdo `STYLE` and hair colour `HAIR` from the environment;
 //! `COAT=` picks a coat by name; `FORM=sheet` its one-to-one 「造型」
-//! where it has one; `SCALE=` draws it bigger. `joy` holds its head nine
+//! where it has one; `SCALE=` draws it bigger; `TURN=` turns it round
+//! (degrees, as the settings preview does). `joy` holds its head nine
 //! seconds: joy building under your hand (舒服, 超開心, high到不行 on a
 //! head it loves, then its own peak), as the app's `Pet::joy_step` does in
-//! every scene; `joychin` the same on its chin.
+//! every scene; `joychin` the same on its chin; `joytail` on its tail
+//! (the fox's shy spot: flustered, hiding behind her tails at her peak).
 
 use std::sync::Arc;
 
@@ -168,6 +170,7 @@ fn scenes() -> Vec<Scene> {
         touch("head", Zone::Head, 0.3, 2.8, 3.8),
         touch("joy", Zone::Head, 0.3, 9.3, 11.0),
         touch("joychin", Zone::Chin, 0.3, 9.3, 11.0),
+        touch("joytail", Zone::Tail, 0.3, 9.3, 12.0),
         touch("cheek", Zone::Cheek, 0.3, 2.3, 3.2),
         touch("squeeze", Zone::Cheek, 0.3, 2.3, 6.0),
         touch("tail", Zone::Tail, 0.3, 1.8, 3.2),
@@ -285,11 +288,15 @@ fn main() {
         let (mut chin_down, mut chin_was) = (false, false);
         let mut mound = None;
         let mut joy = Joy::default();
+        // On its shy spot, as the app keeps it (`Pet::joy_shy`).
+        let mut shy = false;
         // Its bubbles and peak, as the app keeps them (`Pet::joy_step`).
         let mut bubbles: Option<(f32, Option<f32>)> = None;
         let mut peak: Option<f32> = None;
-        // Slipped out from under the finger into its peak: not pressed again.
+        // Slipped out from under the finger into its peak: not pressed again
+        // (and whether that was on its shy spot: no happy face after).
         let mut peaked = false;
+        let mut peaked_shy = false;
         let mut zoomies_until = f32::MIN;
         let frames = (scene.secs * FPS * slow).round() as u32;
         for f in 0..frames {
@@ -448,14 +455,20 @@ fn main() {
                 }
             }
             // Joy under your hand, as the app's `Pet::joy_step` builds it.
-            let hand = pressed
+            let zone = pressed
                 .map(|(zone, _)| zone)
                 .or(pat.map(|_| Zone::Head))
-                .or(chin.map(|_| Zone::Chin))
-                .map(|zone| species.fondness(zone));
+                .or(chin.map(|_| Zone::Chin));
+            if let Some(zone) = zone {
+                shy = species.shy_spot() == Some(zone);
+            }
+            let hand = zone.map(|zone| species.fondness(zone));
             let was = joy.stage();
             joy.step(f64::from(t), hand);
-            a.set_joy(joy.stage());
+            if joy.stage() == chonkgene_core::joy::JoyStage::Calm {
+                shy = false;
+            }
+            a.set_joy(joy.stage(), shy);
             {
                 use chonkgene_core::joy::JoyStage;
                 let bubbling = joy.stage() >= JoyStage::Overjoyed;
@@ -472,9 +485,14 @@ fn main() {
                     a.let_go();
                     pressed = None;
                     peaked = true;
-                    a.expression = Expression::Happy;
-                    expression = Expression::Happy;
+                    peaked_shy = shy;
+                    if !shy {
+                        a.expression = Expression::Happy;
+                        expression = Expression::Happy;
+                    }
                     match species.joy_peak() {
+                        // On her shy spot she hides behind her tails.
+                        _ if shy => {}
                         JoyPeak::Zoomies => zoomies_until = t + 3.2,
                         JoyPeak::Act(act) => a.burst(act),
                         JoyPeak::Chin(how) => a.scratch_chin_from(how, how.peak_skip()),
@@ -484,7 +502,7 @@ fn main() {
                         }
                     }
                 }
-                if peaked {
+                if peaked && !peaked_shy {
                     expression = Expression::Happy;
                 }
                 // Zoomies: running on the spot, turning back every half
@@ -541,6 +559,11 @@ fn main() {
             // `GLOW=1`: the fox casting all through (her face, her tails).
             if std::env::var_os("GLOW").is_some() {
                 params.glow = 1.0;
+            }
+            // `TURN=90`: turned round as the settings preview turns it, to
+            // see a pose from the side.
+            if let Some(turn) = std::env::var("TURN").ok().and_then(|v| v.parse().ok()) {
+                params.turn = turn;
             }
             if expression == Expression::Asleep {
                 r.render_asleep(&params, t);

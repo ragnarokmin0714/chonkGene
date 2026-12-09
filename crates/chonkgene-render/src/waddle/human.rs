@@ -575,6 +575,8 @@ impl Waddle {
                     j[root].rot.x -= 16.0 * bump(x) * r.fade;
                 }
                 j[root].rot.z += k.facing * 40.0 * swish;
+                // Flustered, stroked there (see `Fluster`): fluffed up.
+                j[root].swell += crate::skin::FLUSTER_FLUFF * lv.fluster.fluff;
             }
         }
         // Hair hangs: leaning the head, it swings back against the lean;

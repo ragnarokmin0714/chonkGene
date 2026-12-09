@@ -467,6 +467,8 @@
         "to_den": ["Your turn. Sis rests.", "Minions, take over."],
         "called_you": ["Hmph, {you}."],
         "joy_peak": ["I-it's NOT that nice!", "Hmph! I'm not happy!"],
+        "tail_shy": ["M-my tails are off limits...", "Wh-who said you could...?"],
+        "tail_peak": ["D-dummy!", "D-dummy! Don't look!"],
     },
     "sandcat": {
         "hello": ["Hah! The Desert King!", "{you}, I'm here."],

@@ -393,6 +393,14 @@ impl Species {
         }
     }
 
+    /// Where it loves a hand but goes all flustered over it (PLAN §8,
+    /// Roger's twenty-seventh pass, item 6 (c)): the fox's tails, her
+    /// favourite spot, though her face says otherwise. Joy there builds as
+    /// on any spot it loves; her faces, words and peak are her shy ones.
+    pub fn shy_spot(self) -> Option<Zone> {
+        (self == Species::Fox).then_some(Zone::Tail)
+    }
+
     /// Its belly loved, but rubbed this long it grabs the hand and bunny
     /// kicks (Roger: the 曼赤肯 only), seconds.
     pub fn belly_trap(self) -> Option<f32> {

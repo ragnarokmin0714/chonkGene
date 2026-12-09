@@ -339,6 +339,10 @@ struct Pet {
     purr_at: f64,
     /// 舒服 under your hand: when the next heart rises.
     love_at: f64,
+    /// The joy under way is on its shy spot (the fox's tails, see
+    /// [`Species::shy_spot`]): from a hand on it, through the fade and the
+    /// peak, until a hand on another spot or calm again.
+    joy_shy: bool,
     /// A quick tap on a spot with an action, let go then (and the spot,
     /// kept: it may move before the second): a second tap soon after does
     /// that spot's action.
@@ -487,9 +491,12 @@ fn line_sound(line: Line, species: Species) -> Sound {
     match line {
         Line::Pat | Line::PatLove | Line::ChinScratch if species.purrs() => Sound::Purr,
         Line::Hugged if species.purrs() => Sound::Purr,
-        Line::PatLove | Line::ChinScratch | Line::Hug | Line::Hugged | Line::JoyPeak => {
-            Sound::Greet
-        }
+        Line::PatLove
+        | Line::ChinScratch
+        | Line::Hug
+        | Line::Hugged
+        | Line::JoyPeak
+        | Line::TailPeak => Sound::Greet,
         Line::BearHugged => Sound::Laugh,
         Line::Dislike => Sound::Grumpy,
         Line::Trap => Sound::Laugh,
@@ -3082,6 +3089,7 @@ fn spawn(
         pounce_at: None,
         purr_at: 0.0,
         love_at: 0.0,
+        joy_shy: false,
         tapped: None,
         poke_due: None,
         dash_until: 0.0,
@@ -3807,27 +3815,28 @@ impl Pet {
     /// on it (not dragging it, not squeezing its cheeks, not already
     /// answered with a dislike or the trap), your hand patting its head
     /// (摸摸頭) or scratching its chin.
-    fn hand_on(&self) -> Option<Fondness> {
+    fn hand_on(&self) -> Option<(Fondness, Zone)> {
         if self.in_skit {
             return None;
         }
         let touch = self.anim.params().touch;
-        if let Some((zone, ..)) = touch.held
+        let zone = if let Some((zone, ..)) = touch.held
             && self.press.as_ref().is_some_and(|p| !p.moved && !p.answered)
             && touch.squeeze == 0.0
         {
-            return Some(self.species.fondness(zone));
-        }
-        if self
+            zone
+        } else if self
             .fun
             .pat_by_you
             .is_some_and(|(_, kind)| kind == props::PatKind::Pat)
         {
-            return Some(self.species.fondness(Zone::Head));
-        }
-        self.fun
-            .chin_by_you
-            .map(|_| self.species.fondness(Zone::Chin))
+            Zone::Head
+        } else if self.fun.chin_by_you.is_some() {
+            Zone::Chin
+        } else {
+            return None;
+        };
+        Some((self.species.fondness(zone), zone))
     }
 
     /// Happiness that builds while you pet it, every frame (PLAN §8,
@@ -3838,9 +3847,16 @@ impl Pet {
     fn joy_step(&mut self, ctx: &mut Ctx) {
         let t = ctx.world.now;
         let hand = self.hand_on();
+        if let Some((_, zone)) = hand {
+            self.joy_shy = self.species.shy_spot() == Some(zone);
+        }
+        let hand = hand.map(|(fond, _)| fond);
         let was = self.mind.joy();
-        let (stage, out) = self.mind.joy_step(&ctx.world, hand);
-        self.anim.set_joy(stage);
+        let (stage, out) = self.mind.joy_step(&ctx.world, hand, self.joy_shy);
+        if stage == JoyStage::Calm {
+            self.joy_shy = false;
+        }
+        self.anim.set_joy(stage, self.joy_shy);
         if stage != was {
             diag!("{}: joy {was:?} -> {stage:?}", self.save.name);
         }
@@ -3933,12 +3949,23 @@ impl Pet {
             diag!("{}: beside itself, not free for {peak:?}", self.save.name);
             return;
         }
-        diag!("{}: beside itself ({peak:?})", self.save.name);
         self.fun.end_leisure();
         self.body.motion = Motion::Idle;
         self.body.speed = 0.0;
         self.body.pace = 1.0;
         self.anim.walking = false;
+        let over = now + f64::from(chonkgene_core::joy::PEAK_SECS) + 0.5;
+        self.switch_at = self.switch_at.max(over);
+        // On her shy spot she hides behind her tails, peeking out (drawn
+        // from `Touch::shy`), in place of her usual peak.
+        if self.joy_shy {
+            diag!(
+                "{}: beside herself, hiding behind her tails",
+                self.save.name
+            );
+            return;
+        }
+        diag!("{}: beside itself ({peak:?})", self.save.name);
         match peak {
             JoyPeak::Zoomies => {
                 self.act = Some((Grumpiness::Zoomies, now + ACT_SECS));
@@ -3952,8 +3979,6 @@ impl Pet {
                 self.anim.burst(act);
             }
         }
-        let over = now + f64::from(chonkgene_core::joy::PEAK_SECS) + 0.5;
-        self.switch_at = self.switch_at.max(over);
     }
 
     /// The sound of a fidget that just began: the Shiba panting, the fox's

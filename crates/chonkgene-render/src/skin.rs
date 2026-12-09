@@ -8,6 +8,7 @@
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{Hug, HugHold};
 use chonkgene_core::chin::{ChinBeats, ChinScratch};
+use chonkgene_core::joy::JoyStage;
 use chonkgene_core::species::{Fondness, Form};
 use chonkgene_rig::math::{M3, V3, v3};
 use chonkgene_rig::{FLOOR, Model, builtin};
@@ -465,6 +466,9 @@ pub struct Feel {
     /// A chin scratch under way: how it takes it, seconds in (see
     /// [`chonkgene_core::anim::Touch::chin`]).
     pub chin: Option<(ChinScratch, f32)>,
+    /// Flustered by a hand on its shy spot (the fox's tails; see
+    /// [`chonkgene_core::anim::Touch::shy`]): the stage of its joy there.
+    pub fluster: Option<JoyStage>,
 }
 
 impl Feel {
@@ -539,9 +543,36 @@ pub(crate) struct Levels {
     pub trap: f32,
     /// Startled by a poke just now, 0 … 1, fading.
     pub startle: f32,
+    /// Flustered on its shy spot (see [`Feel::fluster`]).
+    pub fluster: Fluster,
     /// Seconds on the walk's own clock.
     pub t: f32,
 }
+
+/// Flustered by a hand on her shy spot (the fox's tails, PLAN §8, Roger's
+/// twenty-seventh pass, item 6 (c)), each 0 … 1, eased: her face says no,
+/// her tails say yes.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Fluster {
+    /// 舒服 on: looking away from you, head down a little, ears back.
+    pub away: f32,
+    /// 超開心: sitting, her front paws up over her face, trembling.
+    pub cover: f32,
+    /// high到不行: hiding behind her tails swung round her front, peeking
+    /// out over them.
+    pub hide: f32,
+    /// Her tails fluffed up, of [`FLUSTER_FLUFF`]: a little at 超開心, all
+    /// of it at her peak, with a poof (it goes past and settles).
+    pub fluff: f32,
+    /// The tail under the finger curling round it.
+    pub curl: f32,
+}
+
+/// Flustered (see [`Fluster`]): her tails at their fluffiest grow this
+/// much bigger (0.5: half as big again, about twice the size seen); at
+/// 超開心 this share of it.
+pub(crate) const FLUSTER_FLUFF: f32 = 0.5;
+const FLUSTER_FLUFF_OVERJOYED: f32 = 0.35;
 
 /// The springs behind [`Levels`].
 #[derive(Clone, Debug, Default)]
@@ -566,6 +597,8 @@ pub(crate) struct Moods {
     soft_gaze: bool,
     /// The last poke seen, seconds ago (to tell a new one).
     seen: f32,
+    /// Behind [`Fluster`]: away, cover, hide, fluff, curl.
+    fluster: [Spring; 5],
     t: f32,
 }
 
@@ -680,6 +713,8 @@ impl Moods {
         // A spot it loves, held: bliss after a moment. One it does not
         // like: shy at once, and for a while after the hand goes.
         let love_held = match (feel.held, feel.fond) {
+            // Flustered, she will not lean into it (see `Fluster`).
+            _ if feel.fluster.is_some() => 0.0,
             (Some((.., secs)), Some(Fondness::Loves)) => {
                 chonkgene_rig::math::smoothstep(0.3, 0.9, secs)
             }
@@ -714,6 +749,7 @@ impl Moods {
             .poked
             .filter(|&(.., ago)| ago < 0.8)
             .map_or(0.0, |(.., ago)| (1.0 - ago / 0.8).powi(2));
+        let fluster = self.fluster_step(feel, held(Zone::Tail), dt);
         Levels {
             attend,
             laugh: laugh.clamp(0.0, 1.2),
@@ -735,7 +771,45 @@ impl Moods {
             shy,
             trap: feel.trap.clamp(0.0, 1.0),
             startle,
+            fluster,
             t: self.t,
+        }
+    }
+
+    /// One frame of [`Fluster`]: looking away from 舒服 on (less at her
+    /// peak, peeking out at you), her paws over her face at 超開心, hiding
+    /// behind her tails at her peak; her tails fluffing up as it goes;
+    /// the tail under the finger (`tail_held`, 0 … 1) curling round it.
+    fn fluster_step(&mut self, feel: &Feel, tail_held: f32, dt: f32) -> Fluster {
+        use JoyStage::{Comfy, Overjoyed, Peak};
+        let stage = feel.fluster;
+        let goal = |want: &[(JoyStage, f32)]| {
+            want.iter()
+                .find(|(s, _)| stage == Some(*s))
+                .map_or(0.0, |w| w.1)
+        };
+        let goals = [
+            goal(&[(Comfy, 1.0), (Overjoyed, 1.0), (Peak, 0.4)]),
+            goal(&[(Overjoyed, 1.0)]),
+            goal(&[(Peak, 1.0)]),
+            goal(&[(Overjoyed, FLUSTER_FLUFF_OVERJOYED), (Peak, 1.0)]),
+            if stage.is_some() { tail_held } else { 0.0 },
+        ];
+        // How quickly each follows, and how damped: the fluff poofs.
+        const RATES: [(f32, f32); 5] =
+            [(2.0, 0.9), (2.2, 0.85), (1.8, 0.8), (2.6, 0.4), (1.5, 0.9)];
+        let mut out = [0.0; 5];
+        for (k, spring) in self.fluster.iter_mut().enumerate() {
+            let (hz, damping) = RATES[k];
+            out[k] = spring.step(goals[k], 0.0, hz, damping, dt);
+        }
+        let unit = |x: f32| x.clamp(0.0, 1.0);
+        Fluster {
+            away: unit(out[0]),
+            cover: unit(out[1]),
+            hide: unit(out[2]),
+            fluff: out[3].clamp(0.0, 1.3),
+            curl: unit(out[4]),
         }
     }
 }
@@ -1115,6 +1189,26 @@ const BLISS_LIFT: f32 = 32.0;
 const JOWL_PUSH: f32 = 0.07;
 const HOOK_DIR: (f32, f32, f32) = (0.7, 0.2, 0.68);
 const HOOK_CURL: f32 = 70.0;
+/// Flustered (see [`Fluster`]): how far she looks away, degrees; her head
+/// bowed to peek out over her tails; the tail stroked curling round the
+/// finger, degrees in all; hiding, where her tails are aimed (her left,
+/// up, forward; turned to their side), how much higher and further out
+/// the highest in the fan, and how far they curl in (degrees, root to
+/// tip).
+const FLUSTER_AWAY: f32 = 40.0;
+/// Her paws over her face: how far up they swing (degrees), how far in
+/// toward each other (degrees), how far the legs' tops rise and come
+/// forward (world units: her big head stands out in front of her
+/// shoulders, the paws must come out past it); how far her head bows into
+/// them, degrees.
+const COVER_PAWS: (f32, f32, f32, f32) = (78.0, 8.0, 0.14, 0.04);
+const COVER_BOW: f32 = 22.0;
+const FLUSTER_PEEK: f32 = 22.0;
+const FLUSTER_CURL: f32 = 110.0;
+const HIDE_DIR: (f32, f32, f32) = (0.2, 0.3, 0.9);
+const HIDE_RISE: f32 = 0.25;
+const HIDE_SPREAD: f32 = 0.4;
+const HIDE_CURL: f32 = 90.0;
 /// Eating, the pet crouches over the snack: it sinks this share of its
 /// legs' length.
 const EAT_CROUCH: f32 = 0.3;
@@ -2078,17 +2172,21 @@ impl Walk {
         let rubbing = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::CheekRub);
-        let goal = if (self.sitting || self.feel.mood == Mood::Sulk || sits_up || rubbing)
-            && !self.lying
-            && !lying_about
-            && !walking
-            && !lifted
-            && !butt_up
-        {
-            1.0
-        } else {
-            0.0
-        };
+        // Flustered past 舒服 (her paws over her face, then hiding behind
+        // her tails; see `Fluster`), she sits for it.
+        let flustered = self.feel.fluster.is_some_and(|s| s >= JoyStage::Overjoyed);
+        let goal =
+            if (self.sitting || self.feel.mood == Mood::Sulk || sits_up || rubbing || flustered)
+                && !self.lying
+                && !lying_about
+                && !walking
+                && !lifted
+                && !butt_up
+            {
+                1.0
+            } else {
+                0.0
+            };
         let sit = self.sit.step(goal, 0.0, up_hz, 1.0, dt).clamp(0.0, 1.0);
         let goal = if self.lying && !walking { 1.0 } else { 0.0 };
         let lie = self
@@ -2316,6 +2414,13 @@ impl Walk {
             flick: lv.flick,
             flow,
         };
+        // Flustered, the tail under the finger (see `curl_round`).
+        let stroked = match self.feel.held {
+            Some((Zone::Tail, Some(bone), _)) if lv.fluster.curl > 0.0 => {
+                self.tails.iter().position(|t| t.bones.contains(&bone))
+            }
+            _ => None,
+        };
         // The fox's chin scratch: the hand going, the tail furthest round
         // on the side toward you hooks it (see `hook`): turned the way she
         // faces, her right side (−x) shows when she faces right.
@@ -2364,6 +2469,13 @@ impl Walk {
             {
                 hook(&mut j, tail, side, turn, e);
             }
+            // Flustered (see `Fluster`): the tail stroked curls round the
+            // finger; all of them fluffed up (and at her peak swung round
+            // her front, in `react`, once she sits).
+            if stroked == Some(k) {
+                curl_round(&mut j, tail, lv.fluster.curl);
+            }
+            j[base].swell += FLUSTER_FLUFF * lv.fluster.fluff;
         }
         if let Some(i) = b.belly {
             // The belly rises and falls with each breath; lying down (on
@@ -3898,6 +4010,45 @@ impl Walk {
             j[b.head].rot.x += 8.0 * lv.shy;
             j[b.body].rot.z += toward * 6.0 * lv.shy;
         }
+        // Flustered on her shy spot (see `Fluster`): looking away from
+        // you, head down, ears back; her front paws up over her face (as
+        // she rubs her cheeks, `Act::CheekRub`), the head bowed into them,
+        // trembling; hiding behind her tails, her head down to peek out
+        // over them.
+        let fl = lv.fluster;
+        if fl.away + fl.cover + fl.hide > 0.0 {
+            let away = fl.away * (1.0 - 0.6 * fl.cover);
+            j[b.head].rot.y += facing * FLUSTER_AWAY * away;
+            j[b.head].rot.x += 10.0 * away + FLUSTER_PEEK * fl.hide;
+            j[b.body].rot.y += facing * 6.0 * away;
+            for ear in b.ears.into_iter().flatten() {
+                j[ear].rot.x += 20.0 * fl.away.max(fl.cover) * self.ear_k;
+            }
+            if fl.cover > 0.0 {
+                let shiver = (TAU * 6.0 * t).sin();
+                for &(leg, offset, front) in &self.legs {
+                    if front {
+                        let out = if offset < 0.5 { 1.0 } else { -1.0 };
+                        j[leg].rot.x -= fl.cover * (COVER_PAWS.0 + 2.0 * shiver);
+                        j[leg].rot.z -= out * fl.cover * COVER_PAWS.1;
+                        j[leg].shift.y += fl.cover * COVER_PAWS.2;
+                        j[leg].shift.z += fl.cover * COVER_PAWS.3;
+                    }
+                }
+                j[b.head].rot.x += fl.cover * COVER_BOW;
+                j[b.head].rot.z += fl.cover * 2.0 * shiver;
+            }
+            // Every tail swung round her front, on its own side (see
+            // `hide_behind`), aimed as seen from outside her, however she
+            // sits (sitting tips her hips back).
+            if fl.hide > 0.0 && many_tails {
+                for tail in &self.tails {
+                    let root = tail.bones[0];
+                    let above = self.turn_above(j, root);
+                    hide_behind(j, tail, above, yaw, fl.hide);
+                }
+            }
+        }
         // The belly trap: on its back, the front paws clutch the hand and
         // both hind legs kick away at it, fast.
         if lv.trap > 0.0 {
@@ -4003,6 +4154,48 @@ fn hook(j: &mut [Joint], tail: &Tail, side: f32, fanned: V3, e: f32) {
     for &bone in &tail.bones[1..] {
         j[bone].rot.y -= side * curl * e;
         j[bone].rot.x -= 0.4 * curl * e;
+    }
+}
+
+/// Flustered, the tail stroked (see [`Fluster::curl`]): all along from its
+/// root (from the bone under the finger out, a hand near its tip had
+/// next to nothing left to curl), it curls in round the hand,
+/// [`FLUSTER_CURL`] degrees in all: hooked in toward the middle of her
+/// fan, where it shows (curled only toward you, it hardly did), and
+/// forward a little round the finger.
+fn curl_round(j: &mut [Joint], tail: &Tail, e: f32) {
+    let Some(rest) = tail.bones.get(1..).filter(|r| !r.is_empty()) else {
+        return;
+    };
+    let inward = if tail.dir.x > 0.0 { 1.0 } else { -1.0 };
+    let each = FLUSTER_CURL / rest.len() as f32;
+    for &bone in rest {
+        j[bone].rot.z += inward * 0.8 * each * e;
+        j[bone].rot.x -= 0.6 * each * e;
+    }
+}
+
+/// Flustered at her peak (see [`Fluster::hide`]): each tail swung round
+/// her front on its own side, the higher in the fan the further out (aimed
+/// up through the middle, the highest came out through her head), and
+/// curled in toward the middle, for her to hide behind. Aimed as seen
+/// from outside her (turned by `yaw`, as she is), taken into its root's
+/// frame through `above`, the turns of the bones it hangs from.
+fn hide_behind(j: &mut [Joint], tail: &Tail, above: M3, yaw: f32, e: f32) {
+    let side = if tail.dir.x < 0.0 { -1.0 } else { 1.0 };
+    let out = v3(
+        side * (HIDE_DIR.0 + HIDE_SPREAD * tail.rank),
+        HIDE_DIR.1 + HIDE_RISE * tail.rank,
+        HIDE_DIR.2,
+    )
+    .normalize();
+    let out = M3::rot_y(yaw.to_radians()).apply(out);
+    let want = aim(tail.dir, above.transpose().apply(out));
+    let root = tail.bones[0];
+    j[root].rot = j[root].rot + (want - j[root].rot) * e;
+    let curl = HIDE_CURL / (tail.bones.len() - 1).max(1) as f32;
+    for &bone in &tail.bones[1..] {
+        j[bone].rot.y -= side * curl * e;
     }
 }
 

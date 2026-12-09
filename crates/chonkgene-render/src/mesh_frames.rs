@@ -851,7 +851,7 @@ impl MeshRenderer {
         self.clock = Some(params.clock);
         // Happy under your hand it blushes, the deeper the happier (PLAN §8,
         // Roger's twenty-seventh pass, item 5), easing in and out.
-        let goal = joy_blush(params.touch.joy.0);
+        let goal = joy_blush(params.touch.joy.0, params.touch.shy);
         self.joy_blush += (goal - self.joy_blush) * (1.0 - (-dt / JOY_BLUSH_EASE).exp());
         self.rosy = params.touch.rosy.max(self.joy_blush);
         let steps = (dt / MAX_STEP).ceil().max(1.0);
@@ -1142,7 +1142,10 @@ impl MeshRenderer {
         });
         // Asleep or sulking it does not turn to you; patted from above it
         // does not look up at the hand (its face came under it).
+        // Flustered on its shy spot it looks away (see `Fluster`), not at
+        // the finger.
         let gaze = (touch.attending()
+            && !touch.shy
             && !touch.from_above
             && mood != Mood::Sulk
             && expression != Expression::Asleep)
@@ -1171,6 +1174,7 @@ impl MeshRenderer {
             trap: touch.trap,
             rump: touch.rump,
             chin: touch.chin,
+            fluster: touch.shy.then_some(touch.joy.0),
         }
     }
 
@@ -1977,11 +1981,15 @@ fn dent_for(zone: Zone) -> (f32, f32) {
     }
 }
 
-/// How much it blushes at each stage of joy (see [`Touch::joy`]).
-fn joy_blush(stage: JoyStage) -> f32 {
+/// How much it blushes at each stage of joy (see [`Touch::joy`]); on its
+/// shy spot (see [`Touch::shy`]) redder sooner, as red as it goes from
+/// 超開心.
+fn joy_blush(stage: JoyStage, shy: bool) -> f32 {
     match stage {
         JoyStage::Calm => 0.0,
+        JoyStage::Comfy if shy => 0.6,
         JoyStage::Comfy => 0.35,
+        JoyStage::Overjoyed if shy => 1.0,
         JoyStage::Overjoyed => 0.7,
         JoyStage::Peak => 1.0,
     }
@@ -2006,6 +2014,16 @@ fn joy_look(stage: JoyStage, dog: bool, gaze: Gaze) -> Option<Option<Look>> {
     }
 }
 
+/// The face on its shy spot (see [`Touch::shy`]): 舒服 her own open
+/// eyes, looking away (the walk turns her head); 超開心 squeezed shut
+/// behind her paws; at her peak open again, peeking out over her tails.
+fn shy_look(stage: JoyStage) -> Option<Look> {
+    match stage {
+        JoyStage::Overjoyed => Some(Look::Pout),
+        JoyStage::Calm | JoyStage::Comfy | JoyStage::Peak => None,
+    }
+}
+
 /// The face a touch puts on: as joy builds under your hand (see
 /// [`joy_look`]), eyes shut in bliss for a scratch (a dog with its tongue
 /// out), a squint for a poke on the head.
@@ -2014,6 +2032,10 @@ fn touched_look(touch: &Touch, dog: bool, gaze: Gaze) -> Option<Look> {
     // The belly trap: laughing as it kicks.
     if touch.trap > 0.2 {
         return Some(Look::Laugh);
+    }
+    // On its shy spot (the fox's tails), flustered: her face says no.
+    if touch.shy {
+        return shy_look(touch.joy.0);
     }
     // 超開心 and at its peak its joy shows on its face whatever is done
     // with its head (the owl's going round, a chin up: their half-shut

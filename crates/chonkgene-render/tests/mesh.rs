@@ -3833,6 +3833,98 @@ fn a_pet_hugging_another_is_never_cut_off() {
     assert!(short.is_empty(), "{}", short.join("\n"));
 }
 
+/// Roger's twenty-seventh pass, item 6 (c): her tails stroked, the fox is
+/// flustered, against the same finger on her tails with no joy built: 舒服
+/// she looks away from you and the stroked tail curls round the finger;
+/// 超開心 she sits down, her front paws up over her face, her tails
+/// fluffing up; at her peak all nine fluffed up the most and swung round
+/// her front, their tips well forward of where they were.
+#[test]
+fn stroked_on_her_tails_the_fox_is_flustered() {
+    use chonkgene_core::Zone;
+    use chonkgene_core::joy::JoyStage;
+    use chonkgene_render::skin::{Feel, Joint};
+    let (model, sk) = quad("fox").unwrap();
+    let tails = sk.tails();
+    assert_eq!(tails.len(), 9);
+    let stroked = &tails[0];
+    let run = |stage: Option<JoyStage>| -> Vec<Joint> {
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        settle(&mut walk, 2.0);
+        walk.feel(Feel {
+            held: Some((Zone::Tail, Some(stroked[stroked.len() / 2]), 2.0)),
+            fluster: stage,
+            ..Default::default()
+        });
+        settle(&mut walk, 3.0)
+    };
+    let calm = run(None);
+    let comfy = run(Some(JoyStage::Comfy));
+    let overjoyed = run(Some(JoyStage::Overjoyed));
+    let peak = run(Some(JoyStage::Peak));
+    let bone = |n: &str| sk.bone(n).unwrap();
+    // 舒服: looking away (facing right, away from you is +y), the stroked
+    // tail bent in along its length.
+    let head = bone("head");
+    assert!(
+        comfy[head].rot.y > calm[head].rot.y + 25.0,
+        "looked away {:.1}°, left alone {:.1}°",
+        comfy[head].rot.y,
+        calm[head].rot.y
+    );
+    let bend = |j: &[Joint]| stroked[1..].iter().map(|&b| j[b].rot.z.abs()).sum::<f32>();
+    assert!(
+        bend(&comfy) > bend(&calm) + 40.0,
+        "the stroked tail bent {:.0}°, left alone {:.0}°",
+        bend(&comfy),
+        bend(&calm)
+    );
+    // 超開心: sat down (her hips lower), the front paws up, fluffing up.
+    let at = |j: &[Joint], b: usize| sk.pose(j)[b].apply(sk.pivots[b]);
+    let hips = bone("hips");
+    assert!(
+        at(&overjoyed, hips).y < at(&calm, hips).y - 0.05,
+        "sat: hips at {:.2}, left alone {:.2}",
+        at(&overjoyed, hips).y,
+        at(&calm, hips).y
+    );
+    for leg in ["leg_fl", "leg_fr"] {
+        let leg = bone(leg);
+        assert!(
+            overjoyed[leg].rot.x < calm[leg].rot.x - 50.0,
+            "a paw up {:.0}°, left alone {:.0}°",
+            overjoyed[leg].rot.x,
+            calm[leg].rot.x
+        );
+    }
+    let fluff = |j: &[Joint]| tails.iter().map(|t| j[t[0]].swell).fold(f32::MAX, f32::min);
+    assert!(fluff(&calm) == 0.0 && fluff(&comfy) == 0.0);
+    assert!(fluff(&overjoyed) > 0.1, "fluffing {:.2}", fluff(&overjoyed));
+    assert!(
+        fluff(&peak) > fluff(&overjoyed) + 0.2,
+        "fluffed {:.2} at her peak",
+        fluff(&peak)
+    );
+    // Her peak: the tips forward round her, against 超開心 (sitting too).
+    let forward = |j: &[Joint]| {
+        let pose = sk.pose(j);
+        tails
+            .iter()
+            .map(|t| {
+                let tip = *t.last().unwrap();
+                pose[tip].apply(sk.pivots[tip]).z
+            })
+            .sum::<f32>()
+            / tails.len() as f32
+    };
+    assert!(
+        forward(&peak) > forward(&overjoyed) + 0.5,
+        "tips at z {:.2} hiding, {:.2} before",
+        forward(&peak),
+        forward(&overjoyed)
+    );
+}
+
 /// Roger's twenty-seventh pass, item 2: a chin scratch, each its own way,
 /// against the same pet left alone: the Shiba's double chin pushed up, the
 /// 曼赤肯's chin up and then its face rubbed side to side, the 折耳貓 rolled

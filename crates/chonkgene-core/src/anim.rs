@@ -550,6 +550,10 @@ pub struct Touch {
     /// [`crate::joy::Joy`]): 舒服 a content ^ ^, 超開心 the mouth open too,
     /// both blush; high到不行 is each species' own.
     pub joy: (JoyStage, f32),
+    /// The joy is on its shy spot (the fox's tails, see
+    /// `Species::shy_spot`): flustered faces and her tails' own ways in
+    /// place of the usual. Never while calm.
+    pub shy: bool,
 }
 
 impl Touch {
@@ -746,6 +750,8 @@ pub struct Animator {
     chin: Option<(ChinScratch, f32)>,
     /// See [`Touch::joy`]: the stage, since when; set by the app.
     joy: (JoyStage, f32),
+    /// See [`Touch::shy`].
+    shy: bool,
     watch: Option<(f32, f32)>,
     /// See [`Touch::scratch`].
     scratch: f32,
@@ -827,6 +833,7 @@ impl Animator {
             rosy_from: f32::MIN,
             chin: None,
             joy: (JoyStage::Calm, 0.0),
+            shy: false,
             scratch: 0.0,
             licks: 0,
             watch: None,
@@ -962,11 +969,13 @@ impl Animator {
         self.chin = how.map(|k| (k, self.t));
     }
 
-    /// How happy a hand on it has made it now (see [`Touch::joy`]).
-    pub fn set_joy(&mut self, stage: JoyStage) {
+    /// How happy a hand on it has made it now (see [`Touch::joy`]), and
+    /// whether on its shy spot (see [`Touch::shy`]).
+    pub fn set_joy(&mut self, stage: JoyStage, shy: bool) {
         if stage != self.joy.0 {
             self.joy = (stage, self.t);
         }
+        self.shy = shy;
     }
 
     /// Its chin scratch's bliss as its peak of joy, without the hand: as
@@ -1559,6 +1568,7 @@ impl Animator {
                     JoyStage::Calm => (JoyStage::Calm, 0.0),
                     stage => (stage, self.t - self.joy.1),
                 },
+                shy: self.shy && self.joy.0 != JoyStage::Calm,
             },
             posture: self.posture,
             lively: match self.expression {
