@@ -31,4 +31,9 @@ tools/soundbake/sounds.json.
 | `rabbit-oinks` | [Rabbit oinks and squeaks.wav](https://commons.wikimedia.org/wiki/File:Rabbit_oinks_and_squeaks.wav) | kessir | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `blackbear-growl` | [Bear Angry Growl](https://freesound.org/s/763026/) | celldroid | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `penguin-squeak` | [Penguin Squeak](https://freesound.org/s/705839/) | Breviceps | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `koala-bellow` | [Koala bellowing (iNaturalist observation 254893210)](https://www.inaturalist.org/observations/254893210) | Ben Fisher | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `panda-bleat` | [Giant panda twittering.ogg](https://commons.wikimedia.org/wiki/File:Giant_panda_twittering.ogg) | Mizunoryu | Public domain |
+| `redpanda-twitter` | [Red panda twittering.ogg](https://commons.wikimedia.org/wiki/File:Red_panda_twittering.ogg) | Mizunoryu | Public domain |
+| `longtail-trill` | [Long-tailed tit (iNaturalist observation 321587998)](https://www.inaturalist.org/observations/321587998) | Mirela (mirela88) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `blackbear-cub` | [Bear growl.ogg](https://commons.wikimedia.org/wiki/File:Bear_growl.ogg) | Shizhao | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | `snore` | [snoring](https://freesound.org/s/577384/) | Podcapocalipsis | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

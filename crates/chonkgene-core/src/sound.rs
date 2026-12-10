@@ -445,9 +445,10 @@ pub fn loudness(samples: &[f32]) -> f32 {
     10.0 * mean.max(1e-12).log10()
 }
 
-/// A recorded clip (fifteenth pass, item 5): real animals, all CC0, picked
-/// by Roger by ear and cut by `tools/soundbake` from its list
-/// `sounds.json`; where each comes from is in `licenses/sounds.md`.
+/// A recorded clip (fifteenth pass, item 5): real animals, CC0, public
+/// domain or CC BY, picked by Roger by ear and cut by `tools/soundbake`
+/// from its list `sounds.json`; where each comes from, and the credit CC BY
+/// asks for, is in `licenses/sounds.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Clip {
     ShibaBark,
@@ -466,6 +467,11 @@ enum Clip {
     RabbitOinks,
     BlackBearGrowl,
     PenguinSqueak,
+    KoalaBellow,
+    PandaBleat,
+    RedPandaTwitter,
+    LongTailTrill,
+    BlackBearCub,
     Snore,
 }
 
@@ -488,6 +494,11 @@ impl Clip {
             Clip::RabbitOinks => include_bytes!("../../../assets/sounds/rabbit-oinks.wav"),
             Clip::BlackBearGrowl => include_bytes!("../../../assets/sounds/blackbear-growl.wav"),
             Clip::PenguinSqueak => include_bytes!("../../../assets/sounds/penguin-squeak.wav"),
+            Clip::KoalaBellow => include_bytes!("../../../assets/sounds/koala-bellow.wav"),
+            Clip::PandaBleat => include_bytes!("../../../assets/sounds/panda-bleat.wav"),
+            Clip::RedPandaTwitter => include_bytes!("../../../assets/sounds/redpanda-twitter.wav"),
+            Clip::LongTailTrill => include_bytes!("../../../assets/sounds/longtail-trill.wav"),
+            Clip::BlackBearCub => include_bytes!("../../../assets/sounds/blackbear-cub.wav"),
             Clip::Snore => include_bytes!("../../../assets/sounds/snore.wav"),
         }
     }
@@ -511,6 +522,9 @@ impl Clip {
 /// How much of [`Clip::PenguinSqueak`] is its first squeak alone.
 const PENGUIN_ONE: f32 = 0.45;
 
+/// How much of [`Clip::PandaBleat`] is its long first bleat alone.
+const PANDA_ONE: f32 = 0.64;
+
 /// `sound` in `species`' voice from the recorded clips, take `take`, or
 /// `None` where the sound is still synthesised (pokes, landings, eating,
 /// panting, the bell, wings; the birds' and cats' sighs). Returns how long
@@ -529,31 +543,28 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
         // A sand cat calls with a bark (really): a small dog's, pitched
         // well up and cut short. Until a CC0 sand cat is found.
         SandCat => Clip::ShibaBark,
-        // A red panda twitters (high, bird-like squeaks): the chick's
-        // peeps a little lower and cut short, until a CC0 red panda is
-        // found.
-        RedPanda => Clip::ChickPeep,
+        // A red panda twitters, high and bird-like, on and on: a zoo red
+        // panda's (Roger's pick, 2026-12-09).
+        RedPanda => Clip::RedPandaTwitter,
         // Two short squeaks, recorded (Roger's pick, 2026-12-09).
         Penguin => Clip::PenguinSqueak,
-        // A tit's 「啾哩哩」: the chick's peeps higher and quicker, until a
-        // CC0 one is found.
-        LongTail => Clip::ChickPeep,
+        // A tit's thin 「啾哩哩」, one trill (Roger's pick, 2026-12-09).
+        LongTail => Clip::LongTailTrill,
         // A hungry guinea pig's wheek (「噗依——」), recorded close: one,
         // rising and loudest at its end (Roger's pick, 2026-12-09).
         GuineaPig => Clip::GuineaPigWheek,
         // A capybara's long contented 「嗯——」: the owl's hoot higher and
         // softer, until a CC0 one is found.
         Capybara => Clip::OwlHoot,
-        // A panda bleats (soft, goat-like, not a roar): the Fold's meow
-        // well down and drawn out, until a CC0 panda is found.
-        Panda => Clip::FoldMeow,
-        // A black bear's huff: the Shiba's bark well down and cut short.
-        // A real black bear's growl is only for when it is fed up (Roger:
-        // the rest stays as it is, or something better if one turns up).
-        BlackBear => Clip::ShibaBark,
-        // A koala's bellow, deep and loud for its size: the owl's hoot
-        // well down and drawn out, until a CC0 one is found.
-        Koala => Clip::OwlHoot,
+        // A panda bleats, soft and goat-like, not a roar: a zoo panda's,
+        // a long bleat and a short one (Roger's pick, 2026-12-09).
+        Panda => Clip::PandaBleat,
+        // A bear cub's short growl for every day; the grown bear's growl
+        // only when it is fed up (Roger's picks, 2026-12-09).
+        BlackBear => Clip::BlackBearCub,
+        // A koala's bellow, deep and loud for its size, one long call
+        // building up: a wild koala's (Roger's pick, 2026-12-09).
+        Koala => Clip::KoalaBellow,
         // A rabbit is nearly silent but for soft honks when pleased: a
         // recorded string of them, each louder (Roger's pick, 2026-12-09).
         Rabbit => Clip::RabbitOinks,
@@ -603,33 +614,13 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                     &[0.06, 0.08],
                 )
             }
-            // A twitter: three or four quick squeaks, quieter as they go.
-            RedPanda => {
-                let n = 3 + take as usize % 2;
-                row(
-                    b,
-                    call,
-                    &[
-                        (0.86, 0.45, 1.0),
-                        (0.9, 0.4, 0.9),
-                        (0.84, 0.4, 0.82),
-                        (0.88, 0.35, 0.75),
-                    ][..n],
-                    &[0.035, 0.05, 0.04],
-                )
+            // Its twitter goes on and on: some of it, longer or shorter.
+            RedPanda => b.clip(0.0, call, 1.0, [0.55, 0.8, 1.0][take as usize], 1.0),
+            // A trill, now and then a second, a little higher and shorter.
+            LongTail => {
+                let n = 1 + take as usize % 2;
+                row(b, call, &[(1.0, 1.0, 1.0), (1.04, 0.8, 0.85)][..n], &[0.06])
             }
-            // A thin trill: four quick high peeps, the last falling.
-            LongTail => row(
-                b,
-                call,
-                &[
-                    (1.38, 0.4, 0.9),
-                    (1.45, 0.38, 0.95),
-                    (1.42, 0.38, 0.9),
-                    (1.3, 0.45, 0.8),
-                ],
-                &[0.025, 0.03, 0.025],
-            ),
             // Wheeks, two or three, each a little higher. Always whole:
             // a wheek is loudest at its end.
             GuineaPig => {
@@ -643,17 +634,10 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
             }
             // One long, low hum.
             Capybara => row(b, call, &[(1.3, 1.2, 0.75)], &[]),
-            // A soft bleat, wavering: two, the second lower.
-            Panda => row(b, call, &[(0.72, 1.2, 0.8), (0.68, 1.3, 0.7)], &[0.08]),
-            // A huff or two, low and short.
+            // A growl or two, the second lower and shorter.
             BlackBear => {
                 let n = 1 + take as usize % 2;
-                row(
-                    b,
-                    call,
-                    &[(0.62, 0.6, 1.0), (0.58, 0.55, 0.85)][..n],
-                    &[0.09],
-                )
+                row(b, call, &[(1.0, 1.0, 1.0), (0.95, 0.8, 0.85)][..n], &[0.09])
             }
             // A squeal or three, rising.
             SeaOtter => {
@@ -664,11 +648,6 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                     &[(1.08, 1.1, 1.0), (1.14, 1.0, 0.9), (1.2, 0.9, 0.8)][..n],
                     &[0.05, 0.06],
                 )
-            }
-            // One long, deep bellow, a second lower now and then.
-            Koala => {
-                let n = 1 + take as usize % 2;
-                row(b, call, &[(0.6, 1.6, 1.0), (0.55, 1.4, 0.9)][..n], &[0.12])
             }
             // Its two squeaks, now and then twice over.
             Penguin => {
@@ -684,6 +663,7 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                     &[0.04, 0.06],
                 )
             }
+            // The koala's one long bellow, the panda's two bleats: whole.
             _ => b.clip(0.0, call, 1.0, 1.0, 1.0),
         },
         Sound::Greet => match species {
@@ -702,6 +682,11 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                 &[(1.0, PENGUIN_ONE, 0.85), (1.15, 1.0, 1.0)],
                 &[0.06],
             ),
+            // Long calls once, higher and cut short: the start of the
+            // koala's bellow, the panda's long bleat, a little twitter.
+            Koala => b.clip(0.0, call, 1.1, 0.55, 1.0),
+            Panda => b.clip(0.0, call, 1.1, PANDA_ONE, 1.0),
+            RedPanda => b.clip(0.0, call, 1.1, 0.6, 1.0),
             _ => row(b, call, &[(1.0, 0.8, 0.85), (1.15, 1.0, 1.0)], &[0.06]),
         },
         Sound::Laugh => {
@@ -715,11 +700,19 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                 // Whole, quicker: a wheek is loudest at its end.
                 GuineaPig => (call, 1.0, 1.25),
                 Rabbit => (call, 1.0, 1.12),
+                // Snatches of the long calls.
+                Koala => (call, 0.2, 1.1),
+                // The owl's hoot it borrows, as the owl laughs, in its own
+                // higher voice (whole, five of them ran to five seconds).
+                Capybara => (call, 0.3, 1.35),
+                Panda => (call, 0.3, 1.1),
+                RedPanda => (call, 0.22, 1.1),
+                LongTail => (call, 0.4, 1.1),
+                BlackBear => (call, 0.45, 1.1),
                 _ => (call, 1.0, 1.1),
             };
             let n = match species {
-                Duck => 3,
-                GuineaPig => 3,
+                Duck | GuineaPig | Koala | Panda | RedPanda => 3,
                 Rabbit => 2,
                 _ => 4 + take as usize % 2,
             };
@@ -740,6 +733,15 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
             // Lower, as grunts.
             Rabbit => b.clip(0.0, call, 0.82, 1.0, 1.0),
             GuineaPig => row(b, call, &[(0.86, 1.0, 1.0), (0.82, 1.0, 0.9)], &[0.04]),
+            // Long calls once, lower and cut short.
+            Koala => b.clip(0.0, call, 0.88, 0.8, 1.0),
+            Panda => b.clip(0.0, call, 0.86, PANDA_ONE, 1.0),
+            RedPanda => b.clip(0.0, call, 0.86, 0.7, 1.0),
+            // Two short trills, buzzing low.
+            LongTail => row(b, call, &[(0.88, 0.6, 1.0), (0.84, 0.6, 0.9)], &[0.04]),
+            // Two short low hums, as the owl it borrows from (three whole
+            // ran past the longest).
+            Capybara => row(b, call, &[(1.1, 0.35, 1.0), (1.05, 0.35, 0.9)], &[0.08]),
             Penguin => row(
                 b,
                 call,
@@ -759,7 +761,9 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
             _ => return None,
         },
         Sound::Snore => b.clip(0.0, Clip::Snore, 1.0, 1.0, 1.0),
-        Sound::Purr if cat => b.clip(0.0, Clip::CatPurr, 1.0, 1.0, 1.0),
+        // A breath short of whole, eased out: the lowest take would run
+        // just past the longest.
+        Sound::Purr if cat => b.clip(0.0, Clip::CatPurr, 1.0, 0.98, 1.0),
         _ => return None,
     })
 }
@@ -1535,6 +1539,11 @@ mod tests {
             RabbitOinks,
             BlackBearGrowl,
             PenguinSqueak,
+            KoalaBellow,
+            PandaBleat,
+            RedPandaTwitter,
+            LongTailTrill,
+            BlackBearCub,
             Snore,
         ] {
             let s = clip.samples();
@@ -1544,6 +1553,28 @@ mod tests {
             let peak = s.iter().fold(0.0f32, |m, x| m.max(x.abs()));
             assert!((peak - PEAK).abs() < 0.01, "{clip:?}: peak {peak}");
         }
+    }
+
+    /// A sound strung from recorded clips ends of itself, before
+    /// [`LONGEST`] would cut it off mid-call, in every take (each pitched
+    /// its own way, so longer or shorter).
+    #[test]
+    fn no_recorded_sound_runs_past_the_longest() {
+        let mut cut = Vec::new();
+        for s in Species::ALL {
+            for sound in Sound::ALL {
+                for take in 0..TAKES {
+                    let wobble = [1.0, 1.05, 0.95][take as usize];
+                    let mut b = Buf::new(LONGEST, take, wobble);
+                    if let Some(end) = recorded(&mut b, s, sound, take)
+                        && end > LONGEST
+                    {
+                        cut.push(format!("{s:?} {sound:?} take {take}: {end:.2} s"));
+                    }
+                }
+            }
+        }
+        assert!(cut.is_empty(), "cut off:\n{}", cut.join("\n"));
     }
 
     /// The sea otter's knocks land on its blows (`Act::Crack`): loud just
