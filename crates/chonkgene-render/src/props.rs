@@ -2541,79 +2541,45 @@ fn fright(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, fade: f32) {
     );
 }
 
-/// The bolt of 天雷 (see [`Fx::Bolt`]): it strikes down from the top of
-/// the picture in the first moment, flickers and is gone; a white flash
-/// over the pet with it, and sparks where it lands.
+/// 天雷 landing on the pet (see [`Fx::Bolt`]): a white flash over it,
+/// gone in a quarter of a second, and sparks flying off its head. The
+/// bolt itself comes down from the top of the screen in a window of its
+/// own (see [`strike`]): in the pet's picture there was only room for a
+/// stub of it over its head (Roger's forty-first pass: 「特效沒有出來」).
 fn bolt(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, magic: Magic) {
     let (x, y) = at;
     let id = Transform::identity();
     let h = pm.height() as f32;
-    // The flash: white over the pet, gone in a quarter of a second.
-    let flash = (1.0 - t / 0.25).max(0.0);
+    // The flash as the bolt lands, not before.
+    let flash = if t < STRIKE_REACH {
+        0.0
+    } else {
+        (1.0 - (t - STRIKE_REACH) / 0.25).max(0.0)
+    };
     if flash > 0.0 {
-        let a = (235.0 * flash * flash) as u8;
-        glow(pm, x, y + 0.3 * h, 0.75 * h, [255, 255, 255, a]);
+        let a = (245.0 * flash * flash) as u8;
+        glow(pm, x, y + 0.3 * h, 0.85 * h, [255, 255, 255, a]);
     }
-    // Down from the top in 0.08 s, flickering after, gone by 0.45 s.
-    let reach = (t / 0.08).min(1.0);
-    let on = t < 0.45 && ((t * 30.0) as u32 % 3 != 2 || t < 0.12);
-    if on {
-        // Its zigzag, the same each time.
-        let kinks: [(f32, f32); 6] = [
-            (0.0, 6.0),
-            (0.22, -9.0),
-            (0.4, 7.0),
-            (0.58, -6.0),
-            (0.78, 8.0),
-            (1.0, 0.0),
-        ];
-        let top = 0.0;
-        let mut pb = PathBuilder::new();
-        let mut first = true;
-        for &(k, dx) in &kinks {
-            let k = k.min(reach);
-            let (px, py) = (x + dx * s, top + (y - top) * k);
-            if first {
-                pb.move_to(px, py);
-                first = false;
-            } else {
-                pb.line_to(px, py);
-            }
-            if k >= reach {
-                break;
-            }
-        }
-        let fade = 1.0 - (t / 0.45).powi(2);
-        // A soft halo, the bolt in her light, a white-hot core.
-        stroke_path(
-            pm,
-            pb.clone(),
-            magic.light(0.3, (90.0 * fade) as u8),
-            18.0 * s,
-            id,
-        );
-        stroke_path(
-            pm,
-            pb.clone(),
-            magic.light(0.0, (235.0 * fade) as u8),
-            9.0 * s,
-            id,
-        );
-        stroke_path(pm, pb, with_alpha([255, 255, 255, 255], fade), 3.6 * s, id);
-    }
-    // Sparks flying off where it landed.
-    if reach >= 1.0 && t < 0.5 {
-        let v = ((t - 0.08) / 0.42).clamp(0.0, 1.0);
-        for k in 0..6 {
-            let a = PI * (0.1 + 0.8 * k as f32 / 5.0);
-            let (d0, d1) = ((6.0 + 14.0 * v) * s, (10.0 + 20.0 * v) * s);
+    // Sparks flying off where it landed, in her light.
+    if t > STRIKE_REACH && t < 0.55 {
+        let v = ((t - STRIKE_REACH) / (0.55 - STRIKE_REACH)).clamp(0.0, 1.0);
+        for k in 0..8 {
+            let a = PI * (0.05 + 0.9 * k as f32 / 7.0);
+            let (d0, d1) = ((8.0 + 26.0 * v) * s, (16.0 + 36.0 * v) * s);
             let mut pb = PathBuilder::new();
             pb.move_to(x - a.cos() * d0, y - a.sin() * d0 * 0.8);
             pb.line_to(x - a.cos() * d1, y - a.sin() * d1 * 0.8);
             stroke_path(
                 pm,
+                pb.clone(),
+                magic.light(0.2, (200.0 * (1.0 - v)) as u8),
+                5.0 * s,
+                id,
+            );
+            stroke_path(
+                pm,
                 pb,
-                magic.light(0.4, (230.0 * (1.0 - v)) as u8),
+                with_alpha([255, 255, 255, 255], 1.0 - v),
                 2.0 * s,
                 id,
             );
@@ -2621,21 +2587,135 @@ fn bolt(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, magic: Magic) {
     }
 }
 
-/// The wisp of smoke after 天雷 (see [`Fx::Smoke`]): three small grey
-/// puffs, one after another, curling up from the head and fading.
+/// How long 天雷's bolt takes to come down from the top of the screen.
+pub const STRIKE_REACH: f32 = 0.06;
+/// How long the bolt's window stays up, seconds.
+pub const STRIKE_SECS: f32 = 0.5;
+/// The width of the bolt's window at 100%, pixels: its zigzag, branches
+/// and halo.
+pub const STRIKE_WIDTH: f32 = 240.0;
+
+/// 天雷's bolt (Roger's forty-first pass), in a window of its own from the
+/// top of the screen down to the pet's head at `land` (its window's
+/// pixels), `t` seconds after it was cast: down in [`STRIKE_REACH`],
+/// flickering, gone by 0.45 s. A zigzag the height of the window, the
+/// same each time for the same height, two thinner forks off it; a soft
+/// halo and the bolt in her light, a white-hot core; a burst of light
+/// where it lands.
+pub fn strike(pm: &mut Pixmap, land: (f32, f32), s: f32, t: f32, magic: Magic) {
+    pm.fill(Color::TRANSPARENT);
+    let (x, y) = land;
+    if y <= 0.0 {
+        return;
+    }
+    let id = Transform::identity();
+    let on = t < 0.45 && ((t * 30.0) as u32 % 3 != 2 || t < 0.12);
+    let reach = (t / STRIKE_REACH).min(1.0) * y;
+    // A kink every 60 px or so, out to alternate sides by an uneven amount.
+    let n = ((y / (60.0 * s)) as usize).max(4);
+    let wiggle = |k: usize| {
+        let h = ((k as u32).wrapping_mul(2_654_435_761) >> 16) as f32 / 65_536.0;
+        let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
+        side * (12.0 + 22.0 * h) * s
+    };
+    let main: Vec<(f32, f32)> = (0..=n)
+        .map(|k| {
+            let dx = if k == n { 0.0 } else { wiggle(k) };
+            (x + dx, y * k as f32 / n as f32)
+        })
+        .collect();
+    // Forks a third and two thirds of the way down, out to the side the
+    // kink there leans, a fifth as long as the bolt.
+    let forks: Vec<Vec<(f32, f32)>> = [n / 3, 2 * n / 3]
+        .into_iter()
+        .filter(|&k| k > 0 && k < n)
+        .map(|k| {
+            let (fx, fy) = main[k];
+            let out = (fx - x).signum();
+            let len = 0.2 * y;
+            (0..=3)
+                .map(|j| {
+                    let v = j as f32 / 3.0;
+                    let kink = if j % 2 == 1 { 10.0 * s } else { 0.0 };
+                    (fx + out * (36.0 * s * v + kink), fy + len * v)
+                })
+                .collect()
+        })
+        .collect();
+    // The part of a line down to `reach`.
+    let path = |pts: &[(f32, f32)]| {
+        let mut pb = PathBuilder::new();
+        pb.move_to(pts[0].0, pts[0].1);
+        for w in pts.windows(2) {
+            let ((x0, y0), (x1, y1)) = (w[0], w[1]);
+            if y1 <= reach {
+                pb.line_to(x1, y1);
+            } else {
+                if y0 < reach {
+                    let k = (reach - y0) / (y1 - y0);
+                    pb.line_to(x0 + (x1 - x0) * k, reach);
+                }
+                break;
+            }
+        }
+        pb
+    };
+    if on {
+        let fade = 1.0 - (t / 0.45).powi(2);
+        for (pts, w) in std::iter::once((&main, 1.0)).chain(forks.iter().map(|f| (f, 0.5))) {
+            if pts[0].1 >= reach {
+                continue;
+            }
+            let pb = path(pts);
+            stroke_path(
+                pm,
+                pb.clone(),
+                magic.light(0.3, (100.0 * fade) as u8),
+                32.0 * s * w,
+                id,
+            );
+            stroke_path(
+                pm,
+                pb.clone(),
+                magic.light(0.0, (240.0 * fade) as u8),
+                14.0 * s * w,
+                id,
+            );
+            stroke_path(
+                pm,
+                pb,
+                with_alpha([255, 255, 255, 255], fade),
+                5.5 * s * w,
+                id,
+            );
+        }
+    }
+    // Light bursting out where it lands, as it lands.
+    if t >= STRIKE_REACH {
+        let burst = (1.0 - (t - STRIKE_REACH) / 0.25).max(0.0);
+        if burst > 0.0 {
+            let a = (230.0 * burst) as u8;
+            glow(pm, x, y, 70.0 * s, magic.light(0.5, a));
+            glow(pm, x, y, 30.0 * s, [255, 255, 255, a]);
+        }
+    }
+}
+
+/// The wisp of smoke after 天雷 (see [`Fx::Smoke`]): four grey puffs,
+/// one after another, curling up from the head and fading.
 fn smoke(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32) {
     let (x, y) = at;
     let id = Transform::identity();
-    for k in 0..3 {
-        let start = 0.15 + 0.45 * k as f32;
-        let life = 1.5;
+    for k in 0..4 {
+        let start = 0.12 + 0.35 * k as f32;
+        let life = 1.4;
         let v = (t - start) / life;
         if !(0.0..1.0).contains(&v) {
             continue;
         }
-        let px = x + (6.0 + 9.0 * (TAU * (0.6 * v + 0.2 * k as f32)).sin()) * s;
-        let py = y - (4.0 + 44.0 * v) * s;
-        let r = (6.0 + 8.0 * v) * s;
+        let px = x + (8.0 + 13.0 * (TAU * (0.6 * v + 0.2 * k as f32)).sin()) * s;
+        let py = y - (6.0 + 70.0 * v) * s;
+        let r = (10.0 + 13.0 * v) * s;
         let a = 0.9 * (1.0 - v) * (v / 0.15).min(1.0);
         oval(
             pm,
@@ -2643,7 +2723,7 @@ fn smoke(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32) {
             py,
             r,
             0.85 * r,
-            with_alpha([0xA9, 0xA4, 0xA0, 220], a),
+            with_alpha([0x9A, 0x94, 0x90, 235], a),
             id,
         );
         circle(
@@ -2663,43 +2743,56 @@ fn impact(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32, u: f32, magic: Magic)
     let id = Transform::identity();
     let (w, h) = (pm.width() as f32, pm.height() as f32);
     // The ring: out fast, thinning as it goes.
-    let grow = 1.0 - (1.0 - u).powi(3);
-    let rx = (0.18 + 0.3 * grow) * w;
-    if let Some(r) = Rect::from_xywh(x - rx, y - 0.22 * rx, 2.0 * rx, 0.44 * rx)
-        && let Some(path) = PathBuilder::from_oval(r)
-    {
-        let fade = 1.0 - u * u;
-        let stroke = Stroke {
-            width: (5.0 - 3.5 * u) * s,
-            ..Stroke::default()
-        };
-        pm.stroke_path(
-            &path,
-            &paint(magic.light(0.2, (230.0 * fade) as u8)),
-            &stroke,
-            id,
-            None,
-        );
+    // Two rings, the second a moment behind, each with a soft halo.
+    for (lag, gain) in [(0.0, 1.0), (0.18, 0.7)] {
+        let u = ((u - lag) / (1.0 - lag)).clamp(0.0, 1.0);
+        if u <= 0.0 || u >= 1.0 {
+            continue;
+        }
+        let grow = 1.0 - (1.0 - u).powi(3);
+        // Inside its picture: out to 0.44 of its width (the halo's half
+        // width more), its front edge just under the feet.
+        let rx = (0.16 + 0.28 * grow) * w;
+        let ry = 0.18 * rx;
+        if let Some(r) = Rect::from_xywh(x - rx, y - 1.6 * ry, 2.0 * rx, 2.0 * ry)
+            && let Some(path) = PathBuilder::from_oval(r)
+        {
+            let fade = (1.0 - u * u) * gain;
+            for (width, c) in [
+                ((16.0 - 10.0 * u) * s, magic.light(0.4, (90.0 * fade) as u8)),
+                ((8.0 - 5.0 * u) * s, magic.light(0.1, (245.0 * fade) as u8)),
+            ] {
+                let stroke = Stroke {
+                    width,
+                    ..Stroke::default()
+                };
+                pm.stroke_path(&path, &paint(c), &stroke, id, None);
+            }
+        }
     }
     // The speed lines: down beside it and over its head in the first
     // moment, fading.
-    let v = (t / 0.4).min(1.0);
+    let v = (t / 0.5).min(1.0);
     if v < 1.0 {
-        let ink = with_alpha([0x4A, 0x36, 0x30, 210], 1.0 - v);
-        let slide = 0.08 * h * v;
+        let ink = with_alpha([0x4A, 0x36, 0x30, 230], 1.0 - v);
+        let edge = magic.light(0.3, (160.0 * (1.0 - v)) as u8);
+        let slide = 0.1 * h * v;
         for (dx, y0, y1) in [
-            (-0.44, 0.2, 0.62),
-            (-0.32, 0.1, 0.45),
-            (0.32, 0.12, 0.48),
-            (0.44, 0.22, 0.6),
-            (-0.1, 0.0, 0.16),
-            (0.1, 0.02, 0.18),
+            (-0.46, 0.18, 0.7),
+            (-0.38, 0.05, 0.42),
+            (-0.28, 0.12, 0.55),
+            (0.28, 0.1, 0.52),
+            (0.38, 0.04, 0.4),
+            (0.46, 0.2, 0.72),
+            (-0.12, 0.0, 0.2),
+            (0.12, 0.02, 0.22),
         ] {
             let lx = x + dx * w;
             let mut pb = PathBuilder::new();
             pb.move_to(lx, y0 * h + slide);
             pb.line_to(lx, y1 * h + slide);
-            stroke_path(pm, pb, ink, 2.0 * s, id);
+            stroke_path(pm, pb.clone(), edge, 7.0 * s, id);
+            stroke_path(pm, pb, ink, 3.2 * s, id);
         }
     }
 }
@@ -4782,6 +4875,31 @@ mod tests {
                 assert!(edges_clear(&pm), "at {scale}, {p} of the way");
             }
         }
+    }
+
+    /// 天雷's bolt (Roger's forty-first pass) comes down from the top of
+    /// its window to the head, half way there in half its time, and is
+    /// gone when its window goes.
+    #[test]
+    fn thunder_strikes_from_the_top_down_to_the_head() {
+        let lit = |t: f32, rows: std::ops::Range<u32>| {
+            let mut pm = Pixmap::new(240, 700).unwrap();
+            strike(&mut pm, (120.0, 690.0), 1.0, t, Magic::DEFAULT);
+            let w = pm.width() as usize;
+            pm.data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(i, p)| rows.contains(&((i / w) as u32)) && p[3] > 40)
+                .count()
+        };
+        let half = 0.5 * STRIKE_REACH;
+        assert!(lit(half, 0..100) > 100, "nothing at the top");
+        assert_eq!(lit(half, 450..700), 0, "down before its time");
+        assert!(lit(0.1, 0..100) > 100);
+        assert!(lit(0.1, 600..700) > 100, "not down to the head");
+        assert_eq!(lit(STRIKE_SECS - 0.01, 0..700), 0, "still there at its end");
     }
 
     #[test]

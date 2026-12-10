@@ -46,10 +46,15 @@ pub enum Sound {
     /// A stone knocking on a shell: the sea otter cracking one on its
     /// belly (`Act::Crack`), a knock on each of its blows.
     Knock,
+    /// 天雷 landing (Roger's forty-first pass): a crack and a short,
+    /// rolling boom, cartoon rather than a storm.
+    Thunder,
+    /// 重力 slamming a pet flat: a heavy, soft 「咚」.
+    Thud,
 }
 
 impl Sound {
-    pub const ALL: [Sound; 16] = [
+    pub const ALL: [Sound; 18] = [
         Sound::Voice,
         Sound::Poke,
         Sound::Laugh,
@@ -66,6 +71,8 @@ impl Sound {
         Sound::Tune,
         Sound::Splash,
         Sound::Knock,
+        Sound::Thunder,
+        Sound::Thud,
     ];
 
     pub fn class(self) -> Class {
@@ -77,7 +84,9 @@ impl Sound {
             | Sound::Flutter
             | Sound::Tune
             | Sound::Splash
-            | Sound::Knock => Class::Knock,
+            | Sound::Knock
+            | Sound::Thunder
+            | Sound::Thud => Class::Knock,
             Sound::Sigh | Sound::Snore | Sound::Eat | Sound::Purr | Sound::Pant => Class::Soft,
         }
     }
@@ -1201,6 +1210,42 @@ fn suzu(b: &mut Buf, at: f32, gain: f32) {
     }
 }
 
+/// 天雷's crack and boom, or 重力's thud, into `b`; how long it lasts.
+fn spell_sound(b: &mut Buf, sound: Sound) -> f32 {
+    if sound == Sound::Thud {
+        // 「咚」: a deep thump dropping in pitch, the squash of fur under
+        // it, a little rattle as it settles.
+        b.tone(0.0, 0.32, 120.0, 42.0, 1.0);
+        b.tone(0.0, 0.12, 240.0, 90.0, 0.45);
+        b.noise(0.0, 0.1, 500.0, 0.7, &|t| (1.0 - t).powi(2), 0.6);
+        for k in 0..3 {
+            let at = 0.08 + 0.05 * k as f32;
+            b.noise(at, 0.025, 1500.0, 1.4, &|t| (1.0 - t).powi(2), 0.18);
+        }
+        return 0.36;
+    }
+    // The crack: a few sharp bursts in the first tenth of a second.
+    for k in 0..4 {
+        let at = 0.022 * k as f32 + 0.006 * b.rng.f();
+        let gain = 1.0 - 0.15 * k as f32;
+        b.noise(at, 0.03, 3200.0, 0.6, &|t| (1.0 - t).powi(3), gain);
+        b.noise(at, 0.04, 900.0, 0.8, &|t| (1.0 - t).powi(2), 0.6 * gain);
+    }
+    // The boom rolling away, low and soft, in three swells.
+    for (at, secs, gain) in [(0.04, 1.0, 0.9), (0.28, 0.8, 0.55), (0.55, 0.7, 0.35)] {
+        b.noise(
+            at,
+            secs,
+            160.0,
+            0.7,
+            &|t| (t / 0.08).min(1.0) * (1.0 - t).powi(2),
+            gain,
+        );
+    }
+    b.tone(0.03, 0.5, 85.0, 40.0, 0.5);
+    1.25
+}
+
 /// Mono 16-bit samples at [`RATE`] for `sound` in `species`' voice, take
 /// `take` (any number; they repeat every [`TAKES`]): a recorded clip where
 /// there is one (see [`Clip`]), else synthesised.
@@ -1210,6 +1255,13 @@ pub fn synth(species: Species, sound: Sound, take: u32) -> Vec<i16> {
     if sound == Sound::Tune {
         let mut b = Buf::new(LONGEST, take, 1.0);
         let end = tune(&mut b, take);
+        return b.end(end, sound.class());
+    }
+    // Her spells landing: the same whoever they land on.
+    if matches!(sound, Sound::Thunder | Sound::Thud) {
+        let wobble = [1.0, 1.05, 0.95][take as usize];
+        let mut b = Buf::new(LONGEST, take, wobble);
+        let end = spell_sound(&mut b, sound);
         return b.end(end, sound.class());
     }
     // Each take a little higher or lower.
@@ -1420,7 +1472,8 @@ pub fn synth(species: Species, sound: Sound, take: u32) -> Vec<i16> {
             1.25
         }
         // Made above, before any species' voice.
-        Sound::Tune => 0.0,
+        // Made above, before the species' voice is picked.
+        Sound::Tune | Sound::Thunder | Sound::Thud => 0.0,
         Sound::Bell => {
             // A small bell (suzu) shaken: a few strikes, one after another.
             let hz = 2350.0;

@@ -43,8 +43,9 @@ const GATHER_SECS: f64 = 3.0;
 /// The fox's spell (定身術): casting, then the others held up in the air.
 const CAST_SECS: f64 = 1.3;
 const FLOAT_SECS: f32 = 3.6;
-/// Of skits with the fox free to start one, this share are a spell.
-const SPELL_SHARE: f32 = 0.35;
+/// Of skits with the fox free to start one, this share are a spell (was
+/// 0.35: Roger's forty-first pass, 「天雷和重力不會自動使用」).
+const SPELL_SHARE: f32 = 0.5;
 /// Called over by the fox (招喚術): they come running for this long, and
 /// line up this far apart either side of it.
 const CALL_SECS: f64 = 5.0;
@@ -59,9 +60,10 @@ const ZAP_SHAKE: f64 = 1.5;
 const PRESS_SECS: f32 = 1.6;
 const SPRING_SECS: f64 = 1.2;
 /// Of the spells the fox casts by itself, this share is 重力 and this
-/// 天雷 (on the one it picked on); the rest 定身術.
-const GRAVITY_SHARE: f32 = 0.25;
-const ZAP_SHARE: f32 = 0.25;
+/// 天雷 (on the one it picked on); the rest 定身術. A third each (was a
+/// quarter each).
+const GRAVITY_SHARE: f32 = 1.0 / 3.0;
+const ZAP_SHARE: f32 = 1.0 / 3.0;
 /// In 非理性模式, in a squabble with another, the fox zaps it this often
 /// instead of being chased (then it chases her, fur still on end).
 const ZAP_IN_SQUABBLE: f32 = 0.35;

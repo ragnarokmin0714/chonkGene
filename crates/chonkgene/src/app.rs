@@ -263,6 +263,85 @@ fn ease_bubble(at: (f32, f32), head: (f32, f32), dt: f32) -> (f32, f32) {
     (at.0 + (head.0 - at.0) * k, at.1 + (head.1 - at.1) * k)
 }
 
+/// 天雷's bolt (Roger's forty-first pass): a tall window of its own from
+/// the top of the screen down to the struck pet's head, up for
+/// [`props::STRIKE_SECS`]; clicks go through it. In the pet's own picture
+/// there was room for only a stub of it over the head.
+struct Strike {
+    window: Window,
+    presenter: Presenter,
+    pixmap: Pixmap,
+    since: f64,
+    /// Where it lands, in its window's pixels.
+    land: (f32, f32),
+    scale: f32,
+    magic: props::Magic,
+}
+
+impl Strike {
+    /// The bolt for a head at `head` (screen pixels), at `scale`, in
+    /// `magic`, from the top of `area` (the bolt is never shorter than
+    /// 200 px at 100%, so a pet up at the top still gets one).
+    fn new(
+        el: &ActiveEventLoop,
+        shared: &Shared,
+        head: (f32, f32),
+        top: f32,
+        scale: f32,
+        magic: props::Magic,
+        now: f64,
+    ) -> Option<Self> {
+        let below = 6.0 * scale;
+        let reach = (head.1 - top).max(200.0 * scale);
+        let size = (
+            (props::STRIKE_WIDTH * scale).ceil() as u32,
+            (reach + below).ceil() as u32,
+        );
+        let pos = (
+            (head.0 - size.0 as f32 / 2.0).round() as i32,
+            (head.1 - reach).round() as i32,
+        );
+        let window = el
+            .create_window(chonkgene_platform::pet_window(size, pos, "肉肉賴桌"))
+            .ok()?;
+        let mut presenter = Presenter::new(shared, &window).ok()?;
+        if let Err(e) = presenter.set_ghost(shared) {
+            eprintln!("天雷: {e}");
+        }
+        let _ = window.set_cursor_hittest(false);
+        let mut st = Strike {
+            window,
+            presenter,
+            pixmap: Pixmap::new(size.0, size.1)?,
+            since: now,
+            land: (size.0 as f32 / 2.0, reach),
+            scale,
+            magic,
+        };
+        st.show(shared, now);
+        if let Err(e) = st.presenter.set_visible(shared, &st.window, true) {
+            eprintln!("天雷: {e}");
+        }
+        if let Err(e) = st.presenter.raise(shared) {
+            eprintln!("raise failed: {e}");
+        }
+        Some(st)
+    }
+
+    /// Draw it as it is `now`; false once it is over.
+    fn show(&mut self, shared: &Shared, now: f64) -> bool {
+        let t = (now - self.since) as f32;
+        if t >= props::STRIKE_SECS {
+            return false;
+        }
+        props::strike(&mut self.pixmap, self.land, self.scale, t, self.magic);
+        if let Err(e) = self.presenter.present(shared, &self.pixmap) {
+            eprintln!("present failed: {e}");
+        }
+        true
+    }
+}
+
 /// The foxtail grass (狗尾草) on the cursor (PLAN §8, Roger's sixth
 /// pass): a window that follows the cursor, lets every click through and
 /// swings; the pets go for its seed head.
@@ -326,6 +405,8 @@ struct Pet {
     said_bye: bool,
     act: Option<(Grumpiness, f64)>,
     bubble: Option<Bubble>,
+    /// 天雷's bolt coming down on it, while it does.
+    strike: Option<Strike>,
     /// Walking is up to the skit director while this is set.
     in_skit: bool,
     /// In a play-fight (a skit, not a squabble).
@@ -1598,6 +1679,7 @@ impl App {
             }
             if !visible {
                 p.bubble = None;
+                p.strike = None;
             }
             p.repaint = true;
             p.next = Instant::now();
@@ -2914,7 +2996,20 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                     p.anim.expression = Expression::Neutral;
                     p.fun.effect(Fx::Bolt, now);
                     p.fun.effect(Fx::Smoke, now);
-                    p.fun.bubble_magic = caster.unwrap_or_default();
+                    let magic = caster.unwrap_or_default();
+                    p.fun.bubble_magic = magic;
+                    // Down from the top of the screen onto its head.
+                    let (ax, ay) = p.renderer.bubble_at();
+                    let head = (p.placed.0 as f32 + ax, p.placed.1 as f32 + ay);
+                    p.strike = Strike::new(
+                        ctx.el,
+                        ctx.shared,
+                        head,
+                        ctx.area.y,
+                        p.fun.scale,
+                        magic,
+                        now,
+                    );
                     p.struck = Some(Struck {
                         spell: Spell::Zap,
                         since: now,
@@ -2922,7 +3017,7 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                     });
                     if ctx.sound_on {
                         ctx.sounds
-                            .play(p.save.id, p.species, Sound::Land, now, ctx.volume, 0.8);
+                            .play(p.save.id, p.species, Sound::Thunder, now, ctx.volume, 1.0);
                     }
                 }
             }
@@ -2945,7 +3040,7 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                     });
                     if ctx.sound_on {
                         ctx.sounds
-                            .play(p.save.id, p.species, Sound::Land, now, ctx.volume, 0.9);
+                            .play(p.save.id, p.species, Sound::Thud, now, ctx.volume, 1.0);
                     }
                 }
             }
@@ -3162,6 +3257,7 @@ fn spawn(
         said_bye: false,
         act: None,
         bubble: None,
+        strike: None,
         in_skit: false,
         play_fight: false,
         playing: false,
@@ -4614,6 +4710,14 @@ impl Pet {
                 .set_outer_position(PhysicalPosition::new(placed.0, placed.1));
             self.placed = placed;
         }
+        // The bolt's window goes when its moment is over, drawn or not.
+        if self
+            .strike
+            .as_ref()
+            .is_some_and(|st| t - st.since >= f64::from(props::STRIKE_SECS))
+        {
+            self.strike = None;
+        }
         if let Some(b) = &self.bubble {
             if t >= b.until {
                 self.bubble = None;
@@ -4694,6 +4798,19 @@ impl Pet {
         if let Err(e) = self.presenter.present(shared, pixmap) {
             eprintln!("present failed: {e}");
         }
+        if let Some(st) = &mut self.strike {
+            if st.show(shared, t) {
+                if crate::diag::dumping() {
+                    crate::diag::dump(
+                        format_args!("strike{}", self.save.id),
+                        st.window.outer_position().map_or((0, 0), |p| (p.x, p.y)),
+                        &st.pixmap,
+                    );
+                }
+            } else {
+                self.strike = None;
+            }
+        }
         if crate::diag::dumping()
             && (self.fun.pond.lately(t)
                 || self.fun.on_sand
@@ -4702,6 +4819,9 @@ impl Pet {
                 || self.fun.chin_by_you.is_some()
                 || self.fun.carry.is_some()
                 || self.fun.scene.is_some_and(|r| r.scene == Scene::Bone)
+                // Struck by a spell, or any effect on it (天雷's bolt).
+                || self.struck.is_some()
+                || !self.fun.fx.is_empty()
                 || move_test()
                 || morph_test())
         {

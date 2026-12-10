@@ -2267,6 +2267,21 @@ His notes, with `inbox/report.txt` (the `--gpu-check` breakdown on 2eec719, UHD 
 
 **Order**: (2), (8), (4) with (6), (3), (7), (5), then (1).
 
+### Roger's forty-first pass (2026-12-10)
+
+His notes (`~/docs/開發記事本.md`, 「回饋報告」), on a build with 天雷 and 重力 step 1 (bb57a2c).
+
+1. **「打雷和重力不會自動使用。叫九尾使用，特效沒有出來」. Found and fixed.** Run for real under Xvfb with a fox and a Shiba (`CHONKGENE_SKIT=zap` / `gravity`, frames dumped with `CHONKGENE_DUMP`, which now also writes a struck pet's frames, any frame with an effect on it, and the bolt's window): both spells worked from start to end (cast, struck, dazed, the shake, the chase, sulking, sorry, the hug), but:
+   - **天雷 hardly showed.** Its bolt was drawn in the struck pet's own picture, which has little room over the head: a stub of red zigzag about 40 px long, for half a second; three small grey puffs; the pet's start barely showed. **Now the bolt comes down from the top of the screen** in a tall see-through window of its own (`Strike` in the app, `props::strike`; clicks go through it; `STRIKE_SECS` 0.5 s): down in 0.06 s (`STRIKE_REACH`), flickering, a zigzag the height of the screen with two thinner forks, a soft halo, the bolt in her 法術 colour round a white-hot core (32 / 14 / 5.5 px at 100%), and a burst of light where it lands on the head. The pet's white flash now comes as the bolt lands (it came before), with eight sparks in her light; the smoke four bigger puffs rising further. **A crack of thunder** (`Sound::Thunder`: a few sharp bursts, then a soft boom rolling away in three swells; cartoon, not a storm) in place of the landing thump.
+   - **重力**: the press read well, its ring and speed lines were thin and faint. Now two rings (the second a moment behind) with a soft halo in her light, inside the picture (they went past its sides and bottom); eight speed lines, thicker, edged in her light; **a heavy 「咚」** (`Sound::Thud`).
+   - **By herself**: at 吵架頻率 偶爾 (the default) a skit comes about every ten minutes; with her in it a third were her spells and of those half 天雷 or 重力: about one an hour, easy to miss as small as they were. Now half are her spells (`SPELL_SHARE` 0.5) and of those a third each 定身術, 天雷, 重力: about one in three skits she is in. More often still: 吵架頻率 常常 (every three minutes) or 超常 (every minute).
+   - Tests: `thunder_strikes_from_the_top_down_to_the_head` (half way down in half its time, nothing lower yet; down to the head; gone at its end; mutation-checked by drawing it whole at once); `effects_fade_out_by_their_end` holds for the bigger smoke; the new sounds by `every_sound_is_short_at_its_loudness_and_never_clips`. Review: `inbox/spells-visible.png` (the desktop put together from the dumped frames: the bolt at 30 ms, 70 ms, 150 ms, 400 ms, 1.2 s; 重力 at 0–0.7 s).
+   - **Next**: the rest of step 2 (its pet's own looks: fur on end, eyes spinning while dazed, the grimace pressed flat; a wide pet pressed flat never cut off at its sides).
+2. **「對寵物 戳、摸、抓…等互動動作，可以做全員/個別開關來進行管制。預設全開」. Proposed, his OK owed.**
+   - **Switches, six** (what your mouse does on a pet; its menu's own rows still work, so 設定 and the rest are always there): **戳** (a quick tap where nothing else is: its start, a giggle, a grumble), **摸** (摸摸頭, 搔下巴, rubbing and stroking held down: joy building), **捏臉** (ㄉㄨㄞㄉㄨㄞ), **拍屁股**, **握手・抱抱** (a tap on a paw, a shoulder, a foot, the back), **抓起來** (picked up, carried, thrown).
+   - **Off**: that touch does nothing (no reaction, no sound, no line); 抓起來 off, a press that moves is a stroke (if 摸 is on) and never lifts it.
+   - **全員 and 個別**: 互動與聲音 gets a section 「可以對牠們做的事」, a chip each (as the scenes have), all on; each pet's page in 我的寵物 the same chips, all on. A touch works on a pet when it is on in both; a chip turned off for everyone shows greyed on the pets' pages, saying so.
+
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 
 **Built 2026-12-01: the sand cat (沙琪瑪), the first of them.** On the cat build, as planned:
