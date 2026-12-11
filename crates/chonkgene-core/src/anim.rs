@@ -759,6 +759,9 @@ pub struct Animator {
     rump_until: f32,
     /// When a squeeze of its cheeks let go (see [`Touch::rosy`]).
     rosy_from: f32,
+    /// The finger down now may bring your hands to squeeze its cheeks
+    /// (see [`Animator::no_squeeze`]).
+    squeezable: bool,
     /// A chin scratch under way, since when (see [`Touch::chin`]).
     chin: Option<(ChinScratch, f32)>,
     /// See [`Touch::joy`]: the stage, since when; set by the app.
@@ -848,6 +851,7 @@ impl Animator {
             tapped: None,
             rump_until: f32::MIN,
             rosy_from: f32::MIN,
+            squeezable: true,
             chin: None,
             joy: (JoyStage::Calm, 0.0),
             shy: false,
@@ -901,6 +905,7 @@ impl Animator {
     /// ([`Animator::poke`]).
     pub fn press(&mut self, zone: Zone, at: (f32, f32)) {
         self.pressed = true;
+        self.squeezable = true;
         self.held = Some((zone, at, self.t));
         self.body.target = PRESS_SQUASH;
     }
@@ -924,12 +929,20 @@ impl Animator {
         self.held.map_or(0.0, |(.., since)| self.t - since)
     }
 
+    /// The finger down now never squeezes its cheeks (捏臉 switched off,
+    /// Roger's forty-first pass, item 2): held still there, it is a rub.
+    pub fn no_squeeze(&mut self) {
+        self.squeezable = false;
+    }
+
     /// Your hands squeezing its cheeks now (see [`Touch::squeeze`]): a
     /// finger held still on a cheek long enough, unless it is asleep.
     pub fn squeeze(&self) -> f32 {
         match self.held {
             Some((Zone::Cheek, _, since))
-                if self.expression != Expression::Asleep && self.scratch < SQUEEZE_SCRATCH =>
+                if self.squeezable
+                    && self.expression != Expression::Asleep
+                    && self.scratch < SQUEEZE_SCRATCH =>
             {
                 let u = ((self.t - since - SQUEEZE_AFTER) / SQUEEZE_IN).clamp(0.0, 1.0);
                 u * u * (3.0 - 2.0 * u)
@@ -2022,6 +2035,14 @@ mod tests {
         assert_eq!(squeezed(&mut a, Zone::Cheek, true), (0.0, 0.0), "a scratch");
         a.expression = Expression::Asleep;
         assert_eq!(squeezed(&mut a, Zone::Cheek, false), (0.0, 0.0), "asleep");
+        // 捏臉 switched off: never, for that press; the next may again.
+        let mut a = Animator::new(3, 0.33, 0.35);
+        a.press(Zone::Cheek, (0.0, 0.0));
+        a.no_squeeze();
+        run(&mut a, 1.5, |_| {});
+        assert_eq!(a.params().touch.squeeze, 0.0, "switched off");
+        a.poke(Zone::Cheek);
+        assert!(squeezed(&mut a, Zone::Cheek, false).0 > 0.99, "next press");
     }
 
     /// A chin scratch (PLAN §8, Roger's twenty-seventh pass, item 2): the

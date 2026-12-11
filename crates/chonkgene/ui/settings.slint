@@ -42,6 +42,16 @@ export struct FormRow {
     picture: image,
 }
 
+// A switch as a chip (settings.rs `chips`, Roger's forty-first pass,
+// item 2): its id, its name, on or off; locked, off for everyone (on a
+// pet's page: greyed, not to be clicked).
+export struct Chip {
+    id: string,
+    label: string,
+    on: bool,
+    locked: bool,
+}
+
 // One of the pet's sounds to hear (聲音): its name in the code, and what it
 // is called (叫聲, 笑, 生氣, 呼嚕 or 開心).
 export struct SoundRow {
@@ -863,26 +873,59 @@ component PaintRowView inherits Rectangle {
     }
 }
 
-// A scene that may start on its own, on (peach) or off; a click turns it
-// over.
+// A switch, on (peach) or off; a click turns it over. Locked (off for
+// everyone, on a pet's page), an outline only, and a click does nothing.
 component SceneChip inherits Rectangle {
     in property <string> text;
     in property <bool> on;
+    in property <bool> locked;
     callback clicked();
     height: 38px;
     border-radius: 19px;
-    background: on ? Theme.peach : (ta.has-hover ? Theme.hover : Theme.track);
+    border-width: locked ? 1.5px : 0px;
+    border-color: Theme.line;
+    background: locked ? transparent : on ? Theme.peach : (ta.has-hover ? Theme.hover : Theme.track);
     animate background { duration: 200ms; }
     Text {
+        x: 8px;
+        width: parent.width - 16px;
         text: root.text;
-        color: root.on ? Theme.ink : Theme.muted;
+        color: root.on && !root.locked ? Theme.ink : Theme.muted;
         font-size: 14px;
         horizontal-alignment: center;
         vertical-alignment: center;
+        overflow: elide;
     }
     ta := TouchArea {
-        mouse-cursor: pointer;
+        enabled: !root.locked;
+        mouse-cursor: root.locked ? MouseCursor.default : MouseCursor.pointer;
         clicked => { root.clicked(); }
+    }
+}
+
+// Switch chips (settings.rs `chips`) in rows of `columns`; a click on one
+// not locked turns it over (`toggled` with its id).
+component ChipGrid {
+    in property <[Chip]> chips;
+    in property <int> columns: 4;
+    callback toggled(string);
+    GridLayout {
+        spacing: 8px;
+        for c[i] in root.chips: SceneChip {
+            col: mod(i, root.columns);
+            row: floor(i / root.columns);
+            text: c.label;
+            on: c.on;
+            locked: c.locked;
+            clicked => { root.toggled(c.id); }
+        }
+        // A short first row filled out, so one chip alone is as wide as
+        // in a full row.
+        for k in max(0, root.columns - root.chips.length): Rectangle {
+            col: root.chips.length + k;
+            row: 0;
+            height: 38px;
+        }
     }
 }
 
@@ -981,6 +1024,17 @@ export component SettingsWindow inherits Window {
     callback preview-moved(float, float);
     callback preview-up();
     callback spin-round();
+    // 縮放檢視 (Roger's forty-first pass): how far zoomed in, where the
+    // zoomed picture's top left is (logical pixels, settings.rs `View`);
+    // the right button down (to move it about), the wheel (where, notches,
+    // the box's size; false when it zooms no further: the page scrolls),
+    // ＋ (1), － (-1), back to fitted (0).
+    in property <float> preview-zoom: 1;
+    in property <float> preview-x;
+    in property <float> preview-y;
+    callback preview-pan-down(float, float, float, float);
+    callback preview-wheel(float, float, float, float, float) -> bool;
+    callback preview-zoom-step(int, float, float);
     in-out property <bool> view-fixed;
     callback view-fixed-toggled(bool);
     // Its sounds to hear, under the preview.
@@ -1061,12 +1115,22 @@ export component SettingsWindow inherits Window {
     // Don't disturb.
     in-out property <bool> hide-fullscreen;
     callback hide-fullscreen-toggled(bool);
-    // 「讓牠們自己開場景」, and each scene under it (one for each of
-    // `Scene::OWN`, in its order: settings.rs `show_scenes`).
+    // 「讓牠們自己開場景」.
     in-out property <bool> own-scenes;
     callback own-scenes-toggled(bool);
-    in property <[bool]> scenes-on;
-    callback scene-toggled(int);
+    // The switches (Roger's forty-first pass, item 2): everyone's by group
+    // (settings.rs `show_switches`: touch, together, spell, scene) and the
+    // pet's own on its page; a chip clicked, its group and id.
+    in property <[Chip]> touch-chips;
+    in property <[Chip]> together-chips;
+    in property <[Chip]> spell-chips;
+    in property <[Chip]> scene-chips;
+    in property <[Chip]> pet-touch-chips;
+    in property <[Chip]> pet-scene-chips;
+    in property <[Chip]> pet-together-chips;
+    in property <[Chip]> pet-spell-chips;
+    callback switch-toggled(string, string);
+    callback pet-switch-toggled(string, string);
     in-out property <bool> react-input;
     callback react-input-toggled(bool);
 
@@ -1354,12 +1418,17 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
                                     // Pressed on, it is poked; dragged
-                                    // sideways, it turns round.
-                                    Rectangle {
+                                    // sideways, it turns round; zoomed in
+                                    // (the wheel), the right button moves
+                                    // it about.
+                                    preview-box := Rectangle {
                                         height: 220px;
+                                        clip: true;
                                         Image {
-                                            width: parent.width;
-                                            height: parent.height;
+                                            x: root.preview-x * 1px;
+                                            y: root.preview-y * 1px;
+                                            width: parent.width * root.preview-zoom;
+                                            height: parent.height * root.preview-zoom;
                                             source: root.preview;
                                             image-fit: contain;
                                         }
@@ -1368,7 +1437,9 @@ export component SettingsWindow inherits Window {
                                             pointer-event(e) => {
                                                 if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
                                                     root.preview-down(self.mouse-x / 1px, self.mouse-y / 1px, self.width / 1px, self.height / 1px);
-                                                } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                                                } else if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                                                    root.preview-pan-down(self.mouse-x / 1px, self.mouse-y / 1px, self.width / 1px, self.height / 1px);
+                                                } else if (e.button == PointerEventButton.left || e.button == PointerEventButton.right) && e.kind == PointerEventKind.up {
                                                     root.preview-up();
                                                 } else if e.kind == PointerEventKind.cancel {
                                                     root.preview-up();
@@ -1376,6 +1447,12 @@ export component SettingsWindow inherits Window {
                                             }
                                             moved => {
                                                 root.preview-moved(self.mouse-x / 1px, self.mouse-y / 1px);
+                                            }
+                                            scroll-event(e) => {
+                                                if root.preview-wheel(self.mouse-x / 1px, self.mouse-y / 1px, e.delta-y / 60px, self.width / 1px, self.height / 1px) {
+                                                    return accept;
+                                                }
+                                                return reject;
                                             }
                                         }
                                     }
@@ -1390,6 +1467,27 @@ export component SettingsWindow inherits Window {
                                     primary: false;
                                     clicked => { root.spin-round(); }
                                 }
+                            }
+                            // 縮放檢視: －, how far (a click: back to
+                            // fitted), ＋.
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                Text { text: @tr("縮放"); color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                CuteButton { text: "－"; primary: false; width: 34px; height: 32px; clicked => { root.preview-zoom-step(-1, preview-box.width / 1px, preview-box.height / 1px); } }
+                                Text {
+                                    text: round(root.preview-zoom * 100) + "%";
+                                    color: root.preview-zoom > 1 ? Theme.accent : Theme.muted;
+                                    font-size: 14px;
+                                    min-width: 48px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.preview-zoom-step(0, preview-box.width / 1px, preview-box.height / 1px); }
+                                    }
+                                }
+                                CuteButton { text: "＋"; primary: false; width: 34px; height: 32px; clicked => { root.preview-zoom-step(1, preview-box.width / 1px, preview-box.height / 1px); } }
                             }
                             // Its own row: beside the button it is too
                             // wide for the column in English and Japanese.
@@ -1408,6 +1506,7 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                             Hint { text: @tr("左右拖拉牠可以轉著看，點牠可以戳戳牠。開了固定視角，轉到哪就停在哪。"); horizontal-alignment: center; }
+                            Hint { text: @tr("滾動滑鼠滾輪或按－／＋可以放大；放大後上下拖拉或按右鍵拖拉可以移動，點百分比回到原尺寸。"); horizontal-alignment: center; }
                             // Its sounds: a round button each, its name under it.
                             Label { text: @tr("聽聽牠的聲音"); horizontal-alignment: center; }
                             HorizontalLayout {
@@ -1730,6 +1829,46 @@ export component SettingsWindow inherits Window {
                             }
                             Hint { text: @tr("這段時間放著牠不管，牠就會睡著；其他時間會自己醒來。"); }
 
+                            // Its own switches (Roger's forty-first pass,
+                            // item 2): a thing works on it only where
+                            // everyone's switch is on too.
+                            VerticalLayout {
+                                spacing: 8px;
+                                Label { text: @tr("可以對牠做的事"); }
+                                ChipGrid {
+                                    chips: root.pet-touch-chips;
+                                    columns: 3;
+                                    toggled(id) => { root.pet-switch-toggled("touch", id); }
+                                }
+                            }
+                            if root.pet-scene-chips.length > 0: VerticalLayout {
+                                spacing: 8px;
+                                Label { text: @tr("牠自己會開的場景"); }
+                                ChipGrid {
+                                    chips: root.pet-scene-chips;
+                                    columns: 3;
+                                    toggled(id) => { root.pet-switch-toggled("scene", id); }
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 8px;
+                                Label { text: @tr("牠和別隻會做的事"); }
+                                ChipGrid {
+                                    chips: root.pet-together-chips;
+                                    columns: 3;
+                                    toggled(id) => { root.pet-switch-toggled("together", id); }
+                                }
+                            }
+                            if root.pet-spell-chips.length > 0: VerticalLayout {
+                                spacing: 8px;
+                                Label { text: @tr("牠自己會施的法術"); }
+                                ChipGrid {
+                                    chips: root.pet-spell-chips;
+                                    columns: 3;
+                                    toggled(id) => { root.pet-switch-toggled("spell", id); }
+                                }
+                            }
+                            Hint { text: @tr("灰框的在「互動與聲音」裡對大家都關掉了，要先在那裡打開。"); }
                         }
                     }
                 }
@@ -1759,6 +1898,19 @@ export component SettingsWindow inherits Window {
                                     options: [@tr("一下"), @tr("兩下")];
                                     selected <=> root.taps;
                                     picked(i) => { root.taps-picked(i); }
+                                }
+                            }
+                            // Roger's forty-first pass, item 2.
+                            VerticalLayout {
+                                spacing: 8px;
+                                padding-top: 4px;
+                                padding-bottom: 16px;
+                                Label { text: @tr("可以對牠們做的事"); }
+                                Hint { text: @tr("點一下關掉，再點一下打開；每隻也可以在「我的寵物」裡個別關。關掉的動作，點牠、拖牠都不會有反應，右鍵選單裡的還是可以用。"); }
+                                ChipGrid {
+                                    chips: root.touch-chips;
+                                    columns: 3;
+                                    toggled(id) => { root.switch-toggled("touch", id); }
                                 }
                             }
                         }
@@ -1810,6 +1962,31 @@ export component SettingsWindow inherits Window {
                                     picked(i) => { root.squabble-picked(i); }
                                 }
                             }
+                            if root.irrational: VerticalLayout {
+                                spacing: 16px;
+                                padding-top: 4px;
+                                padding-bottom: 16px;
+                                VerticalLayout {
+                                    spacing: 8px;
+                                    Label { text: @tr("牠們之間會做的事"); }
+                                    Hint { text: @tr("關掉的，牠們不會自己做；從牠的選單叫牠去抱抱，還是會去。"); }
+                                    ChipGrid {
+                                        chips: root.together-chips;
+                                        columns: 4;
+                                        toggled(id) => { root.switch-toggled("together", id); }
+                                    }
+                                }
+                                VerticalLayout {
+                                    spacing: 8px;
+                                    Label { text: @tr("九尾狐自己施的法術"); }
+                                    Hint { text: @tr("關掉的，牠不會自己施；從牠的選單施法，還是會施。"); }
+                                    ChipGrid {
+                                        chips: root.spell-chips;
+                                        columns: 4;
+                                        toggled(id) => { root.switch-toggled("spell", id); }
+                                    }
+                                }
+                            }
                         }
                     }
                     // Roger's fortieth pass, item 5: 「多一個場景開關的功能」.
@@ -1828,16 +2005,10 @@ export component SettingsWindow inherits Window {
                                 }
                                 PawSwitch { checked <=> root.own-scenes; toggled(v) => { root.own-scenes-toggled(v); } }
                             }
-                            if root.own-scenes: GridLayout {
-                                spacing: 8px;
-                                // The same order as `Scene::OWN`.
-                                for name[i] in [@tr("玩水池"), @tr("曬太陽"), @tr("上樹枝"), @tr("追蝴蝶"), @tr("啄種子"), @tr("啃骨頭"), @tr("狐火")]: SceneChip {
-                                    col: mod(i, 4);
-                                    row: floor(i / 4);
-                                    text: name;
-                                    on: root.scenes-on[i];
-                                    clicked => { root.scene-toggled(i); }
-                                }
+                            if root.own-scenes: ChipGrid {
+                                chips: root.scene-chips;
+                                columns: 4;
+                                toggled(id) => { root.switch-toggled("scene", id); }
                             }
                         }
                     }

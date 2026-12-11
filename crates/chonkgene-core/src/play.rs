@@ -738,22 +738,9 @@ impl Scene {
 pub const SCENE_GAP: f64 = 150.0;
 
 /// Some of the scenes: those pets may start on their own (Roger's
-/// fortieth pass, item 5: 「多一個場景開關的功能」).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Scenes(u16);
-
-impl Scenes {
-    pub const ALL: Scenes = Scenes(u16::MAX);
-    pub const NONE: Scenes = Scenes(0);
-
-    pub fn contains(self, scene: Scene) -> bool {
-        self.0 & (1 << scene as u16) != 0
-    }
-
-    pub fn without(self, scene: Scene) -> Scenes {
-        Scenes(self.0 & !(1 << scene as u16))
-    }
-}
+/// fortieth pass, item 5: 「多一個場景開關的功能」; the switches of
+/// [`crate::switch`] since the forty-first).
+pub type Scenes = crate::switch::On<Scene>;
 
 impl Species {
     /// Its scenes.
@@ -883,9 +870,9 @@ mod tests {
         let ids: std::collections::HashSet<_> = Scene::OWN.iter().map(|s| s.id()).collect();
         assert_eq!(ids.len(), Scene::OWN.len());
         let some = Scenes::ALL.without(Scene::Pond);
-        assert!(!some.contains(Scene::Pond));
-        assert!(Scene::OWN[1..].iter().all(|&s| some.contains(s)));
-        assert!(!Scenes::NONE.contains(Scene::Sunbeam));
+        assert!(!some.has(Scene::Pond));
+        assert!(Scene::OWN[1..].iter().all(|&s| some.has(s)));
+        assert!(!Scenes::NONE.has(Scene::Sunbeam));
     }
 
     #[test]

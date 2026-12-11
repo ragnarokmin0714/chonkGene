@@ -2631,8 +2631,10 @@ fn maybe_scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
         return false;
     }
     p.fun.next_scene = now + SCENE_GAP * (1.0 + f64::from(ground.roll()));
+    // Those on for everyone and for it (Roger's forty-first pass, item 2).
+    let on = ctx.own_scenes.and(p.save.scenes_off.on());
     let scenes: Vec<Scene> = (p.species.scenes().iter().copied())
-        .filter(|&s| ctx.own_scenes.contains(s))
+        .filter(|&s| on.has(s))
         .collect();
     if scenes.is_empty() {
         return false;

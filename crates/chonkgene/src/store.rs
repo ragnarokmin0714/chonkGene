@@ -12,8 +12,10 @@ use std::path::{Path, PathBuf};
 use chonkgene_core::Personality;
 use chonkgene_core::i18n::{self, Lang};
 use chonkgene_core::mind::Affinity;
-use chonkgene_core::play::{Scene, Scenes};
+use chonkgene_core::play::Scenes;
+use chonkgene_core::skit::Spell;
 use chonkgene_core::species::{Form, Species};
+use chonkgene_core::switch::{On, Switch, Together, Touch};
 use chonkgene_rig::Gaze;
 use serde::{Deserialize, Serialize};
 
@@ -126,9 +128,40 @@ pub struct Settings {
     /// starts a scene on its own; asked for (its menu, the tray) one still
     /// plays, and others still join it.
     pub own_scenes: bool,
-    /// The scenes turned off one by one under it (`Scene::id`s), so one
-    /// added later starts on.
-    pub scenes_off: Vec<String>,
+    /// The scenes turned off one by one under it.
+    pub scenes_off: Off,
+    /// For everyone (Roger's forty-first pass, item 2): what you can do to
+    /// them turned off (「可以對牠們做的事」), what two get up to by
+    /// themselves, the spells the fox casts by herself. Each pet has its
+    /// own too ([`PetSave::touch_off`] …); on only where both are.
+    pub touch_off: Off,
+    pub together_off: Off,
+    pub spells_off: Off,
+}
+
+/// The ids of what is switched off, everyone's or one pet's (see
+/// [`chonkgene_core::switch`]): what is off is listed, so one added later
+/// starts on. Saved as a plain list.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Off(pub Vec<String>);
+
+impl Off {
+    /// Those on.
+    pub fn on<T: Switch>(&self) -> On<T> {
+        On::but(self.0.iter().map(String::as_str))
+    }
+
+    pub fn is_on<T: Switch>(&self, t: T) -> bool {
+        !self.0.iter().any(|id| id == t.id())
+    }
+
+    pub fn set<T: Switch>(&mut self, t: T, on: bool) {
+        self.0.retain(|id| id != t.id());
+        if !on {
+            self.0.push(t.id().to_string());
+        }
+    }
 }
 
 /// The intervals 「讓牠們隨機輪班」 offers, minutes (0: off). 15 minutes
@@ -154,7 +187,10 @@ impl Default for Settings {
             taps: 2,
             asked_twin: false,
             own_scenes: true,
-            scenes_off: Vec::new(),
+            scenes_off: Off::default(),
+            touch_off: Off::default(),
+            together_off: Off::default(),
+            spells_off: Off::default(),
         }
     }
 }
@@ -193,23 +229,22 @@ impl Settings {
         if !self.own_scenes {
             return Scenes::NONE;
         }
-        Scene::OWN
-            .into_iter()
-            .filter(|&s| !self.scene_on(s))
-            .fold(Scenes::ALL, Scenes::without)
+        self.scenes_off.on()
     }
 
-    /// `scene` is not turned off on its own (under 「讓牠們自己開場景」).
-    pub fn scene_on(&self, scene: Scene) -> bool {
-        !self.scenes_off.iter().any(|id| id == scene.id())
+    /// What can be done to `p` (on for everyone and for it).
+    pub fn touches(&self, p: &PetSave) -> On<Touch> {
+        self.touch_off.on().and(p.touch_off.on())
     }
 
-    /// Turns `scene` on or off for starting on its own.
-    pub fn set_own_scene(&mut self, scene: Scene, on: bool) {
-        self.scenes_off.retain(|id| id != scene.id());
-        if !on {
-            self.scenes_off.push(scene.id().to_string());
-        }
+    /// What `p` may get up to with another by itself.
+    pub fn together(&self, p: &PetSave) -> On<Together> {
+        self.together_off.on().and(p.together_off.on())
+    }
+
+    /// The spells `p` (a fox) may cast by herself.
+    pub fn spells(&self, p: &PetSave) -> On<Spell> {
+        self.spells_off.on().and(p.spells_off.on())
     }
 }
 
@@ -294,6 +329,18 @@ pub struct PetSave {
     /// from saves before 2026-12-05.
     #[serde(default)]
     pub sleep: Option<(f32, f32)>,
+    /// Its own switches (Roger's forty-first pass, item 2): what can be
+    /// done to it, the scenes it starts by itself, what it gets up to with
+    /// another, the spells it casts by itself (the fox); see
+    /// [`Settings::touch_off`]. Missing from saves before 2026-12-11.
+    #[serde(default)]
+    pub touch_off: Off,
+    #[serde(default)]
+    pub scenes_off: Off,
+    #[serde(default)]
+    pub together_off: Off,
+    #[serde(default)]
+    pub spells_off: Off,
     pub level: u32,
     pub xp: u32,
     pub xp_day: i64,
@@ -332,6 +379,10 @@ impl PetSave {
             form: String::new(),
             own_you: false,
             sleep: None,
+            touch_off: Off::default(),
+            scenes_off: Off::default(),
+            together_off: Off::default(),
+            spells_off: Off::default(),
             level: 1,
             xp: 0,
             xp_day: 0,
@@ -1166,6 +1217,7 @@ mod tests {
     }
 
     use super::*;
+    use chonkgene_core::play::Scene;
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir =
@@ -1462,23 +1514,70 @@ mod tests {
         assert!(old.own_scenes);
         assert_eq!(old.own_scenes(), Scenes::ALL);
         let mut s = Settings::default();
-        s.set_own_scene(Scene::Pond, false);
-        s.set_own_scene(Scene::Pond, false);
-        assert_eq!(s.scenes_off, ["pond"]);
+        s.scenes_off.set(Scene::Pond, false);
+        s.scenes_off.set(Scene::Pond, false);
+        assert_eq!(s.scenes_off.0, ["pond"]);
         let scenes = s.own_scenes();
-        assert!(!scenes.contains(Scene::Pond));
-        assert!(scenes.contains(Scene::Sunbeam) && scenes.contains(Scene::Foxfire));
+        assert!(!scenes.has(Scene::Pond));
+        assert!(scenes.has(Scene::Sunbeam) && scenes.has(Scene::Foxfire));
         let dir = temp_dir("scenes");
         let path = dir.join("settings.ron");
         save(&path, &s).unwrap();
         assert_eq!(load::<Settings>(&path).unwrap().as_ref(), Some(&s));
         s.own_scenes = false;
-        assert!(Scene::OWN.iter().all(|&sc| !s.own_scenes().contains(sc)));
+        assert!(Scene::OWN.iter().all(|&sc| !s.own_scenes().has(sc)));
         // Back on, the one turned off on its own stays off.
         s.own_scenes = true;
-        assert!(!s.own_scenes().contains(Scene::Pond));
-        s.set_own_scene(Scene::Pond, true);
+        assert!(!s.own_scenes().has(Scene::Pond));
+        s.scenes_off.set(Scene::Pond, true);
         assert_eq!(s.own_scenes(), Scenes::ALL);
+    }
+
+    /// 全員/個別 (Roger's forty-first pass, item 2): everything on to begin
+    /// with, settings and pets saved before it too; off for everyone or for
+    /// the pet is off; kept across a save.
+    #[test]
+    fn switches_start_on_and_are_on_only_where_both_are() {
+        let old: Settings = ron::from_str("(volume: 40)").unwrap();
+        let mut rng = fastrand::Rng::with_seed(1);
+        let pet = PetSave::adopt(1, Species::Fox, "", &mut rng);
+        let text = ron::to_string(&pet).unwrap();
+        let before = ["touch_off", "scenes_off", "together_off", "spells_off"]
+            .iter()
+            .fold(text, |t, f| t.replace(&format!("{f}:[],"), ""));
+        assert!(!before.contains("_off"), "{before}");
+        let pet: PetSave = ron::from_str(&before).unwrap();
+        assert_eq!(old.touches(&pet), On::ALL);
+        assert_eq!(pet.scenes_off.on::<Scene>(), Scenes::ALL);
+        assert_eq!(old.together(&pet), On::ALL);
+        assert_eq!(old.spells(&pet), On::ALL);
+
+        let mut s = Settings::default();
+        let mut p = pet.clone();
+        s.touch_off.set(Touch::Lift, false);
+        p.touch_off.set(Touch::Poke, false);
+        p.touch_off.set(Touch::Poke, false);
+        assert_eq!(p.touch_off.0, ["poke"]);
+        let on = s.touches(&p);
+        assert!(!on.has(Touch::Lift) && !on.has(Touch::Poke) && on.has(Touch::Stroke));
+        assert!(s.touches(&pet).has(Touch::Poke));
+        p.scenes_off.set(Scene::Foxfire, false);
+        assert!(!p.scenes_off.on().has(Scene::Foxfire));
+        s.together_off.set(Together::Hug, false);
+        p.spells_off.set(Spell::Zap, false);
+        assert!(!s.together(&p).has(Together::Hug));
+        assert!(!s.spells(&p).has(Spell::Zap) && s.spells(&p).has(Spell::Gravity));
+        p.touch_off.set(Touch::Poke, true);
+        assert!(p.touch_off.0.is_empty());
+
+        let dir = temp_dir("switches");
+        save(&dir.join("settings.ron"), &s).unwrap();
+        assert_eq!(
+            load::<Settings>(&dir.join("settings.ron")).unwrap(),
+            Some(s)
+        );
+        save(&dir.join("pet.ron"), &p).unwrap();
+        assert_eq!(load::<PetSave>(&dir.join("pet.ron")).unwrap(), Some(p));
     }
 
     #[test]

@@ -473,3 +473,28 @@
 讓牠們自己開場景 → Let them start scenes on their own
 牠們偶爾會自己去玩水池、曬太陽、上樹枝。點下面的場景可以個別關掉；從牠的選單或系統匣叫，還是會開始。 → Now and then they go off to the pond, sunbathe or climb a branch by themselves. Click a scene below to turn it off; asked for from a pet's menu or the tray, it still starts.
 牠們不會自己開場景。從牠的選單或系統匣叫，還是會開始。 → They won't start scenes by themselves. Asked for from a pet's menu or the tray, a scene still starts.
+# Roger's forty-first pass, item 2: switches for everyone and for each pet.
+戳戳 → Poke
+摸摸 → Pat
+捏臉 → Squish cheeks
+拍屁股 → Pat bottom
+握手・抱抱 → Shake & hug
+抓起來 → Pick up
+吵架 → Squabble
+玩打架 → Play-fight
+互相抱抱 → Hug
+雞同鴨講 → Talk past
+可以對牠們做的事 → What you can do to them
+點一下關掉，再點一下打開；每隻也可以在「我的寵物」裡個別關。關掉的動作，點牠、拖牠都不會有反應，右鍵選單裡的還是可以用。 → Click one to turn it off, again to turn it back on; each pet can have its own turned off in My pets too. Turned off, clicking or dragging a pet does nothing for it; its right-click menu still works.
+牠們之間會做的事 → What they get up to together
+關掉的，牠們不會自己做；從牠的選單叫牠去抱抱，還是會去。 → Turned off, they won't do it by themselves; sent from a pet's menu to hug, it still goes.
+九尾狐自己施的法術 → Spells the fox casts by itself
+關掉的，牠不會自己施；從牠的選單施法，還是會施。 → Turned off, it won't cast them by itself; asked from its menu, it still does.
+可以對牠做的事 → What you can do to it
+牠自己會開的場景 → Scenes it starts by itself
+牠和別隻會做的事 → What it gets up to with others
+牠自己會施的法術 → Spells it casts by itself
+灰框的在「互動與聲音」裡對大家都關掉了，要先在那裡打開。 → Outlined ones are turned off for everyone in Play & sound: turn them on there first.
+# Roger's forty-first pass: zooming the preview.
+縮放 → Zoom
+滾動滑鼠滾輪或按－／＋可以放大；放大後上下拖拉或按右鍵拖拉可以移動，點百分比回到原尺寸。 → Scroll the mouse wheel or use － and ＋ to zoom in; zoomed in, drag up and down or with the right button to move around. Click the percentage to go back.

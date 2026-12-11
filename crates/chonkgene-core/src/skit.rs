@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use crate::anim::{Act, Expression, HUG_SECS, Hug};
 use crate::mind::Line;
 use crate::species::Species;
+use crate::switch::{On, Switch, Together};
 
 /// Pets this close (pixels between centres) are face to face.
 const MEET: f32 = 150.0;
@@ -95,6 +96,11 @@ pub struct Actor {
     /// Its own energy (see [`crate::Personality`]): bold or timid when the
     /// fox casts.
     pub energy: f32,
+    /// The spells it may cast by itself (a fox; switched off for everyone
+    /// or for it alone, they are not), and what it may get up to with
+    /// another by itself (see [`crate::switch`]).
+    pub spells: On<Spell>,
+    pub together: On<Together>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -264,6 +270,30 @@ pub enum Spell {
     Gravity,
 }
 
+impl Spell {
+    /// Those the fox casts by herself, each with its switch (the rest only
+    /// when asked; one cast by herself later gets its switch then).
+    pub const OWN: [Spell; 3] = [Spell::Freeze, Spell::Zap, Spell::Gravity];
+}
+
+impl Switch for Spell {
+    const ALL: &'static [Self] = &Spell::OWN;
+
+    fn id(self) -> &'static str {
+        match self {
+            Spell::Freeze => "freeze",
+            Spell::Bless => "bless",
+            Spell::Call => "call",
+            Spell::Zap => "zap",
+            Spell::Gravity => "gravity",
+        }
+    }
+
+    fn bit(self) -> u16 {
+        self as u16
+    }
+}
+
 /// How each species plays at fighting (PLAN §8, Roger's fourth pass,
 /// item 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -332,6 +362,49 @@ enum Kind {
     /// A hug: face to face, cheek to cheek (the fox: a bear hug); also how
     /// a squabble ends.
     Hug,
+}
+
+impl Kind {
+    /// Its switch, but for the fox's spells (theirs are by spell).
+    fn together(self) -> Option<Together> {
+        match self {
+            Kind::GlareChase => Some(Together::Squabble),
+            Kind::TalkPast => Some(Together::TalkPast),
+            Kind::Play => Some(Together::Play),
+            Kind::Hug => Some(Together::Hug),
+            Kind::Spell => None,
+        }
+    }
+
+    /// Both `a` and `b` may get up to it by themselves.
+    fn allowed(self, a: &Actor, b: &Actor) -> bool {
+        self.together()
+            .is_none_or(|t| a.together.has(t) && b.together.has(t))
+    }
+}
+
+/// The spell a fox casting by herself picks with `roll` (0 … 1): 重力 and
+/// 天雷 a share each, 定身術 the rest, among those switched on for her.
+fn own_spell(on: On<Spell>, roll: f32) -> Option<Spell> {
+    let share = |s: Spell| match s {
+        Spell::Gravity => GRAVITY_SHARE,
+        Spell::Zap => ZAP_SHARE,
+        _ => 1.0 - GRAVITY_SHARE - ZAP_SHARE,
+    };
+    // In this order, so a roll picks as before the switches.
+    let own: Vec<Spell> = [Spell::Gravity, Spell::Zap, Spell::Freeze]
+        .into_iter()
+        .filter(|&s| on.has(s))
+        .collect();
+    let total: f32 = own.iter().map(|&s| share(s)).sum();
+    let mut left = roll * total;
+    for &s in &own {
+        left -= share(s);
+        if left < 0.0 {
+            return Some(s);
+        }
+    }
+    own.last().copied()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -634,6 +707,7 @@ impl Director {
                 if round >= ARGUE_ROUNDS
                     && self.wild
                     && let Some((fox, other)) = fox
+                    && fox.spells.has(Spell::Zap)
                     && rng.f32() < ZAP_IN_SQUABBLE
                 {
                     return self.begin_spell(now, actors, fox, other, Spell::Zap);
@@ -1264,18 +1338,20 @@ impl Director {
         if pairs.is_empty() {
             return Vec::new();
         }
-        // The fox, now and then, casts a spell on the rest instead.
+        // The fox, now and then, casts a spell on the rest instead: one of
+        // those switched on for her (any, asked for one to try out).
+        let forced = self.forced.take();
         let fox = pairs.iter().find_map(|&(a, b)| {
-            [(a, b), (b, a)]
-                .into_iter()
-                .find(|(f, _)| f.species == Species::Fox)
+            [(a, b), (b, a)].into_iter().find(|(f, _)| {
+                f.species == Species::Fox && (forced == Some(Kind::Spell) || f.spells.any())
+            })
         });
         // Asked for a spell with no fox free yet: wait for one.
-        if self.forced == Some(Kind::Spell) && fox.is_none() {
+        if forced == Some(Kind::Spell) && fox.is_none() {
+            self.forced = forced;
             self.next_at = Some(now + 1.0);
             return Vec::new();
         }
-        let forced = self.forced.take();
         let spell = match forced {
             Some(kind) => kind == Kind::Spell,
             None => rng.f32() < SPELL_SHARE,
@@ -1287,35 +1363,44 @@ impl Director {
             // (all of them only in 非理性模式: the director starts nothing
             // otherwise).
             let roll = rng.f32();
-            let which = self.forced_spell.take().unwrap_or(if roll < GRAVITY_SHARE {
-                Spell::Gravity
-            } else if roll < GRAVITY_SHARE + ZAP_SHARE {
-                Spell::Zap
-            } else {
-                Spell::Freeze
-            });
-            return self.begin_spell(now, actors, *fox, *other, which);
+            let which = self
+                .forced_spell
+                .take()
+                .or_else(|| own_spell(fox.spells, roll));
+            if let Some(which) = which {
+                return self.begin_spell(now, actors, *fox, *other, which);
+            }
         }
         // A chick and a duckling present always get to talk past each other.
         let talk = pairs.iter().position(|(a, b)| {
             matches!(
                 (a.species, b.species),
                 (Species::Chick, Species::Duck) | (Species::Duck, Species::Chick)
-            )
+            ) && Kind::TalkPast.allowed(a, b)
         });
-        let (kind, (a, b)) = match talk {
-            _ if matches!(forced, Some(Kind::Play | Kind::GlareChase)) => (
-                forced.unwrap_or(Kind::Play),
-                pairs[rng.usize(..pairs.len())],
-            ),
-            _ if matches!(forced, Some(Kind::Hug)) => (Kind::Hug, pairs[rng.usize(..pairs.len())]),
-            _ if forced.is_none() && rng.f32() < HUG_SHARE => {
-                (Kind::Hug, pairs[rng.usize(..pairs.len())])
+        let wanted = match talk {
+            _ if matches!(forced, Some(Kind::Play | Kind::GlareChase | Kind::Hug)) => {
+                forced.unwrap_or(Kind::Play)
             }
-            Some(i) if rng.bool() => (Kind::TalkPast, pairs[i]),
+            _ if forced.is_none() && rng.f32() < HUG_SHARE => Kind::Hug,
+            Some(_) if rng.bool() => Kind::TalkPast,
             // Half the time they play instead of squabbling.
-            _ if rng.bool() => (Kind::Play, pairs[rng.usize(..pairs.len())]),
-            _ => (Kind::GlareChase, pairs[rng.usize(..pairs.len())]),
+            _ if rng.bool() => Kind::Play,
+            _ => Kind::GlareChase,
+        };
+        // What was rolled, if any two may (switched on for both); else
+        // whatever some two may.
+        let picked = [wanted, Kind::Play, Kind::GlareChase, Kind::Hug]
+            .into_iter()
+            .find_map(|kind| {
+                if kind == Kind::TalkPast {
+                    return talk.map(|i| (kind, pairs[i]));
+                }
+                let ok: Vec<_> = pairs.iter().filter(|(a, b)| kind.allowed(a, b)).collect();
+                (!ok.is_empty()).then(|| (kind, *ok[rng.usize(..ok.len())]))
+            });
+        let Some((kind, (a, b))) = picked else {
+            return Vec::new();
         };
         self.skit = Some(Skit {
             kind,
@@ -1573,6 +1658,8 @@ mod tests {
                 available: true,
                 asleep: false,
                 energy: 0.5,
+                spells: On::ALL,
+                together: On::ALL,
             })
             .collect()
     }
@@ -1850,6 +1937,8 @@ mod tests {
             available: true,
             asleep: false,
             energy: 0.5,
+            spells: On::ALL,
+            together: On::ALL,
         });
         let (mut dir, t, mut cmds) = started_with(Kind::Spell, &cast);
         cmds.extend(run(&mut dir, &mut cast, t));
@@ -1898,6 +1987,8 @@ mod tests {
             available: true,
             asleep: false,
             energy,
+            spells: On::ALL,
+            together: On::ALL,
         };
         let cast = vec![
             pet(1, Species::Fox, 500.0, 0.7),
@@ -1944,6 +2035,8 @@ mod tests {
             available: false,
             asleep: true,
             energy: 0.5,
+            spells: On::ALL,
+            together: On::ALL,
         });
         let mut dir = Director::default();
         dir.cast(1, Spell::Freeze, 0.0, &cast);
@@ -2018,6 +2111,8 @@ mod tests {
                 available: true,
                 asleep: false,
                 energy: 0.5,
+                spells: On::ALL,
+                together: On::ALL,
             });
             cast
         };
@@ -2104,6 +2199,8 @@ mod tests {
                 available: true,
                 asleep: false,
                 energy: 0.5,
+                spells: On::ALL,
+                together: On::ALL,
             });
             cast
         };
@@ -2201,6 +2298,8 @@ mod tests {
                 available: !asleep,
                 asleep,
                 energy: 0.5,
+                spells: On::ALL,
+                together: On::ALL,
             });
         }
         let mut dir = Director::default();
@@ -2361,5 +2460,93 @@ mod tests {
             dir.tick(end + f64::from(dt), true, 2, &cast, &mut rng);
             assert!(!dir.involves(1), "started again too soon");
         }
+    }
+
+    /// What the director starts by itself over many seeds with `cast`:
+    /// each skit's kind and, for a spell, which.
+    fn starts(cast: &[Actor]) -> Vec<(Kind, Spell)> {
+        let mut seen = Vec::new();
+        for seed in 0..60 {
+            let mut rng = fastrand::Rng::with_seed(seed);
+            let mut dir = Director::default();
+            for t in 0..2_000 {
+                dir.tick(f64::from(t), true, 2, cast, &mut rng);
+                if let Some(s) = dir.skit {
+                    seen.push((s.kind, s.spell));
+                    break;
+                }
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn the_fox_casts_by_herself_only_the_spells_switched_on() {
+        let mut cast = actors([Species::Fox, Species::Shiba], [100.0, 300.0]);
+        let all = starts(&cast);
+        for spell in Spell::OWN {
+            assert!(all.contains(&(Kind::Spell, spell)), "{spell:?} never cast");
+        }
+        cast[0].spells = On::ALL.without(Spell::Freeze).without(Spell::Zap);
+        let some = starts(&cast);
+        assert!(some.contains(&(Kind::Spell, Spell::Gravity)));
+        assert!(
+            some.iter()
+                .all(|&(k, s)| k != Kind::Spell || s == Spell::Gravity),
+            "{some:?}"
+        );
+        cast[0].spells = On::NONE;
+        let none = starts(&cast);
+        assert!(!none.is_empty());
+        assert!(none.iter().all(|&(k, _)| k != Kind::Spell), "{none:?}");
+        // Asked from her menu, she still casts it.
+        let mut dir = Director::default();
+        assert!(!dir.cast(1, Spell::Zap, 0.0, &cast).is_empty());
+    }
+
+    #[test]
+    fn the_fox_does_not_zap_in_a_squabble_with_zap_off() {
+        let mut cast = actors([Species::Fox, Species::Shiba], [100.0, 300.0]);
+        cast[0].spells = On::ALL.without(Spell::Zap);
+        for seed in 0..40 {
+            let mut rng = fastrand::Rng::with_seed(seed);
+            let mut dir = Director::default();
+            dir.rush("squabble");
+            let mut t = 0.0;
+            while t < 120.0 {
+                dir.tick(t, true, 2, &cast, &mut rng);
+                assert!(
+                    dir.skit.is_none_or(|s| s.spell != Spell::Zap),
+                    "zapped, seed {seed}"
+                );
+                t += 0.25;
+            }
+        }
+    }
+
+    #[test]
+    fn pets_get_up_only_to_what_is_on_for_both() {
+        let mut cast = actors([Species::Shiba, Species::Fold], [100.0, 300.0]);
+        let all = starts(&cast);
+        for kind in [Kind::GlareChase, Kind::Play, Kind::Hug] {
+            assert!(all.iter().any(|&(k, _)| k == kind), "{kind:?} never");
+        }
+        // Off for one of the two is off for the pair.
+        cast[1].together = On::ALL.without(Together::Squabble).without(Together::Hug);
+        let some = starts(&cast);
+        assert!(!some.is_empty());
+        assert!(some.iter().all(|&(k, _)| k == Kind::Play), "{some:?}");
+        cast[0].together = On::NONE;
+        assert!(starts(&cast).is_empty());
+        // Asked for from a menu, a hug still happens.
+        let mut dir = Director::default();
+        assert!(!dir.hug(1, 2, 0.0, &cast).is_empty());
+        // The chick and the duckling with 雞同鴨講 off never do.
+        let mut talk = actors([Species::Chick, Species::Duck], [100.0, 300.0]);
+        talk[0].together = On::ALL.without(Together::TalkPast);
+        assert!(
+            starts(&talk).iter().all(|&(k, _)| k != Kind::TalkPast),
+            "talked past"
+        );
     }
 }

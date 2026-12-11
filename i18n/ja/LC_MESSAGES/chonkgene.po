@@ -82,8 +82,8 @@ msgid "阿柴"
 msgstr "しばまる"
 
 #: crates/chonkgene-core/src/species.rs:937
-#: crates/chonkgene/src/settings.rs:84
-#: crates/chonkgene/src/settings.rs:85
+#: crates/chonkgene/src/settings.rs:87
+#: crates/chonkgene/src/settings.rs:88
 msgid "奶茶"
 msgstr "チャイ"
 
@@ -104,8 +104,8 @@ msgid "湯圓"
 msgstr "だんご"
 
 #: crates/chonkgene-core/src/species.rs:942
-#: crates/chonkgene/src/store.rs:1013
-#: crates/chonkgene/src/store.rs:1015
+#: crates/chonkgene/src/store.rs:1062
+#: crates/chonkgene/src/store.rs:1064
 msgid "藻藻"
 msgstr "もも"
 
@@ -142,12 +142,12 @@ msgid "黑糖"
 msgstr "黒糖"
 
 #: crates/chonkgene-core/src/species.rs:951
-#: crates/chonkgene/src/settings.rs:82
+#: crates/chonkgene/src/settings.rs:85
 msgid "芋泥"
 msgstr "タロイモ"
 
 #: crates/chonkgene-core/src/species.rs:952
-#: crates/chonkgene/ui/settings.slint:1604
+#: crates/chonkgene/ui/settings.slint:1701
 msgid "麻糬"
 msgstr "おもち"
 
@@ -156,8 +156,8 @@ msgid "貝果"
 msgstr "ベーグル"
 
 #: crates/chonkgene-core/src/species.rs:962
-#: crates/chonkgene/src/store.rs:1054
-#: crates/chonkgene/src/store.rs:1055
+#: crates/chonkgene/src/store.rs:1103
+#: crates/chonkgene/src/store.rs:1104
 msgid "小九"
 msgstr "きゅう"
 
@@ -166,7 +166,7 @@ msgid "主人"
 msgstr "ご主人"
 
 #: crates/chonkgene-core/src/species.rs:976
-#: crates/chonkgene/src/store.rs:955
+#: crates/chonkgene/src/store.rs:1004
 msgid "好朋友"
 msgstr "ともだち"
 
@@ -300,23 +300,23 @@ msgid "蛤蜊"
 msgstr "あさり"
 
 #: crates/chonkgene-core/src/species.rs:1131
-#: crates/chonkgene/src/app.rs:5782
+#: crates/chonkgene/src/app.rs:6011
 msgid "竹葉"
 msgstr "竹の葉"
 
 #: crates/chonkgene-core/src/species.rs:1134
-#: crates/chonkgene/src/app.rs:5782
+#: crates/chonkgene/src/app.rs:6011
 msgid "蘋果"
 msgstr "りんご"
 
 #: crates/chonkgene-core/src/species.rs:1136
 #: crates/chonkgene-core/src/species.rs:1220
-#: crates/chonkgene/src/app.rs:5782
+#: crates/chonkgene/src/app.rs:6011
 msgid "葡萄"
 msgstr "ぶどう"
 
 #: crates/chonkgene-platform/src/tray.rs:25
-#: crates/chonkgene/ui/settings.slint:1100
+#: crates/chonkgene/ui/settings.slint:1162
 msgid "肉肉賴桌"
 msgstr "chonkGene"
 
@@ -325,12 +325,12 @@ msgid "收起來 / 叫回來"
 msgstr "隠す / 呼びもどす"
 
 #: crates/chonkgene-platform/src/tray.rs:31
-#: crates/chonkgene/src/app.rs:2332
+#: crates/chonkgene/src/app.rs:2435
 msgid "設定…"
 msgstr "設定…"
 
 #: crates/chonkgene-platform/src/tray.rs:32
-#: crates/chonkgene/src/app.rs:2336
+#: crates/chonkgene/src/app.rs:2439
 msgid "結束肉肉賴桌"
 msgstr "chonkGene を終了"
 
@@ -343,17 +343,17 @@ msgid "拿狗尾草逗牠們 / 收起來"
 msgstr "ねこじゃらしで遊ぶ / しまう"
 
 #: crates/chonkgene-platform/src/tray.rs:41
-#: crates/chonkgene/src/app.rs:2450
+#: crates/chonkgene/src/app.rs:2553
 msgid "丟球給牠們"
 msgstr "ボールを投げる"
 
 #: crates/chonkgene-platform/src/tray.rs:42
-#: crates/chonkgene/src/app.rs:2452
+#: crates/chonkgene/src/app.rs:2555
 msgid "丟飛盤給牠們"
 msgstr "フリスビーを投げる"
 
 #: crates/chonkgene-platform/src/tray.rs:43
-#: crates/chonkgene/src/app.rs:2460
+#: crates/chonkgene/src/app.rs:2563
 msgid "放一把貓薄荷"
 msgstr "またたびを置く"
 
@@ -362,50 +362,50 @@ msgid "放聚光燈 / 收起來"
 msgstr "スポットライトを置く / しまう"
 
 #: crates/chonkgene-platform/src/tray.rs:48
-#: crates/chonkgene/src/app.rs:2436
-#: crates/chonkgene/ui/settings.slint:1784
+#: crates/chonkgene/src/app.rs:2539
+#: crates/chonkgene/ui/settings.slint:1952
 msgid "場景"
 msgstr "シーン"
 
 #: crates/chonkgene-platform/src/tray.rs:50
-#: crates/chonkgene/src/app.rs:2501
-#: crates/chonkgene/ui/settings.slint:1802
+#: crates/chonkgene/src/app.rs:2604
+#: crates/chonkgene/src/settings.rs:1383
 msgid "玩水池"
 msgstr "水あそび"
 
 #: crates/chonkgene-platform/src/tray.rs:51
-#: crates/chonkgene/src/app.rs:2502
-#: crates/chonkgene/ui/settings.slint:1802
+#: crates/chonkgene/src/app.rs:2605
+#: crates/chonkgene/src/settings.rs:1384
 msgid "曬太陽"
 msgstr "ひなたぼっこ"
 
 #: crates/chonkgene-platform/src/tray.rs:52
-#: crates/chonkgene/src/app.rs:2503
-#: crates/chonkgene/ui/settings.slint:1802
+#: crates/chonkgene/src/app.rs:2606
+#: crates/chonkgene/src/settings.rs:1386
 msgid "追蝴蝶"
 msgstr "ちょうちょを追う"
 
 #: crates/chonkgene-platform/src/tray.rs:53
-#: crates/chonkgene/src/app.rs:2504
-#: crates/chonkgene/ui/settings.slint:1802
+#: crates/chonkgene/src/app.rs:2607
+#: crates/chonkgene/src/settings.rs:1388
 msgid "啃骨頭"
 msgstr "骨をかじる"
 
 #: crates/chonkgene-platform/src/tray.rs:54
-#: crates/chonkgene/src/app.rs:2505
-#: crates/chonkgene/ui/settings.slint:1802
+#: crates/chonkgene/src/app.rs:2608
+#: crates/chonkgene/src/settings.rs:1387
 msgid "啄種子"
 msgstr "種をついばむ"
 
 #: crates/chonkgene-platform/src/tray.rs:55
-#: crates/chonkgene/src/app.rs:2506
-#: crates/chonkgene/ui/settings.slint:1802
+#: crates/chonkgene/src/app.rs:2609
+#: crates/chonkgene/src/settings.rs:1385
 msgid "上樹枝"
 msgstr "枝にのぼる"
 
 #: crates/chonkgene-platform/src/tray.rs:56
-#: crates/chonkgene/src/app.rs:2353
-#: crates/chonkgene/src/app.rs:2507
+#: crates/chonkgene/src/app.rs:2456
+#: crates/chonkgene/src/app.rs:2610
 msgid "狐火"
 msgstr "狐火"
 
@@ -413,903 +413,949 @@ msgstr "狐火"
 msgid "親密度 Lv.{level}"
 msgstr "なかよし度 Lv.{level}"
 
-#: crates/chonkgene/src/app.rs:1840
-#: crates/chonkgene/src/app.rs:5599
+#: crates/chonkgene/src/app.rs:1940
+#: crates/chonkgene/src/app.rs:5827
 msgid "睡覺中"
 msgstr "おやすみ中"
 
-#: crates/chonkgene/src/app.rs:1842
+#: crates/chonkgene/src/app.rs:1942
 msgid "有起床氣"
 msgstr "寝起きで不機嫌"
 
-#: crates/chonkgene/src/app.rs:2293
+#: crates/chonkgene/src/app.rs:2396
 msgid "返回"
 msgstr "もどる"
 
-#: crates/chonkgene/src/app.rs:2306
+#: crates/chonkgene/src/app.rs:2409
 msgid "抱抱"
 msgstr "だっこ"
 
-#: crates/chonkgene/src/app.rs:2308
+#: crates/chonkgene/src/app.rs:2411
 msgid "抱抱…"
 msgstr "だっこ…"
 
-#: crates/chonkgene/src/app.rs:2310
+#: crates/chonkgene/src/app.rs:2413
 msgid "摸摸頭"
 msgstr "頭をなでる"
 
-#: crates/chonkgene/src/app.rs:2313
-#: crates/chonkgene/src/app.rs:5770
+#: crates/chonkgene/src/app.rs:2416
+#: crates/chonkgene/src/app.rs:5999
 msgid "餵零食…"
 msgstr "おやつ…"
 
-#: crates/chonkgene/src/app.rs:2315
+#: crates/chonkgene/src/app.rs:2418
 msgid "餵零食"
 msgstr "おやつをあげる"
 
-#: crates/chonkgene/src/app.rs:2318
+#: crates/chonkgene/src/app.rs:2421
 msgid "還有 {snacks} 份"
 msgstr "あと {snacks} こ"
 
-#: crates/chonkgene/src/app.rs:2320
+#: crates/chonkgene/src/app.rs:2423
 msgid "吃飽了"
 msgstr "おなかいっぱい"
 
-#: crates/chonkgene/src/app.rs:2323
+#: crates/chonkgene/src/app.rs:2426
 msgid "輕輕叫醒牠"
 msgstr "そっと起こす"
 
-#: crates/chonkgene/src/app.rs:2325
+#: crates/chonkgene/src/app.rs:2428
 msgid "讓牠去睡覺"
 msgstr "寝かせる"
 
-#: crates/chonkgene/src/app.rs:2329
+#: crates/chonkgene/src/app.rs:2432
 msgid "叫牠…"
 msgstr "おねがい…"
 
-#: crates/chonkgene/src/app.rs:2331
+#: crates/chonkgene/src/app.rs:2434
 msgid "一起玩…"
 msgstr "いっしょに遊ぶ…"
 
-#: crates/chonkgene/src/app.rs:2333
+#: crates/chonkgene/src/app.rs:2436
 msgid "名字・造型"
 msgstr "名前・見た目"
 
-#: crates/chonkgene/src/app.rs:2335
+#: crates/chonkgene/src/app.rs:2438
 msgid "全部收起來"
 msgstr "みんなかくす"
 
-#: crates/chonkgene/src/app.rs:2339
+#: crates/chonkgene/src/app.rs:2442
 msgid "坐下"
 msgstr "おすわり"
 
-#: crates/chonkgene/src/app.rs:2339
+#: crates/chonkgene/src/app.rs:2442
 msgid "趴下"
 msgstr "ふせ"
 
-#: crates/chonkgene/src/app.rs:2339
+#: crates/chonkgene/src/app.rs:2442
 msgid "過來"
 msgstr "おいで"
 
-#: crates/chonkgene/src/app.rs:2339
+#: crates/chonkgene/src/app.rs:2442
 msgid "轉圈"
 msgstr "くるっと回る"
 
-#: crates/chonkgene/src/app.rs:2339
+#: crates/chonkgene/src/app.rs:2442
 msgid "握手"
 msgstr "おて"
 
-#: crates/chonkgene/src/app.rs:2343
-#: crates/chonkgene/src/app.rs:2508
+#: crates/chonkgene/src/app.rs:2446
+#: crates/chonkgene/src/app.rs:2611
+#: crates/chonkgene/src/settings.rs:1390
 msgid "跳舞"
 msgstr "ダンス"
 
-#: crates/chonkgene/src/app.rs:2346
+#: crates/chonkgene/src/app.rs:2449
 msgid "去抱抱…"
 msgstr "だっこしにいく…"
 
-#: crates/chonkgene/src/app.rs:2352
+#: crates/chonkgene/src/app.rs:2455
+#: crates/chonkgene/src/settings.rs:1364
 msgid "定身術"
 msgstr "金縛りの術"
 
-#: crates/chonkgene/src/app.rs:2354
+#: crates/chonkgene/src/app.rs:2457
+#: crates/chonkgene/src/settings.rs:1365
 msgid "祝福術"
 msgstr "祝福の術"
 
-#: crates/chonkgene/src/app.rs:2355
+#: crates/chonkgene/src/app.rs:2458
+#: crates/chonkgene/src/settings.rs:1366
 msgid "招喚術"
 msgstr "招集の術"
 
-#: crates/chonkgene/src/app.rs:2356
+#: crates/chonkgene/src/app.rs:2459
+#: crates/chonkgene/src/settings.rs:1367
 msgid "天雷"
 msgstr "雷の術"
 
-#: crates/chonkgene/src/app.rs:2357
+#: crates/chonkgene/src/app.rs:2460
+#: crates/chonkgene/src/settings.rs:1368
 msgid "重力術"
 msgstr "重力の術"
 
-#: crates/chonkgene/src/app.rs:2362
+#: crates/chonkgene/src/app.rs:2465
 msgid "施法"
 msgstr "術"
 
-#: crates/chonkgene/src/app.rs:2367
+#: crates/chonkgene/src/app.rs:2470
 msgid "變身"
 msgstr "変身"
 
-#: crates/chonkgene/src/app.rs:2369
-#: crates/chonkgene/src/app.rs:5683
+#: crates/chonkgene/src/app.rs:2472
+#: crates/chonkgene/src/app.rs:5911
 msgid "變回原型"
 msgstr "元の姿に戻る"
 
-#: crates/chonkgene/src/app.rs:2371
-#: crates/chonkgene/src/app.rs:5678
+#: crates/chonkgene/src/app.rs:2474
+#: crates/chonkgene/src/app.rs:5906
 msgid "變成人型"
 msgstr "人の姿になる"
 
-#: crates/chonkgene/src/app.rs:2383
+#: crates/chonkgene/src/app.rs:2486
 msgid "每天吃的"
 msgstr "いつもの"
 
-#: crates/chonkgene/src/app.rs:2384
+#: crates/chonkgene/src/app.rs:2487
 msgid "喜歡"
 msgstr "すき"
 
-#: crates/chonkgene/src/app.rs:2385
-#: crates/chonkgene/src/app.rs:5783
+#: crates/chonkgene/src/app.rs:2488
+#: crates/chonkgene/src/app.rs:6012
 msgid "最愛・一天一顆"
 msgstr "大好物・1日1つ"
 
-#: crates/chonkgene/src/app.rs:2386
-#: crates/chonkgene/src/app.rs:5789
+#: crates/chonkgene/src/app.rs:2489
+#: crates/chonkgene/src/app.rs:6018
 msgid "明天再吃"
 msgstr "また明日"
 
-#: crates/chonkgene/src/app.rs:2395
+#: crates/chonkgene/src/app.rs:2498
 msgid "玩躲貓貓"
 msgstr "かくれんぼ"
 
-#: crates/chonkgene/src/app.rs:2405
+#: crates/chonkgene/src/app.rs:2508
 msgid "從水池上岸"
 msgstr "池からあがる"
 
-#: crates/chonkgene/src/app.rs:2406
+#: crates/chonkgene/src/app.rs:2509
 msgid "不跳了"
 msgstr "ダンスをやめる"
 
-#: crates/chonkgene/src/app.rs:2408
-#: crates/chonkgene/src/app.rs:5805
+#: crates/chonkgene/src/app.rs:2511
+#: crates/chonkgene/src/app.rs:6034
 msgid "把{thing}收起來"
 msgstr "{thing}をしまう"
 
-#: crates/chonkgene/src/app.rs:2415
+#: crates/chonkgene/src/app.rs:2518
 msgid "牠睡著了，醒來再玩"
 msgstr "おやすみ中。起きたらね"
 
-#: crates/chonkgene/src/app.rs:2418
+#: crates/chonkgene/src/app.rs:2521
 msgid "牠在忙，等等再叫牠"
 msgstr "いそがしいみたい。あとでね"
 
-#: crates/chonkgene/src/app.rs:2430
+#: crates/chonkgene/src/app.rs:2533
 msgid "在高處"
 msgstr "高いところ"
 
-#: crates/chonkgene/src/app.rs:2442
+#: crates/chonkgene/src/app.rs:2545
 msgid "把狗尾草收起來"
 msgstr "ねこじゃらしをしまう"
 
-#: crates/chonkgene/src/app.rs:2444
+#: crates/chonkgene/src/app.rs:2547
 msgid "拿狗尾草逗牠們"
 msgstr "ねこじゃらしで遊ぶ"
 
-#: crates/chonkgene/src/app.rs:2449
+#: crates/chonkgene/src/app.rs:2552
 msgid "大家一起玩"
 msgstr "みんなで遊ぶ"
 
-#: crates/chonkgene/src/app.rs:2458
+#: crates/chonkgene/src/app.rs:2561
 msgid "把貓薄荷收起來"
 msgstr "またたびをしまう"
 
-#: crates/chonkgene/src/app.rs:2467
+#: crates/chonkgene/src/app.rs:2570
 msgid "把聚光燈收起來"
 msgstr "スポットライトをしまう"
 
-#: crates/chonkgene/src/app.rs:2469
+#: crates/chonkgene/src/app.rs:2572
 msgid "放聚光燈"
 msgstr "スポットライトを置く"
 
-#: crates/chonkgene/src/app.rs:2480
+#: crates/chonkgene/src/app.rs:2583
 msgid "環抱"
 msgstr "うしろからだっこ"
 
-#: crates/chonkgene/src/app.rs:2481
+#: crates/chonkgene/src/app.rs:2584
 msgid "舉高高"
 msgstr "たかいたかい"
 
-#: crates/chonkgene/src/app.rs:2482
+#: crates/chonkgene/src/app.rs:2585
 msgid "搖搖抱"
 msgstr "ゆらゆらだっこ"
 
-#: crates/chonkgene/src/app.rs:2514
+#: crates/chonkgene/src/app.rs:2617
 msgid "水池"
 msgstr "池"
 
-#: crates/chonkgene/src/app.rs:2515
+#: crates/chonkgene/src/app.rs:2618
 msgid "陽光"
 msgstr "ひだまり"
 
-#: crates/chonkgene/src/app.rs:2516
+#: crates/chonkgene/src/app.rs:2619
 msgid "蝴蝶"
 msgstr "ちょうちょ"
 
-#: crates/chonkgene/src/app.rs:2517
+#: crates/chonkgene/src/app.rs:2620
 msgid "骨頭"
 msgstr "骨"
 
-#: crates/chonkgene/src/app.rs:2518
+#: crates/chonkgene/src/app.rs:2621
 msgid "種子"
 msgstr "種"
 
-#: crates/chonkgene/src/app.rs:2519
+#: crates/chonkgene/src/app.rs:2622
 msgid "樹枝"
 msgstr "枝"
 
-#: crates/chonkgene/src/app.rs:2521
+#: crates/chonkgene/src/app.rs:2624
 msgid "聚光燈"
 msgstr "スポットライト"
 
-#: crates/chonkgene/src/settings.rs:55
+#: crates/chonkgene/src/settings.rs:58
 msgid "沙色"
 msgstr "すな色"
 
-#: crates/chonkgene/src/settings.rs:56
+#: crates/chonkgene/src/settings.rs:59
 msgid "淡色"
 msgstr "うす色"
 
-#: crates/chonkgene/src/settings.rs:57
+#: crates/chonkgene/src/settings.rs:60
 msgid "黃昏"
 msgstr "たそがれ"
 
-#: crates/chonkgene/src/settings.rs:58
+#: crates/chonkgene/src/settings.rs:61
 msgid "灰沙"
 msgstr "グレーサンド"
 
-#: crates/chonkgene/src/settings.rs:59
+#: crates/chonkgene/src/settings.rs:62
 msgid "楓紅"
 msgstr "もみじ"
 
-#: crates/chonkgene/src/settings.rs:60
+#: crates/chonkgene/src/settings.rs:63
 msgid "栗褐"
 msgstr "くり色"
 
-#: crates/chonkgene/src/settings.rs:61
+#: crates/chonkgene/src/settings.rs:64
 msgid "淡金"
 msgstr "うす金"
 
-#: crates/chonkgene/src/settings.rs:62
+#: crates/chonkgene/src/settings.rs:65
 msgid "灰毛球"
 msgstr "灰色の毛玉"
 
-#: crates/chonkgene/src/settings.rs:63
+#: crates/chonkgene/src/settings.rs:66
 msgid "淺灰"
 msgstr "薄い灰色"
 
-#: crates/chonkgene/src/settings.rs:64
+#: crates/chonkgene/src/settings.rs:67
 msgid "煙灰"
 msgstr "けむり色"
 
-#: crates/chonkgene/src/settings.rs:65
+#: crates/chonkgene/src/settings.rs:68
 msgid "娃娃"
 msgstr "ぬいぐるみ"
 
-#: crates/chonkgene/src/settings.rs:66
+#: crates/chonkgene/src/settings.rs:69
 msgid "藍色"
 msgstr "ブルー"
 
-#: crates/chonkgene/src/settings.rs:67
-#: crates/chonkgene/src/settings.rs:86
-#: crates/chonkgene/src/settings.rs:106
+#: crates/chonkgene/src/settings.rs:70
+#: crates/chonkgene/src/settings.rs:89
+#: crates/chonkgene/src/settings.rs:109
 msgid "雪白"
 msgstr "スノーホワイト"
 
-#: crates/chonkgene/src/settings.rs:68
-#: crates/chonkgene/src/settings.rs:78
-#: crates/chonkgene/src/settings.rs:103
+#: crates/chonkgene/src/settings.rs:71
+#: crates/chonkgene/src/settings.rs:81
+#: crates/chonkgene/src/settings.rs:106
 msgid "奶油"
 msgstr "クリーム"
 
-#: crates/chonkgene/src/settings.rs:69
+#: crates/chonkgene/src/settings.rs:72
 msgid "黑眉"
 msgstr "黒まゆ"
 
-#: crates/chonkgene/src/settings.rs:70
+#: crates/chonkgene/src/settings.rs:73
 msgid "三色"
 msgstr "三毛"
 
-#: crates/chonkgene/src/settings.rs:71
-#: crates/chonkgene/src/settings.rs:90
+#: crates/chonkgene/src/settings.rs:74
+#: crates/chonkgene/src/settings.rs:93
 msgid "焦糖"
 msgstr "キャラメル"
 
-#: crates/chonkgene/src/settings.rs:72
-#: crates/chonkgene/src/settings.rs:76
+#: crates/chonkgene/src/settings.rs:75
+#: crates/chonkgene/src/settings.rs:79
 msgid "黑白"
 msgstr "白黒"
 
-#: crates/chonkgene/src/settings.rs:73
-#: crates/chonkgene/src/settings.rs:88
+#: crates/chonkgene/src/settings.rs:76
+#: crates/chonkgene/src/settings.rs:91
 msgid "原色"
 msgstr "ナチュラル"
 
-#: crates/chonkgene/src/settings.rs:74
+#: crates/chonkgene/src/settings.rs:77
 msgid "淺棕"
 msgstr "うすい茶色"
 
-#: crates/chonkgene/src/settings.rs:75
-#: crates/chonkgene/src/settings.rs:80
+#: crates/chonkgene/src/settings.rs:78
+#: crates/chonkgene/src/settings.rs:83
 msgid "可可"
 msgstr "ココア"
 
-#: crates/chonkgene/src/settings.rs:77
+#: crates/chonkgene/src/settings.rs:80
 msgid "棕白"
 msgstr "茶と白"
 
-#: crates/chonkgene/src/settings.rs:79
-#: crates/chonkgene/src/settings.rs:95
+#: crates/chonkgene/src/settings.rs:82
+#: crates/chonkgene/src/settings.rs:98
 msgid "黑色"
 msgstr "黒"
 
-#: crates/chonkgene/src/settings.rs:81
+#: crates/chonkgene/src/settings.rs:84
 msgid "暖灰"
 msgstr "あたたかい灰色"
 
-#: crates/chonkgene/src/settings.rs:83
+#: crates/chonkgene/src/settings.rs:86
 msgid "銀灰"
 msgstr "シルバーグレー"
 
-#: crates/chonkgene/src/settings.rs:87
+#: crates/chonkgene/src/settings.rs:90
 msgid "灰兔"
 msgstr "野うさぎ色"
 
-#: crates/chonkgene/src/settings.rs:89
+#: crates/chonkgene/src/settings.rs:92
 msgid "銀臉"
 msgstr "ぎん顔"
 
-#: crates/chonkgene/src/settings.rs:94
+#: crates/chonkgene/src/settings.rs:97
 msgid "赤柴"
 msgstr "赤"
 
-#: crates/chonkgene/src/settings.rs:96
+#: crates/chonkgene/src/settings.rs:99
 msgid "胡麻"
 msgstr "ごま"
 
-#: crates/chonkgene/src/settings.rs:97
-#: crates/chonkgene/src/settings.rs:124
+#: crates/chonkgene/src/settings.rs:100
+#: crates/chonkgene/src/settings.rs:127
 msgid "白色"
 msgstr "白"
 
-#: crates/chonkgene/src/settings.rs:99
+#: crates/chonkgene/src/settings.rs:102
 msgid "橘白"
 msgstr "茶白"
 
-#: crates/chonkgene/src/settings.rs:100
+#: crates/chonkgene/src/settings.rs:103
 msgid "橘色"
 msgstr "オレンジ"
 
-#: crates/chonkgene/src/settings.rs:101
+#: crates/chonkgene/src/settings.rs:104
 msgid "灰色"
 msgstr "グレー"
 
-#: crates/chonkgene/src/settings.rs:102
+#: crates/chonkgene/src/settings.rs:105
 msgid "藍灰"
 msgstr "ブルーグレー"
 
-#: crates/chonkgene/src/settings.rs:104
+#: crates/chonkgene/src/settings.rs:107
 msgid "銀虎斑"
 msgstr "シルバータビー"
 
-#: crates/chonkgene/src/settings.rs:105
+#: crates/chonkgene/src/settings.rs:108
 msgid "褐色"
 msgstr "ブラウン"
 
-#: crates/chonkgene/src/settings.rs:107
+#: crates/chonkgene/src/settings.rs:110
 msgid "黃色"
 msgstr "黄色"
 
-#: crates/chonkgene/src/settings.rs:108
+#: crates/chonkgene/src/settings.rs:111
 msgid "烏骨"
 msgstr "烏骨鶏"
 
-#: crates/chonkgene/src/settings.rs:110
-#: crates/chonkgene/src/settings.rs:122
+#: crates/chonkgene/src/settings.rs:113
+#: crates/chonkgene/src/settings.rs:125
 msgid "金色"
 msgstr "金色"
 
-#: crates/chonkgene/src/settings.rs:111
-#: crates/chonkgene/src/settings.rs:123
+#: crates/chonkgene/src/settings.rs:114
+#: crates/chonkgene/src/settings.rs:126
 msgid "夜色"
 msgstr "夜色"
 
-#: crates/chonkgene/src/settings.rs:112
+#: crates/chonkgene/src/settings.rs:115
 msgid "雪狐"
 msgstr "雪ぎつね"
 
-#: crates/chonkgene/src/settings.rs:113
-#: crates/chonkgene/src/settings.rs:189
-#: crates/chonkgene/src/settings.rs:2574
+#: crates/chonkgene/src/settings.rs:116
+#: crates/chonkgene/src/settings.rs:192
+#: crates/chonkgene/src/settings.rs:3003
 msgid "其他"
 msgstr "その他"
 
-#: crates/chonkgene/src/settings.rs:121
+#: crates/chonkgene/src/settings.rs:124
 msgid "紅色"
 msgstr "赤"
 
-#: crates/chonkgene/src/settings.rs:130
+#: crates/chonkgene/src/settings.rs:133
 msgid "髮色"
 msgstr "髪の色"
 
-#: crates/chonkgene/src/settings.rs:131
+#: crates/chonkgene/src/settings.rs:134
 msgid "尾巴"
 msgstr "しっぽ"
 
-#: crates/chonkgene/src/settings.rs:132
+#: crates/chonkgene/src/settings.rs:135
 msgid "咒印"
 msgstr "呪印"
 
-#: crates/chonkgene/src/settings.rs:133
+#: crates/chonkgene/src/settings.rs:136
 msgid "法術"
 msgstr "術"
 
-#: crates/chonkgene/src/settings.rs:134
+#: crates/chonkgene/src/settings.rs:137
 msgid "護體魔力"
 msgstr "守りの光"
 
-#: crates/chonkgene/src/settings.rs:187
+#: crates/chonkgene/src/settings.rs:190
 msgid "跟毛色"
 msgstr "毛色と同じ"
 
-#: crates/chonkgene/src/settings.rs:204
-#: crates/chonkgene/ui/settings.slint:830
+#: crates/chonkgene/src/settings.rs:207
+#: crates/chonkgene/ui/settings.slint:839
 msgid "自訂"
 msgstr "カスタム"
 
-#: crates/chonkgene/src/settings.rs:277
+#: crates/chonkgene/src/settings.rs:280
 msgid "固執又愛笑，被戳會翻肚。"
 msgstr "がんこで笑い上戸。つつくとおなかを見せる。"
 
-#: crates/chonkgene/src/settings.rs:278
+#: crates/chonkgene/src/settings.rs:281
 msgid "腿短但很努力，常常跳不上去。"
 msgstr "足は短いけどがんばり屋。よくジャンプに失敗する。"
 
-#: crates/chonkgene/src/settings.rs:279
+#: crates/chonkgene/src/settings.rs:282
 msgid "高冷系，戳多了會厭世。"
 msgstr "クール系。つつきすぎると世をはかなむ。"
 
-#: crates/chonkgene/src/settings.rs:280
+#: crates/chonkgene/src/settings.rs:283
 msgid "白天打瞌睡，晚上最有精神。"
 msgstr "昼はうとうと、夜がいちばん元気。"
 
-#: crates/chonkgene/src/settings.rs:281
+#: crates/chonkgene/src/settings.rs:284
 msgid "好奇又急性子，什麼都想啄一下。"
 msgstr "好奇心旺盛でせっかち。なんでもつつきたい。"
 
-#: crates/chonkgene/src/settings.rs:282
+#: crates/chonkgene/src/settings.rs:285
 msgid "慢半拍，喜歡跟在別人後面走。"
 msgstr "ワンテンポ遅れがち。だれかの後ろを歩くのが好き。"
 
-#: crates/chonkgene/src/settings.rs:283
+#: crates/chonkgene/src/settings.rs:286
 msgid "愛惡作劇的小狐仙，坐下會開屏。"
 msgstr "いたずら好きの小さな狐仙。座ると尻尾を広げる。"
 
-#: crates/chonkgene/src/settings.rs:284
+#: crates/chonkgene/src/settings.rs:287
 msgid "看起來很兇，其實超小。"
 msgstr "こわそうに見えて、じつはとても小さい。"
 
-#: crates/chonkgene/src/settings.rs:285
+#: crates/chonkgene/src/settings.rs:288
 msgid "愛睡覺，生氣會站起來舉手嚇你。"
 msgstr "ねぼすけ。怒ると立ち上がっておどかす。"
 
-#: crates/chonkgene/src/settings.rs:286
+#: crates/chonkgene/src/settings.rs:289
 msgid "搖搖擺擺走路，趴下就滑出去。"
 msgstr "よちよち歩き、おなかでつーっとすべる。"
 
-#: crates/chonkgene/src/settings.rs:287
+#: crates/chonkgene/src/settings.rs:290
 msgid "圓滾滾的雪糰子，愛擠成一排。"
 msgstr "まんまるな雪玉、みんなで一列にくっつくのが好き。"
 
-#: crates/chonkgene/src/settings.rs:288
+#: crates/chonkgene/src/settings.rs:291
 msgid "一嚇就定格，開心會原地跳。"
 msgstr "驚くと固まり、うれしいとぴょんと跳ねる。"
 
-#: crates/chonkgene/src/settings.rs:289
+#: crates/chonkgene/src/settings.rs:292
 msgid "什麼都不在意，頭上頂柚子。"
 msgstr "何も気にしない。頭にゆずをのせている。"
 
-#: crates/chonkgene/src/settings.rs:290
+#: crates/chonkgene/src/settings.rs:293
 msgid "超懶，動不動就躺平喊累。"
 msgstr "超ものぐさ。すぐ寝そべって「疲れた」と言う。"
 
-#: crates/chonkgene/src/settings.rs:291
+#: crates/chonkgene/src/settings.rs:294
 msgid "胸前有月牙，會站起來張望。"
 msgstr "胸に月の輪。立ち上がってあたりを見る。"
 
-#: crates/chonkgene/src/settings.rs:292
+#: crates/chonkgene/src/settings.rs:295
 msgid "一天睡二十小時，最愛抱緊緊。"
 msgstr "一日二十時間眠る。ぎゅっとしがみつくのが好き。"
 
-#: crates/chonkgene/src/settings.rs:293
+#: crates/chonkgene/src/settings.rs:296
 msgid "開心會跳起來，生氣會跺腳。"
 msgstr "うれしいと跳びはね、怒ると足ダン。"
 
-#: crates/chonkgene/src/settings.rs:294
+#: crates/chonkgene/src/settings.rs:297
 msgid "愛仰著漂，在肚子上敲貝殼。"
 msgstr "あおむけで浮かび、おなかの上で貝を割る。"
 
-#: crates/chonkgene/src/settings.rs:334
+#: crates/chonkgene/src/settings.rs:337
 msgid "……還不錯。"
 msgstr "……悪くない。"
 
-#: crates/chonkgene/src/settings.rs:335
+#: crates/chonkgene/src/settings.rs:338
 msgid "……剛好。"
 msgstr "……ちょうどいい。"
 
-#: crates/chonkgene/src/settings.rs:336
+#: crates/chonkgene/src/settings.rs:339
 msgid "……你什麼都沒看到。"
 msgstr "……何も見なかったことに。"
 
-#: crates/chonkgene/src/settings.rs:337
+#: crates/chonkgene/src/settings.rs:340
 msgid "……我只是毛多。"
 msgstr "……毛が多いだけ。"
 
-#: crates/chonkgene/src/settings.rs:340
+#: crates/chonkgene/src/settings.rs:343
 msgid "……輕飄飄，呱。"
 msgstr "……ふわふわ、クワ。"
 
-#: crates/chonkgene/src/settings.rs:341
+#: crates/chonkgene/src/settings.rs:344
 msgid "剛剛好，呱。"
 msgstr "ちょうどいい、クワ。"
 
-#: crates/chonkgene/src/settings.rs:342
+#: crates/chonkgene/src/settings.rs:345
 msgid "……變圓了？呱。"
 msgstr "……まるくなった？クワ。"
 
-#: crates/chonkgene/src/settings.rs:343
+#: crates/chonkgene/src/settings.rs:346
 msgid "……麻糬，呱。"
 msgstr "……おもち、クワ。"
 
-#: crates/chonkgene/src/settings.rs:346
+#: crates/chonkgene/src/settings.rs:349
 msgid "啾！好輕！"
 msgstr "ピヨ！かるい！"
 
-#: crates/chonkgene/src/settings.rs:347
+#: crates/chonkgene/src/settings.rs:350
 msgid "啾～剛剛好"
 msgstr "ピヨ〜ちょうどいい"
 
-#: crates/chonkgene/src/settings.rs:348
+#: crates/chonkgene/src/settings.rs:351
 msgid "啾？肚子變大了？"
 msgstr "ピヨ？おなか大きい？"
 
-#: crates/chonkgene/src/settings.rs:349
+#: crates/chonkgene/src/settings.rs:352
 msgid "啾！我是麻糬！"
 msgstr "ピヨ！おもちだよ！"
 
-#: crates/chonkgene/src/settings.rs:352
+#: crates/chonkgene/src/settings.rs:355
 msgid "咕，身輕如燕。"
 msgstr "ホー、身軽だ。"
 
-#: crates/chonkgene/src/settings.rs:353
+#: crates/chonkgene/src/settings.rs:356
 msgid "咕咕，剛剛好。"
 msgstr "ホーホー、ちょうどいい。"
 
-#: crates/chonkgene/src/settings.rs:354
+#: crates/chonkgene/src/settings.rs:357
 msgid "咕？好像變圓了"
 msgstr "ホー？まるくなった？"
 
-#: crates/chonkgene/src/settings.rs:355
+#: crates/chonkgene/src/settings.rs:358
 msgid "咕……麻糬咕。"
 msgstr "ホー……おもちホー。"
 
-#: crates/chonkgene/src/settings.rs:358
+#: crates/chonkgene/src/settings.rs:361
 msgid "好輕喔！"
 msgstr "かるーい！"
 
-#: crates/chonkgene/src/settings.rs:359
+#: crates/chonkgene/src/settings.rs:362
 msgid "剛剛好～"
 msgstr "ちょうどいい〜"
 
-#: crates/chonkgene/src/settings.rs:360
+#: crates/chonkgene/src/settings.rs:363
 msgid "肚子……變大了？"
 msgstr "おなか……大きくなった？"
 
-#: crates/chonkgene/src/settings.rs:361
+#: crates/chonkgene/src/settings.rs:364
 msgid "我變成麻糬了……"
 msgstr "おもちになっちゃった……"
 
-#: crates/chonkgene/src/settings.rs:364
+#: crates/chonkgene/src/settings.rs:367
 msgid "身輕如燕！"
 msgstr "身軽だワン！"
 
-#: crates/chonkgene/src/settings.rs:365
+#: crates/chonkgene/src/settings.rs:368
 msgid "剛剛好的肉肉～"
 msgstr "ちょうどいいぷにぷに〜"
 
-#: crates/chonkgene/src/settings.rs:366
+#: crates/chonkgene/src/settings.rs:369
 msgid "肚子好像變大了？"
 msgstr "おなか大きくなった？"
 
-#: crates/chonkgene/src/settings.rs:367
+#: crates/chonkgene/src/settings.rs:370
 msgid "我是一顆麻糬。"
 msgstr "ぼくはおもち。"
 
-#: crates/chonkgene/src/settings.rs:370
+#: crates/chonkgene/src/settings.rs:373
 msgid "輕飄飄，像一陣風～"
 msgstr "風みたいにふわり〜"
 
-#: crates/chonkgene/src/settings.rs:371
+#: crates/chonkgene/src/settings.rs:374
 msgid "剛剛好，嘻嘻"
 msgstr "ちょうどいいわ、ふふ"
 
-#: crates/chonkgene/src/settings.rs:372
+#: crates/chonkgene/src/settings.rs:375
 msgid "尾巴……變胖了？"
 msgstr "尻尾……太った？"
 
-#: crates/chonkgene/src/settings.rs:373
+#: crates/chonkgene/src/settings.rs:376
 msgid "九條尾巴的麻糬！"
 msgstr "九本尻尾のおもち！"
 
-#: crates/chonkgene/src/settings.rs:376
+#: crates/chonkgene/src/settings.rs:379
 msgid "哼，輕巧的獵人。"
 msgstr "ふん、身軽な狩人。"
 
-#: crates/chonkgene/src/settings.rs:377
+#: crates/chonkgene/src/settings.rs:380
 msgid "剛剛好，很兇的。"
 msgstr "ちょうどいい。こわいぞ。"
 
-#: crates/chonkgene/src/settings.rs:378
+#: crates/chonkgene/src/settings.rs:381
 msgid "是毛！是毛啦！"
 msgstr "毛だ！毛だってば！"
 
-#: crates/chonkgene/src/settings.rs:379
+#: crates/chonkgene/src/settings.rs:382
 msgid "沙漠麻糬……哈——！"
 msgstr "砂漠のおもち……シャーッ！"
 
-#: crates/chonkgene/src/settings.rs:382
+#: crates/chonkgene/src/settings.rs:385
 msgid "輕輕的，爬樹剛好。"
 msgstr "かるがる、木のぼりにぴったり。"
 
-#: crates/chonkgene/src/settings.rs:383
+#: crates/chonkgene/src/settings.rs:386
 msgid "剛剛好，尾巴最蓬。"
 msgstr "ちょうどいい。しっぽふわふわ。"
 
-#: crates/chonkgene/src/settings.rs:384
+#: crates/chonkgene/src/settings.rs:387
 msgid "是尾巴蓬！不是胖！"
 msgstr "しっぽだよ！太ってない！"
 
-#: crates/chonkgene/src/settings.rs:385
+#: crates/chonkgene/src/settings.rs:388
 msgid "楓糖麻糬……呼……"
 msgstr "メープルおもち…すぅ…"
 
-#: crates/chonkgene/src/settings.rs:388
+#: crates/chonkgene/src/settings.rs:391
 msgid "輕輕的，滑得好遠！"
 msgstr "かるい！遠くまですべれる！"
 
-#: crates/chonkgene/src/settings.rs:389
+#: crates/chonkgene/src/settings.rs:392
 msgid "剛剛好，毛毛的～"
 msgstr "ちょうどいい、ふわふわ～"
 
-#: crates/chonkgene/src/settings.rs:390
+#: crates/chonkgene/src/settings.rs:393
 msgid "是絨毛！冬天要穿的！"
 msgstr "羽毛だよ！冬用なの！"
 
-#: crates/chonkgene/src/settings.rs:391
+#: crates/chonkgene/src/settings.rs:394
 msgid "企鵝麻糬……站不起來了……"
 msgstr "ペンギンもち……起き上がれない……"
 
-#: crates/chonkgene/src/settings.rs:394
+#: crates/chonkgene/src/settings.rs:397
 msgid "輕飄飄，風一吹就飛走～"
 msgstr "ふわふわ、風で飛ばされちゃう～"
 
-#: crates/chonkgene/src/settings.rs:395
+#: crates/chonkgene/src/settings.rs:398
 msgid "剛剛好，圓滾滾～"
 msgstr "ちょうどいい、まんまる～"
 
-#: crates/chonkgene/src/settings.rs:396
+#: crates/chonkgene/src/settings.rs:399
 msgid "是羽毛！冬天會膨起來！"
 msgstr "羽毛だよ！冬はふくらむの！"
 
-#: crates/chonkgene/src/settings.rs:397
+#: crates/chonkgene/src/settings.rs:400
 msgid "雪球麻糬……飛不動了……"
 msgstr "雪玉もち……飛べない……"
 
-#: crates/chonkgene/src/settings.rs:400
+#: crates/chonkgene/src/settings.rs:403
 msgid "輕輕的，跳好高！"
 msgstr "かるい！高く跳べる！"
 
-#: crates/chonkgene/src/settings.rs:401
+#: crates/chonkgene/src/settings.rs:404
 msgid "剛剛好，圓圓的～"
 msgstr "ちょうどいい、まんまる〜"
 
-#: crates/chonkgene/src/settings.rs:402
+#: crates/chonkgene/src/settings.rs:405
 msgid "是毛蓬！不是胖！"
 msgstr "毛がふわふわなだけ！"
 
-#: crates/chonkgene/src/settings.rs:403
+#: crates/chonkgene/src/settings.rs:406
 msgid "布丁麻糬……滾不動了……"
 msgstr "プリンもち……転がれない……"
 
-#: crates/chonkgene/src/settings.rs:406
+#: crates/chonkgene/src/settings.rs:409
 msgid "輕輕的……也好。"
 msgstr "かるい……それもいい。"
 
-#: crates/chonkgene/src/settings.rs:407
+#: crates/chonkgene/src/settings.rs:410
 msgid "剛剛好……嗯——"
 msgstr "ちょうどいい……んー"
 
-#: crates/chonkgene/src/settings.rs:408
+#: crates/chonkgene/src/settings.rs:411
 msgid "胖……也沒關係啦。"
 msgstr "ぽっちゃり……まあいいか。"
 
-#: crates/chonkgene/src/settings.rs:409
+#: crates/chonkgene/src/settings.rs:412
 msgid "水豚麻糬……泡湯去……"
 msgstr "カピバラもち……お風呂いこ……"
 
-#: crates/chonkgene/src/settings.rs:412
+#: crates/chonkgene/src/settings.rs:415
 msgid "輕輕的……還是想躺。"
 msgstr "かるい……でも寝てたい。"
 
-#: crates/chonkgene/src/settings.rs:413
+#: crates/chonkgene/src/settings.rs:416
 msgid "剛剛好……躺平剛好。"
 msgstr "ちょうどいい……寝そべるのにちょうどいい。"
 
-#: crates/chonkgene/src/settings.rs:414
+#: crates/chonkgene/src/settings.rs:417
 msgid "是圓！熊貓本來就圓！"
 msgstr "まるいの！パンダはまるいの！"
 
-#: crates/chonkgene/src/settings.rs:415
+#: crates/chonkgene/src/settings.rs:418
 msgid "熊貓麻糬……躺平了……"
 msgstr "パンダもち……ごろん……"
 
-#: crates/chonkgene/src/settings.rs:418
+#: crates/chonkgene/src/settings.rs:421
 msgid "輕輕的，爬樹剛好！"
 msgstr "かるい！木登りにちょうどいい！"
 
-#: crates/chonkgene/src/settings.rs:419
+#: crates/chonkgene/src/settings.rs:422
 msgid "剛剛好，很壯喔！"
 msgstr "ちょうどいい、力持ち！"
 
-#: crates/chonkgene/src/settings.rs:420
+#: crates/chonkgene/src/settings.rs:423
 msgid "秋天要多吃嘛！"
 msgstr "秋はいっぱい食べるの！"
 
-#: crates/chonkgene/src/settings.rs:421
+#: crates/chonkgene/src/settings.rs:424
 msgid "黑糖麻糬……呼……嚕……"
 msgstr "黒糖もち……ぐう……"
 
-#: crates/chonkgene/src/settings.rs:424
+#: crates/chonkgene/src/settings.rs:427
 msgid "輕輕的……好抱。"
 msgstr "かるい……だっこしやすい。"
 
-#: crates/chonkgene/src/settings.rs:425
+#: crates/chonkgene/src/settings.rs:428
 msgid "剛剛好……呼……"
 msgstr "ちょうどいい……すー……"
 
-#: crates/chonkgene/src/settings.rs:426
+#: crates/chonkgene/src/settings.rs:429
 msgid "是毛毛！很蓬的！"
 msgstr "毛だよ！ふわふわなの！"
 
-#: crates/chonkgene/src/settings.rs:427
+#: crates/chonkgene/src/settings.rs:430
 msgid "芋泥麻糬……睡著了……"
 msgstr "タロイモもち……寝ちゃった……"
 
-#: crates/chonkgene/src/settings.rs:430
+#: crates/chonkgene/src/settings.rs:433
 msgid "輕輕的，跳好遠！"
 msgstr "かるい！遠くまで跳べる！"
 
-#: crates/chonkgene/src/settings.rs:431
+#: crates/chonkgene/src/settings.rs:434
 msgid "剛剛好，圓滾滾！"
 msgstr "ちょうどいい、まんまる！"
 
-#: crates/chonkgene/src/settings.rs:432
+#: crates/chonkgene/src/settings.rs:435
 msgid "是冬毛！不是胖！"
 msgstr "冬毛だよ！太ってない！"
 
-#: crates/chonkgene/src/settings.rs:433
+#: crates/chonkgene/src/settings.rs:436
 msgid "麻糬兔……跳不動了……"
 msgstr "もちうさぎ……跳べない……"
 
-#: crates/chonkgene/src/settings.rs:436
+#: crates/chonkgene/src/settings.rs:439
 msgid "輕輕的，漂得好高！"
 msgstr "かるい！高く浮かぶ！"
 
-#: crates/chonkgene/src/settings.rs:437
+#: crates/chonkgene/src/settings.rs:440
 msgid "剛剛好，毛很厚！"
 msgstr "ちょうどいい、毛がふかふか！"
 
-#: crates/chonkgene/src/settings.rs:438
+#: crates/chonkgene/src/settings.rs:441
 msgid "是毛！很保暖的！"
 msgstr "毛だよ！あったかいの！"
 
-#: crates/chonkgene/src/settings.rs:439
+#: crates/chonkgene/src/settings.rs:442
 msgid "貝果麻糬……漂不動了……"
 msgstr "ベーグルもち……浮かべない……"
 
-#: crates/chonkgene/src/settings.rs:770
-#: crates/chonkgene/ui/settings.slint:478
+#: crates/chonkgene/src/settings.rs:850
+#: crates/chonkgene/ui/settings.slint:487
 msgid "常駐"
 msgstr "ずっと"
 
-#: crates/chonkgene/src/settings.rs:897
+#: crates/chonkgene/src/settings.rs:977
 msgid "無辜"
 msgstr "うるうる"
 
-#: crates/chonkgene/src/settings.rs:898
+#: crates/chonkgene/src/settings.rs:978
 msgid "厭世"
 msgstr "ジト目"
 
-#: crates/chonkgene/src/settings.rs:899
+#: crates/chonkgene/src/settings.rs:979
 msgid "奸詐"
 msgstr "ニヤリ"
 
-#: crates/chonkgene/src/settings.rs:900
+#: crates/chonkgene/src/settings.rs:980
 msgid "睏睏"
 msgstr "ねむねむ"
 
-#: crates/chonkgene/src/settings.rs:901
+#: crates/chonkgene/src/settings.rs:981
 msgid "呆萌"
 msgstr "きょとん"
 
-#: crates/chonkgene/src/settings.rs:1047
+#: crates/chonkgene/src/settings.rs:1127
 msgid "跟物種一樣"
 msgstr "種類と同じ"
 
-#: crates/chonkgene/src/settings.rs:1060
+#: crates/chonkgene/src/settings.rs:1140
 msgid "原畫"
 msgstr "原画"
 
-#: crates/chonkgene/src/settings.rs:1061
+#: crates/chonkgene/src/settings.rs:1141
 msgid "肉肉"
 msgstr "ぷにぷに"
 
-#: crates/chonkgene/src/settings.rs:1062
+#: crates/chonkgene/src/settings.rs:1142
 msgid "萌版"
 msgstr "もふかわ"
 
-#: crates/chonkgene/src/settings.rs:1063
+#: crates/chonkgene/src/settings.rs:1143
 msgid "戴帽子"
 msgstr "フード"
 
-#: crates/chonkgene/src/settings.rs:1064
+#: crates/chonkgene/src/settings.rs:1144
 msgid "不頂柚子"
 msgstr "ゆずなし"
 
-#: crates/chonkgene/src/settings.rs:1070
+#: crates/chonkgene/src/settings.rs:1150
 msgid "肉肉是圓滾滾的大頭版，萌版是照圖還原的毛球版，戴帽子是萌版戴上粉紅兔耳帽；動作、毛色和眼神都一樣。"
 msgstr "ぷにぷには頭の大きいまんまる版、もふかわは絵のとおりの毛玉版、フードはもふかわがピンクのうさ耳フードをかぶった版です。動きや毛色、目つきは変わりません。"
 
-#: crates/chonkgene/src/settings.rs:1074
+#: crates/chonkgene/src/settings.rs:1154
 msgid "肉肉頭上頂著一顆柚子，不頂柚子就是拿掉它；動作、毛色和眼神都一樣。"
 msgstr "ぷにぷには頭にゆずをのせています。ゆずなしはそれを外した姿です。動きや毛色、目つきは変わりません。"
 
-#: crates/chonkgene/src/settings.rs:1076
+#: crates/chonkgene/src/settings.rs:1156
 msgid "原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。"
 msgstr "原画は元の絵のままの体つき、ぷにぷには頭の大きいまんまる版です。動きや毛色、目つきは変わりません。"
 
-#: crates/chonkgene/src/settings.rs:1298
+#: crates/chonkgene/src/settings.rs:1326
+msgid "戳戳"
+msgstr "つんつん"
+
+#: crates/chonkgene/src/settings.rs:1327
+msgid "摸摸"
+msgstr "なでなで"
+
+#: crates/chonkgene/src/settings.rs:1328
+msgid "捏臉"
+msgstr "ほっぺむにゅ"
+
+#: crates/chonkgene/src/settings.rs:1329
+msgid "拍屁股"
+msgstr "おしりぽんぽん"
+
+#: crates/chonkgene/src/settings.rs:1330
+msgid "握手・抱抱"
+msgstr "おて・だっこ"
+
+#: crates/chonkgene/src/settings.rs:1331
+msgid "抓起來"
+msgstr "もちあげる"
+
+#: crates/chonkgene/src/settings.rs:1346
+msgid "吵架"
+msgstr "けんか"
+
+#: crates/chonkgene/src/settings.rs:1347
+msgid "玩打架"
+msgstr "じゃれあい"
+
+#: crates/chonkgene/src/settings.rs:1348
+msgid "互相抱抱"
+msgstr "ぎゅっ"
+
+#: crates/chonkgene/src/settings.rs:1349
+msgid "雞同鴨講"
+msgstr "かみあわない会話"
+
+#: crates/chonkgene/src/settings.rs:1566
 msgid "親密度 Lv.{level}（{progress}%）"
 msgstr "なかよし度 Lv.{level}（{progress}%）"
 
-#: crates/chonkgene/src/settings.rs:1698
+#: crates/chonkgene/src/settings.rs:2067
 msgid "可攜模式：{path}"
 msgstr "ポータブル：{path}"
 
-#: crates/chonkgene/src/settings.rs:1798
+#: crates/chonkgene/src/settings.rs:2167
 msgid "你已經有{name}了，還要再帶一隻{species}回家嗎？"
 msgstr "もう{name}がいるよ。{species}をもう1匹お迎えする？"
 
-#: crates/chonkgene/src/settings.rs:2234
+#: crates/chonkgene/src/settings.rs:2663
 msgid "已移除開機自動啟動和應用程式選單的捷徑。要完全移除，請結束肉肉賴桌，再刪除這個資料夾：{path}"
 msgstr "自動起動とアプリメニューのショートカットを削除しました。完全に消すには、chonkGene を終了してこのフォルダを削除してください：{path}"
 
-#: crates/chonkgene/src/settings.rs:2274
+#: crates/chonkgene/src/settings.rs:2703
 msgid "肉肉賴桌目前沒有在執行。改動已經存起來，下次開啟時套用。"
 msgstr "chonkGene は起動していません。変更は保存され、次に起動したときに反映されます。"
 
@@ -1333,526 +1379,578 @@ msgstr "笑う"
 msgid "生氣"
 msgstr "おこる"
 
-#: crates/chonkgene/ui/settings.slint:219
+#: crates/chonkgene/ui/settings.slint:228
 msgid "已儲存"
 msgstr "保存しました"
 
-#: crates/chonkgene/ui/settings.slint:716
+#: crates/chonkgene/ui/settings.slint:725
 msgid "顏色"
 msgstr "色"
 
-#: crates/chonkgene/ui/settings.slint:726
+#: crates/chonkgene/ui/settings.slint:735
 msgid "深淺"
 msgstr "濃さ"
 
-#: crates/chonkgene/ui/settings.slint:795
-#: crates/chonkgene/ui/settings.slint:1679
+#: crates/chonkgene/ui/settings.slint:804
+#: crates/chonkgene/ui/settings.slint:1776
 msgid "恢復預設"
 msgstr "元に戻す"
 
-#: crates/chonkgene/ui/settings.slint:880
+#: crates/chonkgene/ui/settings.slint:921
 msgid "肉肉賴桌・設定"
 msgstr "chonkGene・設定"
 
-#: crates/chonkgene/ui/settings.slint:1102
-#: crates/chonkgene/ui/settings.slint:1142
+#: crates/chonkgene/ui/settings.slint:1164
+#: crates/chonkgene/ui/settings.slint:1204
 msgid "我的寵物"
 msgstr "うちの子"
 
-#: crates/chonkgene/ui/settings.slint:1103
-#: crates/chonkgene/ui/settings.slint:1709
+#: crates/chonkgene/ui/settings.slint:1165
+#: crates/chonkgene/ui/settings.slint:1839
 msgid "互動與聲音"
 msgstr "あそびと音"
 
-#: crates/chonkgene/ui/settings.slint:1104
-#: crates/chonkgene/ui/settings.slint:1817
+#: crates/chonkgene/ui/settings.slint:1166
+#: crates/chonkgene/ui/settings.slint:1979
 msgid "不打擾"
 msgstr "じゃましない"
 
-#: crates/chonkgene/ui/settings.slint:1105
-#: crates/chonkgene/ui/settings.slint:1856
+#: crates/chonkgene/ui/settings.slint:1167
+#: crates/chonkgene/ui/settings.slint:2018
 msgid "一般"
 msgstr "一般"
 
-#: crates/chonkgene/ui/settings.slint:1142
+#: crates/chonkgene/ui/settings.slint:1204
 msgid "領養新寵物"
 msgstr "新しい子をむかえる"
 
-#: crates/chonkgene/ui/settings.slint:1149
+#: crates/chonkgene/ui/settings.slint:1211
 msgid "說再見…"
 msgstr "さよならする…"
 
-#: crates/chonkgene/ui/settings.slint:1155
+#: crates/chonkgene/ui/settings.slint:1217
 msgid "算了"
 msgstr "やめる"
 
-#: crates/chonkgene/ui/settings.slint:1160
+#: crates/chonkgene/ui/settings.slint:1222
 msgid "先點一隻吧"
 msgstr "まず一匹えらんでね"
 
-#: crates/chonkgene/ui/settings.slint:1160
+#: crates/chonkgene/ui/settings.slint:1222
 msgid "帶牠回家"
 msgstr "おうちにつれて帰る"
 
-#: crates/chonkgene/ui/settings.slint:1165
+#: crates/chonkgene/ui/settings.slint:1227
 msgid "＋ 領養新寵物"
 msgstr "＋ 新しい子をむかえる"
 
-#: crates/chonkgene/ui/settings.slint:1176
+#: crates/chonkgene/ui/settings.slint:1238
 msgid "名字沒改的話，會自動加上一號、二號。這只會問一次。"
 msgstr "名前を変えなければ、1号・2号と番号がつきます。聞くのはこの一回だけです。"
 
-#: crates/chonkgene/ui/settings.slint:1178
-#: crates/chonkgene/ui/settings.slint:1190
+#: crates/chonkgene/ui/settings.slint:1240
+#: crates/chonkgene/ui/settings.slint:1252
 msgid "再想想"
 msgstr "もう少し考える"
 
-#: crates/chonkgene/ui/settings.slint:1179
+#: crates/chonkgene/ui/settings.slint:1241
 msgid "要！"
 msgstr "する！"
 
-#: crates/chonkgene/ui/settings.slint:1187
+#: crates/chonkgene/ui/settings.slint:1249
 msgid "確定要和{}說再見嗎？"
 msgstr "本当に{}とさよならしますか？"
 
-#: crates/chonkgene/ui/settings.slint:1188
+#: crates/chonkgene/ui/settings.slint:1250
 msgid "牠的名字和親密度會一起消失。"
 msgstr "名前となかよし度もいっしょに消えます。"
 
-#: crates/chonkgene/ui/settings.slint:1191
+#: crates/chonkgene/ui/settings.slint:1253
 msgid "說再見"
 msgstr "さよなら"
 
-#: crates/chonkgene/ui/settings.slint:1198
+#: crates/chonkgene/ui/settings.slint:1260
 msgid "出場中"
 msgstr "デスクにいる子"
 
-#: crates/chonkgene/ui/settings.slint:1199
+#: crates/chonkgene/ui/settings.slint:1261
 msgid "{} / {} 隻"
 msgstr "{} / {} 匹"
 
-#: crates/chonkgene/ui/settings.slint:1200
+#: crates/chonkgene/ui/settings.slint:1262
 msgid "拖進來就會出場；點兩下設為常駐，就不會被換下來。"
 msgstr "ここにドラッグするとデスクに出ます。ダブルクリックでずっといる子に。"
 
-#: crates/chonkgene/ui/settings.slint:1209
+#: crates/chonkgene/ui/settings.slint:1271
 msgid "在寵物窩休息"
 msgstr "おうちでおやすみ"
 
-#: crates/chonkgene/ui/settings.slint:1210
-#: crates/chonkgene/ui/settings.slint:1895
+#: crates/chonkgene/ui/settings.slint:1272
+#: crates/chonkgene/ui/settings.slint:2057
 msgid "{} 隻"
 msgstr "{} 匹"
 
-#: crates/chonkgene/ui/settings.slint:1211
+#: crates/chonkgene/ui/settings.slint:1273
 msgid "拖到上面就會出場。"
 msgstr "上にドラッグするとデスクに出ます。"
 
-#: crates/chonkgene/ui/settings.slint:1211
+#: crates/chonkgene/ui/settings.slint:1273
 msgid "把寵物拖到這裡，牠就會回寵物窩休息。"
 msgstr "ここにドラッグすると、おうちでおやすみします。"
 
-#: crates/chonkgene/ui/settings.slint:1224
+#: crates/chonkgene/ui/settings.slint:1286
 msgid "挑一隻帶回你的桌面吧，點牠還能選毛色。"
 msgstr "デスクにむかえる子をえらんでね。クリックすると毛色もえらべます。"
 
-#: crates/chonkgene/ui/settings.slint:1356
+#: crates/chonkgene/ui/settings.slint:1431
 msgid "・"
 msgstr "・"
 
-#: crates/chonkgene/ui/settings.slint:1362
+#: crates/chonkgene/ui/settings.slint:1437
 msgid "轉一圈"
 msgstr "くるっと一周"
 
-#: crates/chonkgene/ui/settings.slint:1373
+#: crates/chonkgene/ui/settings.slint:1447
+msgid "縮放"
+msgstr "ズーム"
+
+#: crates/chonkgene/ui/settings.slint:1469
 msgid "固定視角"
 msgstr "視点を固定"
 
-#: crates/chonkgene/ui/settings.slint:1383
+#: crates/chonkgene/ui/settings.slint:1479
 msgid "左右拖拉牠可以轉著看，點牠可以戳戳牠。開了固定視角，轉到哪就停在哪。"
 msgstr "左右にドラッグすると回せて、クリックするとつんつんできます。「視点を固定」をオンにすると、回したところで止まります。"
 
-#: crates/chonkgene/ui/settings.slint:1385
+#: crates/chonkgene/ui/settings.slint:1480
+msgid "滾動滑鼠滾輪或按－／＋可以放大；放大後上下拖拉或按右鍵拖拉可以移動，點百分比回到原尺寸。"
+msgstr "マウスホイールか－／＋で拡大できます。拡大中は上下にドラッグするか右ボタンでドラッグすると動かせます。％をクリックすると元の大きさに戻ります。"
+
+#: crates/chonkgene/ui/settings.slint:1482
 msgid "聽聽牠的聲音"
 msgstr "声をきいてみる"
 
-#: crates/chonkgene/ui/settings.slint:1433
+#: crates/chonkgene/ui/settings.slint:1530
 msgid "名字"
 msgstr "名前"
 
-#: crates/chonkgene/ui/settings.slint:1445
+#: crates/chonkgene/ui/settings.slint:1542
 msgid "牠怎麼叫你"
 msgstr "あなたの呼び方"
 
-#: crates/chonkgene/ui/settings.slint:1455
+#: crates/chonkgene/ui/settings.slint:1552
 msgid "牠在對話泡泡裡會這樣叫你。"
 msgstr "ふきだしの中で、あなたをこう呼びます。"
 
-#: crates/chonkgene/ui/settings.slint:1455
+#: crates/chonkgene/ui/settings.slint:1552
 msgid "留空的話，就照「大家怎麼叫你」。"
 msgstr "空欄なら「みんなからの呼び方」になります。"
 
-#: crates/chonkgene/ui/settings.slint:1457
+#: crates/chonkgene/ui/settings.slint:1554
 msgid "毛色"
 msgstr "毛色"
 
-#: crates/chonkgene/ui/settings.slint:1482
+#: crates/chonkgene/ui/settings.slint:1579
 msgid "眼神"
 msgstr "目つき"
 
-#: crates/chonkgene/ui/settings.slint:1514
+#: crates/chonkgene/ui/settings.slint:1611
 msgid "牠平常的眼神；開心或生氣的時候，表情還是會變。"
 msgstr "ふだんの目つき。うれしい時や怒った時は、表情が変わります。"
 
-#: crates/chonkgene/ui/settings.slint:1518
+#: crates/chonkgene/ui/settings.slint:1615
 msgid "造型"
 msgstr "見た目"
 
-#: crates/chonkgene/ui/settings.slint:1552
+#: crates/chonkgene/ui/settings.slint:1649
 msgid "人型"
 msgstr "人の姿"
 
-#: crates/chonkgene/ui/settings.slint:1556
+#: crates/chonkgene/ui/settings.slint:1653
 msgid "隨牠變"
 msgstr "おまかせ"
 
-#: crates/chonkgene/ui/settings.slint:1556
+#: crates/chonkgene/ui/settings.slint:1653
 msgid "維持原型"
 msgstr "元の姿のまま"
 
-#: crates/chonkgene/ui/settings.slint:1556
+#: crates/chonkgene/ui/settings.slint:1653
 msgid "維持人型"
 msgstr "人の姿のまま"
 
-#: crates/chonkgene/ui/settings.slint:1561
+#: crates/chonkgene/ui/settings.slint:1658
 msgid "牠偶爾會自己變身，也可以讓牠一直維持一種樣子。"
 msgstr "ときどき自分で変身します。ひとつの姿のままにもできます。"
 
-#: crates/chonkgene/ui/settings.slint:1562
+#: crates/chonkgene/ui/settings.slint:1659
 msgid "髮型"
 msgstr "髪型"
 
-#: crates/chonkgene/ui/settings.slint:1566
+#: crates/chonkgene/ui/settings.slint:1663
 msgid "綁單馬尾"
 msgstr "ポニーテール"
 
-#: crates/chonkgene/ui/settings.slint:1566
+#: crates/chonkgene/ui/settings.slint:1663
 msgid "綁雙馬尾"
 msgstr "ツインテール"
 
-#: crates/chonkgene/ui/settings.slint:1566
+#: crates/chonkgene/ui/settings.slint:1663
 msgid "公主頭"
 msgstr "ハーフアップ"
 
-#: crates/chonkgene/ui/settings.slint:1593
+#: crates/chonkgene/ui/settings.slint:1690
 msgid "法術是牠施在大家身上的魔法；護體魔力是牠施法時身上的光。"
 msgstr "術はみんなにかける魔法、守りの光は術をつかう時に体をつつむ光です。"
 
-#: crates/chonkgene/ui/settings.slint:1596
+#: crates/chonkgene/ui/settings.slint:1693
 msgid "體型"
 msgstr "体型"
 
-#: crates/chonkgene/ui/settings.slint:1604
+#: crates/chonkgene/ui/settings.slint:1701
 msgid "標準"
 msgstr "ふつう"
 
-#: crates/chonkgene/ui/settings.slint:1604
+#: crates/chonkgene/ui/settings.slint:1701
 msgid "略肥（預設）"
 msgstr "ぽっちゃり（標準）"
 
-#: crates/chonkgene/ui/settings.slint:1604
+#: crates/chonkgene/ui/settings.slint:1701
 msgid "圓滾滾"
 msgstr "まんまる"
 
-#: crates/chonkgene/ui/settings.slint:1620
+#: crates/chonkgene/ui/settings.slint:1717
 msgid "大小"
 msgstr "大きさ"
 
-#: crates/chonkgene/ui/settings.slint:1630
+#: crates/chonkgene/ui/settings.slint:1727
 msgid "牠在桌面上看起來有多大。"
 msgstr "デスクでの見た目の大きさ。"
 
-#: crates/chonkgene/ui/settings.slint:1632
+#: crates/chonkgene/ui/settings.slint:1729
 msgid "個性"
 msgstr "性格"
 
-#: crates/chonkgene/ui/settings.slint:1643
+#: crates/chonkgene/ui/settings.slint:1740
 msgid "怕癢"
 msgstr "くすぐったがり"
 
-#: crates/chonkgene/ui/settings.slint:1644
+#: crates/chonkgene/ui/settings.slint:1741
 msgid "不怕"
 msgstr "平気"
 
-#: crates/chonkgene/ui/settings.slint:1649
+#: crates/chonkgene/ui/settings.slint:1746
 msgid "超怕"
 msgstr "とても"
 
-#: crates/chonkgene/ui/settings.slint:1653
+#: crates/chonkgene/ui/settings.slint:1750
 msgid "耐性"
 msgstr "がまん強さ"
 
-#: crates/chonkgene/ui/settings.slint:1654
+#: crates/chonkgene/ui/settings.slint:1751
 msgid "沒耐性"
 msgstr "せっかち"
 
-#: crates/chonkgene/ui/settings.slint:1659
+#: crates/chonkgene/ui/settings.slint:1756
 msgid "很有耐性"
 msgstr "のんびり"
 
-#: crates/chonkgene/ui/settings.slint:1663
+#: crates/chonkgene/ui/settings.slint:1760
 msgid "活潑"
 msgstr "元気さ"
 
-#: crates/chonkgene/ui/settings.slint:1664
+#: crates/chonkgene/ui/settings.slint:1761
 msgid "懶洋洋"
 msgstr "ぐうたら"
 
-#: crates/chonkgene/ui/settings.slint:1669
+#: crates/chonkgene/ui/settings.slint:1766
 msgid "停不下來"
 msgstr "止まらない"
 
-#: crates/chonkgene/ui/settings.slint:1672
+#: crates/chonkgene/ui/settings.slint:1769
 msgid "會影響被戳的時候，是翻肚爆笑還是一臉厭世。"
 msgstr "つつかれたとき、おなかを見せて大笑いするか、うんざり顔をするかが変わります。"
 
-#: crates/chonkgene/ui/settings.slint:1677
+#: crates/chonkgene/ui/settings.slint:1774
 msgid "睡覺時間"
 msgstr "ねる時間"
 
-#: crates/chonkgene/ui/settings.slint:1694
+#: crates/chonkgene/ui/settings.slint:1791
 msgid "從"
 msgstr "ねる"
 
-#: crates/chonkgene/ui/settings.slint:1694
+#: crates/chonkgene/ui/settings.slint:1791
 msgid "到"
 msgstr "おきる"
 
-#: crates/chonkgene/ui/settings.slint:1700
+#: crates/chonkgene/ui/settings.slint:1797
 msgid "這段時間放著牠不管，牠就會睡著；其他時間會自己醒來。"
 msgstr "この時間にそっとしておくと眠ります。ほかの時間は自分で起きます。"
 
-#: crates/chonkgene/ui/settings.slint:1712
+#: crates/chonkgene/ui/settings.slint:1801
+msgid "可以對牠做的事"
+msgstr "この子にしてあげられること"
+
+#: crates/chonkgene/ui/settings.slint:1809
+msgid "牠自己會開的場景"
+msgstr "自分から始めるシーン"
+
+#: crates/chonkgene/ui/settings.slint:1816
+msgid "牠和別隻會做的事"
+msgstr "ほかの子とすること"
+
+#: crates/chonkgene/ui/settings.slint:1824
+msgid "牠自己會施的法術"
+msgstr "自分からつかう術"
+
+#: crates/chonkgene/ui/settings.slint:1831
+msgid "灰框的在「互動與聲音」裡對大家都關掉了，要先在那裡打開。"
+msgstr "枠だけのものは「あそびと音」でみんなオフになっています。先にそちらでオンにしてください。"
+
+#: crates/chonkgene/ui/settings.slint:1842
 msgid "摸摸牠們"
 msgstr "なでなで"
 
-#: crates/chonkgene/ui/settings.slint:1722
+#: crates/chonkgene/ui/settings.slint:1852
 msgid "動作要點幾下"
 msgstr "タップの回数"
 
-#: crates/chonkgene/ui/settings.slint:1723
+#: crates/chonkgene/ui/settings.slint:1853
 msgid "看點在哪裡：頭是摸摸頭，手是握手，腳是舉高高，肩膀和背是抱抱。點一下是戳戳。"
 msgstr "2回タップした場所で決まります。頭はなでる、前足はおて、後ろ足はたかいたかい、肩と背中はだっこ。1回だとつつきます。"
 
-#: crates/chonkgene/ui/settings.slint:1723
+#: crates/chonkgene/ui/settings.slint:1853
 msgid "點一下就開始。戳戳和搔癢只在肚子和臉頰。"
 msgstr "1回で始まります。つつく・くすぐるは、おなかとほっぺだけ。"
 
-#: crates/chonkgene/ui/settings.slint:1727
+#: crates/chonkgene/ui/settings.slint:1857
 msgid "一下"
 msgstr "1回"
 
-#: crates/chonkgene/ui/settings.slint:1727
+#: crates/chonkgene/ui/settings.slint:1857
 msgid "兩下"
 msgstr "2回"
 
-#: crates/chonkgene/ui/settings.slint:1734
+#: crates/chonkgene/ui/settings.slint:1867
+msgid "可以對牠們做的事"
+msgstr "この子たちにしてあげられること"
+
+#: crates/chonkgene/ui/settings.slint:1868
+msgid "點一下關掉，再點一下打開；每隻也可以在「我的寵物」裡個別關。關掉的動作，點牠、拖牠都不會有反應，右鍵選單裡的還是可以用。"
+msgstr "クリックでオフ、もう一度でオンに戻ります。「うちの子」で一匹ずつオフにもできます。オフにしたことは、クリックしてもドラッグしても反応しません。右クリックメニューからはできます。"
+
+#: crates/chonkgene/ui/settings.slint:1877
 msgid "聲音"
 msgstr "音"
 
-#: crates/chonkgene/ui/settings.slint:1743
+#: crates/chonkgene/ui/settings.slint:1886
 msgid "聲音模式"
 msgstr "鳴き声"
 
-#: crates/chonkgene/ui/settings.slint:1744
+#: crates/chonkgene/ui/settings.slint:1887
 msgid "讓牠們叫、笑、打呼。全螢幕時會自動安靜。"
 msgstr "鳴いたり、笑ったり、いびきをかいたり。全画面のときは自動で静かになります。"
 
-#: crates/chonkgene/ui/settings.slint:1749
+#: crates/chonkgene/ui/settings.slint:1892
 msgid "音量"
 msgstr "音量"
 
-#: crates/chonkgene/ui/settings.slint:1759
-#: crates/chonkgene/ui/settings.slint:1768
+#: crates/chonkgene/ui/settings.slint:1902
+#: crates/chonkgene/ui/settings.slint:1911
 msgid "非理性模式"
 msgstr "わちゃわちゃモード"
 
-#: crates/chonkgene/ui/settings.slint:1769
+#: crates/chonkgene/ui/settings.slint:1912
 msgid "兩隻以上時，偶爾會為了小事吵起來，最後一定和好。點吵架中的任何一隻可以勸架。"
 msgstr "二匹以上いると、ときどき小さなことでけんかします。最後はかならず仲直り。けんか中の子をクリックすると止められます。"
 
-#: crates/chonkgene/ui/settings.slint:1774
+#: crates/chonkgene/ui/settings.slint:1917
 msgid "吵架頻率"
 msgstr "けんかの多さ"
 
-#: crates/chonkgene/ui/settings.slint:1776
+#: crates/chonkgene/ui/settings.slint:1919
 msgid "偶爾"
 msgstr "ときどき"
 
-#: crates/chonkgene/ui/settings.slint:1776
+#: crates/chonkgene/ui/settings.slint:1919
 msgid "常常"
 msgstr "よく"
 
-#: crates/chonkgene/ui/settings.slint:1776
+#: crates/chonkgene/ui/settings.slint:1919
 msgid "超常"
 msgstr "しょっちゅう"
 
-#: crates/chonkgene/ui/settings.slint:1794
+#: crates/chonkgene/ui/settings.slint:1930
+msgid "牠們之間會做的事"
+msgstr "この子たちどうしですること"
+
+#: crates/chonkgene/ui/settings.slint:1931
+msgid "關掉的，牠們不會自己做；從牠的選單叫牠去抱抱，還是會去。"
+msgstr "オフにしたことは自分からはしません。メニューの「だっこしにいく」で頼めば行きます。"
+
+#: crates/chonkgene/ui/settings.slint:1940
+msgid "九尾狐自己施的法術"
+msgstr "九尾の狐が自分からつかう術"
+
+#: crates/chonkgene/ui/settings.slint:1941
+msgid "關掉的，牠不會自己施；從牠的選單施法，還是會施。"
+msgstr "オフにした術は自分からはつかいません。メニューから頼めばつかいます。"
+
+#: crates/chonkgene/ui/settings.slint:1962
 msgid "讓牠們自己開場景"
 msgstr "自分からシーンを始める"
 
-#: crates/chonkgene/ui/settings.slint:1795
+#: crates/chonkgene/ui/settings.slint:1963
 msgid "牠們偶爾會自己去玩水池、曬太陽、上樹枝。點下面的場景可以個別關掉；從牠的選單或系統匣叫，還是會開始。"
 msgstr "ときどき自分から水あそびやひなたぼっこ、枝のぼりを始めます。下のシーンをクリックすると個別にオフにできます。メニューやトレイから呼べば、いつでも始まります。"
 
-#: crates/chonkgene/ui/settings.slint:1795
+#: crates/chonkgene/ui/settings.slint:1963
 msgid "牠們不會自己開場景。從牠的選單或系統匣叫，還是會開始。"
 msgstr "自分からはシーンを始めません。メニューやトレイから呼べば始まります。"
 
-#: crates/chonkgene/ui/settings.slint:1826
+#: crates/chonkgene/ui/settings.slint:1988
 msgid "全螢幕時躲起來"
 msgstr "全画面のときは隠れる"
 
-#: crates/chonkgene/ui/settings.slint:1827
+#: crates/chonkgene/ui/settings.slint:1989
 msgid "看影片、玩遊戲或簡報時，牠們會先躲起來，結束後再回來。"
 msgstr "動画やゲーム、プレゼンのあいだは隠れて、終わったら戻ってきます。"
 
-#: crates/chonkgene/ui/settings.slint:1835
+#: crates/chonkgene/ui/settings.slint:1997
 msgid "陪你打字和看書"
 msgstr "タイピングや読書につきあう"
 
-#: crates/chonkgene/ui/settings.slint:1836
+#: crates/chonkgene/ui/settings.slint:1998
 msgid "打字時牠們會跟著拍拍腳，滑鼠停著時會趴下來陪你。只看鍵盤和滑鼠有沒有在用，不會讀你打的字。"
 msgstr "タイピングに合わせて足踏みし、マウスが止まると寝そべってそばにいます。キーボードとマウスを使っているかだけを見て、打った文字は読みません。"
 
-#: crates/chonkgene/ui/settings.slint:1844
+#: crates/chonkgene/ui/settings.slint:2006
 msgid "一鍵收起來"
 msgstr "ワンキーで隠す"
 
-#: crates/chonkgene/ui/settings.slint:1845
+#: crates/chonkgene/ui/settings.slint:2007
 msgid "再按一次就叫回來。"
 msgstr "もう一度押すと戻ってきます。"
 
-#: crates/chonkgene/ui/settings.slint:1867
+#: crates/chonkgene/ui/settings.slint:2029
 msgid "語言"
 msgstr "言語"
 
-#: crates/chonkgene/ui/settings.slint:1868
+#: crates/chonkgene/ui/settings.slint:2030
 msgid "跟著電腦：照電腦的語言顯示。"
 msgstr "システム：パソコンの言語で表示します。"
 
-#: crates/chonkgene/ui/settings.slint:1871
+#: crates/chonkgene/ui/settings.slint:2033
 msgid "跟著電腦"
 msgstr "システム"
 
-#: crates/chonkgene/ui/settings.slint:1880
+#: crates/chonkgene/ui/settings.slint:2042
 msgid "開機時一起醒來"
 msgstr "パソコンといっしょに起きる"
 
-#: crates/chonkgene/ui/settings.slint:1881
+#: crates/chonkgene/ui/settings.slint:2043
 msgid "電腦開機後，牠們會自動出現在桌面上。"
 msgstr "パソコンを起動すると、自動でデスクにあらわれます。"
 
-#: crates/chonkgene/ui/settings.slint:1889
+#: crates/chonkgene/ui/settings.slint:2051
 msgid "同時在桌面上的寵物"
 msgstr "デスクにいる数"
 
-#: crates/chonkgene/ui/settings.slint:1890
+#: crates/chonkgene/ui/settings.slint:2052
 msgid "寵物越多，用的電腦資源也越多。"
 msgstr "多いほど、パソコンの負担も増えます。"
 
-#: crates/chonkgene/ui/settings.slint:1890
+#: crates/chonkgene/ui/settings.slint:2052
 msgid "其他的會在寵物窩休息。"
 msgstr "ほかの子はおうちでおやすみします。"
 
-#: crates/chonkgene/ui/settings.slint:1903
+#: crates/chonkgene/ui/settings.slint:2065
 msgid "隨機輪班"
 msgstr "ランダムに交代"
 
-#: crates/chonkgene/ui/settings.slint:1904
+#: crates/chonkgene/ui/settings.slint:2066
 msgid "每隔一段時間，隨機和寵物窩裡的換班。"
 msgstr "ときどき、おうちの子とランダムに交代します。"
 
-#: crates/chonkgene/ui/settings.slint:1910
+#: crates/chonkgene/ui/settings.slint:2072
 msgid "不輪班"
 msgstr "しない"
 
-#: crates/chonkgene/ui/settings.slint:1910
+#: crates/chonkgene/ui/settings.slint:2072
 msgid "15 分鐘"
 msgstr "15 分"
 
-#: crates/chonkgene/ui/settings.slint:1910
+#: crates/chonkgene/ui/settings.slint:2072
 msgid "30 分鐘"
 msgstr "30 分"
 
-#: crates/chonkgene/ui/settings.slint:1910
+#: crates/chonkgene/ui/settings.slint:2072
 msgid "1 小時"
 msgstr "1 時間"
 
-#: crates/chonkgene/ui/settings.slint:1910
+#: crates/chonkgene/ui/settings.slint:2072
 msgid "3 小時"
 msgstr "3 時間"
 
-#: crates/chonkgene/ui/settings.slint:1919
+#: crates/chonkgene/ui/settings.slint:2081
 msgid "現在換一次"
 msgstr "いま交代する"
 
-#: crates/chonkgene/ui/settings.slint:1931
+#: crates/chonkgene/ui/settings.slint:2093
 msgid "大家的大小"
 msgstr "みんなの大きさ"
 
-#: crates/chonkgene/ui/settings.slint:1932
+#: crates/chonkgene/ui/settings.slint:2094
 msgid "一次調整所有寵物的大小。"
 msgstr "全員の大きさをまとめて変えます。"
 
-#: crates/chonkgene/ui/settings.slint:1936
+#: crates/chonkgene/ui/settings.slint:2098
 msgid "小"
 msgstr "小"
 
-#: crates/chonkgene/ui/settings.slint:1936
+#: crates/chonkgene/ui/settings.slint:2098
 msgid "中"
 msgstr "中"
 
-#: crates/chonkgene/ui/settings.slint:1936
+#: crates/chonkgene/ui/settings.slint:2098
 msgid "大"
 msgstr "大"
 
-#: crates/chonkgene/ui/settings.slint:1936
+#: crates/chonkgene/ui/settings.slint:2098
 msgid "特大"
 msgstr "特大"
 
-#: crates/chonkgene/ui/settings.slint:1950
+#: crates/chonkgene/ui/settings.slint:2112
 msgid "大家怎麼叫你"
 msgstr "みんなからの呼び方"
 
-#: crates/chonkgene/ui/settings.slint:1951
+#: crates/chonkgene/ui/settings.slint:2113
 msgid "留空的話，牠們各叫各的。"
 msgstr "空欄なら、それぞれの呼び方のままです。"
 
-#: crates/chonkgene/ui/settings.slint:1951
+#: crates/chonkgene/ui/settings.slint:2113
 msgid "沒有另外改過的寵物，都會這樣叫你。"
 msgstr "個別に変えていない子は、みんなこう呼びます。"
 
-#: crates/chonkgene/ui/settings.slint:1966
+#: crates/chonkgene/ui/settings.slint:2128
 msgid "資料位置"
 msgstr "データの場所"
 
-#: crates/chonkgene/ui/settings.slint:1969
+#: crates/chonkgene/ui/settings.slint:2131
 msgid "打開資料夾"
 msgstr "フォルダを開く"
 
-#: crates/chonkgene/ui/settings.slint:1975
+#: crates/chonkgene/ui/settings.slint:2137
 msgid "移除所有痕跡"
 msgstr "痕跡をすべて消す"
 
-#: crates/chonkgene/ui/settings.slint:1976
+#: crates/chonkgene/ui/settings.slint:2138
 msgid "刪除開機自動啟動和應用程式選單的捷徑。之後結束肉肉賴桌、刪掉資料夾，就完全移除了。"
 msgstr "自動起動とアプリメニューのショートカットを削除します。そのあと chonkGene を終了してフォルダを消せば、完全に削除できます。"
 
-#: crates/chonkgene/ui/settings.slint:1978
+#: crates/chonkgene/ui/settings.slint:2140
 msgid "移除…"
 msgstr "削除…"
 
-#: crates/chonkgene/ui/settings.slint:1982
+#: crates/chonkgene/ui/settings.slint:2144
 msgid "肉肉賴桌 {}・不連網，不收集任何資料"
 msgstr "chonkGene {}・オフライン、データは一切収集しません"

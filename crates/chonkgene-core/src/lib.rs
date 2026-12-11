@@ -16,6 +16,7 @@ pub mod skit;
 pub mod sound;
 pub mod species;
 pub mod spring;
+pub mod switch;
 pub mod terrain;
 pub mod tickle;
 

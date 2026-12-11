@@ -14,8 +14,10 @@ use chonkgene_core::Zone;
 use chonkgene_core::anim::{Animator, Expression};
 use chonkgene_core::mind::XP_PER_LEVEL;
 use chonkgene_core::play::Scene;
+use chonkgene_core::skit::Spell;
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Form, Species};
+use chonkgene_core::switch::{Switch, Together, Touch};
 use chonkgene_render::sprites::{Variant, render_one};
 use chonkgene_render::{KEYS, Renderer};
 use chonkgene_rig::{Gaze, Model};
@@ -31,7 +33,8 @@ use crate::kinds::Kinds;
 use crate::lines::{MAX_NAME, MAX_YOU};
 use crate::sounds::{self, Sounds};
 use crate::store::{
-    self, DataDir, FormLock, PetSave, Pets, ROTATE_CHOICES, Room, Settings, half_hour, species_gaze,
+    self, DataDir, FormLock, Off, PetSave, Pets, ROTATE_CHOICES, Room, Settings, half_hour,
+    species_gaze,
 };
 use crate::turn::Turn;
 
@@ -565,6 +568,126 @@ struct Preview {
     /// When the last frame was drawn: the animator steps by the time
     /// really passed since.
     drawn: Instant,
+    /// 縮放檢視: zoomed in, and where.
+    view: View,
+    /// The scale its renderer draws at (1.0 = 100%), and when it is to be
+    /// made again at the scale the zoom wants (a moment after the last
+    /// change: see [`render_scale`]).
+    scale: f32,
+    rescale_at: Option<Instant>,
+    /// Made again at another scale, drawing, shown once it can be seen
+    /// (till then the old one is: no blank frame).
+    next: Option<(Renderer, f32)>,
+}
+
+/// The preview zoomed in (縮放檢視, Roger's forty-first pass): how many
+/// times bigger than fitted, and where the zoomed picture's top left sits
+/// in the preview's box (logical pixels, 0 or less: the box stays
+/// covered).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct View {
+    zoom: f32,
+    at: (f32, f32),
+}
+
+/// As close as the preview zooms, and how much a step (a wheel notch, the
+/// ＋ button) zooms.
+const ZOOM_MAX: f32 = 4.0;
+const ZOOM_STEP: f32 = 1.25;
+
+impl View {
+    const FIT: View = View {
+        zoom: 1.0,
+        at: (0.0, 0.0),
+    };
+
+    /// Zoomed `k` times more (1 … [`ZOOM_MAX`]), the point `about` of the
+    /// box (`size`) staying where it is.
+    fn zoomed(self, k: f32, about: (f32, f32), size: (f32, f32)) -> View {
+        let zoom = (self.zoom * k).clamp(1.0, ZOOM_MAX);
+        let r = zoom / self.zoom;
+        View {
+            zoom,
+            at: (
+                about.0 - (about.0 - self.at.0) * r,
+                about.1 - (about.1 - self.at.1) * r,
+            ),
+        }
+        .kept_in(size)
+    }
+
+    /// Moved by `d` (logical pixels).
+    fn panned(self, d: (f32, f32), size: (f32, f32)) -> View {
+        View {
+            at: (self.at.0 + d.0, self.at.1 + d.1),
+            ..self
+        }
+        .kept_in(size)
+    }
+
+    /// The box `size` still covered by the zoomed picture's own box.
+    fn kept_in(self, size: (f32, f32)) -> View {
+        let low = (size.0 * (1.0 - self.zoom), size.1 * (1.0 - self.zoom));
+        View {
+            at: (self.at.0.clamp(low.0, 0.0), self.at.1.clamp(low.1, 0.0)),
+            ..self
+        }
+    }
+
+    /// Where `p` on the box is on the picture's box unzoomed.
+    fn unzoom(self, p: (f32, f32)) -> (f32, f32) {
+        ((p.0 - self.at.0) / self.zoom, (p.1 - self.at.1) / self.zoom)
+    }
+
+    /// Zoomed `k` times more with `p` (on the picture's box unzoomed)
+    /// brought to the middle, as far as the box stays covered.
+    fn centred(self, k: f32, p: (f32, f32), size: (f32, f32)) -> View {
+        let zoom = (self.zoom * k).clamp(1.0, ZOOM_MAX);
+        View {
+            zoom,
+            at: (0.5 * size.0 - p.0 * zoom, 0.5 * size.1 - p.1 * zoom),
+        }
+        .kept_in(size)
+    }
+}
+
+/// What ＋ and － zoom in on, on picture `pm` (its pixels): the pet's
+/// upper middle (across the middle of what is drawn, 30% of the way down
+/// it), where its face mostly is; none while nothing is drawn. Found
+/// from the picture itself: the renderer's top of the head did not
+/// always match it.
+fn pet_point(pm: &tiny_skia::Pixmap) -> Option<(f32, f32)> {
+    let (w, h) = (pm.width(), pm.height());
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for (i, px) in pm.pixels().iter().enumerate() {
+        if px.alpha() > 128 {
+            let (x, y) = (i as u32 % w, i as u32 / w);
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+    }
+    (x0 <= x1).then(|| (0.5 * (x0 + x1) as f32, y0 as f32 + 0.3 * (y1 - y0) as f32))
+}
+
+/// Where `p` (on a picture `pic` pixels, drawn fitted and centred) is on
+/// the preview's box (`size`) unzoomed.
+fn box_point(pic: (u32, u32), p: (f32, f32), size: (f32, f32)) -> (f32, f32) {
+    let (w, h) = (pic.0.max(1) as f32, pic.1.max(1) as f32);
+    let k = (size.0 / w).min(size.1 / h);
+    (
+        0.5 * (size.0 - w * k) + p.0 * k,
+        0.5 * (size.1 - h * k) + p.1 * k,
+    )
+}
+
+/// The scale the preview's renderer draws at for `zoom` in a window
+/// scaled `window` times: sharp zoomed in, in halves (each another
+/// renderer), at most 3 (a big picture each frame); 1.0, as before the
+/// zoom, at none. Sprites (no GPU) stay at 1.0: theirs are drawn ahead.
+fn render_scale(zoom: f32, window: f32, gpu: bool) -> f32 {
+    if !gpu || zoom <= 1.0 {
+        return 1.0;
+    }
+    ((zoom * window * 2.0).ceil() / 2.0).clamp(1.0, 3.0)
 }
 
 /// The mouse down on the preview (see [`preview_down`]).
@@ -573,10 +696,13 @@ struct Grab {
     /// On the pet, poking it there (till it is dragged too far: then it
     /// turns it round).
     poke: Option<Zone>,
+    /// Moving the zoomed picture about (the right button) instead.
+    pan: bool,
     /// Where it came down and where it is now, and the picture's size
     /// (logical pixels).
     from: (f32, f32),
     last_x: f32,
+    last_y: f32,
     size: (f32, f32),
 }
 
@@ -1272,9 +1398,215 @@ fn coat_rows(species: Species, coats: Vec<(String, [u8; 4], [u8; 4])>) -> ModelR
 /// adoption cards' names and blurbs; the rest is made afresh by
 /// [`show_pet`]).
 /// Each of [`Scene::OWN`], on or off under 「讓牠們自己開場景」.
-fn show_scenes(ui: &SettingsWindow, s: &Settings) {
-    let on: Vec<bool> = Scene::OWN.into_iter().map(|sc| s.scene_on(sc)).collect();
-    ui.set_scenes_on(ModelRc::new(VecModel::from(on)));
+/// Something with a switch (see [`chonkgene_core::switch`]) as a chip:
+/// its group, as the chips' callbacks name it, and its name on the chip.
+trait Chipped: Switch {
+    const GROUP: &'static str;
+    fn label(self) -> &'static str;
+    /// Its list of what is off, everyone's or `p`'s.
+    fn off(s: &mut Settings) -> &mut Off;
+    fn pet_off(p: &mut PetSave) -> &mut Off;
+}
+
+impl Chipped for Touch {
+    const GROUP: &'static str = "touch";
+    fn label(self) -> &'static str {
+        match self {
+            Touch::Poke => tr("戳戳"),
+            Touch::Stroke => tr("摸摸"),
+            Touch::Squeeze => tr("捏臉"),
+            Touch::Bottom => tr("拍屁股"),
+            Touch::PawHug => tr("握手・抱抱"),
+            Touch::Lift => tr("抓起來"),
+        }
+    }
+    fn off(s: &mut Settings) -> &mut Off {
+        &mut s.touch_off
+    }
+    fn pet_off(p: &mut PetSave) -> &mut Off {
+        &mut p.touch_off
+    }
+}
+
+impl Chipped for Together {
+    const GROUP: &'static str = "together";
+    fn label(self) -> &'static str {
+        match self {
+            Together::Squabble => tr("吵架"),
+            Together::Play => tr("玩打架"),
+            Together::Hug => tr("互相抱抱"),
+            Together::TalkPast => tr("雞同鴨講"),
+        }
+    }
+    fn off(s: &mut Settings) -> &mut Off {
+        &mut s.together_off
+    }
+    fn pet_off(p: &mut PetSave) -> &mut Off {
+        &mut p.together_off
+    }
+}
+
+impl Chipped for Spell {
+    const GROUP: &'static str = "spell";
+    fn label(self) -> &'static str {
+        match self {
+            Spell::Freeze => tr("定身術"),
+            Spell::Bless => tr("祝福術"),
+            Spell::Call => tr("招喚術"),
+            Spell::Zap => tr("天雷"),
+            Spell::Gravity => tr("重力術"),
+        }
+    }
+    fn off(s: &mut Settings) -> &mut Off {
+        &mut s.spells_off
+    }
+    fn pet_off(p: &mut PetSave) -> &mut Off {
+        &mut p.spells_off
+    }
+}
+
+impl Chipped for Scene {
+    const GROUP: &'static str = "scene";
+    fn label(self) -> &'static str {
+        match self {
+            Scene::Pond => tr("玩水池"),
+            Scene::Sunbeam => tr("曬太陽"),
+            Scene::Perch => tr("上樹枝"),
+            Scene::Butterfly => tr("追蝴蝶"),
+            Scene::Seeds => tr("啄種子"),
+            Scene::Bone => tr("啃骨頭"),
+            Scene::Foxfire => tr("狐火"),
+            Scene::Dance => tr("跳舞"),
+        }
+    }
+    fn off(s: &mut Settings) -> &mut Off {
+        &mut s.scenes_off
+    }
+    fn pet_off(p: &mut PetSave) -> &mut Off {
+        &mut p.scenes_off
+    }
+}
+
+/// Chips for `items`: on as `off` says; `locked`, those off for
+/// everyone (on a pet's page: greyed, the pet's own switch kept).
+fn chips<T: Chipped>(items: &[T], off: &Off, everyone: Option<&Off>) -> ModelRc<Chip> {
+    let rows: Vec<Chip> = items
+        .iter()
+        .map(|&t| Chip {
+            id: t.id().into(),
+            label: t.label().into(),
+            on: off.is_on(t),
+            locked: everyone.is_some_and(|e| !e.is_on(t)),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
+/// What a pet of `species` may get up to with another: 雞同鴨講 only the
+/// chick and the duckling.
+fn pet_together(species: Species) -> Vec<Together> {
+    let talks = matches!(species, Species::Chick | Species::Duck);
+    (Together::ALL.iter().copied())
+        .filter(|&t| t != Together::TalkPast || talks)
+        .collect()
+}
+
+/// The spells a pet of `species` casts by herself: the fox's.
+fn pet_spells(species: Species) -> &'static [Spell] {
+    if species == Species::Fox {
+        Spell::ALL
+    } else {
+        &[]
+    }
+}
+
+/// Everyone's switches (互動與聲音), and the pet's page's if one is
+/// open.
+fn show_switches(ui: &SettingsWindow, st: &State) {
+    let s = &st.settings;
+    ui.set_touch_chips(chips(Touch::ALL, &s.touch_off, None));
+    ui.set_together_chips(chips(Together::ALL, &s.together_off, None));
+    ui.set_spell_chips(chips(Spell::ALL, &s.spells_off, None));
+    ui.set_scene_chips(chips(Scene::ALL, &s.scenes_off, None));
+    if let Some(p) = st.pet() {
+        show_pet_switches(ui, s, p);
+    }
+}
+
+/// Pet `p`'s own switches, on its page: those off for everyone greyed.
+fn show_pet_switches(ui: &SettingsWindow, s: &Settings, p: &PetSave) {
+    let Some(species) = p.species() else {
+        return;
+    };
+    // All of a group locked with its master switch off: the scenes with
+    // 「讓牠們自己開場景」, what they do together and the spells with
+    // 非理性模式.
+    fn all_off<T: Switch>() -> Off {
+        Off(T::ALL.iter().map(|t| t.id().to_string()).collect())
+    }
+    let (scenes, together, spells) = (
+        if s.own_scenes {
+            s.scenes_off.clone()
+        } else {
+            all_off::<Scene>()
+        },
+        if s.irrational {
+            s.together_off.clone()
+        } else {
+            all_off::<Together>()
+        },
+        if s.irrational {
+            s.spells_off.clone()
+        } else {
+            all_off::<Spell>()
+        },
+    );
+    ui.set_pet_touch_chips(chips(Touch::ALL, &p.touch_off, Some(&s.touch_off)));
+    ui.set_pet_scene_chips(chips(species.scenes(), &p.scenes_off, Some(&scenes)));
+    let mine = pet_together(species);
+    ui.set_pet_together_chips(chips(&mine, &p.together_off, Some(&together)));
+    ui.set_pet_spell_chips(chips(pet_spells(species), &p.spells_off, Some(&spells)));
+}
+
+/// Turns over switch `id` (one of `T`'s) in `off`: true if there is one.
+fn flip<T: Chipped>(off: &mut Off, id: &str) -> bool {
+    let Some(t) = T::from_id(id) else {
+        return false;
+    };
+    let on = off.is_on(t);
+    off.set(t, !on);
+    true
+}
+
+/// Turns over everyone's switch `id` of `group` (a chip's): true if
+/// there is one.
+fn flip_everyone(s: &mut Settings, group: &str, id: &str) -> bool {
+    if group == Touch::GROUP {
+        flip::<Touch>(Touch::off(s), id)
+    } else if group == Together::GROUP {
+        flip::<Together>(Together::off(s), id)
+    } else if group == Spell::GROUP {
+        flip::<Spell>(Spell::off(s), id)
+    } else if group == Scene::GROUP {
+        flip::<Scene>(Scene::off(s), id)
+    } else {
+        false
+    }
+}
+
+/// Turns over pet `p`'s own switch `id` of `group`: true if there is one.
+fn flip_pet(p: &mut PetSave, group: &str, id: &str) -> bool {
+    if group == Touch::GROUP {
+        flip::<Touch>(Touch::pet_off(p), id)
+    } else if group == Together::GROUP {
+        flip::<Together>(Together::pet_off(p), id)
+    } else if group == Spell::GROUP {
+        flip::<Spell>(Spell::pet_off(p), id)
+    } else if group == Scene::GROUP {
+        flip::<Scene>(Scene::pet_off(p), id)
+    } else {
+        false
+    }
 }
 
 fn use_language(ui: &SettingsWindow, st: &mut State) {
@@ -1296,6 +1628,7 @@ fn use_language(ui: &SettingsWindow, st: &mut State) {
             rows.set_row_data(i, row);
         }
     }
+    show_switches(ui, st);
 }
 
 fn show_pet(ui: &SettingsWindow, st: &mut State) {
@@ -1316,6 +1649,7 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     ui.set_coat(p.coat.clone().into());
     show_gazes(ui, st, &p);
     show_forms(ui, st, &p);
+    show_pet_switches(ui, &st.settings, &p);
     ui.set_sounds(sound_rows(species));
     let human = has_human(species);
     ui.set_has_human(human);
@@ -1371,19 +1705,15 @@ fn make_preview(st: &mut State, p: &PetSave) {
     let Some(species) = p.species() else {
         return;
     };
-    let kind = st.kinds.get(species, p.form());
-    let model = colors::painted(p, &kind.model);
-    let mesh = pet_mesh(st, p).map(|(m, _)| m);
-    let coat = mesh.as_deref().unwrap_or(&model).coat(&p.coat).unwrap_or(0);
-    if let Some(mut renderer) = Renderer::new(model, mesh, 1.0, p.chonk, coat) {
-        renderer.set_gaze(p.gaze());
+    // The same pet made again (another 「造型」): as zoomed in as it was.
+    let (view, scale) = st
+        .preview
+        .as_ref()
+        .filter(|pv| pv.pet == p.id)
+        .map_or((View::FIT, 1.0), |pv| (pv.view, pv.scale));
+    if let Some(renderer) = preview_renderer(st, p, scale) {
         // Pops hide cuts between sprites; GPU frames blend instead.
         let pops = !renderer.is_gpu();
-        // The only pet in this window: each frame shows in the tick that
-        // asks for it.
-        renderer.set_eager(true);
-        // Shown whole: turned round, nothing cut off along the bottom.
-        renderer.set_framed(true);
         // 「固定視角」 holds for every pet, at the angle it was turned to.
         let mut turn = st
             .preview
@@ -1404,9 +1734,46 @@ fn make_preview(st: &mut State, p: &PetSave) {
                 .with_habits(species.habits())
                 .with_slow_blinks(species.slow_blinks())
                 .with_pops(pops),
+            view,
+            scale,
+            rescale_at: None,
+            next: None,
         });
     }
 }
+
+/// A renderer for `p`'s preview drawing at `scale` (1.0 = 100%): as it is
+/// now (the fox in her human form, in her hairdo and hair colour, if she
+/// is in it), shown whole.
+fn preview_renderer(st: &State, p: &PetSave, scale: f32) -> Option<Renderer> {
+    let species = p.species()?;
+    let kind = st.kinds.get(species, p.form());
+    let model = colors::painted(p, &kind.model);
+    let mesh = pet_mesh(st, p).map(|(m, _)| m);
+    let coat = mesh.as_deref().unwrap_or(&model).coat(&p.coat).unwrap_or(0);
+    let mut renderer = Renderer::new(model, mesh, scale, p.chonk, coat)?;
+    renderer.set_gaze(p.gaze());
+    // The only pet in this window: each frame shows in the tick that asks
+    // for it.
+    renderer.set_eager(true);
+    // Shown whole: turned round, nothing cut off along the bottom.
+    renderer.set_framed(true);
+    Some(renderer)
+}
+
+/// The preview zoomed to `view` (縮放檢視): shown so, and its renderer made
+/// again at the scale that wants a moment later (`window`: the window's
+/// scale factor).
+fn set_view(pv: &mut Preview, view: View, window: f32) {
+    pv.view = view;
+    let want = render_scale(view.zoom, window, pv.renderer.is_gpu());
+    let going = pv.next.as_ref().map_or(pv.scale, |(_, s)| *s);
+    pv.rescale_at = (want != going).then(|| Instant::now() + RESCALE_AFTER);
+}
+
+/// The renderer is made again at the zoom's scale this long after the last
+/// change (a wheel turned on: not one for every notch).
+const RESCALE_AFTER: Duration = Duration::from_millis(250);
 
 /// Logical pixels the mouse may move sideways, pressed on the pet, and still
 /// poke it; further, it turns it round instead.
@@ -1430,7 +1797,7 @@ fn picture_point(pic: (u32, u32), at: (f32, f32), size: (f32, f32)) -> Option<(f
 /// whichever way, it squishes in under the finger as on the desktop, to be
 /// poked there when let go; beside it, the turn takes hold.
 fn preview_down(pv: &mut Preview, at: (f32, f32), size: (f32, f32)) {
-    let spot = picture_point(pv.renderer.size(), at, size);
+    let spot = picture_point(pv.renderer.size(), pv.view.unzoom(at), size);
     let zone = spot.and_then(|(x, y)| Zone::from_name(pv.renderer.hit(x, y)?));
     match (zone, spot) {
         (Some(zone), Some(spot)) => pv.anim.press(zone, spot),
@@ -1438,42 +1805,76 @@ fn preview_down(pv: &mut Preview, at: (f32, f32), size: (f32, f32)) {
     }
     pv.grab = Some(Grab {
         poke: zone,
+        pan: false,
         from: at,
         last_x: at.0,
+        last_y: at.1,
+        size,
+    });
+}
+
+/// The right button down on the preview at `at`: the zoomed picture moved
+/// about as it drags (縮放檢視).
+fn preview_pan_down(pv: &mut Preview, at: (f32, f32), size: (f32, f32)) {
+    pv.grab = Some(Grab {
+        poke: None,
+        pan: true,
+        from: at,
+        last_x: at.0,
+        last_y: at.1,
         size,
     });
 }
 
 /// The mouse moved to `at`, down on the preview: kneading the pet under it,
 /// or, dragged sideways (past [`POKE_SLOP`] from where it came down on the
-/// pet), turning it round.
+/// pet), turning it round; zoomed in, dragged up or down, moving the
+/// picture up or down too (the right button: any way, never turning).
 fn preview_moved(pv: &mut Preview, at: (f32, f32)) {
     let Some(grab) = &mut pv.grab else {
         return;
     };
+    let zoomed = pv.view.zoom > 1.0;
+    let d = (at.0 - grab.last_x, at.1 - grab.last_y);
+    let (from, size) = (grab.from, grab.size);
     match grab.poke {
-        Some(_) if (at.0 - grab.from.0).abs() > POKE_SLOP => {
+        _ if grab.pan => pv.view = pv.view.panned(d, size),
+        Some(_)
+            if (at.0 - from.0).abs() > POKE_SLOP
+                || (zoomed && (at.1 - from.1).abs() > POKE_SLOP) =>
+        {
             pv.anim.let_go();
             pv.turn.hold(true);
-            pv.turn.drag(at.0 - grab.from.0);
+            pv.turn.drag(at.0 - from.0);
+            if zoomed {
+                pv.view = pv.view.panned((0.0, at.1 - from.1), size);
+            }
             grab.poke = None;
         }
         Some(_) => {
-            if let Some(spot) = picture_point(pv.renderer.size(), at, grab.size) {
+            let unzoomed = pv.view.unzoom(at);
+            if let Some(spot) = picture_point(pv.renderer.size(), unzoomed, size) {
                 pv.anim.knead(spot);
             }
         }
-        None => pv.turn.drag(at.0 - grab.last_x),
+        None => {
+            pv.turn.drag(d.0);
+            if zoomed {
+                pv.view = pv.view.panned((0.0, d.1), size);
+            }
+        }
     }
     grab.last_x = at.0;
+    grab.last_y = at.1;
 }
 
 /// The mouse let go of the preview: the pet poked where it was pressed, or
 /// the turn let go (easing back, or with 「固定視角」 staying).
 fn preview_up(pv: &mut Preview) {
-    match pv.grab.take().map(|g| g.poke) {
-        Some(Some(zone)) => pv.anim.poke(zone),
-        Some(None) => pv.turn.hold(false),
+    match pv.grab.take().map(|g| (g.poke, g.pan)) {
+        Some((_, true)) => {}
+        Some((Some(zone), _)) => pv.anim.poke(zone),
+        Some((None, _)) => pv.turn.hold(false),
         None => {}
     }
 }
@@ -1510,9 +1911,27 @@ fn sound_rows(species: Species) -> ModelRc<SoundRow> {
 }
 
 fn tick_preview(ui: &SettingsWindow, st: &mut State) {
+    // Zoomed in or out a moment ago: a renderer at the scale that wants,
+    // drawn till it can be seen.
+    let window = ui.window().scale_factor();
+    if let Some(pv) = &st.preview
+        && pv.rescale_at.is_some_and(|at| Instant::now() >= at)
+    {
+        let id = pv.pet;
+        let want = render_scale(pv.view.zoom, window, pv.renderer.is_gpu());
+        let next = (st.pets.pets.iter().find(|p| p.id == id).cloned())
+            .filter(|_| want != pv.scale)
+            .and_then(|p| preview_renderer(st, &p, want))
+            .map(|r| (r, want));
+        if let Some(pv) = &mut st.preview {
+            pv.rescale_at = None;
+            pv.next = next;
+        }
+    }
     let Some(pv) = &mut st.preview else {
         return;
     };
+    show_view(ui, pv.view);
     // Turning, as smooth as it goes.
     let fps = if pv.turn.moving() {
         60
@@ -1535,8 +1954,30 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
     let mut params = pv.anim.params();
     params.turn = pv.turn.step(dt);
     pv.renderer.poll();
+    if let Some((next, scale)) = &mut pv.next {
+        next.poll();
+        next.render(&params, pv.anim.expression);
+        if next.ready() {
+            pv.scale = *scale;
+            if let Some((next, _)) = pv.next.take() {
+                pv.renderer = next;
+            }
+        }
+    }
     let frame = pv.renderer.render(&params, pv.anim.expression);
     ui.set_preview(image(frame));
+}
+
+/// The preview's zoom as the window shows it (縮放檢視).
+fn show_view(ui: &SettingsWindow, view: View) {
+    if ui.get_preview_zoom() != view.zoom {
+        ui.set_preview_zoom(view.zoom);
+    }
+    let (x, y) = (ui.get_preview_x(), ui.get_preview_y());
+    if (x, y) != view.at {
+        ui.set_preview_x(view.at.0);
+        ui.set_preview_y(view.at.1);
+    }
 }
 
 /// The size every pet has, percent, for 大家的大小; 0 when they differ.
@@ -1735,7 +2176,6 @@ fn setup(
         use_language(ui, &mut st);
         ui.set_hide_fullscreen(s.hide_in_fullscreen);
         ui.set_own_scenes(s.own_scenes);
-        show_scenes(ui, &s);
         ui.set_react_input(s.react_to_input);
         ui.set_start_login(s.start_at_login);
         ui.set_desktop_limit(s.on_desktop.min(i32::MAX as u32) as i32);
@@ -1934,9 +2374,61 @@ fn setup(
             preview_down(pv, (x, y), (w, h));
         }
     });
-    on!(on_preview_moved, |_ui, st, x: f32, y: f32| {
+    on!(on_preview_pan_down, |_ui,
+                              st,
+                              x: f32,
+                              y: f32,
+                              w: f32,
+                              h: f32| {
+        if let Some(pv) = &mut st.preview {
+            preview_pan_down(pv, (x, y), (w, h));
+        }
+    });
+    on!(on_preview_moved, |ui, st, x: f32, y: f32| {
         if let Some(pv) = &mut st.preview {
             preview_moved(pv, (x, y));
+            show_view(&ui, pv.view);
+        }
+    });
+    // 縮放檢視 (Roger's forty-first pass): the wheel zooms about the
+    // mouse, ＋ and － about the middle, the percentage back to fitted.
+    {
+        let weak = ui.as_weak();
+        let st = st.clone();
+        ui.on_preview_wheel(move |x, y, notches, w, h| {
+            let Some(ui) = weak.upgrade() else {
+                return false;
+            };
+            let window = ui.window().scale_factor();
+            let mut st = st.borrow_mut();
+            let Some(pv) = &mut st.preview else {
+                return false;
+            };
+            let view = pv.view.zoomed(ZOOM_STEP.powf(notches), (x, y), (w, h));
+            // At its closest or fitted already: the page scrolls instead.
+            if view == pv.view {
+                return false;
+            }
+            set_view(pv, view, window);
+            show_view(&ui, pv.view);
+            true
+        });
+    }
+    on!(on_preview_zoom_step, |ui, st, step: i32, w: f32, h: f32| {
+        let window = ui.window().scale_factor();
+        if let Some(pv) = &mut st.preview {
+            // The pet once it can be seen; the middle before.
+            let face = pet_point(pv.renderer.pixmap())
+                .filter(|_| pv.renderer.ready())
+                .map_or((0.5 * w, 0.5 * h), |p| {
+                    box_point(pv.renderer.size(), p, (w, h))
+                });
+            let view = match step {
+                0 => View::FIT,
+                _ => pv.view.centred(ZOOM_STEP.powi(step), face, (w, h)),
+            };
+            set_view(pv, view, window);
+            show_view(&ui, pv.view);
         }
     });
     on!(on_preview_up, |_ui, st| {
@@ -2214,8 +2706,10 @@ fn setup(
         st.settings.volume = (v * 100.0).round().clamp(0.0, 100.0) as u8;
         st.settings_dirty = true;
     });
-    on!(on_irrational_toggled, |_ui, st, v: bool| {
+    on!(on_irrational_toggled, |ui, st, v: bool| {
         st.settings.irrational = v;
+        // The pet's own skit and spell chips lock and unlock with it.
+        show_switches(&ui, st);
         st.send_settings();
     });
     on!(on_squabble_picked, |_ui, st, i: i32| {
@@ -2239,19 +2733,33 @@ fn setup(
         st.settings.hide_in_fullscreen = v;
         st.send_settings();
     });
-    on!(on_own_scenes_toggled, |_ui, st, v: bool| {
+    on!(on_own_scenes_toggled, |ui, st, v: bool| {
         st.settings.own_scenes = v;
+        // The pet's own scene chips lock and unlock with it.
+        show_switches(&ui, st);
         st.send_settings();
     });
-    on!(on_scene_toggled, |ui, st, i: i32| {
-        let Some(&scene) = usize::try_from(i).ok().and_then(|i| Scene::OWN.get(i)) else {
-            return;
-        };
-        let on = !st.settings.scene_on(scene);
-        st.settings.set_own_scene(scene, on);
-        show_scenes(&ui, &st.settings);
-        st.send_settings();
-    });
+    // A switch for everyone (Roger's forty-first pass, item 2), and one
+    // pet's own.
+    on!(
+        on_switch_toggled,
+        |ui, st, group: SharedString, id: SharedString| {
+            if flip_everyone(&mut st.settings, &group, &id) {
+                show_switches(&ui, st);
+                st.send_settings();
+            }
+        }
+    );
+    on!(
+        on_pet_switch_toggled,
+        |ui, st, group: SharedString, id: SharedString| {
+            let mut flipped = false;
+            edit(&ui, st, |p| flipped = flip_pet(p, &group, &id));
+            if flipped {
+                show_switches(&ui, st);
+            }
+        }
+    );
     on!(on_react_input_toggled, |_ui, st, v: bool| {
         st.settings.react_to_input = v;
         st.send_settings();
@@ -2945,6 +3453,68 @@ mod tests {
         assert_eq!(picture_point((0, 0), (120.0, 110.0), (240.0, 220.0)), None);
     }
 
+    /// 縮放檢視 (Roger's forty-first pass): zoomed about a point, that
+    /// point stays put and still lands on the same spot of the picture;
+    /// the box stays covered however it is moved; never past fitted or
+    /// the closest.
+    #[test]
+    fn the_preview_zooms_about_the_mouse_and_stays_covered() {
+        let size = (208.0, 220.0);
+        let pic = (227, 201);
+        let about = (150.0, 60.0);
+        let before = picture_point(pic, View::FIT.unzoom(about), size).unwrap();
+        let v = View::FIT.zoomed(ZOOM_STEP.powi(3), about, size);
+        assert!((v.zoom - ZOOM_STEP.powi(3)).abs() < 1e-4);
+        let after = picture_point(pic, v.unzoom(about), size).unwrap();
+        assert!(
+            (before.0 - after.0).abs() < 1e-3 && (before.1 - after.1).abs() < 1e-3,
+            "{before:?} {after:?}"
+        );
+        // Moved as far as it goes each way: the box still covered.
+        for d in [(-1e4, -1e4), (1e4, 1e4), (-1e4, 1e4)] {
+            let m = v.panned(d, size);
+            assert!(m.at.0 <= 0.0 && m.at.1 <= 0.0, "{m:?}");
+            assert!(m.at.0 + size.0 * m.zoom >= size.0 - 1e-3, "{m:?}");
+            assert!(m.at.1 + size.1 * m.zoom >= size.1 - 1e-3, "{m:?}");
+        }
+        assert_eq!(View::FIT.zoomed(0.5, about, size), View::FIT);
+        assert_eq!(v.zoomed(1e6, about, size).zoom, ZOOM_MAX);
+        // Back out to fitted, wherever it was zoomed: fitted.
+        assert_eq!(v.zoomed(1e-6, (10.0, 200.0), size), View::FIT);
+        // ＋ brings the pet's upper middle to the middle, as far as the
+        // box allows.
+        let mut pm = tiny_skia::Pixmap::new(pic.0, pic.1).unwrap();
+        assert_eq!(pet_point(&pm), None);
+        let paint = tiny_skia::Paint::default();
+        let rect = tiny_skia::Rect::from_xywh(60.0, 50.0, 100.0, 120.0).unwrap();
+        pm.fill_rect(rect, &paint, tiny_skia::Transform::identity(), None);
+        let p = pet_point(&pm).unwrap();
+        assert!(
+            (p.0 - 109.5).abs() < 1.0 && (p.1 - 85.7).abs() < 1.0,
+            "{p:?}"
+        );
+        let face = box_point(pic, p, size);
+        let c = View::FIT.centred(2.0, face, size);
+        let shown = (c.at.0 + face.0 * c.zoom, c.at.1 + face.1 * c.zoom);
+        assert!(
+            (shown.0 - 104.0).abs() < 1e-3 && (shown.1 - 110.0).abs() < 1e-3,
+            "{shown:?}"
+        );
+        let edge = View::FIT.centred(2.0, (0.0, 0.0), size);
+        assert_eq!(edge.at, (0.0, 0.0));
+    }
+
+    /// Zoomed in on a GPU, the preview draws bigger (in halves, at most
+    /// 3); fitted, or with sprites, as before.
+    #[test]
+    fn the_preview_draws_sharper_zoomed_in() {
+        assert_eq!(render_scale(1.0, 1.5, true), 1.0);
+        assert_eq!(render_scale(2.0, 1.0, false), 1.0);
+        assert_eq!(render_scale(1.25, 1.0, true), 1.5);
+        assert_eq!(render_scale(2.0, 1.25, true), 2.5);
+        assert_eq!(render_scale(4.0, 2.0, true), 3.0);
+    }
+
     /// A pet's page has its four sounds to hear (a cat's content one its
     /// purr); one picked plays (the player opened then) and the preview
     /// acts it out for a moment.
@@ -3540,6 +4110,12 @@ mod tests {
             ("pets-fox-open", 0, false),
             // 互動與聲音 down to 「場景」, 玩水池 and 狐火 turned off.
             ("play-scenes", 1, false),
+            // Roger's forty-first pass: 互動與聲音 with some switches off
+            // for everyone (抓起來, 吵架, 天雷), and the fox's page down
+            // to her own (戳戳 off for her; those off for everyone
+            // outlined), her preview zoomed in on.
+            ("play-switches", 1, false),
+            ("pets-switches", 0, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -3553,6 +4129,10 @@ mod tests {
                 (w, 1320)
             } else if name == "pets-fox-open" {
                 (w, 1700)
+            } else if name == "play-switches" {
+                (w, 1500)
+            } else if name == "pets-switches" {
+                (w, 2700)
             } else if tall {
                 (w, 1180)
             } else if name.ends_with("-narrow") {
@@ -3566,7 +4146,7 @@ mod tests {
                 "pets-gaze" => "3",
                 "pets-form" => "9",
                 "pets-hood" => "10",
-                "pets-fox-open" => "7",
+                "pets-fox-open" | "pets-switches" => "7",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
@@ -3606,10 +4186,43 @@ mod tests {
             }
             // Two scenes off for 「play-scenes」, on again for the rest.
             for i in [0, 6] {
-                let on = st.borrow().settings.scene_on(Scene::OWN[i]);
+                let scene = Scene::OWN[i];
+                let on = st.borrow().settings.scenes_off.is_on(scene);
                 if on == (name == "play-scenes") {
-                    ui.invoke_scene_toggled(i as i32);
+                    ui.invoke_switch_toggled("scene".into(), scene.id().into());
                 }
+            }
+            // Some switches off for the two switch pictures, on again for
+            // the rest; the fox's own 戳戳 the same, and her preview zoomed.
+            let switches = name.ends_with("-switches");
+            for (group, id) in [
+                ("touch", "lift"),
+                ("together", "squabble"),
+                ("spell", "zap"),
+            ] {
+                let off = {
+                    let st = st.borrow();
+                    let s = &st.settings;
+                    let list = match group {
+                        "touch" => &s.touch_off,
+                        "together" => &s.together_off,
+                        _ => &s.spells_off,
+                    };
+                    list.0.iter().any(|x| x == id)
+                };
+                if off != switches {
+                    ui.invoke_switch_toggled(group.into(), id.into());
+                }
+            }
+            if pet == "7" {
+                let off = st
+                    .borrow()
+                    .pet()
+                    .is_some_and(|p| !p.touch_off.is_on(Touch::Poke));
+                if off != switches {
+                    ui.invoke_pet_switch_toggled("touch".into(), "poke".into());
+                }
+                ui.invoke_preview_zoom_step(0, 208.0, 220.0);
             }
             // The preview once it can be seen (its frames are drawn on
             // other threads), and a frame drawn after that: it draws one
@@ -3619,16 +4232,25 @@ mod tests {
             // picked before, or nothing.
             let until = Instant::now() + Duration::from_secs(60);
             let ready = || {
-                st.borrow()
-                    .preview
-                    .as_ref()
-                    .is_none_or(|pv| pv.renderer.ready())
+                st.borrow().preview.as_ref().is_none_or(|pv| {
+                    pv.renderer.ready() && pv.rescale_at.is_none() && pv.next.is_none()
+                })
             };
             // Its timer runs on the test's clock, moved on with the wall's.
-            while !ready() && Instant::now() < until {
-                std::thread::sleep(Duration::from_millis(20));
-                pass(Duration::from_millis(20));
-                slint::platform::update_timers_and_animations();
+            let settle = || {
+                while !ready() && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(20));
+                    pass(Duration::from_millis(20));
+                    slint::platform::update_timers_and_animations();
+                }
+            };
+            settle();
+            // Zoomed in on her face once she can be seen, and drawn again
+            // at the zoom's scale.
+            if switches {
+                ui.invoke_preview_zoom_step(3, 208.0, 220.0);
+                std::thread::sleep(RESCALE_AFTER);
+                settle();
             }
             std::thread::sleep(Duration::from_millis(50));
             pass(Duration::from_millis(50));
