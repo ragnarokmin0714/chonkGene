@@ -3169,6 +3169,34 @@ const ZAP_SWAY_HZ: f32 = 1.4;
 /// Pressed flat, it stays put this long after it is let go, springing
 /// back.
 const PRESS_SPRING: f64 = 0.9;
+
+/// Zapped by 天雷 `age` seconds ago: how dazed it looks (its eyes spin
+/// while it sways, `ZAP_DAZED`) and how far its fur stands on end: up at
+/// once, held while dazed, settling as it shakes itself out, a ripple
+/// running through it with each shake.
+fn zap_looks(age: f32) -> (f32, f32) {
+    let dazed_for = chonkgene_core::skit::ZAP_DAZED;
+    let shake_for = (ZAP_HOLD as f32 - dazed_for).max(0.1);
+    if age < 0.0 {
+        (0.0, 0.0)
+    } else if age < dazed_for {
+        (1.0, (age / 0.08).min(1.0))
+    } else {
+        let left = (1.0 - (age - dazed_for) / shake_for).clamp(0.0, 1.0);
+        let ripple = 0.85 + 0.15 * (std::f32::consts::TAU * 6.0 * age).cos();
+        (0.0, left * left * ripple)
+    }
+}
+
+/// How far a bird's feathers are puffed up, `age` seconds into puffing
+/// them at you (`Grumpiness::PuffUp`, `ACT_SECS` long): up quickly, held,
+/// smoothed down again at the end.
+fn puff_up(age: f32) -> f32 {
+    const MOST: f32 = 0.8;
+    let rise = (age / 0.15).clamp(0.0, 1.0);
+    let fall = ((ACT_SECS as f32 - age) / 0.8).clamp(0.0, 1.0);
+    MOST * rise.min(fall)
+}
 /// Pressed, its own window shakes this long and this far (pixels at
 /// 100%; never the whole screen).
 const PRESS_SHAKE_SECS: f64 = 0.35;
@@ -4808,6 +4836,7 @@ impl Pet {
         params.travelling = self.travelling();
         params.ledge = matches!(self.body.on, Some(Support::Window(_) | Support::Perch(_)));
         params.glow = self.glow_at(t);
+        (params.dazed, params.frazzle) = self.struck_looks(t);
         // Your hands in a hug, or squeezing its cheeks: found on its last
         // picture, pressing in on this one, drawn over it (`compose`).
         let hug = self
@@ -4933,6 +4962,21 @@ impl Pet {
         let fall = ((until - t) / 0.6).clamp(0.0, 1.0);
         let flicker = 0.92 + 0.08 * (std::f64::consts::TAU * 2.3 * t).sin();
         (rise.min(fall) * flicker) as f32
+    }
+
+    /// How dazed it looks and how far its fur stands on end (see
+    /// [`PoseParams::dazed`], [`PoseParams::frazzle`]): zapped by the
+    /// fox's 天雷, or a bird puffing its feathers up, cross.
+    fn struck_looks(&self, t: f64) -> (f32, f32) {
+        let zapped = self
+            .struck
+            .filter(|st| st.spell == Spell::Zap)
+            .map_or((0.0, 0.0), |st| zap_looks((t - st.since) as f32));
+        let puffed = match self.act {
+            Some((Grumpiness::PuffUp, until)) => puff_up((t - (until - ACT_SECS)) as f32),
+            _ => 0.0,
+        };
+        (zapped.0, zapped.1.max(puffed))
     }
 
     /// Its window moves on its own, not walking: flying, falling (a hop, a
@@ -5780,6 +5824,35 @@ impl ApplicationHandler<UserEvent> for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Zapped, its eyes spin while it is dazed and no longer; its fur is on
+    /// end at once, held while dazed, and has settled once it has shaken
+    /// itself out (PLAN §8, the twenty-eighth pass, item 4, step 2).
+    #[test]
+    fn a_zapped_pet_is_dazed_then_shakes_its_fur_back_down() {
+        let dazed = chonkgene_core::skit::ZAP_DAZED;
+        assert_eq!(zap_looks(-0.1), (0.0, 0.0));
+        let (d, f) = zap_looks(0.1);
+        assert_eq!((d, f), (1.0, 1.0));
+        assert_eq!(zap_looks(dazed - 0.01).0, 1.0);
+        assert_eq!(zap_looks(dazed + 0.01).0, 0.0, "the shake: eyes back");
+        // Settling through the shake, ripples and all.
+        let mid = zap_looks(dazed + 0.6).1;
+        assert!(mid > 0.05 && mid < 0.5, "{mid}");
+        assert!(zap_looks(ZAP_HOLD as f32 - 0.01).1 < 0.01);
+        assert_eq!(zap_looks(ZAP_HOLD as f32 + 1.0), (0.0, 0.0));
+    }
+
+    /// A bird puffing its feathers at you puffs them quickly, holds them
+    /// and smooths them down by the end.
+    #[test]
+    fn a_cross_bird_puffs_its_feathers_and_smooths_them() {
+        assert_eq!(puff_up(0.0), 0.0);
+        assert!(puff_up(0.2) > 0.75);
+        assert!(puff_up(1.6) > 0.75);
+        assert!(puff_up(ACT_SECS as f32 - 0.4) < puff_up(1.6));
+        assert_eq!(puff_up(ACT_SECS as f32), 0.0);
+    }
 
     /// Every cat purrs when patted, its chin scratched or hugged (the sand
     /// cat was left out until 2026-12-04); no one else does.

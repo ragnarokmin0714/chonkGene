@@ -46,6 +46,9 @@ const UNITS: (f32, f32) = (4.5, 3.3);
 /// The longest step the walk takes at once, seconds: its springs stay
 /// steady however slowly frames come.
 const MAX_STEP: f32 = 1.0 / 60.0;
+/// How spiky a bird's feathers stand on end against fur's: puffed round
+/// rather than in tufts (mesh.wgsl `tuft_at`).
+const BIRD_SPIKY: f32 = 0.3;
 /// The sea otter's stone shows in its paws once it has lain this far back
 /// in the water (see [`MeshRenderer::front_paws`]).
 const STONE_AFLOAT: f32 = 0.85;
@@ -142,6 +145,9 @@ const HUG_HOLD: f32 = 1.0;
 /// In a hug and just after, the lowest of the pet on its picture stays this
 /// far over the picture's bottom edge (pixels at 100%).
 const HUG_EDGE: f32 = 1.5;
+/// Pressed flat by 重力, a pet widens no further than leaves this much of
+/// its picture clear at either side (pixels at 100%).
+const FLAT_EDGE: f32 = 4.0;
 const HUG_LAND: f32 = 0.15;
 /// Shown whole, its picture lifted to keep it clear of the bottom edge
 /// (see [`MeshRenderer::keep_framed`]) comes back down no faster than an
@@ -288,6 +294,10 @@ pub struct MeshRenderer {
     joy_blush: f32,
     /// The animator's clock, seconds (the flame tails flicker by it).
     flame_clock: f32,
+    /// How far a dizzy face's spirals have turned (see [`crate::spin`]).
+    spin: f32,
+    /// Its fur on end ([`PoseParams::frazzle`]).
+    frazzle: f32,
     /// Degrees the whole pet is turned round on top of how it holds
     /// itself, about the floor under it ([`PoseParams::turn`]).
     turn: f32,
@@ -376,6 +386,8 @@ impl MeshRenderer {
             rosy: 0.0,
             joy_blush: 0.0,
             flame_clock: 0.0,
+            spin: 0.0,
+            frazzle: 0.0,
             turn: 0.0,
             hug_floor: None,
         })
@@ -610,6 +622,14 @@ impl MeshRenderer {
         self.walk.set_fidgets(&self.model.species, energy, seed);
     }
 
+    /// One of the birds (feathers, not fur).
+    fn bird(&self) -> bool {
+        matches!(
+            self.model.species.as_str(),
+            "owl" | "chick" | "duck" | "penguin" | "longtail"
+        )
+    }
+
     pub fn render(&mut self, params: &PoseParams, expression: Expression) -> &Pixmap {
         let mut look = key_for(expression, params).look;
         let dog = matches!(self.model.species.as_str(), "shiba" | "fox");
@@ -641,6 +661,10 @@ impl MeshRenderer {
         // Catnip: rolled over, eyes glazed.
         if params.act == Act::Bliss {
             look = Look::Half;
+        }
+        // Struck by a spell, that face before any other.
+        if let Some(struck) = crate::struck_look(params, expression) {
+            look = struck;
         }
         let eating = (params.act == Act::Eat)
             .then_some(self.gesture)
@@ -817,11 +841,7 @@ impl MeshRenderer {
         self.walk.set_hug(params.hug);
         self.walk.breathe(params.breath);
         // A bird held on a spot it loves fluffs up, pleased.
-        let bird = matches!(
-            self.model.species.as_str(),
-            "owl" | "chick" | "duck" | "penguin" | "longtail"
-        );
-        let fluffed = bird
+        let fluffed = self.bird()
             && params.touch.fond == Some(Fondness::Loves)
             && params.touch.held.is_some_and(|(.., secs)| secs > 0.5);
         self.walk.set_mood(params.lively, params.puffed || fluffed);
@@ -839,6 +859,8 @@ impl MeshRenderer {
         self.glow = params.glow;
         self.walk.set_glow(params.glow);
         self.flame_clock = params.clock;
+        self.spin = crate::spin(params);
+        self.frazzle = params.frazzle.clamp(0.0, 1.0);
         // A poke jiggles the animator's belly: jolt the mesh's.
         if params.belly > 0.15 && self.belly <= 0.15 {
             self.walk.poke(2.0);
@@ -966,6 +988,7 @@ impl MeshRenderer {
         let fwd = self.canvas_forward();
         let magic = self.magic();
         let aura = self.aura();
+        let spiky = if self.bird() { BIRD_SPIKY } else { 1.0 };
         let Some(live) = self.live.as_mut() else {
             return;
         };
@@ -998,6 +1021,9 @@ impl MeshRenderer {
         live.canvas.glow = self.glow;
         live.canvas.rosy = self.rosy;
         live.canvas.clock = self.flame_clock;
+        live.canvas.spin = self.spin;
+        live.canvas.frazzle = self.frazzle;
+        live.canvas.spiky = spiky;
         live.canvas.magic = magic;
         live.canvas.aura = aura;
         let sent = live
@@ -1368,6 +1394,39 @@ impl MeshRenderer {
         self.walk.sleep_pose(pose);
     }
 
+    /// How much wider the squash makes it, `wide` at most: pressed flat
+    /// by 重力 a pet grows wider than it ever is otherwise, and no wider
+    /// than its picture has room for about `feet` (a chubby owl or
+    /// penguin, facing you, went off both sides).
+    fn flat_wide(&self, params: &PoseParams, wide: f32, feet: V3) -> f32 {
+        let Some(live) = self
+            .live
+            .as_ref()
+            .filter(|_| params.flat > 0.0 && wide > 1.0)
+        else {
+            return wide;
+        };
+        let w = live.canvas.size().0 as f32;
+        let edge = FLAT_EDGE * self.scale;
+        let mid = live.canvas.project(feet).0;
+        let mut most = wide;
+        for v in live.mesh.vertices.iter().step_by(self.skin_step) {
+            let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
+            let mut p = V3::ZERO;
+            for (b, w) in v.bones.iter().zip(v.weights) {
+                if w > 0.0 {
+                    p = p + self.bones[*b as usize].apply(rest) * w;
+                }
+            }
+            let x = live.canvas.project(p).0 - mid;
+            let room = if x < 0.0 { mid - edge } else { w - edge - mid };
+            if x.abs() > 1.0 {
+                most = most.min(room / x.abs());
+            }
+        }
+        wide.min(most.max(1.0))
+    }
+
     /// The whole body's squash (a finger pressing, a landing, a giggle,
     /// melting) and breathing, its lean (held swinging, dizzy), and, rolled
     /// over or melted, settling it onto the floor: one move after the
@@ -1385,8 +1444,8 @@ impl MeshRenderer {
             + crate::FLAT_SQUASH * params.flat)
             .clamp(-0.4, 0.5);
         let breath = 0.03 * params.breath;
-        let wide = 1.0 + 0.5 * sq;
         let feet = v3(0.0, FLOOR, crate::skin::ROOT_PIVOT.z);
+        let wide = self.flat_wide(params, 1.0 + 0.5 * sq, feet);
         let squash = Affine::about(M3::diag(v3(wide, (1.0 - sq) * (1.0 + breath), wide)), feet);
         let lean = Affine::about(M3::rot_z(params.sway.to_radians()), feet);
         let mut world = lean.then(&squash);

@@ -100,6 +100,13 @@ pub enum Look {
     Blep,
     /// ^ ^ with the mouth open and the tongue out, panting.
     Pant,
+    /// Dazed by the fox's 天雷: spirals for eyes (@ @), turning, and a
+    /// wobbly mouth.
+    Dizzy,
+    /// Pressed flat by her 重力: the eyes squeezed into slits, wrinkles of
+    /// strain beside them, the mouth open in a wide grimace, the cheeks
+    /// sagging.
+    Squashed,
 }
 
 /// The pet's 眼神: the look its eyes keep when nothing else is going on

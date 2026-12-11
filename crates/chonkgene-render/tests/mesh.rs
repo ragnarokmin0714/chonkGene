@@ -1630,6 +1630,136 @@ fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
     }
 }
 
+/// Zapped by the fox's 天雷 (PLAN §8, Roger's twenty-eighth pass, item 4,
+/// step 2), a mesh pet's fur stands on end (its outline grows, in spikes)
+/// and its dazed eyes spin (two moments of a still pet differ only while
+/// it is dazed).
+#[test]
+fn a_zapped_pet_stands_its_fur_on_end_and_its_eyes_spin() {
+    use chonkgene_core::anim::{Expression, PoseParams};
+    for id in ["shiba", "capybara", "chick"] {
+        let draw = |p: PoseParams| {
+            let mut r = app_renderer(id)?;
+            for _ in 0..2 {
+                r.render(&p, Expression::Neutral);
+                r.finish();
+            }
+            Some(r.pixmap().clone())
+        };
+        let Some(calm) = draw(PoseParams::default()) else {
+            eprintln!("skipped: no GPU");
+            return;
+        };
+        let covered = |pm: &Pixmap| {
+            pm.data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| p[3] > 120)
+                .count()
+        };
+        let on_end = draw(PoseParams {
+            frazzle: 1.0,
+            ..PoseParams::default()
+        })
+        .unwrap();
+        let (before, after) = (covered(&calm), covered(&on_end));
+        assert!(
+            after as f32 > 1.04 * before as f32,
+            "{id}: {before} px covered calm, {after} with its fur on end"
+        );
+        let differ = |a: &Pixmap, b: &Pixmap| {
+            a.data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(b.data().as_chunks::<4>().0)
+                .filter(|(p, q)| (0..3).any(|k| p[k].abs_diff(q[k]) > 24))
+                .count()
+        };
+        let at = |clock: f32, dazed: f32| PoseParams {
+            clock,
+            dazed,
+            ..PoseParams::default()
+        };
+        let still = differ(&draw(at(0.0, 0.0)).unwrap(), &draw(at(0.25, 0.0)).unwrap());
+        let spun = differ(&draw(at(0.0, 1.0)).unwrap(), &draw(at(0.25, 1.0)).unwrap());
+        assert!(
+            spun > still + 30,
+            "{id}: {spun} px moved dazed, {still} not"
+        );
+    }
+}
+
+/// The fox's spells (PLAN §8, Roger's twenty-eighth pass, item 4, step
+/// 2): pressed flat by 重力 a pet grows wider than it ever is otherwise,
+/// and zapped by 天雷 its fur stands on end; neither, slim or chubby,
+/// facing either way, reaches the left, top or right edge of its picture.
+#[test]
+fn a_pet_pressed_flat_or_with_its_fur_on_end_is_never_cut_off() {
+    use chonkgene_core::anim::{Animator, Expression, PoseParams};
+    let mut short = Vec::new();
+    for id in quads().iter().chain(&BIPED_SPECIES) {
+        for (chonk, facing) in [(0.33, 1.0), (1.0, 1.0), (1.0, -1.0)] {
+            let Some(mut r) = chubby_renderer(id, chonk) else {
+                eprintln!("skipped: no GPU");
+                return;
+            };
+            let mut a = Animator::new(1, chonk, 0.0).with_pops(false);
+            a.facing = facing;
+            let mut worst = [u32::MAX; 3];
+            let mut what = [""; 3];
+            let mut frame = |a: &mut Animator, dazed: f32, frazzle: f32, doing: &'static str| {
+                a.step(0.1);
+                let params = PoseParams {
+                    dazed,
+                    frazzle,
+                    ..a.params()
+                };
+                let e = if a.flattened() {
+                    Expression::FedUp
+                } else {
+                    Expression::Neutral
+                };
+                r.render(&params, e);
+                r.finish();
+                let m = margins(r.pixmap());
+                for i in 0..3 {
+                    if m[i] < worst[i] {
+                        (worst[i], what[i]) = (m[i], doing);
+                    }
+                }
+            };
+            for _ in 0..10 {
+                frame(&mut a, 0.0, 0.0, "standing");
+            }
+            // 天雷: dazed and swaying, fur on end; shaking it back down.
+            for k in 0..16 {
+                a.sway = 7.0 * (std::f32::consts::TAU * 1.4 * k as f32 * 0.1).sin();
+                frame(&mut a, 1.0, 1.0, "dazed, fur on end");
+            }
+            a.sway = 0.0;
+            for k in 0..12 {
+                frame(&mut a, 0.0, 1.0 - k as f32 / 12.0, "shaking its fur down");
+            }
+            // 重力: slammed flat, held, let go springing up.
+            a.flatten(1.6);
+            for _ in 0..26 {
+                frame(&mut a, 0.0, 0.0, "pressed flat");
+            }
+            for (i, side) in ["left", "top", "right"].iter().enumerate() {
+                if worst[i] < 3 {
+                    short.push(format!(
+                        "{id} {chonk} facing {facing}: {} px from the {side} edge, {}",
+                        worst[i], what[i]
+                    ));
+                }
+            }
+        }
+    }
+    assert!(short.is_empty(), "{}", short.join("\n"));
+}
+
 /// Roger saw pets stop dead mid-walk. The window now slows to a stop
 /// (chonkgene-core `Body`) as the legs do: walking on and coming to a stop,
 /// a paw on the floor stays put.

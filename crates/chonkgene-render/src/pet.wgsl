@@ -50,11 +50,12 @@ struct Uniforms {
     // Brow slot (−1 for none), blush slot, eyeliner slot (−1 for none).
     spots: vec4<f32>,
     blush: vec4<f32>,
-    // Squash (> 0 flattens), breath (−1…1), lean (radians), lift (world units).
+    // How much wider and taller (the squash and breath, gpu.rs
+    // `Frame::scales`), lean (radians), lift (world units).
     frame: vec4<f32>,
-    // x: big chibi eyes (1.0); y: the marks at rest are the seal (1.0);
-    // z: cheeks rosy (mesh.wgsl); w: the magic colour, packed (paint.wgsl
-    // `magic`; mesh.wgsl only).
+    // x: big chibi eyes (1.0); y: how far a dizzy face's spirals have
+    // turned, radians (paint.wgsl `dizzy_eye`); z: cheeks rosy (mesh.wgsl);
+    // w: the magic colour, packed (paint.wgsl `magic`; mesh.wgsl only).
     style: vec4<f32>,
     // x: the 眼神 (paint.wgsl `INNOCENT` …).
     gaze: vec4<f32>,
@@ -170,8 +171,6 @@ fn local(i: u32, p: vec3<f32>) -> vec3<f32> {
 
 // World → posed-pet space, and how much it stretches distances.
 fn to_pet(p: vec3<f32>) -> vec3<f32> {
-    let squash = u.frame.x;
-    let breath = u.frame.y;
     let lean = u.frame.z;
     // Undo the lift, then the lean about the camera's line of sight through
     // the floor point, then the squash about the floor point.
@@ -180,15 +179,14 @@ fn to_pet(p: vec3<f32>) -> vec3<f32> {
     let c = cos(-lean);
     let s = sin(-lean);
     q = q * c + cross(axis, q) * s + axis * dot(axis, q) * (1.0 - c);
-    let sx = 1.0 + squash;
-    let sy = (1.0 - squash) * (1.0 + 0.015 * breath);
+    let sx = u.frame.x;
+    let sy = u.frame.y;
     q = vec3<f32>(q.x / sx, q.y / sy, q.z / sx);
     return q + u.anchor.xyz;
 }
 
 fn stretch() -> f32 {
-    let squash = u.frame.x;
-    return min(1.0 + squash, (1.0 - squash) * (1.0 + 0.015 * u.frame.y));
+    return min(u.frame.x, u.frame.y);
 }
 
 // ---- the field ----------------------------------------------------------------------

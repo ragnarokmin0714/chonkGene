@@ -43,6 +43,45 @@ pub use crate::sprites::{KEYS, Key, Variant};
 /// and lower.
 pub(crate) const FLAT_SQUASH: f32 = 0.4;
 
+/// Of the squash of a pet pressed flat, how much does not widen it: half
+/// of it, as the meshes widen (`MeshRenderer::settle`), for the pictures
+/// drawn upright (sprites, ray-marched; at the whole of it a chubby owl
+/// went off both sides of its picture).
+pub(crate) fn flat_narrow(params: &PoseParams) -> f32 {
+    0.5 * FLAT_SQUASH * params.flat.max(0.0)
+}
+
+/// Pressed this flat ([`PoseParams::flat`]) or flatter, a pet grimaces.
+const FLAT_GRIMACE: f32 = 0.3;
+/// A dizzy face's spirals turn this many times a second.
+const DIZZY_TURNS_PER_SEC: f32 = 0.9;
+
+/// The face a struck pet makes whatever else it would (PLAN §8, Roger's
+/// twenty-eighth pass, item 4, step 2): pressed flat by the fox's 重力 it
+/// grimaces, dazed by her 天雷 its eyes spin. Asleep, never (a sleeper is
+/// not struck).
+pub(crate) fn struck_look(params: &PoseParams, expression: Expression) -> Option<Look> {
+    if expression == Expression::Asleep {
+        None
+    } else if params.flat >= FLAT_GRIMACE {
+        Some(Look::Squashed)
+    } else if params.dazed > 0.0 {
+        Some(Look::Dizzy)
+    } else {
+        None
+    }
+}
+
+/// How far a dizzy face's spirals have turned, radians: 0 unless it is
+/// dazed, so still frames of any other face stay the same.
+pub(crate) fn spin(params: &PoseParams) -> f32 {
+    if params.dazed > 0.0 {
+        (params.clock * DIZZY_TURNS_PER_SEC).fract() * std::f32::consts::TAU
+    } else {
+        0.0
+    }
+}
+
 /// The shared GPU, if real-time frames are worth it here: a real GPU (an
 /// integrated one counts), not the CPU pretending to be one.
 /// `CHONKGENE_RENDERER=sprites` or `=gpu` overrides the choice (`gpu`
@@ -595,6 +634,14 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
     };
     let cradled = params.act == Act::Hug
         && params.hug == chonkgene_core::anim::Hug::ByYou(props::HugHold::Cradle);
+    // Struck by a spell: sitting where it was hit (the sprites have these
+    // two faces on a sitting pet).
+    if let Some(look) = struck_look(params, expression) {
+        return Key {
+            pose: PoseId::Sit,
+            look,
+        };
+    }
     let (pose, look) = match expression {
         // Rocked on its back in your hands, its eyes closing by degrees;
         // afloat on its back (the sea otter).

@@ -233,6 +233,13 @@ pub struct MeshCanvas {
     pub rosy: f32,
     /// Seconds, for what flickers (mesh.wgsl `flame_tails`).
     pub clock: f32,
+    /// How far a dizzy face's spirals have turned, radians (paint.wgsl
+    /// `dizzy_eye`).
+    pub spin: f32,
+    /// Its fur on end, 0 … 1 (mesh.wgsl `tuft_at`), and how spiky it
+    /// stands (1 fur in tufts, less a bird's feathers puffed round).
+    pub frazzle: f32,
+    pub spiky: f32,
     /// The coat's magic colour, 法術 (the fox's burning tails, paint.wgsl
     /// `magic`), RGB.
     pub magic: [u8; 3],
@@ -509,6 +516,9 @@ impl MeshCanvas {
             floor_shadow: true,
             glow: 0.0,
             rosy: 0.0,
+            spin: 0.0,
+            frazzle: 0.0,
+            spiky: 1.0,
             clock: 0.0,
             magic: [0xA8, 0xD4, 0xFF],
             aura: [[0xA8, 0xD4, 0xFF], [0xFF; 3]],
@@ -605,6 +615,7 @@ impl MeshCanvas {
         }
         let mut u = uniforms(scene, &self.cam, &Frame::default(), true, 0);
         u[3][3] = self.glow;
+        u[13][1] = self.spin;
         u[13][2] = self.rosy;
         u[13][3] = pack_rgb(self.magic);
         u.push(v4(self.eye_r, yaw.to_radians()));
@@ -620,7 +631,12 @@ impl MeshCanvas {
             u.push(v4(p.at, p.depth));
             u.push(v4(p.dir, p.radius));
         }
-        u.push([pack_rgb(self.aura[0]), pack_rgb(self.aura[1]), 0.0, 0.0]);
+        u.push([
+            pack_rgb(self.aura[0]),
+            pack_rgb(self.aura[1]),
+            self.frazzle,
+            self.spiky,
+        ]);
         for i in 0..MAX_BONES {
             let rows = bones.get(i).unwrap_or(&Affine::IDENTITY).rows();
             u.extend(rows);

@@ -29,7 +29,7 @@ const fn key(pose: PoseId, look: Look) -> Key {
 
 /// Every sprite a pet needs, most urgent first: it appears once the first
 /// one lands.
-pub const KEYS: [Key; 18] = [
+pub const KEYS: [Key; 20] = [
     key(PoseId::Sit, Look::Open),
     key(PoseId::Sit, Look::Shut),
     key(PoseId::WalkA, Look::Open),
@@ -48,6 +48,9 @@ pub const KEYS: [Key; 18] = [
     key(PoseId::Stretch, Look::Happy),
     key(PoseId::Yawn, Look::Yawn),
     key(PoseId::Wave, Look::Happy),
+    // Struck by the fox's spells (天雷 dazed, 重力 pressed flat).
+    key(PoseId::Sit, Look::Dizzy),
+    key(PoseId::Sit, Look::Squashed),
 ];
 
 /// What a background job renders: a pose and face without the tail, or the

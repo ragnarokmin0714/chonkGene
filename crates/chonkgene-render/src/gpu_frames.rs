@@ -378,9 +378,11 @@ impl GpuRenderer {
             .round() as u8;
         let mut frame = Frame {
             squash: 0.35 * params.squash + 0.15 * params.belly + crate::FLAT_SQUASH * params.flat,
+            narrow: crate::flat_narrow(params),
             breath: params.breath,
             lean: params.sway,
             lift: -params.bob,
+            spin: crate::spin(params),
         };
         let mut pose = pose;
         let mut breath = 0.0;
@@ -405,6 +407,7 @@ impl GpuRenderer {
                 breath = f32::from(step) / f32::from(BREATH_STEPS - 1) * 2.0 - 1.0;
                 frame.breath = 0.0;
                 frame.squash = 0.0;
+                frame.narrow = 0.0;
                 frame.lean = 0.0;
                 Some(Repeat::Still(id, mirrored, wag))
             }

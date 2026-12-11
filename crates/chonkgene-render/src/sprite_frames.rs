@@ -461,7 +461,7 @@ pub fn frame_transform(p: &PoseParams, scale: f32, size: (u32, u32)) -> Transfor
     let squash = squash(p);
     let facing = p.facing.clamp(-1.0, 1.0);
     let thin = facing.abs().max(0.25).copysign(facing);
-    let sx = (1.0 + squash) * thin;
+    let sx = (1.0 + squash - crate::flat_narrow(p)) * thin;
     let sy = (1.0 - squash) * (1.0 + 0.015 * p.breath) * (1.0 + 0.15 * (1.0 - facing.abs()));
     Transform::from_translate(cx, fy + p.bob * scale)
         .pre_rotate(p.sway)

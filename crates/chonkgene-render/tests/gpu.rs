@@ -464,3 +464,65 @@ fn walking_legs_move_through_each_step() {
         assert!(moved > 40, "legs moved {moved} px between quarter steps");
     }
 }
+
+/// The fox's 重力 (PLAN §8, Roger's twenty-eighth pass, item 4, step 2):
+/// pressed flat, a pet drawn from sprites or ray-marched (the models drawn
+/// upright; no GPU, or one without the pet's mesh) grows wider than it
+/// ever is otherwise, and the chubbiest, facing either way, still reaches
+/// neither side nor the top of its picture.
+#[test]
+fn a_pet_pressed_flat_is_never_cut_off_in_sprites_or_ray_marched() {
+    use chonkgene_render::Renderer;
+    use std::sync::Arc;
+    let mut short = Vec::new();
+    for id in ["shiba", "munchkin", "fold", "owl", "chick", "duck"] {
+        let model = Arc::new(builtin::load(id).unwrap());
+        let mut renderers = vec![(
+            "sprites",
+            Renderer::sprites(Arc::clone(&model), 1.0, 1.0, 0).unwrap(),
+        )];
+        if let Some(gpu) = shared() {
+            renderers.push((
+                "ray-marched",
+                Renderer::gpu(gpu, Arc::clone(&model), 1.0, 1.0, 0).unwrap(),
+            ));
+        }
+        for (name, mut r) in renderers {
+            r.finish();
+            for facing in [1.0, -1.0] {
+                // Slammed down past flat, then held.
+                for flat in [1.1, 1.0] {
+                    let p = PoseParams {
+                        flat,
+                        facing,
+                        ..at(1.0)
+                    };
+                    let pm = draw(&mut r, &p, Expression::FedUp);
+                    let [left, top, right] = sides(&pm);
+                    if left.min(top).min(right) < 3 {
+                        short.push(format!(
+                            "{id} {name} facing {facing}, flat {flat}: {left} px left, \
+                             {top} top, {right} right"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(short.is_empty(), "{}", short.join("\n"));
+}
+
+/// How far the pet in `pm` keeps from its left, top and right edges,
+/// pixels: its body, not the faint shadow on the floor round it (as wide
+/// as the picture).
+fn sides(pm: &Pixmap) -> [u32; 3] {
+    let (w, h) = (pm.width(), pm.height());
+    let mut m = [w, h, w];
+    for (i, px) in pm.data().as_chunks::<4>().0.iter().enumerate() {
+        if px[3] > 120 {
+            let (x, y) = (i as u32 % w, i as u32 / w);
+            m = [m[0].min(x), m[1].min(y), m[2].min(w - 1 - x)];
+        }
+    }
+    m
+}

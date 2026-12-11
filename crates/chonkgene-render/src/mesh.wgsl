@@ -19,9 +19,9 @@ struct Uniforms {
     spots: vec4<f32>,
     blush: vec4<f32>,
     frame: vec4<f32>,
-    // x: big chibi eyes (1.0); y: the marks at rest are the seal (1.0);
-    // z: cheeks rosy; w: the coat's magic colour, packed (paint.wgsl
-    // `magic`).
+    // x: big chibi eyes (1.0); y: how far a dizzy face's spirals have
+    // turned, radians (paint.wgsl `dizzy_eye`); z: cheeks rosy; w: the
+    // coat's magic colour, packed (paint.wgsl `magic`).
     style: vec4<f32>,
     // x: the 眼神 (paint.wgsl `INNOCENT` …).
     gaze: vec4<f32>,
@@ -38,7 +38,9 @@ struct Uniforms {
     // back out); xyz which way it pushes (unit), w the dent's radius.
     press: array<vec4<f32>, 4>,
     // The fox's light round her while casting, 護體魔力 (packed as
-    // u.style.w): x the light, y its second colour.
+    // u.style.w): x the light, y its second colour. z: its fur on end,
+    // 0 … 1 (`tuft_at`); w: how spiky it stands (1 fur in tufts, less a
+    // bird's feathers, puffed round).
     aura: vec4<f32>,
     // Three rows of [m | t] per bone.
     bones: array<vec4<f32>, 192>,
@@ -98,6 +100,8 @@ struct Out {
     @location(4) mouth: vec4<f32>,
     // x: occlusion, y: gloss.
     @location(5) shade: vec2<f32>,
+    // How far up a tuft of fur on end this is, 0 … 1 (`tuft_at`).
+    @location(6) tuft: f32,
 }
 
 fn bone_point(b: u32, p: vec3<f32>) -> vec3<f32> {
@@ -111,15 +115,76 @@ fn bone_dir(b: u32, d: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(dot(u.bones[b * 3u].xyz, d), dot(u.bones[b * 3u + 1u].xyz, d), dot(u.bones[b * 3u + 2u].xyz, d));
 }
 
+// Fur on end (Roger's twenty-eighth pass, item 4: after 天雷): how far
+// out the coat puffs (world units), a bird's feathers further, and how
+// tall its tufts stand.
+const FUR_PUFF: f32 = 0.04;
+const BIRD_PUFF: f32 = 0.05;
+const TUFT_HEIGHT: f32 = 0.15;
+// Tufts across a world unit, and how wide each is at its foot (of the
+// space between them).
+const TUFTS: f32 = 10.0;
+const TUFT_FOOT: f32 = 0.55;
+
+// A tuft of fur on end at rest point `p`: x how far up it, 0 … 1, a cone
+// round the nearest of points scattered one to a cell, so the coat
+// stands up in pointed spikes; yzw its slope (per world unit).
+fn tuft_at(p: vec3<f32>) -> vec4<f32> {
+    let q = p * TUFTS;
+    let cell = floor(q);
+    var best = 9.0;
+    var away = vec3<f32>(0.0);
+    for (var i = 0; i < 27; i++) {
+        let c = cell + vec3<f32>(f32(i % 3 - 1), f32((i / 3) % 3 - 1), f32(i / 9 - 1));
+        let f = c + vec3<f32>(hash3(c), hash3(c + vec3<f32>(17.1, 3.3, 9.7)), hash3(c + vec3<f32>(41.7, 23.9, 5.1)));
+        let d = length(q - f);
+        if d < best {
+            best = d;
+            away = q - f;
+        }
+    }
+    let h = clamp01(1.0 - best / TUFT_FOOT);
+    if h <= 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let slope = -away / (max(best, 1e-4) * TUFT_FOOT) * TUFTS;
+    return vec4<f32>(h, slope);
+}
+
+// How much of the fur on end shows here: the face itself (its eyes and
+// mouth painted on the front) stays smooth, so it can still be read.
+fn frazzle_shows(eye: vec4<f32>, mouth: vec4<f32>) -> f32 {
+    var k = 1.0;
+    if eye.w > 0.5 {
+        k = min(k, 1.0 - 0.85 * ss(0.1, 0.5, normalize(eye.xyz / u.eye_r.xyz).z));
+    }
+    if mouth.w > 0.5 {
+        k = min(k, 1.0 - 0.9 * ss(0.0, 0.4, normalize(mouth.xyz / u.mouth_r.xyz).z));
+    }
+    return k;
+}
+
 @vertex
 fn vs_pet(v: In) -> Out {
+    // Fur on end: the tufts' slope at rest, to tilt the normal as it is
+    // skinned (so a tuft shades as one); none, no work.
+    let fz = u.aura.z * v.color.w;
+    var h0 = 0.0;
+    var grest = vec3<f32>(0.0);
+    if fz > 0.0 {
+        let t = tuft_at(v.pos.xyz);
+        h0 = t.x;
+        grest = t.yzw;
+    }
     var p = vec3<f32>(0.0);
     var n = vec3<f32>(0.0);
+    var g = vec3<f32>(0.0);
     for (var k = 0; k < 4; k++) {
         let w = v.weights[k];
         if w > 0.0 {
             p += bone_point(v.bones[k], v.pos.xyz) * w;
             n += bone_dir(v.bones[k], v.normal.xyz) * w;
+            g += bone_dir(v.bones[k], grest) * w;
         }
     }
     // The skin under a finger (or a hand) sinks the way it pushes, most in
@@ -142,6 +207,20 @@ fn vs_pet(v: In) -> Out {
             }
         }
     }
+    // Fur on end: puffed out along the normal, standing up in tufts.
+    var tuft = 0.0;
+    if fz > 0.0 {
+        let shows = fz * frazzle_shows(v.eye, v.mouth);
+        let un = normalize(n);
+        let spike = u.aura.w * TUFT_HEIGHT;
+        let puff = FUR_PUFF + (1.0 - u.aura.w) * BIRD_PUFF;
+        p += un * ((puff + spike * h0) * shows);
+        // Its sides tilted a little, so a spike shades as one (more
+        // would read as lumps of clay).
+        let across = g - un * dot(g, un);
+        n = normalize(un - across * (0.35 * spike * shows)) * length(n);
+        tuft = h0 * shows;
+    }
     var o: Out;
     o.clip = project(p);
     o.normal = n;
@@ -150,6 +229,7 @@ fn vs_pet(v: In) -> Out {
     o.eye = v.eye;
     o.mouth = v.mouth;
     o.shade = vec2<f32>(v.pos.w, v.normal.w);
+    o.tuft = tuft;
     return o;
 }
 
@@ -172,12 +252,16 @@ fn fs_pet(i: Out) -> @location(0) vec4<f32> {
     var n = normalize(i.normal);
     // Without the grain, the albedo it averages to.
     var alb = color * (0.97 + 0.03 * fuzz);
+    // Fur on end, the grain rougher.
+    let rough = 0.14 + 0.22 * u.aura.z;
     if FUR_NOISE {
         let f = ppu * 0.3;
         let g = textureSampleLevel(fur_tex, fur_sampler, pp * (f / FUR_TILE), 0.0);
-        n = normalize(n + (g.xyz - vec3<f32>(0.5)) * (0.14 * fuzz));
+        n = normalize(n + (g.xyz - vec3<f32>(0.5)) * (rough * fuzz));
         alb = color * (0.97 + 0.06 * fuzz * g.w);
     }
+    // A tuft's tip catches the light a little.
+    alb *= 1.0 + 0.08 * i.tuft;
     let l = normalize(vec3<f32>(-0.55, 0.85, 0.65));
     let v = -u.fwd.xyz;
     let wrap = clamp01((dot(n, l) + 0.35) / 1.35);

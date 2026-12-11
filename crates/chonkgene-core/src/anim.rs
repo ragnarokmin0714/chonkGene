@@ -663,6 +663,14 @@ pub struct PoseParams {
     /// slammed down); below 0 springing up past its height when let go,
     /// wobbling back (「ㄉㄨㄞ ㄉㄨㄞ」). See [`Animator::flatten`].
     pub flat: f32,
+    /// Dazed by the fox's 天雷, 0 … 1: its eyes spin round in spirals
+    /// (@ @) and its mouth wobbles. Set by the app.
+    pub dazed: f32,
+    /// Its fur on end, 0 … 1: puffed out and standing up in tufts after
+    /// 天雷, settling again as it shakes itself out; a bird's feathers
+    /// puffed up, cross (`Grumpiness::PuffUp`). Drawn by the meshes. Set by
+    /// the app.
+    pub frazzle: f32,
     /// Degrees the whole pet is turned round on top of how it holds
     /// itself (positive: its front swings to the right): the settings
     /// preview's 360°. Never set by the animator.
@@ -697,6 +705,8 @@ impl Default for PoseParams {
             glow: 0.0,
             hug: Hug::default(),
             flat: 0.0,
+            dazed: 0.0,
+            frazzle: 0.0,
             turn: 0.0,
         }
     }
@@ -1636,6 +1646,8 @@ impl Animator {
             glow: 0.0,
             hug: self.hug,
             flat: self.flat.pos,
+            dazed: 0.0,
+            frazzle: 0.0,
             turn: 0.0,
         }
     }

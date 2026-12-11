@@ -31,15 +31,31 @@ const PALETTE: usize = 16;
 pub struct Frame {
     /// > 0 flattens and widens, < 0 stretches.
     pub squash: f32,
+    /// How much of `squash` does not widen it: pressed flat by 重力 a pet
+    /// widens half as much as it flattens, as the meshes do (a chubby owl
+    /// went off both sides of its picture).
+    pub narrow: f32,
     /// −1.0 … 1.0 over a breath.
     pub breath: f32,
     /// Lean about the feet, degrees (positive leans to the viewer's left).
     pub lean: f32,
     /// Height above the floor, pixels at 100% (the shadow stays put).
     pub lift: f32,
+    /// How far a dizzy face's spirals have turned, radians (paint.wgsl
+    /// `dizzy_eye`); 0 for any other face, so still frames stay the same.
+    pub spin: f32,
 }
 
 impl Frame {
+    /// How much wider and how much taller the frame draws the pet (as
+    /// pet.wgsl reads them, `u.frame.xy`).
+    pub(crate) fn scales(self) -> (f32, f32) {
+        (
+            1.0 + self.squash - self.narrow,
+            (1.0 - self.squash) * (1.0 + 0.015 * self.breath),
+        )
+    }
+
     /// World → posed-pet space, as `to_pet` in pet.wgsl: undo the lift,
     /// the lean about the line of sight through `anchor`, then the squash.
     pub(crate) fn pet_space(self, p: V3, anchor: V3, fwd: V3) -> V3 {
@@ -57,8 +73,7 @@ impl Frame {
             z: fwd.x * q.y - fwd.y * q.x,
         };
         q = q * c + cross * s + fwd * (fwd.dot(q) * (1.0 - c));
-        let sx = 1.0 + self.squash;
-        let sy = (1.0 - self.squash) * (1.0 + 0.015 * self.breath);
+        let (sx, sy) = self.scales();
         V3 {
             x: q.x / sx,
             y: q.y / sy,
@@ -68,8 +83,7 @@ impl Frame {
 
     /// Posed-pet space → world: where the frame puts a point of the pet.
     fn world_space(self, p: V3, anchor: V3, fwd: V3) -> V3 {
-        let sx = 1.0 + self.squash;
-        let sy = (1.0 - self.squash) * (1.0 + 0.015 * self.breath);
+        let (sx, sy) = self.scales();
         let q = p - anchor;
         let q = V3 {
             x: q.x * sx,
@@ -94,8 +108,8 @@ impl Frame {
     /// The sphere around the pet once the frame has moved it: the pose's
     /// sphere carried along and grown by the most the squash stretches.
     pub(crate) fn bound(self, center: V3, radius: f32, anchor: V3, fwd: V3) -> (V3, f32) {
-        let sx = (1.0 + self.squash).abs();
-        let sy = ((1.0 - self.squash) * (1.0 + 0.015 * self.breath)).abs();
+        let (sx, sy) = self.scales();
+        let (sx, sy) = (sx.abs(), sy.abs());
         (
             self.world_space(center, anchor, fwd),
             radius * sx.max(sy) * 1.01,
@@ -104,7 +118,8 @@ impl Frame {
 
     /// How much `pet_space` stretches distances at most.
     pub(crate) fn stretch(self) -> f32 {
-        (1.0 + self.squash).min((1.0 - self.squash) * (1.0 + 0.015 * self.breath))
+        let (sx, sy) = self.scales();
+        sx.min(sy)
     }
 }
 
@@ -954,6 +969,8 @@ fn look_index(look: Look) -> f32 {
         Look::Yawn => 8.0,
         Look::Blep => 9.0,
         Look::Pant => 10.0,
+        Look::Dizzy => 11.0,
+        Look::Squashed => 12.0,
     }
 }
 
@@ -1043,13 +1060,16 @@ pub(crate) fn uniforms(
             face.blush.r.0,
             face.blush.r.1,
         ],
-        [
-            frame.squash,
-            frame.breath,
-            frame.lean.to_radians(),
-            frame.lift / crate::raymarch::PPU,
-        ],
-        [if face.chibi { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+        {
+            let (sx, sy) = frame.scales();
+            [
+                sx,
+                sy,
+                frame.lean.to_radians(),
+                frame.lift / crate::raymarch::PPU,
+            ]
+        },
+        [if face.chibi { 1.0 } else { 0.0 }, frame.spin, 0.0, 0.0],
         {
             // Where the seal lands (paint.wgsl `seal_at`; x 0: on the
             // face's own eyes).

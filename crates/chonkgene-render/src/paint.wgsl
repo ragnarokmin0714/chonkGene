@@ -182,6 +182,8 @@ const ASLEEP: i32 = 7;
 const YAWN: i32 = 8;
 const BLEP: i32 = 9;
 const PANT: i32 = 10;
+const DIZZY: i32 = 11;
+const SQUASHED: i32 = 12;
 
 // 眼神, as numbered in `Gaze::index`; PLAIN for her human form's eye,
 // which keeps its own whatever the gaze.
@@ -326,6 +328,41 @@ fn tear(c0: vec3<f32>, uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, aa
     return mix(c, vec3<f32>(1.0), ink(glint, aa));
 }
 
+// As face.rs `DIZZY_TURNS`, `DIZZY_SIZE`.
+const DIZZY_TURNS: f32 = 1.75;
+const DIZZY_SIZE: f32 = 1.3;
+
+// A dizzy eye (@), as face.rs `dizzy_eye`: a pale disc, a spiral of ink
+// winding in from its rim, turned `spin` radians (u.style.y; the two eyes
+// mirror each other).
+fn dizzy_eye(c0: vec3<f32>, uv: vec2<f32>, ec: vec2<f32>, r0: vec2<f32>, side: f32, ink_c: vec3<f32>, spin: f32, aa: f32) -> vec3<f32> {
+    let r = r0 * DIZZY_SIZE;
+    let p = vec2<f32>((uv.x - ec.x) / r.x * side, (uv.y - ec.y) / r.y);
+    let rho = length(p);
+    let mean = 0.5 * (r.x + r.y);
+    let disc = ell(uv, ec, r);
+    var c = mix(c0, vec3<f32>(1.0), 0.9 * ink(disc, aa));
+    let theta = atan2(p.y, p.x) + spin;
+    let t = rho * DIZZY_TURNS - theta / 6.2831853;
+    let line = abs(fract(t + 0.5) - 0.5) / DIZZY_TURNS * mean - 0.07 * mean;
+    let spiral = max(max(line, rho - 1.0), 0.06 - rho);
+    c = mix(c, ink_c, ink(spiral, aa));
+    return mix(c, ink_c, ink(abs(disc) * mean - 0.035 * mean, aa));
+}
+
+// An eye squeezed shut under a weight (重力), as face.rs `squashed_eye`:
+// a > < pressed flat and drawn out sideways, two wrinkles of strain past
+// its outer corner. Its signed distance.
+fn squashed_eye(uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, w: f32) -> f32 {
+    let tip = vec2<f32>(ec.x - 0.55 * r.x * side, ec.y);
+    let a = vec2<f32>(ec.x + 0.7 * r.x * side, ec.y + 0.3 * r.y);
+    let b = vec2<f32>(ec.x + 0.7 * r.x * side, ec.y - 0.3 * r.y);
+    var d = min(segment(uv, a, tip, w), segment(uv, b, tip, w));
+    d = min(d, segment(uv, vec2<f32>(ec.x + 1.05 * r.x * side, ec.y + 0.35 * r.y), vec2<f32>(ec.x + 1.45 * r.x * side, ec.y + 0.6 * r.y), 0.55 * w));
+    d = min(d, segment(uv, vec2<f32>(ec.x + 1.05 * r.x * side, ec.y - 0.3 * r.y), vec2<f32>(ec.x + 1.45 * r.x * side, ec.y - 0.5 * r.y), 0.55 * w));
+    return d;
+}
+
 fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32> {
     let n = normalize(q / r);
     if n.z < 0.15 {
@@ -349,13 +386,19 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
             let d = ell(uv, vec2<f32>(u.brows.x * side, u.brows.y), u.brows.zw);
             c = mix(c, u.palette[u32(u.spots.x)].rgb, ink(d, aa));
         }
-        let db = ell(uv, vec2<f32>(u.blush.x * side, u.blush.y), u.blush.zw);
+        // Pressed flat, the cheeks sag: the blush lower and wider (face.rs
+        // `sagging`).
+        var blush = u.blush;
+        if look == SQUASHED {
+            blush = vec4<f32>(u.blush.x * 1.05, u.blush.y - 0.08, u.blush.z * 1.3, u.blush.w * 0.85);
+        }
+        let db = ell(uv, vec2<f32>(blush.x * side, blush.y), blush.zw);
         c = mix(c, u.palette[u32(u.spots.y)].rgb, 0.55 * ink(db, aa * 8.0));
         // Rosy from a squeeze of its cheeks (u.style.z, mesh.wgsl only):
         // the blush deeper and wider, pink (never a sore red).
         let rosy = u.style.z;
         if rosy > 0.0 {
-            let dr = ell(uv, vec2<f32>(u.blush.x * side, u.blush.y), u.blush.zw * (1.0 + 0.45 * rosy));
+            let dr = ell(uv, vec2<f32>(blush.x * side, blush.y), blush.zw * (1.0 + 0.45 * rosy));
             c = mix(c, vec3<f32>(1.0, 0.55, 0.62), 0.65 * rosy * ink(dr, aa * 10.0));
         }
         if u.iris.z > 0.5 {
@@ -416,6 +459,10 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
         } else if happy {
             let d = max(arc(uv, vec2<f32>(ec.x, ec.y - 0.4 * r.y), 0.75 * r.x, w), -(uv.y - (ec.y - 0.25 * r.y)));
             c = mix(c, ink_c, ink(d, aa));
+        } else if look == DIZZY {
+            c = dizzy_eye(c, uv, ec, r, side, ink_c, u.style.y, aa);
+        } else if look == SQUASHED {
+            c = mix(c, ink_c, ink(squashed_eye(uv, ec, r, side, w), aa));
         } else if look == POUT && lidded(g) {
             // Cross, a lidded gaze glares under its lid lowered further.
             var glare = k;
@@ -563,6 +610,27 @@ fn tongue(c0: vec3<f32>, uv: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r: f32, aa: 
     return mix(c, vec3<f32>(0.86, 0.36, 0.42), ink(groove, aa));
 }
 
+// A dazed mouth, as face.rs `wobble`: a short wavy line, its waves
+// running along it with `spin`. Its signed distance.
+fn wobble(uv: vec2<f32>, spin: f32) -> f32 {
+    let k = 28.0;
+    let amp = 0.03;
+    let y = -0.22 + amp * sin(k * uv.x + spin);
+    let slope = amp * k * cos(k * uv.x + spin);
+    return max(abs(uv.y - y) / sqrt(1.0 + slope * slope) - 0.022, abs(uv.x) - 0.17);
+}
+
+// Pressed flat, as face.rs `grimace`: the mouth open wide and low, its
+// corners pulled down, the tip of the tongue in it.
+fn grimace(c0: vec3<f32>, uv: vec2<f32>, aa: f32) -> vec3<f32> {
+    let x = uv.x / 0.21;
+    let q = vec2<f32>(uv.x, uv.y + 0.25 + 0.05 * x * x);
+    let m = ell(q, vec2<f32>(0.0), vec2<f32>(0.21, 0.075));
+    let c = mix(c0, vec3<f32>(0.55, 0.18, 0.22), ink(m, aa));
+    let t = max(ell(q, vec2<f32>(0.0, -0.075), vec2<f32>(0.09, 0.05)), m);
+    return mix(c, vec3<f32>(1.0, 0.52, 0.56), ink(t, aa));
+}
+
 // Her human form's mouth at rest, as face.rs `chibi_smile`: a wide, shallow closed
 // smile, a blush of pink lip under it, no line up to the nose.
 fn chibi_smile(c0: vec3<f32>, uv: vec2<f32>, ink_c: vec3<f32>, aa: f32) -> vec3<f32> {
@@ -603,6 +671,10 @@ fn paint_mouth(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32
         let m = max(length(vec2<f32>(uv.x / 1.1, (uv.y + 0.22) / 0.8)) - 0.26, uv.y + 0.12);
         c = mix(c, vec3<f32>(0.55, 0.18, 0.22), ink(m, aa));
         c = tongue(c, uv, vec2<f32>(0.0, -0.28), vec2<f32>(0.0, -0.64), 0.17, aa);
+    } else if look == DIZZY {
+        c = mix(c, ink_c, ink(wobble(uv, u.style.y), aa));
+    } else if look == SQUASHED {
+        c = grimace(c, uv, aa);
     } else if u.style.x > 0.5 && look != BLEP {
         return chibi_smile(c, uv, ink_c, aa);
     } else if u.gaze.x == f32(JADED) && (look == OPEN || look == HALF || look == SHUT) {

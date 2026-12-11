@@ -325,6 +325,58 @@ fn tear(c: V3, uv: P, e: &Eye, aa: f32) -> V3 {
 }
 
 /// Face-space position of `q` on an ellipsoid part, if it faces forward.
+/// How many turns a dizzy eye's spiral makes, and how much larger than
+/// the eye it is drawn (as paint.wgsl `dizzy_eye`).
+const DIZZY_TURNS: f32 = 1.75;
+const DIZZY_SIZE: f32 = 1.3;
+
+/// A dizzy eye (@): a pale disc a little larger than the eye, a spiral of
+/// ink winding in from its rim, turned `spin` radians (the two eyes
+/// mirror each other), as paint.wgsl `dizzy_eye`.
+fn dizzy_eye(c: V3, uv: P, e: &Eye, spin: f32, aa: f32) -> V3 {
+    let r = (e.r.0 * DIZZY_SIZE, e.r.1 * DIZZY_SIZE);
+    let p = ((uv.0 - e.at.0) / r.0 * e.side, (uv.1 - e.at.1) / r.1);
+    let rho = len(p);
+    let mean = 0.5 * (r.0 + r.1);
+    let disc = ell(uv, e.at, r);
+    let c = c.lerp(v3(1.0, 1.0, 1.0), 0.9 * ink(disc, aa));
+    let theta = p.1.atan2(p.0) + spin;
+    let t = rho * DIZZY_TURNS - theta / std::f32::consts::TAU;
+    let line = ((t + 0.5).rem_euclid(1.0) - 0.5).abs() / DIZZY_TURNS * mean - 0.07 * mean;
+    let spiral = line.max(rho - 1.0).max(0.06 - rho);
+    let c = c.lerp(e.ink, ink(spiral, aa));
+    // Its rim, thin.
+    c.lerp(e.ink, ink(disc.abs() * mean - 0.035 * mean, aa))
+}
+
+/// An eye squeezed shut under a weight (重力): a > < pressed flat and
+/// drawn out sideways, two wrinkles of strain fanning out past its outer
+/// corner, as paint.wgsl `squashed_eye`. Its signed distance.
+fn squashed_eye(uv: P, ec: P, (rx, ry): P, side: f32, w: f32) -> f32 {
+    let tip = (ec.0 - 0.55 * rx * side, ec.1);
+    let a = (ec.0 + 0.7 * rx * side, ec.1 + 0.3 * ry);
+    let b = (ec.0 + 0.7 * rx * side, ec.1 - 0.3 * ry);
+    let squeezed = segment(uv, a, tip, w).min(segment(uv, b, tip, w));
+    let lines = [(0.35, 0.6), (-0.3, -0.5)].map(|(y0, y1)| {
+        segment(
+            uv,
+            (ec.0 + 1.05 * rx * side, ec.1 + y0 * ry),
+            (ec.0 + 1.45 * rx * side, ec.1 + y1 * ry),
+            0.55 * w,
+        )
+    });
+    squeezed.min(lines[0]).min(lines[1])
+}
+
+/// The blush pressed flat (重力): lower and wider, the cheeks sagging.
+fn sagging(s: &Spot) -> Spot {
+    Spot {
+        at: (s.at.0 * 1.05, s.at.1 - 0.08),
+        r: (s.r.0 * 1.3, s.r.1 * 0.85),
+        slot: s.slot,
+    }
+}
+
 fn face_uv(shape: Shape, q: V3, min_z: f32) -> Option<(P, f32)> {
     let Shape::Ellipsoid(r) = shape else {
         return None;
@@ -354,7 +406,12 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
         if let Some(b) = &face.brows {
             c = spot(c, b, side, 1.0, 1.0);
         }
-        c = spot(c, &face.blush, side, 0.55, 8.0);
+        let blush = if scene.look() == Look::Squashed {
+            sagging(&face.blush)
+        } else {
+            face.blush
+        };
+        c = spot(c, &blush, side, 0.55, 8.0);
         if face.whiskers {
             for i in 0..3 {
                 let y = -0.31 + 0.06 * i as f32;
@@ -430,6 +487,10 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
                     .max(-(uv.1 - (ec.1 - 0.25 * ry)));
                 c = c.lerp(ink_c, ink(d, aa));
             }
+            // Dazed: spirals; the CPU's pictures hold them still (the
+            // GPU's turn, paint.wgsl).
+            Look::Dizzy => c = dizzy_eye(c, uv, &eye, 0.0, aa),
+            Look::Squashed => c = c.lerp(ink_c, ink(squashed_eye(uv, ec, (rx, ry), side, w), aa)),
             // Cross, a lidded gaze glares under its lid lowered further.
             Look::Pout if lidded => c = open_eye(c, uv, &eye, &glare(&k), aa),
             Look::Pout | Look::Yawn => {
@@ -525,6 +586,8 @@ pub fn mouth(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
             c = c.lerp(v3(0.55, 0.18, 0.22), ink(m, aa));
             c = tongue(c, uv, (0.0, -0.28), (0.0, -0.64), 0.17, aa);
         }
+        Look::Dizzy => c = c.lerp(ink_c, ink(wobble(uv, 0.0), aa)),
+        Look::Squashed => c = grimace(c, uv, aa),
         _ if scene.model().face.chibi => return chibi_smile(c, uv, ink_c, aa),
         look @ (Look::Open | Look::Half | Look::Shut | Look::Happy) => {
             c = match scene.gaze() {
@@ -542,6 +605,26 @@ pub fn mouth(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
     // The line from the nose down to the mouth.
     let ridge = (uv.0.abs() - 0.022).max((uv.1 + 0.10).max(-uv.1 - 0.02));
     c.lerp(ink_c, ink(ridge, aa))
+}
+
+/// A dazed mouth: a short wavy line, its waves running along it with
+/// `spin` (as paint.wgsl `wobble`). Its signed distance.
+fn wobble(uv: P, spin: f32) -> f32 {
+    let (k, amp) = (28.0, 0.03);
+    let y = -0.22 + amp * (k * uv.0 + spin).sin();
+    let slope = amp * k * (k * uv.0 + spin).cos();
+    ((uv.1 - y).abs() / (1.0 + slope * slope).sqrt() - 0.022).max(uv.0.abs() - 0.17)
+}
+
+/// Pressed flat: the mouth open wide and low, its corners pulled down, the
+/// tip of the tongue in it (as paint.wgsl `grimace`).
+fn grimace(c: V3, uv: P, aa: f32) -> V3 {
+    let x = uv.0 / 0.21;
+    let q = (uv.0, uv.1 + 0.25 + 0.05 * x * x);
+    let m = ell(q, (0.0, 0.0), (0.21, 0.075));
+    let c = c.lerp(v3(0.55, 0.18, 0.22), ink(m, aa));
+    let t = ell(q, (0.0, -0.075), (0.09, 0.05)).max(m);
+    c.lerp(v3(1.0, 0.52, 0.56), ink(t, aa))
 }
 
 /// The mouth at rest: ω.
@@ -622,6 +705,52 @@ mod tests {
     /// How many samples two pictures of the same grid differ at.
     fn changed(a: &[(P, V3)], b: &[(P, V3)]) -> usize {
         a.iter().zip(b).filter(|(p, q)| differ(p.1, q.1)).count()
+    }
+
+    /// Struck by the fox's spells (PLAN §8, the twenty-eighth pass, item
+    /// 4, step 2), every species, whatever its gaze: dazed, a spiral of
+    /// ink winds round a pale disc (ink and white both, rings of ink out
+    /// from the middle), never its usual eye; pressed flat, a > < drawn
+    /// out sideways, wrinkles of strain past its outer corner where an
+    /// open eye leaves the fur alone.
+    #[test]
+    fn a_struck_pet_is_dazed_or_grimaces() {
+        for id in ["shiba", "munchkin", "fold", "owl", "chick", "duck"] {
+            let model = builtin::load(id).unwrap();
+            let ink_c = Scene::new(&model, 0, 0.33, crate::PoseId::Sit, Look::Open, Layer::All)
+                .color(model.face.ink);
+            let inked = |c: V3| (c - ink_c).length() < 0.1;
+            let white = |c: V3| c.x.min(c.y).min(c.z) > 0.85;
+            for gaze in Gaze::ALL {
+                let open = around_eye(&model, Look::Open, gaze, 1.0);
+                let dizzy = around_eye(&model, Look::Dizzy, gaze, 1.0);
+                assert!(changed(&open, &dizzy) > 100, "{id} {gaze:?}");
+                assert!(dizzy.iter().any(|s| inked(s.1)), "{id} {gaze:?}");
+                assert!(dizzy.iter().any(|s| white(s.1)), "{id} {gaze:?}");
+                // Along a line from the middle outwards, ink and back more
+                // than once: a spiral, not a dot.
+                let (at, r) = ((model.face.eye_at.0, model.face.eye_at.1), model.face.eye_r);
+                let runs = dizzy
+                    .iter()
+                    .filter(|(uv, _)| (uv.1 - at.1).abs() < 0.03 * r.1 && uv.0 > at.0)
+                    .map(|s| inked(s.1))
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .filter(|w| w[0] && !w[1])
+                    .count();
+                assert!(runs >= 2, "{id} {gaze:?}: {runs} rings");
+                let squashed = around_eye(&model, Look::Squashed, gaze, 1.0);
+                let beyond = |s: &&(P, V3)| s.0.0 > at.0 + 1.1 * r.0;
+                assert!(
+                    squashed.iter().filter(beyond).any(|s| inked(s.1)),
+                    "{id} {gaze:?}: no wrinkles"
+                );
+                assert!(
+                    !open.iter().filter(beyond).any(|s| inked(s.1)),
+                    "{id} {gaze:?}: ink past an open eye"
+                );
+            }
+        }
     }
 
     #[test]
