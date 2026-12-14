@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use crate::anim::{Act, Expression, HUG_SECS, Hug, SWAT_HIT, SWAT_SECS};
+use crate::anim::{Act, Expression, HUG_SECS, Hug, SWAT_HIT, SWAT_SECS, Striker};
 use crate::mind::Line;
 use crate::motion::STOPPING;
 use crate::species::Species;
@@ -241,12 +241,13 @@ pub enum Cmd {
     /// `high` pixels above its feet on its side toward `from` (a dent
     /// springing back there, its eyes squeezed shut), and is knocked back
     /// `knock` pixels along the floor in a skid, a puff of dust at its
-    /// feet.
+    /// feet. `by`: what it was struck with (how the dent goes).
     Hit {
         id: u64,
         from: f32,
         high: f32,
         knock: f32,
+        by: Striker,
     },
     Say {
         id: u64,
@@ -619,6 +620,7 @@ enum Later {
         on: u64,
         high: f32,
         knock: f32,
+        with: Striker,
     },
 }
 
@@ -1371,8 +1373,8 @@ impl Director {
                             s.until = s.until.max(now + AFTER_BUMP);
                             out.extend([
                                 Cmd::Face { id: p.id, x: q.x },
-                                hit(p, q, 0.4, BUMP * KNOCK),
-                                hit(q, p, 0.4, BUMP_BACK * KNOCK),
+                                hit(p, q, 0.4, BUMP * KNOCK, Striker::Body),
+                                hit(q, p, 0.4, BUMP_BACK * KNOCK, Striker::Body),
                             ]);
                         } else {
                             out.push(Cmd::Walk {
@@ -1737,13 +1739,14 @@ impl Director {
                     on,
                     high,
                     knock,
+                    with,
                 } => {
                     let (Some(p), Some(q)) = (find(by), find(on)) else {
                         continue;
                     };
                     // Gone out of reach (off on its own zoomies): a whiff.
                     if (p.x - q.x).abs() <= apart(Kind::Play, p, q) + REACH {
-                        out.push(hit(p, q, high, knock));
+                        out.push(hit(p, q, high, knock, with));
                     }
                 }
             }
@@ -1932,7 +1935,7 @@ fn call(fox: Actor, actors: &[Actor]) -> Vec<Cmd> {
 /// `by`'s blow landing on `on` (see [`Cmd::Hit`]), `high` a share of
 /// `by`'s height: knocked back `knock` pixels if they are of a size, a
 /// smaller one further (at most [`KNOCK_MOST`] times), a bigger one less.
-fn hit(by: Actor, on: Actor, high: f32, knock: f32) -> Cmd {
+fn hit(by: Actor, on: Actor, high: f32, knock: f32, with: Striker) -> Cmd {
     let (wb, wo) = (by.outline.size(), on.outline.size());
     let size = if wb > 0.0 && wo > 0.0 {
         (wb / wo).clamp(1.0 / KNOCK_MOST, KNOCK_MOST)
@@ -1945,6 +1948,7 @@ fn hit(by: Actor, on: Actor, high: f32, knock: f32) -> Cmd {
         from: by.x,
         high: high * if tall > 0.0 { tall } else { 120.0 },
         knock: knock * size,
+        by: with,
     }
 }
 
@@ -1952,7 +1956,7 @@ fn hit(by: Actor, on: Actor, high: f32, knock: f32) -> Cmd {
 /// comes of it a moment later (a blow landing, see [`Later`]).
 fn play_turn(me: Actor, other: Actor) -> (Vec<Cmd>, Vec<(f64, Later)>) {
     let away = |d: f32| if me.x >= other.x { me.x + d } else { me.x - d };
-    let strike = |at: f32, high: f32, knock: f32| {
+    let strike = |at: f32, high: f32, knock: f32, with: Striker| {
         [
             (
                 f64::from(at - LUNGE_SECS),
@@ -1968,6 +1972,7 @@ fn play_turn(me: Actor, other: Actor) -> (Vec<Cmd>, Vec<(f64, Later)>) {
                     on: other.id,
                     high,
                     knock,
+                    with,
                 },
             ),
         ]
@@ -1988,7 +1993,7 @@ fn play_turn(me: Actor, other: Actor) -> (Vec<Cmd>, Vec<(f64, Later)>) {
         // Turned to it (its back was turned the last time), a swat drawn
         // back and brought down on it, lunging in; then the back turned.
         Move::SwatTurn => {
-            later.extend(strike(SWAT_HIT, 0.5, KNOCK));
+            later.extend(strike(SWAT_HIT, 0.5, KNOCK, Striker::Paw));
             later.push((
                 f64::from(SWAT_SECS) + 0.15,
                 Later::Do(Cmd::Face {
@@ -2013,7 +2018,7 @@ fn play_turn(me: Actor, other: Actor) -> (Vec<Cmd>, Vec<(f64, Later)>) {
         }],
         // A hop at it, pecking: the peck lands.
         Move::PeckHop => {
-            later.extend(strike(PECK_HIT, 0.55, 0.7 * KNOCK));
+            later.extend(strike(PECK_HIT, 0.55, 0.7 * KNOCK, Striker::Beak));
             vec![
                 Cmd::Act {
                     id: me.id,
@@ -2053,6 +2058,7 @@ fn play_turn(me: Actor, other: Actor) -> (Vec<Cmd>, Vec<(f64, Later)>) {
                     on: other.id,
                     high: 0.35,
                     knock: 0.5 * KNOCK,
+                    with: Striker::Tail,
                 },
             ));
             vec![Cmd::Act {
@@ -2400,6 +2406,7 @@ mod tests {
                 on: 2,
                 high: 0.5,
                 knock: KNOCK,
+                with: Striker::Paw,
             },
         ));
         let far = [

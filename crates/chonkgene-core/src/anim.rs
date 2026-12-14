@@ -23,6 +23,9 @@ const TURN_SECS: f32 = 0.3;
 pub const HOP_GRAVITY: f32 = 1800.0;
 /// How far a held finger squashes the body, in spring units.
 const PRESS_SQUASH: f32 = 0.28;
+/// A blow's jolt to the body's squash spring (a poke on the shoulder's is
+/// 4).
+const BLOW_KICK: f32 = 4.5;
 /// The fox's 重力 (PLAN §8, Roger's twenty-eighth pass, item 4): the slam
 /// that presses it flat, and the push up past its height when let go (the
 /// flat spring's kicks; see [`Animator::flatten`]).
@@ -571,7 +574,56 @@ pub struct Touch {
     /// `Species::shy_spot`): flustered faces and her tails' own ways in
     /// place of the usual. Never while calm.
     pub shy: bool,
+    /// Another pet pressing on it: a blow landing, or a paw laid on it in
+    /// a hug (see [`Contact`]).
+    pub contact: Option<Contact>,
 }
+
+/// Another pet pressing on a pet (Roger, 2026-11-27: flesh that gives;
+/// 2026-12-14: 「揮擊和撞擊會不會有皮肉的物理凹陷」): a blow landing in a
+/// play-fight, a quick dent pushed in from the side that springs back out
+/// wobbling; or a paw laid on it in a hug, a dent held while the paw
+/// squeezes (against its side, or arms round it drawing its far side
+/// in). Meshes dent; the other renderers only squash.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Contact {
+    /// Where, pixels of its picture.
+    pub at: (f32, f32),
+    /// The way it pushes across the picture: 1.0 to the right (pressed
+    /// from its left), -1.0 to the left.
+    pub dir: f32,
+    /// How hard, about 0 … 1.5: a blow's strength; how firmly a paw
+    /// squeezes just now.
+    pub firm: f32,
+    /// What presses: how wide and deep the dent goes.
+    pub by: Striker,
+    /// A blow: seconds since it landed. None: a paw held on it.
+    pub ago: Option<f32>,
+    /// Pressed in across its outline, on the side away from `dir` (as a
+    /// blow lands on the side it comes from), not lying over it: a paw
+    /// against its side; arms round it (the fox's bear hug) drawing its
+    /// far side in.
+    pub across: bool,
+}
+
+/// What another pet presses a pet with (see [`Contact`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Striker {
+    /// A paw (or a wing): a swat, a paw over the shoulder in a hug.
+    Paw,
+    /// A beak: a small, sharp peck.
+    Beak,
+    /// The fox's tails: wide and soft.
+    Tail,
+    /// A whole body running into it: wide and deep.
+    Body,
+}
+
+/// A blow's dent shows this long, seconds (it has sprung back and settled
+/// by then).
+pub const BLOW_SHOWS: f32 = 1.2;
+/// Struck, its eyes squeeze shut this long, seconds.
+pub const BLOW_WINCE: f32 = 0.3;
 
 impl Touch {
     /// Touched just now or still held: the pet turns to you (PLAN §1.2).
@@ -671,6 +723,10 @@ pub struct PoseParams {
     pub glow: f32,
     /// Its part in a hug under way (see [`Act::Hug`]).
     pub hug: Hug,
+    /// Hugging another with a paw over it: how much further the paw
+    /// reaches out than the pose's own, picture pixels, to lie on it
+    /// (see [`Animator::hug_reach`]).
+    pub hug_reach: f32,
     /// Pressed flat by the fox's 重力, 0 … 1 (a little past 1 as it is
     /// slammed down); below 0 springing up past its height when let go,
     /// wobbling back (「ㄉㄨㄞ ㄉㄨㄞ」). See [`Animator::flatten`].
@@ -716,6 +772,7 @@ impl Default for PoseParams {
             ledge: false,
             glow: 0.0,
             hug: Hug::default(),
+            hug_reach: 0.0,
             flat: 0.0,
             dazed: 0.0,
             frazzle: 0.0,
@@ -774,6 +831,10 @@ pub struct Animator {
     /// let go: zone, pixel and when.
     held: Option<(Zone, (f32, f32), f32)>,
     last_touch: Option<(Zone, (f32, f32), f32)>,
+    /// Another pet's blow and when (the clock) it landed; a paw held on it
+    /// (see [`Contact`]).
+    blow: Option<(Contact, f32)>,
+    held_by: Option<Contact>,
     /// The first of two taps, not yet looked at (see [`Animator::tap`]).
     tapped: Option<(Zone, (f32, f32))>,
     /// Until when the bottom pat's kick and look back last (see
@@ -796,6 +857,9 @@ pub struct Animator {
     /// Its part in the hug it is giving or getting (see [`Act::Hug`]); set
     /// by the app with the gesture.
     pub hug: Hug,
+    /// See [`PoseParams::hug_reach`]: set by the app every frame of a hug
+    /// (it sees how far the other is), back to none with each new hug.
+    pub hug_reach: f32,
     /// See [`Touch::fond`]; set by the app with each press.
     pub fond: Option<Fondness>,
     /// See [`Touch::from_above`]; set by the app while it pats the head.
@@ -867,9 +931,12 @@ impl Animator {
             fond: None,
             patted: false,
             hug: Hug::default(),
+            hug_reach: 0.0,
             trap_until: 0.0,
             held: None,
             last_touch: None,
+            blow: None,
+            held_by: None,
             tapped: None,
             rump_until: f32::MIN,
             rosy_from: f32::MIN,
@@ -1078,6 +1145,30 @@ impl Animator {
         }
     }
 
+    /// Struck by another pet (see [`Contact`]): at `at` (picture pixels),
+    /// pushed `dir` across the picture, `firm` hard, by `by`. The body
+    /// jolts and wobbles, the eyes squeeze shut a moment ([`BLOW_WINCE`]);
+    /// it does not turn to look at you, as at a finger.
+    pub fn blow(&mut self, at: (f32, f32), dir: f32, firm: f32, by: Striker) {
+        let contact = Contact {
+            at,
+            dir: dir.signum(),
+            firm,
+            by,
+            ago: Some(0.0),
+            across: false,
+        };
+        self.blow = Some((contact, self.t));
+        self.body.kick(BLOW_KICK * firm);
+        self.belly.kick(0.5 * BLOW_KICK * firm);
+    }
+
+    /// Another pet's paw on it, or none (see [`Contact`]): set every frame
+    /// while a hug lasts.
+    pub fn hold_by(&mut self, contact: Option<Contact>) {
+        self.held_by = contact.map(|c| Contact { ago: None, ..c });
+    }
+
     /// A fright: a start, as at a quick poke on the head, then a look at
     /// `at` (picture pixels: where the fright came from).
     pub fn startle(&mut self, at: (f32, f32)) {
@@ -1191,6 +1282,7 @@ impl Animator {
         }
         self.walking = false;
         self.hug = role;
+        self.hug_reach = 0.0;
         self.start(Act::Hug);
     }
 
@@ -1643,6 +1735,15 @@ impl Animator {
                     stage => (stage, self.t - self.joy.1),
                 },
                 shy: self.shy && self.joy.0 != JoyStage::Calm,
+                // A blow while it shows, else a paw held on it.
+                contact: self
+                    .blow
+                    .map(|(c, at)| Contact {
+                        ago: Some(self.t - at),
+                        ..c
+                    })
+                    .filter(|c| c.ago.is_some_and(|ago| ago < BLOW_SHOWS))
+                    .or(self.held_by),
             },
             posture: self.posture,
             lively: match self.expression {
@@ -1657,6 +1758,7 @@ impl Animator {
             ledge: false,
             glow: 0.0,
             hug: self.hug,
+            hug_reach: self.hug_reach,
             flat: self.flat.pos,
             dazed: 0.0,
             frazzle: 0.0,
@@ -2240,6 +2342,36 @@ mod tests {
         assert_eq!(touch.at(), Some((40.0, 10.0)));
         a.watch(None);
         assert!(!a.params().touch.attending());
+    }
+
+    /// Struck by another pet, the blow shows for a while and is gone; it
+    /// does not take it for your finger (no turning to look at you). A
+    /// paw held on it shows while held, under a blow.
+    #[test]
+    fn a_blow_shows_a_while_and_a_held_paw_while_held() {
+        let mut a = Animator::new(1, 1.0, 0.5);
+        let paw = Contact {
+            at: (40.0, 60.0),
+            dir: -1.0,
+            firm: 0.8,
+            by: Striker::Paw,
+            ago: None,
+            across: false,
+        };
+        a.hold_by(Some(paw));
+        a.step(0.1);
+        assert_eq!(a.params().touch.contact, Some(paw));
+        a.blow((90.0, 70.0), 1.0, 1.0, Striker::Body);
+        a.step(0.2);
+        let touch = a.params().touch;
+        let c = touch.contact.expect("the blow");
+        assert_eq!((c.by, c.dir), (Striker::Body, 1.0));
+        assert!((c.ago.unwrap() - 0.2).abs() < 1e-4);
+        assert!(!touch.attending(), "turned to look at you");
+        a.step(BLOW_SHOWS);
+        assert_eq!(a.params().touch.contact, Some(paw), "the blow gone");
+        a.hold_by(None);
+        assert_eq!(a.params().touch.contact, None);
     }
 
     /// A hug outlasts the happy hops that come with it (they cut every

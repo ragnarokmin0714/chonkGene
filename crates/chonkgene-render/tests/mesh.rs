@@ -2709,6 +2709,7 @@ fn a_finger_dents_the_flesh_under_it() {
             dir: canvas.forward(),
             depth: 0.13,
             radius: 0.32,
+            through: false,
         }),
         None,
     ];
@@ -2806,6 +2807,124 @@ fn pressed_flesh_springs_back_when_let_go() {
     }
     assert!(bulges >= 2, "let go, it bulged out {bulges} times");
     assert_eq!(after.last(), Some(&0.0), "still pressed in at the end");
+}
+
+/// Presses on a pet in [`notch_trace`]: given its animator, the frame
+/// since the pressing began, and the spot, pixels.
+type Presser = dyn Fn(&mut chonkgene_core::anim::Animator, usize, (f32, f32));
+
+/// How far the outline of `id`'s picture caves in on its right side,
+/// halfway up, every frame (against the rows 18 px above and below), as
+/// `press` presses on it there, from 30 frames in; none without a GPU.
+fn notch_trace(id: &str, press: &Presser) -> Option<Vec<f32>> {
+    use chonkgene_core::anim::{Animator, Expression};
+    const ALONE: usize = 30;
+    const AFTER: usize = 90;
+    // The rightmost drawn pixel of row `y`.
+    let edge = |pm: &Pixmap, y: usize| -> f32 {
+        let w = pm.width() as usize;
+        pm.pixels()[y * w..(y + 1) * w]
+            .iter()
+            .rposition(|p| p.alpha() > 128)
+            .map_or(0.0, |x| x as f32)
+    };
+    let mut r = model_renderer(mesh_model(id).unwrap().0, 0.33)?;
+    let mut a = Animator::new(1, 0.33, 0.35).with_pops(false);
+    r.still();
+    let mut at = None;
+    let mut notch = Vec::new();
+    for f in 0..ALONE + AFTER {
+        if f == ALONE {
+            // On its front (it faces right), halfway up.
+            let pm = r.pixmap();
+            let rows: Vec<usize> = (0..pm.height() as usize)
+                .filter(|&y| edge(pm, y) > 0.0)
+                .collect();
+            let y = (rows[0] + rows[rows.len() - 1]) / 2;
+            at = Some((y, (edge(pm, y) - 6.0, y as f32)));
+        }
+        if let Some((_, spot)) = at {
+            press(&mut a, f - ALONE, spot);
+        }
+        a.step(1.0 / 30.0);
+        r.render(&a.params(), Expression::Neutral);
+        r.finish();
+        if let Some((y, _)) = at {
+            let pm = r.pixmap();
+            let d = 18;
+            notch.push(0.5 * (edge(pm, y - d) + edge(pm, y + d)) - edge(pm, y));
+        }
+    }
+    Some(notch)
+}
+
+/// Roger, 2026-12-14 (「揮擊和撞擊會不會有皮肉的物理凹陷」): another
+/// pet's blow pushes its outline in where it lands, from the side it
+/// comes from, then the flesh springs back out past where it was,
+/// wobbling, and settles. Measured as how far its outline there caves in
+/// against the rows either side of the dent, struck against left alone.
+#[test]
+fn a_blow_dents_its_outline_and_springs_back_out() {
+    use chonkgene_core::anim::Striker;
+    for id in ["shiba", "fold", "chick", "fox", "capybara"] {
+        let Some(alone) = notch_trace(id, &|_, _, _| {}) else {
+            eprintln!("skipped: no GPU");
+            return;
+        };
+        let struck = notch_trace(id, &|a, f, at| {
+            if f == 0 {
+                a.blow(at, -1.0, 1.0, Striker::Paw);
+            }
+        })
+        .expect("the GPU went");
+        let caved: Vec<f32> = struck.iter().zip(&alone).map(|(s, a)| s - a).collect();
+        let deepest = caved[..6].iter().copied().fold(f32::MIN, f32::max);
+        assert!(
+            deepest > 3.0,
+            "{id}: caved in only {deepest:.1} px: {caved:?}"
+        );
+        let out = caved[3..20].iter().copied().fold(f32::MAX, f32::min);
+        assert!(out < -1.0, "{id}: never sprang back out past ({out:.1} px)");
+        let last = caved[caved.len() - 1];
+        assert!(last.abs() < 0.7, "{id}: settled {last:.1} px off");
+    }
+}
+
+/// Roger, 2026-11-27 (hugs more physical), step 2: arms round it in the
+/// fox's bear hug draw its far side in, and hold it in while they do;
+/// let go, it springs back out as it was.
+#[test]
+fn arms_round_it_draw_its_far_side_in_while_they_hold() {
+    use chonkgene_core::anim::{Contact, Striker};
+    const HELD: usize = 45;
+    for id in ["shiba", "fold", "chick", "capybara"] {
+        let Some(alone) = notch_trace(id, &|_, _, _| {}) else {
+            eprintln!("skipped: no GPU");
+            return;
+        };
+        let held = notch_trace(id, &|a, f, at| {
+            a.hold_by((f < HELD).then_some(Contact {
+                at,
+                dir: -1.0,
+                firm: 1.6,
+                by: Striker::Paw,
+                ago: None,
+                across: true,
+            }));
+        })
+        .expect("the GPU went");
+        let caved: Vec<f32> = held.iter().zip(&alone).map(|(h, a)| h - a).collect();
+        let holding = caved[15..HELD].iter().sum::<f32>() / (HELD - 15) as f32;
+        assert!(
+            holding > 3.0,
+            "{id}: drawn in only {holding:.1} px: {caved:?}"
+        );
+        let last = caved[caved.len() - 1];
+        assert!(
+            last.abs() < 0.7,
+            "{id}: let go, settled {last:.1} px off: {caved:?}"
+        );
+    }
 }
 
 /// Its cheeks squeezed between your hands (PLAN §8, Roger's twenty-seventh

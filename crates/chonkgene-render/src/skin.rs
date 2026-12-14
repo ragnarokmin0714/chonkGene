@@ -1006,6 +1006,20 @@ pub(crate) const SIT_YAW: f32 = 8.0;
 /// Hugging another pet it turns this far toward it, degrees: face to face
 /// across the desktop, still showing its face.
 pub(crate) const HUG_YAW: f32 = 58.0;
+/// Two hugging rock together side to side across the screen, leaning
+/// this far, degrees, at the hug's sway (0.55 Hz): the one in front leads,
+/// the other follows this far behind, radians (Roger, 2026-11-27: hugs
+/// more physical).
+pub(crate) const HUG_ROCK: f32 = 6.0;
+/// The paw the one in front lays over the other in a hug: how far it
+/// swings up (degrees), how far the leg's top rises and comes forward
+/// (world units: its big head stands out past its shoulders, and the
+/// other's even more, the paw must reach past both to lie on it).
+const HUG_PAW: (f32, f32, f32) = (95.0, 0.12, 0.28);
+pub(crate) const HUG_ROCK_LAG: f32 = 0.7;
+/// The hug's sway and squeeze, Hz (the app's `HUG_SQUEEZE_HZ` too).
+pub(crate) const HUG_SWAY_HZ: f32 = 0.55;
+pub(crate) const HUG_SQUEEZE_HZ: f32 = 1.1;
 /// Swatting another pet it turns this far toward it, degrees.
 pub(crate) const SWAT_YAW: f32 = 66.0;
 
@@ -1634,6 +1648,9 @@ pub struct Walk {
     gesture: Option<Gesture>,
     /// Its part in a hug, for [`Act::Hug`](chonkgene_core::anim::Act::Hug).
     pub(crate) hug: Hug,
+    /// How much further its paw over the other reaches out in a hug,
+    /// world units (see `Mover::set_hug`).
+    pub(crate) hug_reach: f32,
     /// Sliding, gliding or flying (see [`Travel`]), eased.
     pub(crate) travel: Travel,
     travel_w: [Spring; 3],
@@ -1793,6 +1810,7 @@ impl Walk {
             pick_crouch: 0.0,
             gesture: None,
             hug: Hug::default(),
+            hug_reach: 0.0,
             travel: Travel::None,
             travel_w: Default::default(),
             tempo: 1.0,
@@ -3147,21 +3165,25 @@ impl Walk {
                 }
                 // A hug (PLAN §8, Roger's sixteenth pass), sitting.
                 Act::Hug => {
-                    let sway = (TAU * 0.55 * g.t).sin();
-                    let squeeze = (TAU * 1.1 * g.t).sin().max(0.0);
+                    let sway = (TAU * HUG_SWAY_HZ * g.t).sin();
+                    let squeeze = (TAU * HUG_SQUEEZE_HZ * g.t).sin().max(0.0);
                     let near = self.legs.iter().find(|l| l.1 == 0.25).map(|l| l.0);
                     match self.hug {
                         // Face to face with the other: leaning into it,
-                        // the head tipped against its cheek, swaying
-                        // together; in front, a paw over its shoulder.
+                        // the head tipped against its cheek, rocking
+                        // together across the screen (the one in front
+                        // leading); in front, a paw over its shoulder.
                         Hug::Cuddle { front } => {
-                            j[b.body].rot.x += e * 12.0;
+                            let lag = if front { 0.0 } else { HUG_ROCK_LAG };
+                            let rock = (TAU * HUG_SWAY_HZ * g.t - lag).sin();
+                            j[b.body].rot.x += e * (12.0 + HUG_ROCK * facing * rock);
                             j[b.body].rot.z += e * 5.0 * sway;
                             j[b.head].rot.x -= e * 8.0;
                             j[b.head].rot.z += facing * e * (16.0 + 3.0 * sway);
                             if front && let Some(leg) = near {
-                                j[leg].rot.x -= e * (85.0 + 6.0 * squeeze);
-                                j[leg].shift.y += e * 0.1;
+                                j[leg].rot.x -= e * (HUG_PAW.0 + 6.0 * squeeze);
+                                j[leg].shift.y += e * HUG_PAW.1;
+                                j[leg].shift.z += e * (HUG_PAW.2 + self.hug_reach);
                             }
                         }
                         // The fox up on its hind legs, both front paws

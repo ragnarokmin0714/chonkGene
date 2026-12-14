@@ -21,9 +21,9 @@ use crate::fidget::{Fidgets, Kind, Out};
 
 mod human;
 use crate::skin::{
-    ATTEND_YAW, Feel, Gesture, HUG_YAW, Joint, Levels, MAX_SWING, Mood, Moods, REST_YAW, SIT_YAW,
-    SPEED_UP, STILL_GOING, SULK_BACK, SULK_YAW, Skeleton, SleepPose, Spring, TURN_HZ, WALK_YAW,
-    Walk, bite, peck, tempo_split,
+    ATTEND_YAW, Feel, Gesture, HUG_ROCK, HUG_ROCK_LAG, HUG_SWAY_HZ, HUG_YAW, Joint, Levels,
+    MAX_SWING, Mood, Moods, REST_YAW, SIT_YAW, SPEED_UP, STILL_GOING, SULK_BACK, SULK_YAW,
+    Skeleton, SleepPose, Spring, TURN_HZ, WALK_YAW, Walk, bite, peck, tempo_split,
 };
 use crate::skin::{
     FLOW_HZ, JIGGLE, JIGGLE_MOST, SWISH_HZ, Tail, Travel, Wave, aim, drift, flow_at, hold,
@@ -453,9 +453,15 @@ impl Mover {
     }
 
     /// Its part in a hug (see [`chonkgene_core::anim::Act::Hug`]).
-    pub fn set_hug(&mut self, hug: Hug) {
+    /// Its part in a hug, and how much further (world units) a paw it
+    /// lays over the other reaches out (see `PoseParams::hug_reach`; a
+    /// bird's wings go round it as they are).
+    pub fn set_hug(&mut self, hug: Hug, reach: f32) {
         match self {
-            Self::Quad(w) => w.hug = hug,
+            Self::Quad(w) => {
+                w.hug = hug;
+                w.hug_reach = reach;
+            }
             Self::Biped(w) => w.hug = hug,
         }
     }
@@ -1058,7 +1064,7 @@ impl Waddle {
                 // round the other (or you), swaying; held in the fox's bear
                 // hug, lifted off its feet, feet paddling.
                 Act::Hug => {
-                    let sway = (TAU * 0.55 * g.t).sin();
+                    let sway = (TAU * HUG_SWAY_HZ * g.t).sin();
                     let (lean, tilt, wings, lift) = match self.hug {
                         Hug::Cuddle { front } => (10.0, 14.0, if front { 55.0 } else { 30.0 }, 0.0),
                         Hug::Squeezed => (-6.0, 8.0, 20.0, 0.32),
@@ -1068,6 +1074,13 @@ impl Waddle {
                         Hug::ByYou(_) => (2.0, 6.0, 0.0, 0.0),
                     };
                     j[self.body].rot.x += e * lean;
+                    // Rocking together across the screen with the other,
+                    // the one in front leading (as skin.rs).
+                    if let Hug::Cuddle { front } = self.hug {
+                        let lag = if front { 0.0 } else { HUG_ROCK_LAG };
+                        let rock = (TAU * HUG_SWAY_HZ * g.t - lag).sin();
+                        j[self.body].rot.x += e * HUG_ROCK * facing * rock;
+                    }
                     j[self.body].rot.z += e * 5.0 * sway;
                     j[self.head].rot.z += facing * e * (tilt + 3.0 * sway)
                         + e * 8.0

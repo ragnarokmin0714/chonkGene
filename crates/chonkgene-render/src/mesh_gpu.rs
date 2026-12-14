@@ -627,9 +627,10 @@ impl MeshCanvas {
                 dir: V3::ZERO,
                 depth: 0.0,
                 radius: 1.0,
+                through: false,
             });
             u.push(v4(p.at, p.depth));
-            u.push(v4(p.dir, p.radius));
+            u.push(v4(p.dir, if p.through { -p.radius } else { p.radius }));
         }
         u.push([
             pack_rgb(self.aura[0]),
@@ -843,4 +844,8 @@ pub struct Press {
     pub depth: f32,
     /// How wide the dent is, world units.
     pub radius: f32,
+    /// Struck from the side: the dent runs through the body along the
+    /// line of sight, so the whole side seen caves in, not a round spot
+    /// the body in front or behind it hides.
+    pub through: bool,
 }

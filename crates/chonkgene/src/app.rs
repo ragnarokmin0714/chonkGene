@@ -8,7 +8,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chonkgene_core::Zone;
-use chonkgene_core::anim::{Act, Animator, Expression, HOLD_SECS, HUG_SECS, Hug, HugHold, HugMood};
+use chonkgene_core::anim::{
+    Act, Animator, Contact, Expression, HOLD_SECS, HUG_SECS, Hug, HugHold, HugMood, Striker,
+};
 use chonkgene_core::joy::JoyStage;
 use chonkgene_core::mind::{Line, Mind, Out, World, XP_PER_LEVEL};
 use chonkgene_core::motion::{Area, Body, Heading, Motion};
@@ -455,11 +457,11 @@ struct Pet {
     /// That tap's poke, waiting until then in case a second tap comes
     /// (see [`Pet::poke_now`]).
     poke_due: Option<(Instant, Zone)>,
-    /// Struck in a play-fight (see [`Pet::hit`]): the blow lets go of it
-    /// then, where it landed.
-    hit_due: Option<(f64, Zone, (f32, f32))>,
     /// Knocked back by a blow until then (see [`Pet::hit`]).
     knocked_until: f64,
+    /// Hugging this pet (its id), while the hug lasts (see
+    /// [`hug_holds`]).
+    hug_with: Option<u64>,
     /// Running (not walking) until then (Roger's eighteenth pass: 奔跑).
     dash_until: f64,
     /// This fall has been looked at for a glide.
@@ -2860,8 +2862,12 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
             }
             Cmd::Hop { .. } => p.anim.pounce(),
             Cmd::Hit {
-                from, high, knock, ..
-            } => p.hit(ctx, from, high, knock),
+                from,
+                high,
+                knock,
+                by,
+                ..
+            } => p.hit(ctx, from, high, knock, by),
             Cmd::Tussle { with, secs, .. } => {
                 // One cloud for both: drawn over this one, the other gone
                 // into it; both come out panting.
@@ -3011,7 +3017,7 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                     }
                 }
             }
-            Cmd::Hug { role, .. } => {
+            Cmd::Hug { role, with, .. } => {
                 // Face to face (turned by the Face before it), sitting
                 // into the hug; the one in front over the other (its window
                 // goes on top with the next restack, see `play::stack_key`).
@@ -3019,6 +3025,7 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                     p.body.motion = Motion::Idle;
                 }
                 p.anim.hug(role);
+                p.hug_with = Some(with);
                 if p.anim.expression != Expression::Happy {
                     p.anim.cheer();
                 }
@@ -3349,8 +3356,8 @@ fn spawn(
         joy_shy: false,
         tapped: None,
         poke_due: None,
-        hit_due: None,
         knocked_until: 0.0,
+        hug_with: None,
         dash_until: 0.0,
         glide_checked: false,
         shown_at: now,
@@ -3369,6 +3376,14 @@ fn spawn(
 }
 
 impl Pet {
+    /// Hugging another with a paw over it (in front) or its arms round
+    /// it (the fox's bear hug): see [`hug_holds`].
+    fn reaching_round(&self) -> bool {
+        self.hug_with.is_some()
+            && matches!(self.anim.hug, Hug::Cuddle { front: true } | Hug::Bear)
+            && matches!(self.anim.doing(), Some(Act::Hug))
+    }
+
     fn center_x(&self) -> f32 {
         self.placed.0 as f32 + self.renderer.pixmap().width() as f32 / 2.0
     }
@@ -3792,11 +3807,12 @@ impl Pet {
         self.apply(ctx, out);
     }
 
-    /// Struck in a play-fight (see [`Cmd::Hit`]): pressed in where the
-    /// blow lands, `high` pixels above its feet on its side toward `from`,
-    /// for [`HIT_HOLD`], then let go (the dent springs back out, see
-    /// `step`); knocked back `knock` pixels in a skid, dust at its feet.
-    fn hit(&mut self, ctx: &mut Ctx, from: f32, high: f32, knock: f32) {
+    /// Struck in a play-fight (see [`Cmd::Hit`]) by `by`: dented where
+    /// the blow lands, `high` pixels above its feet on its side toward
+    /// `from`, pushed in from that side and springing back out (see
+    /// [`Contact`]), its eyes squeezed shut; knocked back `knock` pixels in
+    /// a skid, dust at its feet.
+    fn hit(&mut self, ctx: &mut Ctx, from: f32, high: f32, knock: f32, by: Striker) {
         let now = ctx.world.now;
         let pm = self.renderer.pixmap();
         let (mid, floor) = (pm.width() as f32 / 2.0, pm.height() as f32 - self.body.foot);
@@ -3809,16 +3825,9 @@ impl Pet {
         // A little in from its edge, on it.
         let inside = (reach - 6.0 * self.fun.scale).max(0.0);
         let at = (mid + if right { inside } else { -inside }, floor - up);
-        let zone = match up / tall.max(1.0) {
-            f if f >= 0.6 => Zone::Cheek,
-            f if f >= 0.3 => Zone::Shoulder,
-            _ => Zone::Belly,
-        };
-        // Your finger already on it keeps its own press.
-        if self.press.is_none() {
-            self.anim.press(zone, at);
-            self.hit_due = Some((now + HIT_HOLD, zone, at));
-        }
+        // Harder for a harder knock (a small pet bumped by a big one).
+        let firm = (knock / KNOCK_FIRM).clamp(0.6, 1.4);
+        self.anim.blow(at, if right { -1.0 } else { 1.0 }, firm, by);
         self.body
             .shove(if right { -knock } else { knock }, KNOCK_SECS);
         self.knocked_until = now + f64::from(KNOCK_SECS) + 0.1;
@@ -3834,10 +3843,11 @@ impl Pet {
             );
         }
         diag!(
-            "{}: hit at {:.0},{:.0} ({zone:?}), knocked {knock:.0} px",
+            "{}: hit by {by:?} at {:.0},{:.0} ({:.0}% up), knocked {knock:.0} px",
             self.save.name,
             at.0,
-            at.1
+            at.1,
+            100.0 * up / tall.max(1.0)
         );
     }
 
@@ -4564,15 +4574,6 @@ impl Pet {
         self.pat_step(ctx);
         self.chin_step(ctx);
         self.joy_step(ctx);
-        if let Some((due, zone, at)) = self.hit_due
-            && t >= due
-        {
-            // The blow lets go: the dent springs back out, wobbling, its
-            // eyes squeezed shut a moment, looking where it came from.
-            self.hit_due = None;
-            self.anim.poke(zone);
-            self.anim.noticed_at(Zone::Head, at);
-        }
         if let Some((due, zone)) = self.poke_due
             && now >= due
         {
@@ -4962,7 +4963,15 @@ impl Pet {
         let changed = self.renderer.changed();
         // In a skit every frame: they press together by it.
         if changed && (self.in_skit || t >= self.outline_at + OUTLINE_EVERY) {
-            self.outline = outline(self.renderer.pixmap(), self.body.foot);
+            // The paw it lays over another in a hug (or its arms round the
+            // one in its bear hug) lies over that one, in front: it does
+            // not hold them apart (see `hug_holds`).
+            let paws = if self.reaching_round() {
+                self.renderer.paw_points()
+            } else {
+                Vec::new()
+            };
+            self.outline = outline(self.renderer.pixmap(), self.body.foot, &paws);
             self.outline_at = t;
         }
         let overlay = self.compose(t);
@@ -5075,11 +5084,121 @@ impl Pet {
     }
 }
 
-/// A blow in a play-fight (see `Pet::hit`) presses in this long before it
-/// lets go, seconds (long enough for a frame or two to find the spot);
-/// the skid back takes this long.
-const HIT_HOLD: f64 = 0.1;
+/// Hugging (Roger, 2026-11-27: 「擁抱和打架 物理動作還有很大的改進空
+/// 間」, step 2): the one in front reaches its paw out over the other
+/// until it lies on it (their big heads meet before their chests do: the
+/// pose alone stops short), pressing in and squeezing with the pose's
+/// squeeze; the fox's arms round the one in her bear hug draw its far
+/// side in. Every frame of the hug; let go, the dent springs back out (see
+/// `Animator::hold_by`).
+fn hug_holds(pets: &mut [Pet], now: Instant) {
+    let mut holds: Vec<Option<Contact>> = vec![None; pets.len()];
+    let mut reach: Vec<Option<f32>> = vec![None; pets.len()];
+    for p in pets.iter_mut() {
+        if !matches!(p.anim.doing_for(), Some((Act::Hug, _))) {
+            p.hug_with = None;
+        }
+    }
+    for (i, p) in pets.iter().enumerate() {
+        let (Some(with), Some((_, t))) = (p.hug_with, p.anim.doing_for()) else {
+            continue;
+        };
+        let bear = match p.anim.hug {
+            Hug::Cuddle { front: true } => false,
+            Hug::Bear => true,
+            _ => continue,
+        };
+        let Some(k) = pets.iter().position(|q| q.save.id == with) else {
+            continue;
+        };
+        let q = &pets[k];
+        let right = q.center_x() >= p.center_x();
+        let toward = if right { 1.0 } else { -1.0 };
+        let Some((x, y)) = p.renderer.paw_reach(toward) else {
+            continue;
+        };
+        let at = (
+            x + (p.placed.0 - q.placed.0) as f32,
+            y + (p.placed.1 - q.placed.1) as f32,
+        );
+        let s = p.fun.scale;
+        // How far past the other's near side the paw is on that row
+        // (negative: short of it).
+        let into = row_edge(q.renderer.pixmap(), at.1, right).map(|e| (at.0 - e) * toward);
+        if !bear {
+            // Reaching out further while short of it, back while well on
+            // it, never past what a leg can.
+            let dt = (now - p.last).as_secs_f32().min(0.1);
+            let goal = (p.anim.hug_reach + into.map_or(0.0, |d| HUG_ONTO * s - d))
+                .clamp(0.0, HUG_REACH_MAX * s);
+            let most = HUG_REACH_RATE * s * dt;
+            reach[i] = Some(p.anim.hug_reach + (goal - p.anim.hug_reach).clamp(-most, most));
+        }
+        let Some(into) = into.filter(|&d| d > 0.0) else {
+            continue;
+        };
+        if bear && q.renderer.hit(at.0, at.1).is_none() {
+            continue;
+        }
+        // In time with the squeeze in the hugger's pose (render skin.rs,
+        // waddle.rs: `Act::Hug`).
+        let squeeze = (std::f32::consts::TAU * HUG_SQUEEZE_HZ * t).sin().max(0.0);
+        // Against its side near its edge, lying over it further in; arms
+        // round it draw its far side toward her.
+        let across = bear || into < HUG_OVER * s;
+        holds[k] = Some(Contact {
+            at,
+            dir: if bear { -toward } else { toward },
+            firm: if bear {
+                1.5 + 0.8 * squeeze
+            } else {
+                0.75 + 0.3 * squeeze
+            },
+            by: Striker::Paw,
+            ago: None,
+            across,
+        });
+    }
+    for ((p, hold), reach) in pets.iter_mut().zip(holds).zip(reach) {
+        p.anim.hold_by(hold);
+        if let Some(r) = reach {
+            p.anim.hug_reach = r;
+        }
+    }
+}
+
+/// How often a hug squeezes, Hz (as the render crate's hug poses).
+const HUG_SQUEEZE_HZ: f32 = 1.1;
+/// A paw laid over the other in a hug (see [`hug_holds`]) reaches to
+/// lie this far past its edge, pixels at 100%; this much further out than
+/// the pose's own at most, at most this fast (pixels a second); this far
+/// in, it lies over it rather than pressing against its side.
+const HUG_ONTO: f32 = 3.0;
+const HUG_REACH_MAX: f32 = 8.0;
+const HUG_REACH_RATE: f32 = 30.0;
+const HUG_OVER: f32 = 8.0;
+
+/// Where pet `pm`'s body starts on row `y` from its left side (else its
+/// right), pixels; none if nothing of it is on that row.
+fn row_edge(pm: &Pixmap, y: f32, from_left: bool) -> Option<f32> {
+    let (w, h) = (pm.width() as usize, pm.height() as usize);
+    if !(0.0..h as f32).contains(&y) {
+        return None;
+    }
+    let row = &pm.pixels()[y as usize * w..(y as usize + 1) * w];
+    let solid = |p: &tiny_skia::PremultipliedColorU8| p.alpha() > 128;
+    if from_left {
+        row.iter().position(solid).map(|x| x as f32)
+    } else {
+        row.iter().rposition(solid).map(|x| x as f32 + 1.0)
+    }
+}
+
+/// A blow in a play-fight (see `Pet::hit`): the skid back takes this
+/// long, seconds; knocked back this far, pixels, it is struck at full
+/// strength.
 const KNOCK_SECS: f32 = 0.25;
+const KNOCK_FIRM: f32 = 18.0;
 
 /// A pet's outline (see `Pet::outline`) is measured again at most this
 /// often out of a skit, seconds.
@@ -5087,14 +5206,32 @@ const OUTLINE_EVERY: f64 = 0.25;
 
 /// The outline of the pet in `pm`, its feet `foot` pixels above the
 /// bottom: on every row, its opaque part (alpha over half: not the soft
-/// shadow under it) either side of the middle.
-fn outline(pm: &Pixmap, foot: f32) -> Outline {
+/// shadow under it) either side of the middle, leaving out what lies
+/// within a couple of pixels of the points `skip` (its paws over another
+/// in a hug).
+fn outline(pm: &Pixmap, foot: f32, skip: &[(f32, f32)]) -> Outline {
     let w = pm.width() as usize;
     let (mid, floor) = (w as f32 / 2.0, pm.height() as f32 - foot);
+    // Each row's span of `skip`.
+    let mut skipped: Vec<Option<(f32, f32)>> = vec![None; pm.height() as usize];
+    for &(x, y) in skip {
+        let lo = (y - SKIP_PX).max(0.0) as usize;
+        let hi = ((y + SKIP_PX).max(0.0) as usize).min(skipped.len().saturating_sub(1));
+        for span in skipped.iter_mut().take(hi + 1).skip(lo) {
+            *span = Some(span.map_or((x, x), |(a, b)| (a.min(x), b.max(x))));
+        }
+    }
     let mut o = Outline::default();
     for (y, row) in pm.pixels().chunks(w).enumerate() {
-        let solid = |p: &tiny_skia::PremultipliedColorU8| p.alpha() > 128;
-        let (Some(x0), Some(x1)) = (row.iter().position(solid), row.iter().rposition(solid)) else {
+        let span = skipped.get(y).copied().flatten();
+        let solid = |(x, p): &(usize, &tiny_skia::PremultipliedColorU8)| {
+            p.alpha() > 128
+                && span.is_none_or(|(a, b)| (*x as f32) < a - SKIP_PX || (*x as f32) > b + SKIP_PX)
+        };
+        let (Some((x0, _)), Some((x1, _))) = (
+            row.iter().enumerate().find(solid),
+            row.iter().enumerate().rfind(solid),
+        ) else {
             continue;
         };
         o.add(
@@ -5105,6 +5242,10 @@ fn outline(pm: &Pixmap, foot: f32) -> Outline {
     }
     o
 }
+
+/// Its paws over another in a hug are left out of its outline this far
+/// round, pixels (see `outline`).
+const SKIP_PX: f32 = 2.0;
 
 /// A motion that moves the pet's window by itself every frame, so its
 /// frames must keep up (full rate, past the GPU budget). Roger,
@@ -5726,6 +5867,7 @@ impl ApplicationHandler<UserEvent> for App {
                 p.in_skit = director.involves(p.save.id);
                 p.play_fight = director.playing(p.save.id);
             }
+            hug_holds(pets, now);
             // Every step of a skit in the log (招喚術 could not be judged
             // from Roger's: who was called, and when it ended).
             let skit = director.describe();
@@ -5943,6 +6085,40 @@ impl ApplicationHandler<UserEvent> for App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A paw laid over another in a hug does not hold them apart: left out
+    /// of its outline, its body there is what the other comes up to
+    /// (Roger, 2026-11-27, hugs more physical, step 2); and where a body
+    /// starts on a row, from either side.
+    #[test]
+    fn a_paw_over_another_is_left_out_of_its_outline() {
+        // A 40 px body in the middle of a 100 px picture, and a paw
+        // sticking out 30 px to its right 20 px up from the bottom.
+        let mut pm = Pixmap::new(100, 60).unwrap();
+        let paint = |pm: &mut Pixmap, x0: u32, x1: u32, y0: u32, y1: u32| {
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let i = (y * 100 + x) as usize;
+                    pm.pixels_mut()[i] =
+                        tiny_skia::PremultipliedColorU8::from_rgba(200, 120, 60, 255).unwrap();
+                }
+            }
+        };
+        paint(&mut pm, 30, 70, 10, 60);
+        paint(&mut pm, 70, 100, 36, 44);
+        let paw: Vec<(f32, f32)> = (70..100)
+            .flat_map(|x| (36..44).map(move |y| (x as f32, y as f32)))
+            .collect();
+        let up = 60.0 - 40.0;
+        let reach = |o: &Outline| o.side_at(up, true).unwrap().0;
+        assert_eq!(reach(&outline(&pm, 0.0, &[])), 50.0);
+        assert_eq!(reach(&outline(&pm, 0.0, &paw)), 20.0);
+        assert_eq!(row_edge(&pm, 40.0, true), Some(30.0));
+        assert_eq!(row_edge(&pm, 40.0, false), Some(100.0));
+        assert_eq!(row_edge(&pm, 20.0, false), Some(70.0));
+        assert_eq!(row_edge(&pm, 5.0, true), None);
+        assert_eq!(row_edge(&pm, 60.0, true), None);
+    }
 
     /// Zapped, its eyes spin while it is dazed and no longer; its fur is on
     /// end at once, held while dazed, and has settled once it has shaken

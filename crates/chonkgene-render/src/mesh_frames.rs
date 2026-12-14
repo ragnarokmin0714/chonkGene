@@ -19,7 +19,8 @@ use std::time::{Duration, Instant};
 
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{
-    Act, BITE_SECS, EAT_SECS, Expression, PoseParams, Posture, Touch, gesture_secs,
+    Act, BITE_SECS, BLOW_WINCE, EAT_SECS, Expression, PoseParams, Posture, Striker, Touch,
+    gesture_secs,
 };
 use chonkgene_core::joy::JoyStage;
 use chonkgene_core::species::Fondness;
@@ -272,6 +273,14 @@ pub struct MeshRenderer {
     hand_verts: [Option<(usize, (f32, f32))>; 2],
     hand_dent: Spring,
     hand_press: [Option<Press>; 2],
+    /// Another pet pressing on it (`Touch::contact`): the vertex under it
+    /// and the pixel it was found for; how deep it is in (world units,
+    /// springing back out past zero); the way it pushes and how wide; and
+    /// the dent sent with the next frame.
+    contact_vert: Option<(usize, (f32, f32))>,
+    contact_dent: Spring,
+    contact_shape: (V3, f32, bool),
+    contact_press: Option<Press>,
     /// Asleep: the pose, and when (the animator's clock) it may change.
     sleep: Option<(SleepPose, f32)>,
     /// For picking sleep poses; or the one pose to sleep in (tests, looks).
@@ -374,6 +383,10 @@ impl MeshRenderer {
             hand_verts: [None; 2],
             hand_dent: Spring::default(),
             hand_press: [None; 2],
+            contact_vert: None,
+            contact_dent: Spring::default(),
+            contact_shape: (V3::ZERO, 0.2, false),
+            contact_press: None,
             press: None,
             sleep: None,
             seed,
@@ -569,6 +582,7 @@ impl MeshRenderer {
             || self.dent.x.abs() > 0.002
             || (self.hand_press.iter().any(Option::is_some)
                 && (self.hands.is_some() || self.hand_dent.v.abs() > 0.02))
+            || self.contact_press.is_some()
             || self.walk.fidget().quick()
         {
             30
@@ -838,7 +852,8 @@ impl MeshRenderer {
             })
         }));
         self.walk.set_pace(params.pace);
-        self.walk.set_hug(params.hug);
+        self.walk
+            .set_hug(params.hug, params.hug_reach / (PPU * self.scale));
         self.walk.breathe(params.breath);
         // A bird held on a spot it loves fluffs up, pleased.
         let fluffed = self.bird()
@@ -927,6 +942,7 @@ impl MeshRenderer {
         self.keep_framed(dt);
         self.dent(params, dt);
         self.hand_dent(params, dt);
+        self.contact_dent(params, dt);
         self.look = look;
         self.changed = false;
         // A walking pet's picture must keep up with its window, which moves
@@ -1003,7 +1019,7 @@ impl MeshRenderer {
         .with_gaze(self.gaze);
         let yaw = self.walk.yaw() + self.turn;
         // Your hands in a hug take both of the shader's presses; a
-        // finger otherwise.
+        // finger otherwise, and another pet pressing on it.
         live.canvas.press = if self.hand_press.iter().any(Option::is_some) {
             self.hand_press
         } else {
@@ -1013,8 +1029,9 @@ impl MeshRenderer {
                     dir: fwd,
                     depth,
                     radius,
+                    through: false,
                 }),
-                None,
+                self.contact_press,
             ]
         };
         live.canvas.floor_shadow = self.floor_shadow;
@@ -1285,6 +1302,28 @@ impl MeshRenderer {
             }
         }
         low
+    }
+
+    /// The vertex furthest to `side` (1.0 right) of all drawn on row `y`
+    /// of the picture shown (its tail apart): its outline there.
+    fn outline_vertex(&self, y: f32, side: f32) -> Option<usize> {
+        let live = self.live.as_ref()?;
+        let near = 3.0 * self.scale;
+        let tail = ZONES.iter().position(|z| *z == "tail");
+        let mut edge: Option<(f32, usize)> = None;
+        for i in 0..live.mesh.vertices.len() {
+            if Some(usize::from(live.mesh.zones[i])) == tail {
+                continue;
+            }
+            let (x, py) = live.canvas.project(self.skinned(&live.mesh, i));
+            if (py - y).abs() > near {
+                continue;
+            }
+            if edge.is_none_or(|(e, _)| (x - e) * side > 0.0) {
+                edge = Some((x, i));
+            }
+        }
+        edge.map(|(_, i)| i)
     }
 
     /// The vertex at [`MeshRenderer::body_edge`], and where it is.
@@ -1643,6 +1682,121 @@ impl MeshRenderer {
             .and_then(|(i, _)| Some((self.posed(i)?, x, radius)));
     }
 
+    /// Another pet pressing on it (see `chonkgene_core::anim::Contact`):
+    /// pushed in from the side, across the picture, where it presses. A
+    /// blow goes in fast and deep for [`BLOW_IN`] and springs back out
+    /// past flat, wobbling as chubby as it is; a paw held on it in a hug
+    /// presses in as firmly as it squeezes, and springs back out when it
+    /// goes. Chubbier pets give more.
+    fn contact_dent(&mut self, params: &PoseParams, dt: f32) {
+        let c = params.touch.contact;
+        let k = 0.8 + 0.4 * self.chonk;
+        let (goal, hz, damping) = match c {
+            Some(c) => {
+                let stale = self.contact_vert.is_none_or(|(_, was)| {
+                    (was.0 - c.at.0).hypot(was.1 - c.at.1) > 2.0 * self.scale
+                });
+                // A blow lands on its outline, the side it comes from, and
+                // pushes straight across: the outline caves in (so does a
+                // paw against its side, or arms round it on its far side).
+                // A paw held on it lies over it, pressing in under it,
+                // into the picture as much as across.
+                let blow = c.ago.is_some() || c.across;
+                // Held against it, its outline moves under the paw as it
+                // sways: found again every frame.
+                if stale || c.across {
+                    let found = if blow {
+                        self.outline_vertex(c.at.1, -c.dir)
+                    } else {
+                        self.nearest(c.at.0, c.at.1)
+                    };
+                    if let Some(i) = found {
+                        self.contact_vert = Some((i, c.at));
+                    }
+                }
+                let (depth, radius) = contact_for(c.by);
+                // The camera only tilts: world x is across the picture.
+                let across = v3(c.dir, 0.0, 0.0);
+                let dir = if blow {
+                    across
+                } else {
+                    let d = across * 0.6 + self.canvas_forward() * 0.8;
+                    d * (1.0 / d.dot(d).sqrt())
+                };
+                self.contact_shape = (dir, radius, blow);
+                let deep = depth * k * c.firm;
+                match c.ago {
+                    Some(ago) if ago < BLOW_IN => (deep, BLOW_IN_HZ, 0.6),
+                    Some(_) => {
+                        let (hz, d) = jiggle(self.chonk);
+                        (0.0, hz, d)
+                    }
+                    None => (HOLD_DENT * deep, 4.0, 0.4),
+                }
+            }
+            None => {
+                let (hz, d) = jiggle(self.chonk);
+                (0.0, hz, d)
+            }
+        };
+        let mut x = 0.0;
+        let steps = (dt / MAX_STEP).ceil().max(1.0);
+        for _ in 0..steps as usize {
+            x = self.contact_dent.step(goal, 0.0, hz, damping, dt / steps);
+        }
+        if c.is_none() && x.abs() < 0.002 && self.contact_dent.v.abs() < 0.02 {
+            self.contact_dent = Spring::default();
+            self.contact_vert = None;
+            self.contact_press = None;
+            return;
+        }
+        let (dir, radius, through) = self.contact_shape;
+        self.contact_press = self.contact_vert.and_then(|(i, _)| {
+            Some(Press {
+                at: self.posed(i)?,
+                dir,
+                depth: x,
+                radius,
+                through,
+            })
+        });
+    }
+
+    /// The tip of the paw (a bird's wing) it reaches furthest toward
+    /// `side` (1.0 right) in the picture shown, pixels: where a paw it
+    /// hugs another with lies on that one; none before the bake has
+    /// landed.
+    pub fn paw_reach(&self, side: f32) -> Option<(f32, f32)> {
+        let points = self.paw_points();
+        let far = points.iter().map(|p| p.0 * side).reduce(f32::max)?;
+        let tip: Vec<&(f32, f32)> = points
+            .iter()
+            .filter(|p| p.0 * side > far - PAW_TIP * self.scale)
+            .collect();
+        let n = tip.len() as f32;
+        Some((
+            tip.iter().map(|p| p.0).sum::<f32>() / n,
+            tip.iter().map(|p| p.1).sum::<f32>() / n,
+        ))
+    }
+
+    /// Where its front paws (a bird's wings) lie in the picture shown,
+    /// pixels, a point a vertex; none before the bake has landed.
+    pub fn paw_points(&self) -> Vec<(f32, f32)> {
+        let points = self.zone_points("paw");
+        if points.is_empty() {
+            self.zone_points("wing")
+        } else {
+            points
+        }
+    }
+
+    /// How deep another pet presses in now (see `contact_dent`), world
+    /// units (negative springing back out; 0 when nothing presses).
+    pub fn contact_in(&self) -> f32 {
+        self.contact_press.map_or(0.0, |p| p.depth)
+    }
+
     /// Where vertex `i` is in the pose being made (not the one shown).
     fn posed(&self, i: usize) -> Option<V3> {
         let live = self.live.as_ref()?;
@@ -1735,6 +1889,7 @@ impl MeshRenderer {
                     dir,
                     depth: x,
                     radius: if grip == Grip::Palm { CHEEK_R } else { HAND_R },
+                    through: false,
                 })
             });
         }
@@ -2026,6 +2181,29 @@ fn jiggle(chonk: f32) -> (f32, f32) {
     )
 }
 
+/// How deep another pet's blow pushes in (world units, at full strength
+/// on a pet of middling chubbiness) and how wide the dent is, by what
+/// strikes: a beak small and sharp, a body running in wide and deep.
+fn contact_for(by: Striker) -> (f32, f32) {
+    match by {
+        Striker::Paw => (0.15, 0.22),
+        Striker::Beak => (0.09, 0.13),
+        Striker::Tail => (0.1, 0.3),
+        Striker::Body => (0.18, 0.38),
+    }
+}
+
+/// A blow goes in this long, seconds, chasing its depth this quickly
+/// (Hz), before it springs back out.
+const BLOW_IN: f32 = 0.08;
+const BLOW_IN_HZ: f32 = 9.0;
+/// A paw held on it in a hug presses in this share of a swat's depth
+/// (as firmly as `Contact::firm`: the fox's bear hug squeezes hard).
+const HOLD_DENT: f32 = 0.55;
+/// A paw's tip (see `MeshRenderer::paw_reach`): its points this far from
+/// the furthest, pixels at 100%.
+const PAW_TIP: f32 = 4.0;
+
 /// How deep a finger presses in on each zone (world units) and how wide
 /// the dent is: the belly and bottom are the softest.
 fn dent_for(zone: Zone) -> (f32, f32) {
@@ -2094,6 +2272,13 @@ fn touched_look(touch: &Touch, dog: bool, gaze: Gaze) -> Option<Look> {
     // The belly trap: laughing as it kicks.
     if touch.trap > 0.2 {
         return Some(Look::Laugh);
+    }
+    // Struck by another pet just now: its eyes squeezed shut.
+    if touch
+        .contact
+        .is_some_and(|c| c.ago.is_some_and(|ago| ago < BLOW_WINCE))
+    {
+        return Some(Look::Shut);
     }
     // On its shy spot (the fox's tails), flustered: her face says no.
     if touch.shy {

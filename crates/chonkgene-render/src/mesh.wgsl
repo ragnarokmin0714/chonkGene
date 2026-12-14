@@ -35,7 +35,9 @@ struct Uniforms {
     shadow: vec4<f32>,
     // Up to two things pressing in (a finger; your two hands in a hug), two
     // rows each: xyz where (posed, world), w how deep (negative springing
-    // back out); xyz which way it pushes (unit), w the dent's radius.
+    // back out); xyz which way it pushes (unit), w the dent's radius
+    // (negative: struck from the side, it runs through the body, see
+    // `Press::through`).
     press: array<vec4<f32>, 4>,
     // The fox's light round her while casting, 護體魔力 (packed as
     // u.style.w): x the light, y its second colour. z: its fur on end,
@@ -196,8 +198,12 @@ fn vs_pet(v: In) -> Out {
         let dir = u.press[2 * k + 1];
         let depth = at.w;
         if depth != 0.0 {
-            let r = dir.w;
-            let rel = p - at.xyz;
+            let r = abs(dir.w);
+            var rel = p - at.xyz;
+            if dir.w < 0.0 {
+                let sight = normalize(u.fwd.xyz);
+                rel -= sight * dot(rel, sight);
+            }
             let q = dot(rel, rel) / (r * r);
             if q < 1.0 {
                 let f = (1.0 - q) * (1.0 - q);

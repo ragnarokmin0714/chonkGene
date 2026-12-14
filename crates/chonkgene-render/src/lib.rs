@@ -447,6 +447,25 @@ impl Renderer {
         }
     }
 
+    /// The tip of the paw (a bird's wing) it reaches furthest toward
+    /// `side` (1.0 right), pixmap pixels: where a paw it hugs another with
+    /// lies on that one (the mesh pets only: the others do not dent).
+    pub fn paw_reach(&self, side: f32) -> Option<(f32, f32)> {
+        match self {
+            Self::Mesh(r) => r.paw_reach(side),
+            _ => None,
+        }
+    }
+
+    /// Where its front paws (a bird's wings) lie, pixmap pixels, a point a
+    /// vertex (the mesh pets only, else none).
+    pub fn paw_points(&self) -> Vec<(f32, f32)> {
+        match self {
+            Self::Mesh(r) => r.paw_points(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Between its front paws and on top of its chest, pixmap pixels:
     /// where the sea otter afloat holds its stone and cracks a shell (the
     /// mesh pets only: sprites have no stone to hold).
