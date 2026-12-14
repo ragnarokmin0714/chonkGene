@@ -6,10 +6,12 @@ use std::collections::HashMap;
 
 use crate::anim::{Act, Expression, HUG_SECS, Hug};
 use crate::mind::Line;
+use crate::motion::STOPPING;
 use crate::species::Species;
 use crate::switch::{On, Switch, Together};
 
-/// Pets this close (pixels between centres) are face to face.
+/// Pets this close (pixels between centres) are face to face, while their
+/// outlines are not known yet (see [`touching`]).
 const MEET: f32 = 150.0;
 const APPROACH_SECS: f64 = 7.0;
 const GLARE_SECS: f64 = 2.6;
@@ -28,7 +30,8 @@ const SULK_SECS: f64 = 5.0;
 const SORRY_SECS: f64 = 3.0;
 const TURNED_DOWN_SECS: f64 = 2.0;
 /// Playing, pets come this close (pixels between centres): their bodies
-/// touch, the windows overlapping.
+/// touch, the windows overlapping; while their outlines are not known yet
+/// (see [`touching`]).
 const CONTACT: f32 = 95.0;
 /// Each turn of a play-fight, seconds, and how many turns.
 const PLAY_TURN: f64 = 1.9;
@@ -69,17 +72,86 @@ const ZAP_SHARE: f32 = 1.0 / 3.0;
 /// instead of being chased (then it chases her, fur still on end).
 const ZAP_IN_SQUABBLE: f32 = 0.35;
 /// Hugging, pets come this close (pixels between centres): face to face,
-/// cheek to cheek. Still this far apart when the time is up, they give it
-/// up.
+/// cheek to cheek; while their outlines are not known yet (see
+/// [`touching`]). Still 1.8 times as far apart as they should be when the
+/// time is up, they give it up.
 const HUG_CONTACT: f32 = 90.0;
-const HUG_TOO_FAR: f32 = 1.8 * HUG_CONTACT;
+const HUG_TOO_FAR: f32 = 1.8;
+/// Into a hug, taking its pose (sitting up, leaning in, a paw up), each
+/// one's outline changes from the one they met by: this long into it they
+/// shuffle in (or back) to touch again (see [`settle`]), over
+/// [`SNUG_SECS`], and once more with the pose all there.
+const SNUG_AT: [f64; 2] = [0.4, 1.0];
+const SNUG_SECS: f32 = 0.35;
 /// Of skits started by themselves, this share are a hug (PLAN §8, Roger's
 /// sixteenth pass: 「動物也可以互相抱」).
 const HUG_SHARE: f32 = 0.25;
-/// Approaching, two pets still this far apart when the time is up give it
-/// up: across the screens they glared and huffed at no one (Roger: they
-/// seemed to squabble with themselves).
-const TOO_FAR: f32 = 2.0 * MEET;
+/// Approaching, two pets still twice as far apart as they should be when
+/// the time is up give it up: across the screens they glared and huffed at
+/// no one (Roger: they seemed to squabble with themselves).
+const TOO_FAR: f32 = 2.0;
+/// How far into each other two pets come (Roger, 2026-11-27: 「擁抱和打架
+/// 物理動作還有很大的改進空間」; they had walked into each other, a fixed
+/// 90 px apart whatever their size), a share of the narrower one's width
+/// (see [`touching`]): playing, fur pressed on fur; hugging, cheek to
+/// cheek, one a good way in front of the other; squabbling, face to face
+/// with a little space between (a negative share).
+const PLAY_SINK: f32 = 0.1;
+const HUG_SINK: f32 = 0.12;
+const GLARE_SINK: f32 = -0.25;
+
+/// Bands of a pet's [`Outline`], from its feet up, and each band's
+/// height, screen pixels: 336 px in all, the top band holding all above
+/// (a pet is 140–160 px tall at 100%).
+pub const BANDS: usize = 24;
+pub const BAND_PX: f32 = 14.0;
+
+/// How far a pet's body reaches left and right of its middle at each
+/// height above its feet, screen pixels, as last drawn ([`BAND_PX`] high
+/// bands from the floor up): a chick comes in under the fox's chin to her
+/// chest, where a box round each would have stopped it at her chin. None
+/// where nothing of it is; all none while not known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Outline(pub [Option<(f32, f32)>; BANDS]);
+
+impl Default for Outline {
+    fn default() -> Self {
+        Self([None; BANDS])
+    }
+}
+
+impl Outline {
+    /// Something of it, `left` and `right` of its middle, `up` pixels
+    /// above its feet (below them: the lowest band).
+    pub fn add(&mut self, up: f32, left: f32, right: f32) {
+        let k = ((up / BAND_PX).floor().max(0.0) as usize).min(BANDS - 1);
+        self.0[k] = Some(match self.0[k] {
+            Some((l, r)) => (l.max(left), r.max(right)),
+            None => (left, right),
+        });
+    }
+
+    pub fn known(&self) -> bool {
+        self.0.iter().any(Option::is_some)
+    }
+
+    /// Its width where it is widest.
+    pub fn width(&self) -> f32 {
+        self.0
+            .iter()
+            .flatten()
+            .map(|(l, r)| l + r)
+            .fold(0.0, f32::max)
+    }
+
+    /// How far it reaches left and right where it reaches furthest.
+    pub fn reach(&self) -> (f32, f32) {
+        self.0
+            .iter()
+            .flatten()
+            .fold((0.0, 0.0), |(l0, r0), &(l, r)| (l0.max(l), r0.max(r)))
+    }
+}
 
 /// A pet as the director sees it.
 #[derive(Clone, Copy, Debug)]
@@ -88,6 +160,8 @@ pub struct Actor {
     pub species: Species,
     /// Horizontal centre on screen, pixels.
     pub x: f32,
+    /// Its body's outline as last drawn, round `x`.
+    pub outline: Outline,
     /// Awake, not held, not grumpy, not busy: free to squabble.
     pub available: bool,
     /// Asleep where it lies (not held, not falling): the fox's 定身術
@@ -115,6 +189,14 @@ pub enum Cmd {
     Face {
         id: u64,
         x: f32,
+    },
+    /// Pushed `dx` pixels along the floor on its feet over `secs`, not
+    /// stepping (see [`crate::motion::Body::shove`]): shuffled in close in
+    /// a hug.
+    Shove {
+        id: u64,
+        dx: f32,
+        secs: f32,
     },
     Say {
         id: u64,
@@ -200,6 +282,7 @@ impl Cmd {
         match *self {
             Cmd::Walk { id, .. }
             | Cmd::Face { id, .. }
+            | Cmd::Shove { id, .. }
             | Cmd::Say { id, .. }
             | Cmd::Express { id, .. }
             | Cmd::Act { id, .. }
@@ -452,6 +535,12 @@ struct Skit {
     until: f64,
     /// Which spell, for [`Kind::Spell`].
     spell: Spell,
+    /// In a play-fight, running back at the other (its zoomies over, or
+    /// back from its flight), stopped as their bodies touch.
+    coming: Option<u64>,
+    /// In a hug, how many times they have been shuffled in close (see
+    /// [`SNUG_AT`], [`settle`]).
+    snug: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -622,16 +711,13 @@ impl Director {
         let mut out = Vec::new();
         match s.phase {
             Phase::Approach => {
-                let meet = match s.kind {
-                    Kind::Play => CONTACT,
-                    Kind::Hug => HUG_CONTACT,
-                    _ => MEET,
-                };
-                let too_far = if s.kind == Kind::Hug {
-                    HUG_TOO_FAR
-                } else {
-                    TOO_FAR
-                };
+                let meet = apart(s.kind, a, b);
+                let too_far = meet
+                    * if s.kind == Kind::Hug {
+                        HUG_TOO_FAR
+                    } else {
+                        TOO_FAR
+                    };
                 if now >= s.until && (a.x - b.x).abs() > too_far {
                     // Could not get to each other (a gap, an edge, other
                     // screens): nothing comes of it.
@@ -639,7 +725,11 @@ impl Director {
                     self.skit = None;
                     return Vec::new();
                 }
-                if (a.x - b.x).abs() <= meet || now >= s.until {
+                // Told to stop, each still goes on a little (see
+                // [`STOPPING`]): stopped that much short, they come to rest
+                // with their bodies just touching, not walked into each
+                // other.
+                if (a.x - b.x).abs() <= meet + 2.0 * STOPPING || now >= s.until {
                     out.extend([
                         Cmd::Face { id: a.id, x: b.x },
                         Cmd::Face { id: b.id, x: a.x },
@@ -668,6 +758,11 @@ impl Director {
                                 id: a.id,
                                 line: Line::SkitPlay,
                             });
+                            // Met on top of each other (started side by
+                            // side): a step back each to make room.
+                            if (a.x - b.x).abs() < meet - STOPPING {
+                                out.extend(settle(Kind::Play, a, b));
+                            }
                         }
                         Kind::Hug => {
                             s.phase = Phase::Hugging;
@@ -678,17 +773,20 @@ impl Director {
                         Kind::Spell => {}
                     }
                 } else {
-                    let mid = (a.x + b.x) / 2.0;
+                    // Each toward the other, stopped above as they touch
+                    // (toward the middle, each stopped short of it at its
+                    // own distance, and the two never quite met or walked
+                    // into each other).
                     let pace = if s.kind == Kind::Hug { 1.3 } else { 1.6 };
                     out.extend([
                         Cmd::Walk {
                             id: a.id,
-                            x: mid,
+                            x: b.x,
                             pace,
                         },
                         Cmd::Walk {
                             id: b.id,
-                            x: mid,
+                            x: a.x,
                             pace,
                         },
                     ]);
@@ -811,11 +909,12 @@ impl Director {
                 }
             }
             Phase::Play(turn) if now >= s.until && turn == TUSSLE_TURN => {
+                s.coming = None;
                 s.phase = Phase::Gather(turn);
                 s.until = now + GATHER_SECS;
             }
             Phase::Gather(turn) => {
-                if (a.x - b.x).abs() <= CONTACT || now >= s.until {
+                if (a.x - b.x).abs() <= apart(Kind::Play, a, b) + 2.0 * STOPPING || now >= s.until {
                     // Into a tussle, the two rolling about in one cloud.
                     out.push(Cmd::Tussle {
                         id: a.id,
@@ -1111,17 +1210,37 @@ impl Director {
                     ];
                 }
                 let (me, other) = if turn % 2 == 0 { (a, b) } else { (b, a) };
+                // Its own move now, if it was still running back; the
+                // other runs on back.
+                if s.coming == Some(me.id) {
+                    s.coming = None;
+                }
                 out.extend(play_turn(me, other));
                 s.phase = Phase::Play(turn + 1);
                 s.until = now + PLAY_TURN;
             }
             Phase::Play(_) => {
-                // Between turns, the zoomies and the flight come back.
+                // Between turns, the zoomies and the flight come back, and
+                // stop as they touch (they ran on into the other).
                 for (p, q) in [(a, b), (b, a)] {
-                    if (p.x - q.x).abs() > 2.5 * CONTACT
+                    let touch = apart(Kind::Play, p, q) + 2.0 * STOPPING;
+                    let gap = (p.x - q.x).abs();
+                    if s.coming == Some(p.id) {
+                        if gap <= touch {
+                            s.coming = None;
+                            out.push(Cmd::Face { id: p.id, x: q.x });
+                        } else {
+                            out.push(Cmd::Walk {
+                                id: p.id,
+                                x: q.x,
+                                pace: 2.6,
+                            });
+                        }
+                    } else if gap > touch + 1.5 * CONTACT
                         && matches!(p.species.play_move(), Move::BowZoom | Move::QuackFlee)
                         && now >= s.until - 0.9
                     {
+                        s.coming = Some(p.id);
                         out.push(Cmd::Walk {
                             id: p.id,
                             x: q.x,
@@ -1163,12 +1282,16 @@ impl Director {
                 ]);
             }
             Phase::Sorry(0) => {
-                if (a.x - b.x).abs() > MEET {
+                // Over to the other, stopped face to face (it walked on
+                // into it).
+                if (a.x - b.x).abs() > apart(s.kind, a, b) + 2.0 * STOPPING {
                     out.push(Cmd::Walk {
                         id: a.id,
                         x: b.x,
                         pace: 0.7,
                     });
+                } else {
+                    out.push(Cmd::Face { id: a.id, x: b.x });
                 }
             }
             Phase::Sorry(_) if now >= s.until => {
@@ -1210,6 +1333,13 @@ impl Director {
                 self.rested.insert(pair(s.a, s.b), now);
                 self.skit = None;
                 return out;
+            }
+            Phase::Hugging
+                if s.snug < SNUG_AT.len()
+                    && now >= s.until - f64::from(HUG_SECS) - 0.2 + SNUG_AT[s.snug] =>
+            {
+                s.snug += 1;
+                out.extend(settle(Kind::Hug, a, b));
             }
             Phase::Hugging if now >= s.until => {
                 // Let go, both pleased; caught in the fox's arms, it says
@@ -1275,6 +1405,8 @@ impl Director {
             phase: Phase::Cast,
             until: now + CAST_SECS,
             spell,
+            coming: None,
+            snug: 0,
         });
         let line = match spell {
             Spell::Freeze => Line::SkitSpell,
@@ -1409,6 +1541,8 @@ impl Director {
             phase: Phase::Approach,
             until: now + APPROACH_SECS,
             spell: Spell::Freeze,
+            coming: None,
+            snug: 0,
         });
         let mid = (a.x + b.x) / 2.0;
         vec![
@@ -1444,6 +1578,8 @@ impl Director {
             phase: Phase::Approach,
             until: now + APPROACH_SECS,
             spell: Spell::Freeze,
+            coming: None,
+            snug: 0,
         });
         vec![
             Cmd::Say {
@@ -1457,6 +1593,40 @@ impl Director {
             },
             Cmd::Face { id: b.id, x: a.x },
         ]
+    }
+}
+
+/// How far apart (pixels between centres) `a` and `b` stand with their
+/// bodies just touching, from their outlines (see [`Actor::reach`]): the
+/// one on the left's right side against the other's left side, sinking in
+/// `sink` of the narrower one's width (a negative `sink`: that much space
+/// between). `fallback` while either outline is not known.
+fn touching(a: Actor, b: Actor, sink: f32, fallback: f32) -> f32 {
+    let (l, r) = if a.x <= b.x { (a, b) } else { (b, a) };
+    if !l.outline.known() || !r.outline.known() {
+        return fallback;
+    }
+    // Where they come closest at the same height; at no height both (one
+    // up on something): where each reaches furthest.
+    let reach = l
+        .outline
+        .0
+        .iter()
+        .zip(&r.outline.0)
+        .filter_map(|(p, q)| Some(p.as_ref()?.1 + q.as_ref()?.0))
+        .reduce(f32::max)
+        .unwrap_or(l.outline.reach().1 + r.outline.reach().0);
+    let narrower = l.outline.width().min(r.outline.width());
+    (reach - sink * narrower).max(0.0)
+}
+
+/// How far apart `a` and `b` stand for a skit of `kind` (see
+/// [`touching`]).
+fn apart(kind: Kind, a: Actor, b: Actor) -> f32 {
+    match kind {
+        Kind::Play => touching(a, b, PLAY_SINK, CONTACT),
+        Kind::Hug => touching(a, b, HUG_SINK, HUG_CONTACT),
+        _ => touching(a, b, GLARE_SINK, MEET),
     }
 }
 
@@ -1507,6 +1677,33 @@ fn hug(a: Actor, b: Actor) -> Vec<Cmd> {
             line: Line::Hug,
         },
     ]
+}
+
+/// `a` and `b` shuffled in (or back) to stand as they should for a skit
+/// of `kind` (see [`apart`]), from their outlines now: in a hug, in their
+/// hug poses (see [`SNUG_AT`]); met too close, apart. The bigger one moves
+/// less; the fox stands and pulls the one in her arms in.
+fn settle(kind: Kind, a: Actor, b: Actor) -> Vec<Cmd> {
+    let want = apart(kind, a, b);
+    let gap = (a.x - b.x).abs() - want;
+    if gap.abs() < 3.0 || !a.outline.known() || !b.outline.known() {
+        return Vec::new();
+    }
+    let (wa, wb) = (a.outline.width(), b.outline.width());
+    let a_share = match bear_held(a, b).filter(|_| kind == Kind::Hug) {
+        Some(held) if held.id == a.id => 0.8,
+        Some(_) => 0.2,
+        None => wb / (wa + wb).max(1.0),
+    };
+    let toward = |p: Actor, q: Actor| if q.x >= p.x { 1.0 } else { -1.0 };
+    [(a, b, a_share), (b, a, 1.0 - a_share)]
+        .into_iter()
+        .map(|(p, q, share)| Cmd::Shove {
+            id: p.id,
+            dx: toward(p, q) * gap * share,
+            secs: SNUG_SECS,
+        })
+        .collect()
 }
 
 /// Called over by `fox` (招喚術): every other pet free runs to a place in a
@@ -1631,6 +1828,7 @@ fn play_turn(me: Actor, other: Actor) -> Vec<Cmd> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::motion::WALK_SPEED;
 
     /// The red panda's play-fight move is its threat pose, rearing up at
     /// the other one (PLAN §8).
@@ -1655,6 +1853,7 @@ mod tests {
                 id: i as u64 + 1,
                 species: species[i],
                 x: xs[i],
+                outline: Outline::default(),
                 available: true,
                 asleep: false,
                 energy: 0.5,
@@ -1701,6 +1900,200 @@ mod tests {
 
     /// A director that has just started a skit of `kind` between pets 1
     /// and 2 (trying seeds until one does), and when.
+    /// Run a skit to its end with walkers as in the app: walking on at
+    /// their pace until stopped, then gliding [`STOPPING`] on; stopped dead
+    /// by a tussle. Returns every command and how close they came outside
+    /// the tussle.
+    fn run_walking(dir: &mut Director, cast: &mut [Actor], start: f64) -> (Vec<Cmd>, f32) {
+        run_posed(dir, cast, start, None)
+    }
+
+    /// [`run_walking`], their outlines becoming `posed` as they take their
+    /// hug poses; shoves taken at once.
+    fn run_posed(
+        dir: &mut Director,
+        cast: &mut [Actor],
+        start: f64,
+        posed: Option<[Outline; 2]>,
+    ) -> (Vec<Cmd>, f32) {
+        let mut rng = fastrand::Rng::with_seed(3);
+        let mut walking: HashMap<u64, f32> = HashMap::new();
+        let (mut all, mut closest) = (Vec::new(), f32::MAX);
+        let mut now = start;
+        for _ in 0..6000 {
+            for cmd in dir.tick(now, true, 2, cast, &mut rng) {
+                match cmd {
+                    Cmd::Walk { id, x, pace } => {
+                        let p = cast.iter().find(|p| p.id == id).unwrap();
+                        walking.insert(id, (x - p.x).signum() * WALK_SPEED * pace);
+                    }
+                    Cmd::Face { id, .. } => {
+                        if let Some(v) = walking.remove(&id) {
+                            let p = cast.iter_mut().find(|p| p.id == id).unwrap();
+                            p.x += v.signum() * STOPPING;
+                        }
+                    }
+                    Cmd::Tussle { id, with, .. } => {
+                        walking.remove(&id);
+                        walking.remove(&with);
+                    }
+                    Cmd::Shove { id, dx, .. } => {
+                        cast.iter_mut().find(|p| p.id == id).unwrap().x += dx;
+                    }
+                    Cmd::Hug { id, .. } => {
+                        if let Some(posed) = posed {
+                            let i = cast.iter().position(|p| p.id == id).unwrap();
+                            cast[i].outline = posed[i];
+                        }
+                    }
+                    _ => {}
+                }
+                all.push(cmd);
+            }
+            for p in cast.iter_mut() {
+                p.x += walking.get(&p.id).copied().unwrap_or(0.0) * 0.05;
+            }
+            if !matches!(
+                dir.skit.map(|s| s.phase),
+                Some(Phase::Gather(_) | Phase::Tussle(_))
+            ) {
+                closest = closest.min((cast[0].x - cast[1].x).abs());
+            }
+            if !dir.involves(1) {
+                break;
+            }
+            now += 0.05;
+        }
+        assert!(!dir.involves(1), "never ended");
+        (all, closest)
+    }
+
+    /// Roger, 2026-11-27 (「擁抱和打架 物理動作還有很大的改進空間」): they
+    /// walked into each other, a fixed 90 px apart whatever their size.
+    /// Now they come to rest with their bodies just touching, wide ones
+    /// further apart, and stay so while they play.
+    #[test]
+    fn pets_meet_with_their_bodies_just_touching() {
+        for (kind, sink) in [(Kind::Hug, HUG_SINK), (Kind::Play, PLAY_SINK)] {
+            for wide in [false, true] {
+                let mut cast = actors([Species::Shiba, Species::Fold], [100.0, 900.0]);
+                let k = if wide { 1.6 } else { 1.0 };
+                cast[0].outline = block(90.0 * k, 120.0 * k, 150.0);
+                cast[1].outline = block(100.0 * k, 80.0 * k, 130.0);
+                let touch = touching(cast[0], cast[1], sink, 0.0);
+                assert!((touch - k * (120.0 + 100.0 - sink * 180.0)).abs() < 0.01);
+                let (mut dir, t) = started_as(kind, &cast);
+                let (all, closest) = run_walking(&mut dir, &mut cast, t);
+                // Met where they touch: the first time both stood still.
+                assert!(
+                    all.iter().any(|c| matches!(c, Cmd::Face { .. })),
+                    "{kind:?}: never met"
+                );
+                assert!(
+                    closest >= touch - 10.0,
+                    "{kind:?}, wide {wide}: {closest} px apart, should touch at {touch}"
+                );
+                assert!(
+                    closest <= touch + 2.0 * STOPPING,
+                    "{kind:?}, wide {wide}: never closer than {closest}, touching at {touch}"
+                );
+            }
+        }
+    }
+
+    /// Into their hug poses their outlines change (sitting up, narrower
+    /// in front): they shuffle in to touch again, the bigger one moving
+    /// less, and stay so.
+    #[test]
+    fn hugging_they_shuffle_in_to_touch_in_their_hug_poses() {
+        let mut cast = actors([Species::Shiba, Species::Fold], [100.0, 900.0]);
+        cast[0].outline = block(90.0, 120.0, 150.0);
+        cast[1].outline = block(100.0, 80.0, 130.0);
+        let posed = [block(80.0, 70.0, 170.0), block(60.0, 75.0, 150.0)];
+        let (mut dir, t) = started_as(Kind::Hug, &cast);
+        let (all, _) = run_posed(&mut dir, &mut cast, t, Some(posed));
+        let shoves: Vec<(u64, f32)> = all
+            .iter()
+            .filter_map(|c| match *c {
+                Cmd::Shove { id, dx, .. } => Some((id, dx)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shoves.len(), 2, "shuffled in {shoves:?}");
+        // Each toward the other, the Shiba (wider) less far.
+        let (shiba, fold) = (shoves[0], shoves[1]);
+        assert!(shiba.1 > 0.0 && fold.1 < 0.0, "{shoves:?}");
+        assert!(shiba.1.abs() < fold.1.abs(), "{shoves:?}");
+        let want = touching(cast[0], cast[1], HUG_SINK, 0.0);
+        let gap = (cast[0].x - cast[1].x).abs();
+        assert!(
+            (gap - want).abs() < 3.0,
+            "{gap} px apart, touching at {want}"
+        );
+    }
+
+    /// Started side by side, on top of each other, they step back to make
+    /// room before they play.
+    #[test]
+    fn met_on_top_of_each_other_they_make_room_to_play() {
+        let mut cast = actors([Species::Shiba, Species::Fold], [500.0, 560.0]);
+        cast[0].outline = block(90.0, 120.0, 150.0);
+        cast[1].outline = block(100.0, 80.0, 130.0);
+        let want = touching(cast[0], cast[1], PLAY_SINK, 0.0);
+        let (mut dir, t) = started_as(Kind::Play, &cast);
+        let mut rng = fastrand::Rng::with_seed(3);
+        let mut now = t;
+        while matches!(dir.skit.map(|s| s.phase), Some(Phase::Approach)) {
+            for cmd in dir.tick(now, true, 2, &cast, &mut rng) {
+                if let Cmd::Shove { id, dx, .. } = cmd {
+                    cast.iter_mut().find(|p| p.id == id).unwrap().x += dx;
+                }
+            }
+            now += 0.05;
+        }
+        let gap = (cast[0].x - cast[1].x).abs();
+        assert!(
+            (gap - want).abs() < 3.0,
+            "{gap} px apart, touching at {want}"
+        );
+    }
+
+    /// The outline of a block `high` pixels tall, `left` and `right` of
+    /// its middle.
+    fn block(left: f32, right: f32, high: f32) -> Outline {
+        let mut o = Outline::default();
+        let mut up = 0.0;
+        while up < high {
+            o.add(up, left, right);
+            up += BAND_PX;
+        }
+        o
+    }
+
+    /// A chick meeting the fox comes in under her chin, which sticks out
+    /// above it, to her chest; side by side two pets touch where they
+    /// reach furthest at the same height.
+    #[test]
+    fn they_touch_where_their_outlines_meet_at_one_height() {
+        let mut cast = actors([Species::Fox, Species::Chick], [100.0, 400.0]);
+        let mut fox = block(60.0, 60.0, 100.0);
+        for up in [100.0, 115.0, 130.0, 145.0] {
+            fox.add(up, 60.0, 110.0);
+        }
+        cast[0].outline = fox;
+        cast[1].outline = block(40.0, 45.0, 70.0);
+        assert_eq!(touching(cast[0], cast[1], 0.0, 0.0), 100.0);
+        // Swapped sides, the fox's left against the chick's right.
+        cast[0].x = 700.0;
+        assert_eq!(touching(cast[0], cast[1], 0.0, 0.0), 105.0);
+        // A sink is a share of the narrower one's width.
+        cast[0].x = 100.0;
+        assert_eq!(touching(cast[0], cast[1], 0.2, 0.0), 100.0 - 0.2 * 85.0);
+        // Not known yet: the stand-in distance.
+        cast[1].outline = Outline::default();
+        assert_eq!(touching(cast[0], cast[1], 0.0, 95.0), 95.0);
+    }
+
     fn started_as(kind: Kind, cast: &[Actor]) -> (Director, f64) {
         let (dir, t, _) = started_with(kind, cast);
         (dir, t)
@@ -1866,7 +2259,11 @@ mod tests {
             now += 0.05;
         }
         assert!(!dir.involves(1), "never ended");
-        assert!(closest <= CONTACT, "never closer than {closest}");
+        // Stopped with room to glide to a stop (see `STOPPING`).
+        assert!(
+            closest <= CONTACT + 2.0 * STOPPING,
+            "never closer than {closest}"
+        );
         assert_eq!(swats, 3, "the fox swatted {swats} times");
         assert!(giggles >= 3, "tickled {giggles} times");
         assert_eq!(happy, 2);
@@ -1924,7 +2321,10 @@ mod tests {
         assert_eq!(tussles, 1);
         assert!(turns_before >= 1, "the tussle came before any turn");
         // The Shiba's zoomies take it far off; they run back together.
-        assert!(apart <= CONTACT, "tussled {apart} px apart");
+        assert!(
+            apart <= CONTACT + 2.0 * STOPPING,
+            "tussled {apart} px apart"
+        );
     }
 
     #[test]
@@ -1934,6 +2334,7 @@ mod tests {
             id: 3,
             species: Species::Shiba,
             x: 500.0,
+            outline: Outline::default(),
             available: true,
             asleep: false,
             energy: 0.5,
@@ -1984,6 +2385,7 @@ mod tests {
             id,
             species,
             x,
+            outline: Outline::default(),
             available: true,
             asleep: false,
             energy,
@@ -2032,6 +2434,7 @@ mod tests {
             id: 3,
             species: Species::Fold,
             x: 500.0,
+            outline: Outline::default(),
             available: false,
             asleep: true,
             energy: 0.5,
@@ -2108,6 +2511,7 @@ mod tests {
                 id: 3,
                 species: Species::Chick,
                 x: 100.0,
+                outline: Outline::default(),
                 available: true,
                 asleep: false,
                 energy: 0.5,
@@ -2196,6 +2600,7 @@ mod tests {
                 id: 3,
                 species: Species::Chick,
                 x: 100.0,
+                outline: Outline::default(),
                 available: true,
                 asleep: false,
                 energy: 0.5,
@@ -2295,6 +2700,7 @@ mod tests {
                 id,
                 species: Species::Chick,
                 x,
+                outline: Outline::default(),
                 available: !asleep,
                 asleep,
                 energy: 0.5,

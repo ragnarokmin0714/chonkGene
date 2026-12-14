@@ -14,7 +14,7 @@ use chonkgene_core::mind::{Line, Mind, Out, World, XP_PER_LEVEL};
 use chonkgene_core::motion::{Area, Body, Heading, Motion};
 use chonkgene_core::play::{Command as Ask, Scene, Scenes, Thing};
 use chonkgene_core::shake::ShakeDetector;
-use chonkgene_core::skit::{Actor, Awe, Cmd, Director, Spell};
+use chonkgene_core::skit::{Actor, Awe, Cmd, Director, Outline, Spell};
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Fondness, Grumpiness, Play, Snack, Species, Treat};
 use chonkgene_core::switch::{On, Touch};
@@ -466,6 +466,10 @@ struct Pet {
     /// The longest wait between two of its frames since its picture last
     /// changed, for the log.
     draw_gap: Duration,
+    /// Its body's outline from its picture (see [`Outline`]; not known
+    /// until first drawn), and when that was measured.
+    outline: Outline,
+    outline_at: f64,
     /// Held up by the fox's spell.
     float: Option<Float>,
     /// Struck by the fox's 天雷 or pressed flat by her 重力.
@@ -2737,6 +2741,7 @@ fn actors(pets: &[Pet], settings: &Settings, now: f64) -> Vec<Actor> {
             id: p.save.id,
             species: p.species,
             x: p.center_x(),
+            outline: p.outline,
             available: !p.mind.asleep()
                 && !p.mind.grumpy()
                 && p.act.is_none()
@@ -2808,6 +2813,7 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 p.body.motion = Motion::Idle;
                 p.body.pace = 1.0;
             }
+            Cmd::Shove { dx, secs, .. } => p.body.shove(dx, secs),
             Cmd::Say { line, .. } => p.say(ctx, line),
             Cmd::Express { expression, .. } => {
                 if expression == Expression::Happy && p.anim.expression != Expression::Happy {
@@ -3335,6 +3341,8 @@ fn spawn(
         shown_at: now,
         frozen: false,
         draw_gap: Duration::ZERO,
+        outline: Outline::default(),
+        outline_at: f64::NEG_INFINITY,
         float: None,
         struck: None,
         glow: None,
@@ -4879,6 +4887,11 @@ impl Pet {
         // its picture, every frame while they are on.
         let had = self.fun.had_overlay;
         let changed = self.renderer.changed();
+        // In a skit every frame: they press together by it.
+        if changed && (self.in_skit || t >= self.outline_at + OUTLINE_EVERY) {
+            self.outline = outline(self.renderer.pixmap(), self.body.foot);
+            self.outline_at = t;
+        }
         let overlay = self.compose(t);
         let pixmap = match &self.fun.canvas {
             Some(pm) if overlay => pm,
@@ -4912,6 +4925,8 @@ impl Pet {
                 || self.fun.scene.is_some_and(|r| r.scene == Scene::Bone)
                 // Struck by a spell, or any effect on it (天雷's bolt).
                 || self.struck.is_some()
+                // In a skit with another (a hug, a play-fight, a squabble).
+                || self.in_skit
                 || !self.fun.fx.is_empty()
                 || move_test()
                 || morph_test())
@@ -4981,10 +4996,35 @@ impl Pet {
 
     /// Its window moves on its own, not walking: flying, falling (a hop, a
     /// leap, thrown), gliding down, sliding on its belly, held up by the
-    /// spell.
+    /// spell, shoved along the floor.
     fn travelling(&self) -> bool {
-        self.float.is_some() || moves_itself(self.body.motion)
+        self.float.is_some() || moves_itself(self.body.motion) || self.body.skidding()
     }
+}
+
+/// A pet's outline (see `Pet::outline`) is measured again at most this
+/// often out of a skit, seconds.
+const OUTLINE_EVERY: f64 = 0.25;
+
+/// The outline of the pet in `pm`, its feet `foot` pixels above the
+/// bottom: on every row, its opaque part (alpha over half: not the soft
+/// shadow under it) either side of the middle.
+fn outline(pm: &Pixmap, foot: f32) -> Outline {
+    let w = pm.width() as usize;
+    let (mid, floor) = (w as f32 / 2.0, pm.height() as f32 - foot);
+    let mut o = Outline::default();
+    for (y, row) in pm.pixels().chunks(w).enumerate() {
+        let solid = |p: &tiny_skia::PremultipliedColorU8| p.alpha() > 128;
+        let (Some(x0), Some(x1)) = (row.iter().position(solid), row.iter().rposition(solid)) else {
+            continue;
+        };
+        o.add(
+            floor - y as f32 - 0.5,
+            mid - x0 as f32,
+            x1 as f32 + 1.0 - mid,
+        );
+    }
+    o
 }
 
 /// A motion that moves the pet's window by itself every frame, so its

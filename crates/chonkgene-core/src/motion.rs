@@ -11,6 +11,10 @@ pub const WALK_SPEED: f32 = 60.0;
 /// pace (quicker at a faster one). The legs ramp the same way (chonkgene-
 /// render), so a planted paw stays put while the pet slows down.
 pub const WALK_RAMP: f32 = 0.5;
+/// How far a walking pet still goes once told to stop, pixels, at any
+/// pace (a faster one slows quicker): the walk's speed ramped down over
+/// [`WALK_RAMP`] through [`gait`], whose mean over the ramp is 0.4.
+pub const STOPPING: f32 = WALK_SPEED * WALK_RAMP * 0.4;
 
 /// How fast the pet goes over the ground, against full pace, a ramp `speed`
 /// (0 standing … 1 full pace) into a walk: the legs both step slower and
@@ -125,6 +129,11 @@ pub struct Body {
     pub flight: Option<Flight>,
     /// Seconds since [`Body::head_for`] last turned it round.
     since_turn: f32,
+    /// Pushed along the floor on its feet (see [`Body::shove`]): how far
+    /// it still goes, pixels (signed), and how quickly it slows down,
+    /// pixels a second squared.
+    skid: f32,
+    skid_drag: f32,
 }
 
 /// Something worth a squash: the speed of a landing.
@@ -148,6 +157,8 @@ impl Body {
             on: None,
             flight: None,
             since_turn: TURN_GAP,
+            skid: 0.0,
+            skid_drag: 0.0,
         };
         if let Some(l) = terrain.floor_under(b.feet().0) {
             b.pos.0 = b.pos.0.clamp(l.x0 - size.0 / 2.0, l.x1 - size.0 / 2.0);
@@ -239,6 +250,25 @@ impl Body {
         self.motion = Motion::Fly;
         self.speed = 0.0;
         self.on = None;
+    }
+
+    /// Pushed `dx` pixels along the floor on its feet, without stepping,
+    /// over `secs`: off at once, slowing evenly to a stop just there
+    /// (knocked back by a blow, a skid; shuffled in close in a hug). Only
+    /// standing or walking (a walk stops); a shove under way is replaced.
+    pub fn shove(&mut self, dx: f32, secs: f32) {
+        if !matches!(self.motion, Motion::Idle | Motion::Walk) || dx == 0.0 {
+            return;
+        }
+        self.motion = Motion::Idle;
+        self.skid = dx;
+        // Off at 2·dx/secs, slowing evenly: there at `secs`.
+        self.skid_drag = 2.0 * dx.abs() / (secs * secs).max(1e-4);
+    }
+
+    /// Still being pushed along by a [`Body::shove`].
+    pub fn skidding(&self) -> bool {
+        self.skid != 0.0
     }
 
     /// Flop onto its belly and slide on the way it faces at `speed` pixels
@@ -369,6 +399,10 @@ impl Body {
 
     pub fn step(&mut self, dt: f32, terrain: &Terrain) -> Option<Landing> {
         self.since_turn += dt;
+        if !matches!(self.motion, Motion::Idle | Motion::Walk) {
+            // Picked up, thrown, off the edge: a shove is over.
+            self.skid = 0.0;
+        }
         let (left, right) = terrain.bounds();
         let right = (right - self.size.0).max(left);
         match self.motion {
@@ -480,9 +514,20 @@ impl Body {
                 };
                 let ramp = dt * self.pace.max(0.2) / WALK_RAMP;
                 self.speed += (goal - self.speed).clamp(-ramp, ramp);
-                let vx = WALK_SPEED * self.pace * gait(self.speed) * self.facing;
-                if self.speed > 0.0 {
-                    let was = self.pos.0;
+                let mut vx = WALK_SPEED * self.pace * gait(self.speed) * self.facing;
+                if self.skid != 0.0 {
+                    // Slowing evenly, as fast as the way still to go
+                    // allows: v² = 2·drag·left, and there exactly.
+                    let v = (2.0 * self.skid_drag * self.skid.abs()).sqrt();
+                    let step = (v * dt).min(self.skid.abs()) * self.skid.signum();
+                    self.skid -= step;
+                    if self.skid.abs() < 0.01 {
+                        self.skid = 0.0;
+                    }
+                    vx += step / dt.max(1e-6);
+                }
+                if self.speed > 0.0 || vx != 0.0 {
+                    let (was, facing) = (self.pos.0, self.facing);
                     self.pos.0 += vx * dt;
                     if self.pos.0 <= left {
                         self.pos.0 = left;
@@ -494,6 +539,12 @@ impl Body {
                         // A gap between monitors: turn back.
                         self.pos.0 = was;
                         self.facing = -self.facing;
+                    }
+                    if self.skid != 0.0 && self.facing != facing {
+                        // Pushed against the edge: it stops there, not
+                        // turned round by it.
+                        self.facing = facing;
+                        self.skid = 0.0;
                     }
                 }
                 let (x, y) = self.feet();
@@ -654,6 +705,61 @@ mod tests {
         assert!(v[92] > 0.5 * WALK_SPEED, "{}", v[92]);
         assert_eq!(v[90 + (60.0 * WALK_RAMP) as usize + 1], 0.0);
         assert_eq!(b.speed, 0.0);
+    }
+
+    /// Told to stop, a walking pet goes on [`STOPPING`] further, whatever
+    /// its pace (the skits stop two pets that far short of touching).
+    /// Shoved (a blow, a shuffle in close in a hug), it slides there on
+    /// its feet and stops just there, in the time given, facing as it was;
+    /// against the edge of the screens it stops, not turned round.
+    #[test]
+    fn a_shoved_pet_skids_just_as_far_and_stops() {
+        let terrain = flat();
+        for (dx, secs) in [(-40.0, 0.25), (55.0, 0.5), (8.0, 0.2)] {
+            let mut b = Body::on_ground(&terrain, 600.0, SIZE, FOOT);
+            let (x0, facing) = (b.pos.0, b.facing);
+            b.shove(dx, secs);
+            let mut t = 0.0;
+            while b.skidding() {
+                b.step(1.0 / 60.0, &terrain);
+                t += 1.0 / 60.0;
+                assert!(t < 2.0, "never stopped");
+            }
+            assert!((b.pos.0 - x0 - dx).abs() < 0.05, "went {}", b.pos.0 - x0);
+            assert!((t - secs).abs() <= 1.0 / 30.0, "{t} s for {secs}");
+            assert_eq!(b.facing, facing);
+            assert_eq!(b.motion, Motion::Idle);
+        }
+        let mut b = Body::on_ground(&terrain, 10.0, SIZE, FOOT);
+        b.facing = 1.0;
+        b.shove(-100.0, 0.3);
+        for _ in 0..60 {
+            b.step(1.0 / 60.0, &terrain);
+        }
+        assert!(!b.skidding());
+        assert_eq!(b.pos.0, terrain.bounds().0);
+        assert_eq!(b.facing, 1.0, "turned round by the edge");
+    }
+
+    #[test]
+    fn a_pet_stops_as_far_at_any_pace() {
+        let t = flat();
+        for pace in [1.0, 1.3, 2.6] {
+            let mut b = Body::on_ground(&t, 600.0, SIZE, FOOT);
+            b.motion = Motion::Walk;
+            b.pace = pace;
+            let dt = 1.0 / 240.0;
+            for _ in 0..480 {
+                b.step(dt, &t);
+            }
+            b.motion = Motion::Idle;
+            let from = b.pos.0;
+            for _ in 0..480 {
+                b.step(dt, &t);
+            }
+            let went = b.pos.0 - from;
+            assert!((went - STOPPING).abs() < 1.0, "pace {pace}: {went:.1} px");
+        }
     }
 
     #[test]
