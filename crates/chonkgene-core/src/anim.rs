@@ -153,6 +153,11 @@ pub enum Act {
     /// up off the floor [`POPCORN_HOPS`] times in a row, flicking its
     /// rump one way and its head the other in the air, side to side.
     Popcorn,
+    /// A swat in a play-fight (Roger, 2026-11-27: hits that land): the
+    /// near front paw drawn up and back, the body rocking back into it,
+    /// then brought down and forward fast at the other, landing
+    /// [`SWAT_HIT`] in, and back down ([`SWAT_SECS`]).
+    Swat,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -375,6 +380,7 @@ impl Act {
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
+                | Act::Swat
         )
     }
 }
@@ -421,6 +427,11 @@ pub const PICK_GRAB: f32 = 0.4;
 
 /// How long the threat pose lasts (about two seconds up, PLAN §8).
 pub const REAR_SECS: f32 = 2.2;
+/// A swat ([`Act::Swat`]): drawn back over its first [`SWAT_HIT`] less a
+/// tenth, then down and forward in a tenth of a second, landing there,
+/// and back down by [`SWAT_SECS`].
+pub const SWAT_SECS: f32 = 0.9;
+pub const SWAT_HIT: f32 = 0.36;
 /// A binky: the leap's speed off the floor, picture pixels a second (a
 /// pleased bounce's 170: about four times as high, a third of a second
 /// in the air), and how long the whole of it lasts, landing and settling.
@@ -502,6 +513,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Dance => Some(DANCE_SECS),
         Act::Hug => Some(HUG_SECS),
         Act::Rear => Some(REAR_SECS),
+        Act::Swat => Some(SWAT_SECS),
         Act::Binky => Some(BINKY_SECS),
         Act::Crack => Some(CRACK_SECS),
         Act::Topple => Some(TOPPLE_SECS),

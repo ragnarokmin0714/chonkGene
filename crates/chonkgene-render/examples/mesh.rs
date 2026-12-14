@@ -14,7 +14,7 @@
 //! walking right, turning, walking left, stopping, and a poke in the belly.
 //! `sit`: standing, sitting down, sitting a while, getting up. `lie`: lying
 //! down asleep and getting up (`SLEEP=<chin|curl|side|bellyup|drape>`:
-//! that way of sleeping; `FACE=-1`: facing left); `rest`: lying down awake, tapping along;
+//! that way of sleeping; `FACE=-1`: facing left, as for a gesture); `rest`: lying down awake, tapping along;
 //! `fly`, `swim` (birds); `float`: on its back in the water, cracking a
 //! shell (the sea otter; `WATER=<share>` draws the pond's water over it
 //! from that share of the picture up). `look`: glances while sitting. `fidget`:
@@ -355,6 +355,7 @@ fn fidget() -> (f32, Script) {
 /// does; sitting before it, and through it if it is done sitting.
 fn gesture(act: Act) -> (f32, Script) {
     let secs = gesture_secs(act).expect("a gesture with a length");
+    let facing = facing();
     (
         secs + 1.8,
         Box::new(move |t, w| {
@@ -377,12 +378,12 @@ fn gesture(act: Act) -> (f32, Script) {
                 let px = chonkgene_core::anim::popcorn_hop(at).map_or(0.0, |(.., px)| px);
                 HOP.with(|h| h.set(if on { px / PPU } else { 0.0 }));
             }
-            (false, 1.0)
+            (false, facing)
         }),
     )
 }
 
-const GESTURES: [(&str, Act); 27] = [
+const GESTURES: [(&str, Act); 28] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -408,6 +409,7 @@ const GESTURES: [(&str, Act); 27] = [
     ("rub", Act::Rub),
     ("chew", Act::Chew),
     ("swish", Act::Swish),
+    ("swat", Act::Swat),
     ("nudge", Act::Nudge),
     ("dance", Act::Dance),
 ];

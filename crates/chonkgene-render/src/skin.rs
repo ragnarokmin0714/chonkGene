@@ -1006,6 +1006,46 @@ pub(crate) const SIT_YAW: f32 = 8.0;
 /// Hugging another pet it turns this far toward it, degrees: face to face
 /// across the desktop, still showing its face.
 pub(crate) const HUG_YAW: f32 = 58.0;
+/// Swatting another pet it turns this far toward it, degrees.
+pub(crate) const SWAT_YAW: f32 = 66.0;
+
+/// A swat ([`chonkgene_core::anim::Act::Swat`]): how far the near front
+/// paw is raised forward (degrees; past 90 it is up and back over the
+/// shoulder) and the body leans forward (degrees, back when negative),
+/// `t` seconds in: drawn back, then down and forward fast to land at
+/// [`chonkgene_core::anim::SWAT_HIT`], held a moment, and eased back down.
+pub(crate) fn swat(t: f32) -> (f32, f32) {
+    use chonkgene_core::anim::{SWAT_HIT, SWAT_SECS};
+    let ease = |u: f32| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    let draw_end = SWAT_HIT - SWAT_STRIKE;
+    if t < draw_end {
+        let k = ease(t / draw_end);
+        (SWAT_DRAW * k, -SWAT_BACK * k)
+    } else if t < SWAT_HIT {
+        // Fast and straight through: no easing in, the paw already moving.
+        let k = ((t - draw_end) / SWAT_STRIKE).clamp(0.0, 1.0);
+        let k = 1.0 - (1.0 - k) * (1.0 - k);
+        (
+            SWAT_DRAW + (SWAT_REACH - SWAT_DRAW) * k,
+            -SWAT_BACK + (SWAT_INTO + SWAT_BACK) * k,
+        )
+    } else {
+        let back = ease((t - SWAT_HIT - 0.12) / (SWAT_SECS - SWAT_HIT - 0.12));
+        (SWAT_REACH * (1.0 - back), SWAT_INTO * (1.0 - back))
+    }
+}
+
+/// [`swat`]: the paw drawn up to this, struck down to this in
+/// [`SWAT_STRIKE`] seconds; the body rocked back this far, thrown forward
+/// this far.
+const SWAT_DRAW: f32 = 115.0;
+const SWAT_REACH: f32 = 48.0;
+const SWAT_STRIKE: f32 = 0.1;
+const SWAT_BACK: f32 = 8.0;
+const SWAT_INTO: f32 = 10.0;
 
 /// The threat pose (威嚇站立, `Act::Rear`, the red panda): the body tips
 /// back this far (degrees) about the hind legs' tops (the hips), to near
@@ -2116,12 +2156,19 @@ impl Walk {
         let rearing = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Rear);
+        // Swatting, it turns side-on to the other: sat facing you, its paw
+        // came at you, not the other.
+        let swatting = self
+            .gesture
+            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Swat);
         let yaw = self.yaw.step(
             facing
                 * if going || self.travel != Travel::None || picking {
                     WALK_YAW
                 } else if hugging {
                     HUG_YAW
+                } else if swatting {
+                    SWAT_YAW
                 } else if rearing {
                     REAR_YAW
                 } else if self.feel.mood == Mood::Sulk {
@@ -2145,7 +2192,8 @@ impl Walk {
                     REST_YAW
                 },
             0.0,
-            if going {
+            // Quick round into a swat: side-on by the time it lands.
+            if going || swatting {
                 TURN_HZ.1
             } else if touched {
                 ATTEND_HZ
@@ -2967,6 +3015,19 @@ impl Walk {
                     }
                     j[b.body].rot.z -= 3.0 * e;
                     j[b.head].rot.z += facing * 10.0 * e;
+                }
+                // A swat in a play-fight: the near front paw drawn up and
+                // back, the body rocking back, then down and forward fast
+                // at the other, the body thrown into it (see `swat`).
+                Act::Swat => {
+                    let (paw, lean) = swat(g.t);
+                    if let Some(&(leg, ..)) = self.legs.iter().find(|l| l.1 == 0.25) {
+                        j[leg].rot.x -= e * paw;
+                        j[leg].rot.y += facing * 12.0 * e;
+                        j[leg].shift.y += e * 0.05 * (paw / SWAT_DRAW).clamp(0.0, 1.0);
+                    }
+                    j[b.body].rot.x += e * lean;
+                    j[b.head].rot.x += e * 0.4 * lean.max(0.0);
                 }
                 // Typing along: the front paws tap quickly in turn,
                 // lying (paws out in front) or sitting.
@@ -4337,6 +4398,33 @@ fn rodrigues(k: V3, sin: f32, cos: f32) -> V3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A swat draws the paw up and back with the body rocking back, then
+    /// strikes forward fast, the body thrown into it, landing just at
+    /// `SWAT_HIT`, and is all back down by the end.
+    #[test]
+    fn a_swat_draws_back_and_lands_on_time() {
+        use chonkgene_core::anim::{SWAT_HIT, SWAT_SECS};
+        let (paw, lean) = swat(SWAT_HIT - SWAT_STRIKE);
+        assert!(paw > 90.0 && lean < 0.0, "drawn back: {paw} {lean}");
+        let (paw, lean) = swat(SWAT_HIT);
+        assert!(
+            (paw - SWAT_REACH).abs() < 0.01 && lean > 0.0,
+            "landed: {paw} {lean}"
+        );
+        // Fast: most of the way down in half the strike.
+        let (paw, _) = swat(SWAT_HIT - 0.5 * SWAT_STRIKE);
+        assert!(paw < SWAT_DRAW - 0.6 * (SWAT_DRAW - SWAT_REACH), "{paw}");
+        let (paw, lean) = swat(SWAT_SECS);
+        assert!(paw.abs() < 0.01 && lean.abs() < 0.01);
+        // No jump anywhere along it.
+        let mut was = swat(0.0);
+        for k in 1..=90 {
+            let now = swat(k as f32 * SWAT_SECS / 90.0);
+            assert!((now.0 - was.0).abs() < 40.0, "a jump at {k}");
+            was = now;
+        }
+    }
 
     #[test]
     fn walking_and_running_legs_of_a_side_swing_apart() {

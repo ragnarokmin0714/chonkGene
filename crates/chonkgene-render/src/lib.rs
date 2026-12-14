@@ -617,6 +617,8 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         | Act::ButtUp => (PoseId::Stretch, Look::Happy),
         Act::Knead | Act::Tap | Act::Chew | Act::Hug => (PoseId::Sit, Look::Happy),
         Act::Paw => (PoseId::Wave, eyes),
+        // A swat in a play-fight: a paw up (meshes draw back and strike).
+        Act::Swat => (PoseId::Wave, eyes),
         Act::Tilt => (PoseId::LookLeft, eyes),
         Act::Sniff | Act::Rub | Act::Nudge | Act::Pick => (PoseId::Stretch, eyes),
         Act::Bliss => (PoseId::BellyUp, Look::Happy),

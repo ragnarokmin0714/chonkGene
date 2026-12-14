@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use crate::anim::{Act, Expression, HUG_SECS, Hug};
+use crate::anim::{Act, Expression, HUG_SECS, Hug, SWAT_HIT, SWAT_SECS};
 use crate::mind::Line;
 use crate::motion::STOPPING;
 use crate::species::Species;
@@ -144,6 +144,44 @@ impl Outline {
             .fold(0.0, f32::max)
     }
 
+    /// How big it is, pixels: the square root of its area, which changes
+    /// less than its width as it turns side-on or raises a paw; 0 while
+    /// not known.
+    pub fn size(&self) -> f32 {
+        let area: f32 = self
+            .0
+            .iter()
+            .flatten()
+            .map(|(l, r)| (l + r) * BAND_PX)
+            .sum();
+        area.sqrt()
+    }
+
+    /// How tall it is, to the top of its highest band; 0 while not known.
+    pub fn height(&self) -> f32 {
+        self.0
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(0.0, |k| (k + 1) as f32 * BAND_PX)
+    }
+
+    /// How far it reaches on its right side (else its left) `up` pixels
+    /// above its feet, and the height that was found at: there, or lower
+    /// down if nothing of it is that high (a blow coming in over a small
+    /// one lands on top of it). None while not known.
+    pub fn side_at(&self, up: f32, right: bool) -> Option<(f32, f32)> {
+        let k = ((up / BAND_PX).floor().max(0.0) as usize).min(BANDS - 1);
+        (0..=k).rev().find_map(|j| {
+            let (l, r) = self.0[j]?;
+            let up = if j == k {
+                up
+            } else {
+                (j as f32 + 0.5) * BAND_PX
+            };
+            Some((if right { r } else { l }, up))
+        })
+    }
+
     /// How far it reaches left and right where it reaches furthest.
     pub fn reach(&self) -> (f32, f32) {
         self.0
@@ -192,11 +230,23 @@ pub enum Cmd {
     },
     /// Pushed `dx` pixels along the floor on its feet over `secs`, not
     /// stepping (see [`crate::motion::Body::shove`]): shuffled in close in
-    /// a hug.
+    /// a hug, lunging in to land a blow.
     Shove {
         id: u64,
         dx: f32,
         secs: f32,
+    },
+    /// Struck in a play-fight by a paw, a beak, a tail or a body coming in
+    /// (Roger, 2026-11-27: hits that land): it jolts where it was hit,
+    /// `high` pixels above its feet on its side toward `from` (a dent
+    /// springing back there, its eyes squeezed shut), and is knocked back
+    /// `knock` pixels along the floor in a skid, a puff of dust at its
+    /// feet.
+    Hit {
+        id: u64,
+        from: f32,
+        high: f32,
+        knock: f32,
     },
     Say {
         id: u64,
@@ -283,6 +333,7 @@ impl Cmd {
             Cmd::Walk { id, .. }
             | Cmd::Face { id, .. }
             | Cmd::Shove { id, .. }
+            | Cmd::Hit { id, .. }
             | Cmd::Say { id, .. }
             | Cmd::Express { id, .. }
             | Cmd::Act { id, .. }
@@ -538,10 +589,56 @@ struct Skit {
     /// In a play-fight, running back at the other (its zoomies over, or
     /// back from its flight), stopped as their bodies touch.
     coming: Option<u64>,
+    /// In a play-fight, running off (its zoomies, its flight): who, to
+    /// where, how fast; told again every go round until there (told once,
+    /// while it was still turning round from the other, it was lost, and
+    /// it never went).
+    off: Option<(u64, f32, f32)>,
+    /// How long this turn has waited for the other to come back (see
+    /// [`WAIT_FOR_BUMP`]).
+    waited: f64,
     /// In a hug, how many times they have been shuffled in close (see
     /// [`SNUG_AT`], [`settle`]).
     snug: usize,
 }
+
+/// Something a skit does a moment from now (see `Director::later`),
+/// judged then from where everyone is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Later {
+    /// A command as it is.
+    Do(Cmd),
+    /// `by` lunges in at `on` over [`LUNGE_SECS`], pushed along the floor
+    /// as far as it takes to reach into it, at most [`LUNGE_MAX`].
+    Lunge { by: u64, on: u64 },
+    /// `by`'s blow lands on `on` (see [`Cmd::Hit`]), if it is still in
+    /// reach (else it whiffs): `high`, a share of `by`'s height; `knock`,
+    /// pixels for pets of a size.
+    Strike {
+        by: u64,
+        on: u64,
+        high: f32,
+        knock: f32,
+    },
+}
+
+/// Hits that land (Roger, 2026-11-27): a blow knocks a pet of the same
+/// size back this far, pixels (a smaller one further, as much as
+/// [`KNOCK_MOST`] times, a bigger one less); a lunge goes this far into
+/// the other, at most this far in all, over this long; a blow reaches
+/// this far past touching.
+const KNOCK: f32 = 16.0;
+const KNOCK_MOST: f32 = 1.8;
+const LUNGE_IN: f32 = 10.0;
+const LUNGE_MAX: f32 = 100.0;
+const LUNGE_SECS: f32 = 0.12;
+const REACH: f32 = 24.0;
+/// Back from its zoomies, the dog bumps into the other this much harder
+/// than a blow, and is bounced back a little itself.
+const BUMP: f32 = 1.4;
+const BUMP_BACK: f32 = 0.4;
+/// It bumps once this far into the other, pixels.
+const BUMP_INTO: f32 = 6.0;
 
 #[derive(Clone, Debug, Default)]
 pub struct Director {
@@ -554,6 +651,9 @@ pub struct Director {
     called: Vec<u64>,
     /// The spell a forced [`Kind::Spell`] casts (see [`Director::rush`]).
     forced_spell: Option<Spell>,
+    /// What the skit under way does a moment from now (a blow landing):
+    /// when, and what.
+    later: Vec<(f64, Later)>,
     /// 非理性模式 on, as of the last tick: a pet zapped by the fox chases
     /// her instead of sulking.
     wild: bool,
@@ -682,6 +782,7 @@ impl Director {
             .next_at
             .get_or_insert(now + gap * (0.5 + f64::from(rng.f32())));
         let Some(mut s) = self.skit else {
+            self.later.clear();
             if !enabled || now < next_at {
                 return Vec::new();
             }
@@ -708,7 +809,7 @@ impl Director {
             return self.make_up(now, actors);
         }
 
-        let mut out = Vec::new();
+        let mut out = self.due(now, actors);
         match s.phase {
             Phase::Approach => {
                 let meet = apart(s.kind, a, b);
@@ -1210,25 +1311,69 @@ impl Director {
                     ];
                 }
                 let (me, other) = if turn % 2 == 0 { (a, b) } else { (b, a) };
+                // The other still running back at it: its turn waits for
+                // the bump (a while at most; it may not get there).
+                if s.coming == Some(other.id) && s.waited < WAIT_FOR_BUMP {
+                    s.waited += now - s.until + 0.1;
+                    s.until = now + 0.1;
+                    self.skit = Some(s);
+                    return out;
+                }
+                s.waited = 0.0;
                 // Its own move now, if it was still running back; the
                 // other runs on back.
                 if s.coming == Some(me.id) {
                     s.coming = None;
                 }
-                out.extend(play_turn(me, other));
+                s.off = None;
+                // Sat down apart (sitting, each is narrower than it met
+                // by): shuffled in to touch again first, so a blow can
+                // reach.
+                let touch = apart(Kind::Play, a, b);
+                if s.coming.is_none() && (a.x - b.x).abs() > touch + 2.0 * STOPPING {
+                    out.extend(settle(Kind::Play, a, b));
+                }
+                let (cmds, later) = play_turn(me, other);
+                s.off = cmds.iter().find_map(|c| match *c {
+                    Cmd::Walk { id, x, pace } if id == me.id => Some((id, x, pace)),
+                    _ => None,
+                });
+                out.extend(cmds);
+                self.later
+                    .extend(later.into_iter().map(|(after, l)| (now + after, l)));
                 s.phase = Phase::Play(turn + 1);
                 s.until = now + PLAY_TURN;
             }
             Phase::Play(_) => {
+                // Off on its zoomies or its flight, until there or time to
+                // come back.
+                if let Some((id, x, pace)) = s.off {
+                    let p = if id == a.id { a } else { b };
+                    if (p.x - x).abs() <= OFF_THERE || now >= s.until - 0.9 {
+                        s.off = None;
+                    } else {
+                        out.push(Cmd::Walk { id, x, pace });
+                    }
+                }
                 // Between turns, the zoomies and the flight come back, and
                 // stop as they touch (they ran on into the other).
                 for (p, q) in [(a, b), (b, a)] {
                     let touch = apart(Kind::Play, p, q) + 2.0 * STOPPING;
                     let gap = (p.x - q.x).abs();
                     if s.coming == Some(p.id) {
-                        if gap <= touch {
+                        // Running, it goes on into it a little before it
+                        // stops: a bump, not a nose touched.
+                        if gap <= apart(Kind::Play, p, q) - BUMP_INTO {
+                            // Run into it: a bump, both bounced back, the
+                            // other further; a beat to get its feet back
+                            // before the next turn.
                             s.coming = None;
-                            out.push(Cmd::Face { id: p.id, x: q.x });
+                            s.until = s.until.max(now + AFTER_BUMP);
+                            out.extend([
+                                Cmd::Face { id: p.id, x: q.x },
+                                hit(p, q, 0.4, BUMP * KNOCK),
+                                hit(q, p, 0.4, BUMP_BACK * KNOCK),
+                            ]);
                         } else {
                             out.push(Cmd::Walk {
                                 id: p.id,
@@ -1406,6 +1551,8 @@ impl Director {
             until: now + CAST_SECS,
             spell,
             coming: None,
+            off: None,
+            waited: 0.0,
             snug: 0,
         });
         let line = match spell {
@@ -1542,6 +1689,8 @@ impl Director {
             until: now + APPROACH_SECS,
             spell: Spell::Freeze,
             coming: None,
+            off: None,
+            waited: 0.0,
             snug: 0,
         });
         let mid = (a.x + b.x) / 2.0;
@@ -1561,6 +1710,47 @@ impl Director {
 }
 
 impl Director {
+    /// What is due of `later` by `now`, judged from where everyone is.
+    fn due(&mut self, now: f64, actors: &[Actor]) -> Vec<Cmd> {
+        let find = |id| actors.iter().find(|p| p.id == id).copied();
+        let mut out = Vec::new();
+        let (due, later): (Vec<_>, Vec<_>) = self.later.drain(..).partition(|&(at, _)| at <= now);
+        self.later = later;
+        for (_, l) in due {
+            match l {
+                Later::Do(cmd) => out.push(cmd),
+                Later::Lunge { by, on } => {
+                    let (Some(p), Some(q)) = (find(by), find(on)) else {
+                        continue;
+                    };
+                    let need = (p.x - q.x).abs() - apart(Kind::Play, p, q) + LUNGE_IN;
+                    if need > 0.0 && need <= LUNGE_MAX {
+                        out.push(Cmd::Shove {
+                            id: by,
+                            dx: need * if q.x >= p.x { 1.0 } else { -1.0 },
+                            secs: LUNGE_SECS,
+                        });
+                    }
+                }
+                Later::Strike {
+                    by,
+                    on,
+                    high,
+                    knock,
+                } => {
+                    let (Some(p), Some(q)) = (find(by), find(on)) else {
+                        continue;
+                    };
+                    // Gone out of reach (off on its own zoomies): a whiff.
+                    if (p.x - q.x).abs() <= apart(Kind::Play, p, q) + REACH {
+                        out.push(hit(p, q, high, knock));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// 叫牠… › 去抱抱…: `who` goes to hug `whom` now; nothing if either is
     /// not free or another skit is on.
     pub fn hug(&mut self, who: u64, whom: u64, now: f64, actors: &[Actor]) -> Vec<Cmd> {
@@ -1579,6 +1769,8 @@ impl Director {
             until: now + APPROACH_SECS,
             spell: Spell::Freeze,
             coming: None,
+            off: None,
+            waited: 0.0,
             snug: 0,
         });
         vec![
@@ -1689,7 +1881,7 @@ fn settle(kind: Kind, a: Actor, b: Actor) -> Vec<Cmd> {
     if gap.abs() < 3.0 || !a.outline.known() || !b.outline.known() {
         return Vec::new();
     }
-    let (wa, wb) = (a.outline.width(), b.outline.width());
+    let (wa, wb) = (a.outline.size(), b.outline.size());
     let a_share = match bear_held(a, b).filter(|_| kind == Kind::Hug) {
         Some(held) if held.id == a.id => 0.8,
         Some(_) => 0.2,
@@ -1737,8 +1929,50 @@ fn call(fox: Actor, actors: &[Actor]) -> Vec<Cmd> {
 
 /// One pet's turn at a play-fight against `other`: its own move, and how
 /// the other takes it.
-fn play_turn(me: Actor, other: Actor) -> Vec<Cmd> {
+/// `by`'s blow landing on `on` (see [`Cmd::Hit`]), `high` a share of
+/// `by`'s height: knocked back `knock` pixels if they are of a size, a
+/// smaller one further (at most [`KNOCK_MOST`] times), a bigger one less.
+fn hit(by: Actor, on: Actor, high: f32, knock: f32) -> Cmd {
+    let (wb, wo) = (by.outline.size(), on.outline.size());
+    let size = if wb > 0.0 && wo > 0.0 {
+        (wb / wo).clamp(1.0 / KNOCK_MOST, KNOCK_MOST)
+    } else {
+        1.0
+    };
+    let tall = by.outline.height();
+    Cmd::Hit {
+        id: on.id,
+        from: by.x,
+        high: high * if tall > 0.0 { tall } else { 120.0 },
+        knock: knock * size,
+    }
+}
+
+/// `me`'s turn in a play-fight with `other`: what it does now, and what
+/// comes of it a moment later (a blow landing, see [`Later`]).
+fn play_turn(me: Actor, other: Actor) -> (Vec<Cmd>, Vec<(f64, Later)>) {
     let away = |d: f32| if me.x >= other.x { me.x + d } else { me.x - d };
+    let strike = |at: f32, high: f32, knock: f32| {
+        [
+            (
+                f64::from(at - LUNGE_SECS),
+                Later::Lunge {
+                    by: me.id,
+                    on: other.id,
+                },
+            ),
+            (
+                f64::from(at),
+                Later::Strike {
+                    by: me.id,
+                    on: other.id,
+                    high,
+                    knock,
+                },
+            ),
+        ]
+    };
+    let mut later = Vec::new();
     let mut out = match me.species.play_move() {
         Move::BowZoom => vec![
             Cmd::Act {
@@ -1751,27 +1985,43 @@ fn play_turn(me: Actor, other: Actor) -> Vec<Cmd> {
                 pace: 3.4,
             },
         ],
-        Move::SwatTurn => vec![
-            Cmd::Act {
-                id: me.id,
-                act: Act::Paw,
-            },
-            Cmd::Face {
-                id: me.id,
-                x: away(100.0),
-            },
-        ],
+        // Turned to it (its back was turned the last time), a swat drawn
+        // back and brought down on it, lunging in; then the back turned.
+        Move::SwatTurn => {
+            later.extend(strike(SWAT_HIT, 0.5, KNOCK));
+            later.push((
+                f64::from(SWAT_SECS) + 0.15,
+                Later::Do(Cmd::Face {
+                    id: me.id,
+                    x: away(100.0),
+                }),
+            ));
+            vec![
+                Cmd::Face {
+                    id: me.id,
+                    x: other.x,
+                },
+                Cmd::Act {
+                    id: me.id,
+                    act: Act::Swat,
+                },
+            ]
+        }
         Move::RollStuck => vec![Cmd::Express {
             id: me.id,
             expression: Expression::Giggle,
         }],
-        Move::PeckHop => vec![
-            Cmd::Act {
-                id: me.id,
-                act: Act::Peck,
-            },
-            Cmd::Hop { id: me.id },
-        ],
+        // A hop at it, pecking: the peck lands.
+        Move::PeckHop => {
+            later.extend(strike(PECK_HIT, 0.55, 0.7 * KNOCK));
+            vec![
+                Cmd::Act {
+                    id: me.id,
+                    act: Act::Peck,
+                },
+                Cmd::Hop { id: me.id },
+            ]
+        }
         Move::QuackFlee => vec![
             Cmd::Say {
                 id: me.id,
@@ -1793,10 +2043,23 @@ fn play_turn(me: Actor, other: Actor) -> Vec<Cmd> {
                 expression: Expression::FedUp,
             },
         ],
-        Move::TailSwat => vec![Cmd::Act {
-            id: me.id,
-            act: Act::Swish,
-        }],
+        // Her tails swung round at it land softly (a tickle more than a
+        // blow).
+        Move::TailSwat => {
+            later.push((
+                f64::from(TAIL_HIT),
+                Later::Strike {
+                    by: me.id,
+                    on: other.id,
+                    high: 0.35,
+                    knock: 0.5 * KNOCK,
+                },
+            ));
+            vec![Cmd::Act {
+                id: me.id,
+                act: Act::Swish,
+            }]
+        }
         Move::Rear => vec![
             Cmd::Face {
                 id: me.id,
@@ -1812,18 +2075,33 @@ fn play_turn(me: Actor, other: Actor) -> Vec<Cmd> {
             },
         ],
     };
-    // The fox's tail tip tickles: the other one giggles. Anyone else
-    // gets a hop of surprise.
-    out.push(if me.species == Species::Fox {
-        Cmd::Express {
+    // The fox's tail tip tickles: the other one giggles. A blow that
+    // lands is answered where it lands; anything else gets a hop of
+    // surprise.
+    if me.species == Species::Fox {
+        out.push(Cmd::Express {
             id: other.id,
             expression: Expression::Giggle,
-        }
-    } else {
-        Cmd::Hop { id: other.id }
-    });
-    out
+        });
+    } else if later.is_empty() {
+        out.push(Cmd::Hop { id: other.id });
+    }
+    (out, later)
 }
+
+/// A play-fight turn waits at most this long, seconds, for the other to
+/// come back from its zoomies and bump into it (they had come at once: the
+/// cat's swat lunged it back into the dog that had just bumped it away).
+const WAIT_FOR_BUMP: f64 = 2.0;
+const AFTER_BUMP: f64 = 0.6;
+
+/// Running off in a play-fight, this close to the spot it is there (see
+/// `Skit::off`).
+const OFF_THERE: f32 = 30.0;
+
+/// When a chick's peck and the fox's tails land, seconds into the move.
+const PECK_HIT: f32 = 0.24;
+const TAIL_HIT: f32 = 0.3;
 
 #[cfg(test)]
 mod tests {
@@ -1836,7 +2114,7 @@ mod tests {
     fn a_red_panda_rears_up_to_play_fight() {
         assert_eq!(Species::RedPanda.play_move(), Move::Rear);
         let a = actors([Species::RedPanda, Species::Shiba], [100.0, 300.0]);
-        let turn = play_turn(a[0], a[1]);
+        let (turn, _) = play_turn(a[0], a[1]);
         assert!(
             turn.iter()
                 .any(|c| matches!(c, Cmd::Act { act: Act::Rear, .. }))
@@ -1940,6 +2218,12 @@ mod tests {
                     Cmd::Shove { id, dx, .. } => {
                         cast.iter_mut().find(|p| p.id == id).unwrap().x += dx;
                     }
+                    Cmd::Hit {
+                        id, from, knock, ..
+                    } => {
+                        let p = cast.iter_mut().find(|p| p.id == id).unwrap();
+                        p.x += if p.x >= from { knock } else { -knock };
+                    }
                     Cmd::Hug { id, .. } => {
                         if let Some(posed) = posed {
                             let i = cast.iter().position(|p| p.id == id).unwrap();
@@ -1989,8 +2273,10 @@ mod tests {
                     all.iter().any(|c| matches!(c, Cmd::Face { .. })),
                     "{kind:?}: never met"
                 );
+                // Playing, a blow lunges a little way into the other.
+                let into = if kind == Kind::Play { LUNGE_IN } else { 0.0 };
                 assert!(
-                    closest >= touch - 10.0,
+                    closest >= touch - into - 10.0,
                     "{kind:?}, wide {wide}: {closest} px apart, should touch at {touch}"
                 );
                 assert!(
@@ -2058,6 +2344,78 @@ mod tests {
         );
     }
 
+    /// Roger, 2026-11-27 (hits that land): the cat's swats come down on
+    /// the Shiba at the swat's own moment, lunging in, and knock it back;
+    /// the Shiba back from its zoomies bumps into the cat, both bounced
+    /// back, the smaller one further. A blow out of reach whiffs.
+    #[test]
+    fn blows_land_and_knock_the_other_back() {
+        let mut cast = actors([Species::Fold, Species::Shiba], [100.0, 900.0]);
+        cast[0].outline = block(70.0, 70.0, 130.0);
+        cast[1].outline = block(90.0, 120.0, 150.0);
+        let (mut dir, t) = started_as(Kind::Play, &cast);
+        let (all, _) = run_walking(&mut dir, &mut cast, t);
+        let hits = |on: u64| -> Vec<(f32, f32)> {
+            all.iter()
+                .filter_map(|c| match *c {
+                    Cmd::Hit {
+                        id, high, knock, ..
+                    } if id == on => Some((high, knock)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let (on_shiba, on_cat) = (hits(2), hits(1));
+        // Swats on the Shiba, at the cat's chest height (half its 140 px).
+        assert!(on_shiba.iter().any(|&(high, _)| (high - 70.0).abs() < 0.01));
+        let swat = on_shiba
+            .iter()
+            .find(|&&(high, _)| (high - 70.0).abs() < 0.01)
+            .unwrap()
+            .1;
+        assert!(swat < KNOCK, "a small cat knocks a Shiba back less: {swat}");
+        // The bump: the cat knocked further than the Shiba bounces.
+        let bump = on_cat.iter().map(|h| h.1).fold(0.0, f32::max);
+        assert!(bump > KNOCK, "bumped {bump}");
+        assert!(on_shiba.iter().any(|h| h.1 < bump));
+        // Each swat came with a lunge in, just before it.
+        let swats = all
+            .iter()
+            .filter(|c| matches!(c, Cmd::Act { act: Act::Swat, .. }))
+            .count();
+        assert!(swats >= 2, "{swats} swats");
+        assert!(
+            all.iter()
+                .filter(|c| matches!(c, Cmd::Shove { id: 1, .. }))
+                .count()
+                >= 1
+        );
+
+        // Out of reach when it comes down: nothing lands.
+        let mut dir = Director::default();
+        dir.later.push((
+            1.0,
+            Later::Strike {
+                by: 1,
+                on: 2,
+                high: 0.5,
+                knock: KNOCK,
+            },
+        ));
+        let far = [
+            Actor {
+                x: 100.0,
+                ..cast[0]
+            },
+            Actor {
+                x: 700.0,
+                ..cast[1]
+            },
+        ];
+        assert!(dir.due(2.0, &far).is_empty());
+        assert!(dir.later.is_empty());
+    }
+
     /// The outline of a block `high` pixels tall, `left` and `right` of
     /// its middle.
     fn block(left: f32, right: f32, high: f32) -> Outline {
@@ -2089,8 +2447,14 @@ mod tests {
         // A sink is a share of the narrower one's width.
         cast[0].x = 100.0;
         assert_eq!(touching(cast[0], cast[1], 0.2, 0.0), 100.0 - 0.2 * 85.0);
+        // Where a blow lands: at its height on its near side, or on top
+        // of a small one.
+        assert_eq!(fox.side_at(120.0, true), Some((110.0, 120.0)));
+        assert_eq!(fox.side_at(50.0, false), Some((60.0, 50.0)));
+        assert_eq!(cast[1].outline.side_at(120.0, false), Some((40.0, 63.0)));
         // Not known yet: the stand-in distance.
         cast[1].outline = Outline::default();
+        assert_eq!(cast[1].outline.side_at(20.0, true), None);
         assert_eq!(touching(cast[0], cast[1], 0.0, 95.0), 95.0);
     }
 

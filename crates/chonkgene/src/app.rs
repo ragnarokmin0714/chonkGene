@@ -455,6 +455,11 @@ struct Pet {
     /// That tap's poke, waiting until then in case a second tap comes
     /// (see [`Pet::poke_now`]).
     poke_due: Option<(Instant, Zone)>,
+    /// Struck in a play-fight (see [`Pet::hit`]): the blow lets go of it
+    /// then, where it landed.
+    hit_due: Option<(f64, Zone, (f32, f32))>,
+    /// Knocked back by a blow until then (see [`Pet::hit`]).
+    knocked_until: f64,
     /// Running (not walking) until then (Roger's eighteenth pass: 奔跑).
     dash_until: f64,
     /// This fall has been looked at for a glide.
@@ -2813,7 +2818,12 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 p.body.motion = Motion::Idle;
                 p.body.pace = 1.0;
             }
-            Cmd::Shove { dx, secs, .. } => p.body.shove(dx, secs),
+            // Knocked back by a blow, it is not lunging or shuffling in
+            // until it has its feet again.
+            Cmd::Shove { dx, secs, .. } if ctx.world.now >= p.knocked_until => {
+                p.body.shove(dx, secs);
+            }
+            Cmd::Shove { .. } => {}
             Cmd::Say { line, .. } => p.say(ctx, line),
             Cmd::Express { expression, .. } => {
                 if expression == Expression::Happy && p.anim.expression != Expression::Happy {
@@ -2849,6 +2859,9 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 }
             }
             Cmd::Hop { .. } => p.anim.pounce(),
+            Cmd::Hit {
+                from, high, knock, ..
+            } => p.hit(ctx, from, high, knock),
             Cmd::Tussle { with, secs, .. } => {
                 // One cloud for both: drawn over this one, the other gone
                 // into it; both come out panting.
@@ -3336,6 +3349,8 @@ fn spawn(
         joy_shy: false,
         tapped: None,
         poke_due: None,
+        hit_due: None,
+        knocked_until: 0.0,
         dash_until: 0.0,
         glide_checked: false,
         shown_at: now,
@@ -3775,6 +3790,55 @@ impl Pet {
             self.fun.ask_now(Ask::Paw, ctx.world.now);
         }
         self.apply(ctx, out);
+    }
+
+    /// Struck in a play-fight (see [`Cmd::Hit`]): pressed in where the
+    /// blow lands, `high` pixels above its feet on its side toward `from`,
+    /// for [`HIT_HOLD`], then let go (the dent springs back out, see
+    /// `step`); knocked back `knock` pixels in a skid, dust at its feet.
+    fn hit(&mut self, ctx: &mut Ctx, from: f32, high: f32, knock: f32) {
+        let now = ctx.world.now;
+        let pm = self.renderer.pixmap();
+        let (mid, floor) = (pm.width() as f32 / 2.0, pm.height() as f32 - self.body.foot);
+        let right = from >= self.center_x();
+        let tall = self.outline.height();
+        let (reach, up) = self
+            .outline
+            .side_at(high, right)
+            .unwrap_or((0.3 * pm.width() as f32, high));
+        // A little in from its edge, on it.
+        let inside = (reach - 6.0 * self.fun.scale).max(0.0);
+        let at = (mid + if right { inside } else { -inside }, floor - up);
+        let zone = match up / tall.max(1.0) {
+            f if f >= 0.6 => Zone::Cheek,
+            f if f >= 0.3 => Zone::Shoulder,
+            _ => Zone::Belly,
+        };
+        // Your finger already on it keeps its own press.
+        if self.press.is_none() {
+            self.anim.press(zone, at);
+            self.hit_due = Some((now + HIT_HOLD, zone, at));
+        }
+        self.body
+            .shove(if right { -knock } else { knock }, KNOCK_SECS);
+        self.knocked_until = now + f64::from(KNOCK_SECS) + 0.1;
+        self.fun.effect(Fx::Dust, now);
+        if ctx.sound_on {
+            ctx.sounds.play(
+                self.save.id,
+                self.species,
+                Sound::Poke,
+                now,
+                ctx.volume,
+                1.0,
+            );
+        }
+        diag!(
+            "{}: hit at {:.0},{:.0} ({zone:?}), knocked {knock:.0} px",
+            self.save.name,
+            at.0,
+            at.1
+        );
     }
 
     fn poke_now(&mut self, ctx: &mut Ctx, zone: Zone) {
@@ -4500,6 +4564,15 @@ impl Pet {
         self.pat_step(ctx);
         self.chin_step(ctx);
         self.joy_step(ctx);
+        if let Some((due, zone, at)) = self.hit_due
+            && t >= due
+        {
+            // The blow lets go: the dent springs back out, wobbling, its
+            // eyes squeezed shut a moment, looking where it came from.
+            self.hit_due = None;
+            self.anim.poke(zone);
+            self.anim.noticed_at(Zone::Head, at);
+        }
         if let Some((due, zone)) = self.poke_due
             && now >= due
         {
@@ -5001,6 +5074,12 @@ impl Pet {
         self.float.is_some() || moves_itself(self.body.motion) || self.body.skidding()
     }
 }
+
+/// A blow in a play-fight (see `Pet::hit`) presses in this long before it
+/// lets go, seconds (long enough for a frame or two to find the spot);
+/// the skid back takes this long.
+const HIT_HOLD: f64 = 0.1;
+const KNOCK_SECS: f32 = 0.25;
 
 /// A pet's outline (see `Pet::outline`) is measured again at most this
 /// often out of a skit, seconds.
