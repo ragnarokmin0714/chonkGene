@@ -622,7 +622,8 @@ pub enum Striker {
 /// A blow's dent shows this long, seconds (it has sprung back and settled
 /// by then).
 pub const BLOW_SHOWS: f32 = 1.2;
-/// Struck, its eyes squeeze shut this long, seconds.
+/// Struck, it winces this long, seconds: eyes squeezed shut > <, a
+/// little frown.
 pub const BLOW_WINCE: f32 = 0.3;
 
 impl Touch {

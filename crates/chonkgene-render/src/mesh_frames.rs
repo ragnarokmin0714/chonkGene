@@ -2273,12 +2273,15 @@ fn touched_look(touch: &Touch, dog: bool, gaze: Gaze) -> Option<Look> {
     if touch.trap > 0.2 {
         return Some(Look::Laugh);
     }
-    // Struck by another pet just now: its eyes squeezed shut.
+    // Struck by another pet just now: ouch, eyes squeezed shut > < and a
+    // little frown (a lidded gaze glares). Not the ‿ of a blink: under the
+    // mouth's own smile that read as a happy squint (Roger, 2026-12-15:
+    // 「是微笑閉眼嗎？」).
     if touch
         .contact
         .is_some_and(|c| c.ago.is_some_and(|ago| ago < BLOW_WINCE))
     {
-        return Some(Look::Shut);
+        return Some(Look::Pout);
     }
     // On its shy spot (the fox's tails), flustered: her face says no.
     if touch.shy {

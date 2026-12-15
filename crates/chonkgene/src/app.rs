@@ -5171,10 +5171,13 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
 const HUG_SQUEEZE_HZ: f32 = 1.1;
 /// A paw laid over the other in a hug (see [`hug_holds`]) reaches to
 /// lie this far past its edge, pixels at 100%; this much further out than
-/// the pose's own at most, at most this fast (pixels a second); this far
-/// in, it lies over it rather than pressing against its side.
+/// the pose's own at most (far enough for two the same size, whose heads
+/// meet before their chests: Roger, 2026-12-15, the leg stretched out so
+/// the paw truly lies on it, 「要有真實的觸摸感覺」), at most this fast
+/// (pixels a second); this far in, it lies over it rather than pressing
+/// against its side.
 const HUG_ONTO: f32 = 3.0;
-const HUG_REACH_MAX: f32 = 8.0;
+const HUG_REACH_MAX: f32 = 16.0;
 const HUG_REACH_RATE: f32 = 30.0;
 const HUG_OVER: f32 = 8.0;
 

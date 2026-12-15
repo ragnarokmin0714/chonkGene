@@ -1016,6 +1016,10 @@ pub(crate) const HUG_ROCK: f32 = 6.0;
 /// (world units: its big head stands out past its shoulders, and the
 /// other's even more, the paw must reach past both to lie on it).
 const HUG_PAW: (f32, f32, f32) = (95.0, 0.12, 0.28);
+/// Reaching further than that for one the same size (see
+/// [`Walk::hug_reach`]), the leg grows this much fuller a world unit
+/// further out, so it stays a leg rather than a stick.
+const HUG_REACH_SWELL: f32 = 0.6;
 pub(crate) const HUG_ROCK_LAG: f32 = 0.7;
 /// The hug's sway and squeeze, Hz (the app's `HUG_SQUEEZE_HZ` too).
 pub(crate) const HUG_SWAY_HZ: f32 = 0.55;
@@ -3184,6 +3188,7 @@ impl Walk {
                                 j[leg].rot.x -= e * (HUG_PAW.0 + 6.0 * squeeze);
                                 j[leg].shift.y += e * HUG_PAW.1;
                                 j[leg].shift.z += e * (HUG_PAW.2 + self.hug_reach);
+                                j[leg].swell += e * HUG_REACH_SWELL * self.hug_reach;
                             }
                         }
                         // The fox up on its hind legs, both front paws
