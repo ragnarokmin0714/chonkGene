@@ -1375,7 +1375,13 @@ impl Pet {
             || fire
             || vanished
             || hide.is_some()
-            || self.fun.bury.is_some_and(|b| b.heap(t).0 > 0.0);
+            || self.fun.bury.is_some_and(|b| b.heap(t).0 > 0.0)
+            // The fox's gourd or 醉仙桃 in her paws.
+            || match self.anim.doing() {
+                Some(Act::Drink) => true,
+                Some(Act::Eat) => t < self.peach_until,
+                _ => false,
+            };
         if !any {
             return false;
         }
@@ -1468,6 +1474,21 @@ impl Pet {
                 props::otter_clam(canvas, chest, s, props::clam_open(at));
             }
             props::otter_stone(canvas, paws, s, 0.3 * self.anim.facing);
+        }
+        // The fox's drink (Roger's twenty-ninth pass): her gourd tipped
+        // up to her mouth; her 醉仙桃 at it as she eats.
+        let facing = self.anim.facing;
+        match self.anim.doing_for() {
+            Some((Act::Drink, at)) => {
+                let mouth = self.renderer.mouth(facing);
+                let up = chonkgene_core::anim::swig(at);
+                props::gourd(canvas, mouth, facing, up, self.save.human, s);
+            }
+            Some((Act::Eat, at)) if t < self.peach_until => {
+                let left = 1.0 - at / chonkgene_core::anim::EAT_SECS;
+                props::peach(canvas, self.renderer.mouth(facing), facing, left, s);
+            }
+            _ => {}
         }
         if let Some(mut b) = self.fun.bury {
             // Buried in the sand to its neck: the heap over it, found on

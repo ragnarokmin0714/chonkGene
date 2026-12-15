@@ -134,7 +134,15 @@ pub struct Body {
     /// pixels a second squared.
     skid: f32,
     skid_drag: f32,
+    /// Tipsy (the fox after her drink), a walk that lurches: its speed
+    /// falls and rises again by up to this share (0 … 1) about once a
+    /// second ([`STAGGER_HZ`]); and where that is, cycles.
+    pub stagger: f32,
+    lurch: f32,
 }
+
+/// How often a tipsy walk lurches (see [`Body::stagger`]), Hz.
+const STAGGER_HZ: f32 = 0.9;
 
 /// Something worth a squash: the speed of a landing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -159,6 +167,8 @@ impl Body {
             since_turn: TURN_GAP,
             skid: 0.0,
             skid_drag: 0.0,
+            stagger: 0.0,
+            lurch: 0.0,
         };
         if let Some(l) = terrain.floor_under(b.feet().0) {
             b.pos.0 = b.pos.0.clamp(l.x0 - size.0 / 2.0, l.x1 - size.0 / 2.0);
@@ -515,6 +525,11 @@ impl Body {
                 let ramp = dt * self.pace.max(0.2) / WALK_RAMP;
                 self.speed += (goal - self.speed).clamp(-ramp, ramp);
                 let mut vx = WALK_SPEED * self.pace * gait(self.speed) * self.facing;
+                if self.stagger > 0.0 {
+                    self.lurch = (self.lurch + dt * STAGGER_HZ).fract();
+                    let down = 0.5 * (1.0 + (std::f32::consts::TAU * self.lurch).cos());
+                    vx *= 1.0 - self.stagger.clamp(0.0, 1.0) * down;
+                }
                 if self.skid != 0.0 {
                     // Slowing evenly, as fast as the way still to go
                     // allows: v² = 2·drag·left, and there exactly.

@@ -1016,6 +1016,23 @@ pub(crate) const HUG_ROCK: f32 = 6.0;
 /// (world units: its big head stands out past its shoulders, and the
 /// other's even more, the paw must reach past both to lie on it).
 const HUG_PAW: (f32, f32, f32) = (95.0, 0.12, 0.28);
+
+/// Tipsy (the fox after her drink, Roger's twenty-ninth pass): her tails
+/// out of step by up to this much of a swish (cycles) and swinging this
+/// much wider; her head lolling (see [`tipsy_loll`]).
+const TIPSY_TAILS: f32 = 0.35;
+const TIPSY_TAIL_SWING: f32 = 0.4;
+
+/// A tipsy head's loll `t` seconds on (its own clock), degrees about x
+/// (nodding) and z (tipping to the side), at the full: slow and loose,
+/// the two out of step so it wanders.
+pub(crate) fn tipsy_loll(t: f32) -> (f32, f32) {
+    use std::f32::consts::TAU;
+    (
+        4.0 * (TAU * 0.27 * t + 0.6).sin(),
+        9.0 * (TAU * 0.41 * t).sin(),
+    )
+}
 /// Reaching further than that for one the same size (see
 /// [`Walk::hug_reach`]), the leg grows this much fuller a world unit
 /// further out, so it stays a leg rather than a stick.
@@ -1026,6 +1043,8 @@ pub(crate) const HUG_SWAY_HZ: f32 = 0.55;
 pub(crate) const HUG_SQUEEZE_HZ: f32 = 1.1;
 /// Swatting another pet it turns this far toward it, degrees.
 pub(crate) const SWAT_YAW: f32 = 66.0;
+/// Drinking from her gourd the fox turns this far side-on, degrees.
+pub(crate) const DRINK_YAW: f32 = 58.0;
 
 /// A swat ([`chonkgene_core::anim::Act::Swat`]): how far the near front
 /// paw is raised forward (degrees; past 90 it is up and back over the
@@ -1406,6 +1425,9 @@ pub(crate) struct Tail {
 pub(crate) struct Wave {
     /// Sideways swing at the root, degrees (shared out along the tail).
     pub amp: f32,
+    /// Tipsy (see `PoseParams::tipsy`): the tails out of step, each its
+    /// own way, swinging wider.
+    pub tipsy: f32,
     /// Up and down at the root on top of the swish's own, degrees (shared
     /// out the same way): flowing tails at pace (see [`FLOW_RIPPLE`]).
     pub ripple: f32,
@@ -1519,12 +1541,14 @@ impl Tail {
         } else {
             self.offset
         };
+        // Tipsy, out of step: each tail a scattered way along.
+        let offset = offset + w.tipsy * TIPSY_TAILS * (7.3 * self.rank + 1.1).sin();
         let at = TAU * (w.swish + offset);
         // The bend is shared out over the segments, so a long tail (a
         // Shiba's seven-segment ring) bends no more in all than a short
         // one and keeps its shape.
         let n = self.bones.len();
-        let amp = w.amp * 3.0 / n.max(3) as f32;
+        let amp = w.amp * 3.0 / n.max(3) as f32 * (1.0 + TIPSY_TAIL_SWING * w.tipsy);
         let ripple = w.ripple * 3.0 / n.max(3) as f32;
         for k in 0..n {
             let bone = self.bones[k];
@@ -1655,6 +1679,10 @@ pub struct Walk {
     /// How much further its paw over the other reaches out in a hug,
     /// world units (see `Mover::set_hug`).
     pub(crate) hug_reach: f32,
+    /// How tipsy it is, 0 … 1 (see `PoseParams::tipsy`), and its own
+    /// clock for the head's lolling.
+    pub(crate) tipsy: f32,
+    tipsy_t: f32,
     /// Sliding, gliding or flying (see [`Travel`]), eased.
     pub(crate) travel: Travel,
     travel_w: [Spring; 3],
@@ -1815,6 +1843,8 @@ impl Walk {
             gesture: None,
             hug: Hug::default(),
             hug_reach: 0.0,
+            tipsy: 0.0,
+            tipsy_t: 0.0,
             travel: Travel::None,
             travel_w: Default::default(),
             tempo: 1.0,
@@ -2111,9 +2141,18 @@ impl Walk {
         let lv = self.moods.step(&self.feel, dt);
         // Eating, it turns to you, so you see it eat; a snack finished, it
         // licks its nose.
-        let eating = self
+        let eating = self.gesture.is_some_and(|g| {
+            matches!(
+                g.act,
+                chonkgene_core::anim::Act::Eat | chonkgene_core::anim::Act::Drink
+            )
+        });
+        // Drinking, the fox stays turned partly side-on: her muzzle tipped
+        // up to the gourd shows in profile (face on, her head tipped back
+        // hid her face behind her chin).
+        let drinking = self
             .gesture
-            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Eat);
+            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Drink);
         if self.ate && !eating {
             self.fidgets.now(Kind::Lick);
         }
@@ -2189,6 +2228,8 @@ impl Walk {
                     WALK_YAW
                 } else if hugging {
                     HUG_YAW
+                } else if drinking {
+                    DRINK_YAW
                 } else if swatting {
                     SWAT_YAW
                 } else if rearing {
@@ -2472,8 +2513,17 @@ impl Walk {
             * (1.0 - 0.8 * lv.melt)
             * (1.0 + 1.6 * wag + 0.9 * sway)
             * if held_tail { 0.25 } else { 1.0 };
+        // Tipsy (the fox after her drink): the head lolling slow and
+        // loose, on top of whatever it is doing.
+        self.tipsy_t += dt;
+        if self.tipsy > 0.0 {
+            let (lx, lz) = tipsy_loll(self.tipsy_t);
+            j[b.head].rot.x += self.tipsy * lx;
+            j[b.head].rot.z += self.tipsy * lz;
+        }
         let wave = Wave {
             amp,
+            tipsy: self.tipsy,
             ripple: if flow { ripple } else { 0.0 },
             trail: 1.0,
             swish: self.swish,
@@ -2809,6 +2859,21 @@ impl Walk {
                 // but less), then for each bite the head goes down to it,
                 // nibbles, and comes up chewing, the head rocking a little
                 // side to side with the jaw.
+                // Her drink (Roger's twenty-ninth pass): sitting up a
+                // little, both front paws raised to her mouth round the
+                // gourd (drawn by the app there), the head tipped back
+                // with each swig.
+                Act::Drink => {
+                    let up = chonkgene_core::anim::swig(g.t);
+                    j[b.body].rot.x -= e * (10.0 + 8.0 * up);
+                    j[b.head].rot.x -= e * (6.0 + 30.0 * up);
+                    for &(leg, _, front) in &self.legs {
+                        if front {
+                            j[leg].rot.x -= e * (58.0 + 14.0 * up);
+                            j[leg].shift.y += e * 0.06;
+                        }
+                    }
+                }
                 Act::Eat => {
                     let (dip, chew) = bite(g.t);
                     j[0].shift.y -= EAT_CROUCH * self.leg_len * e;

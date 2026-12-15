@@ -6,7 +6,9 @@
 
 use crate::anim::Expression;
 use crate::joy::{Joy, JoyStage};
-use crate::species::{BottomPat, ChinScratch, Fondness, Grumpiness, Species, Treat, in_hours};
+use crate::species::{
+    BottomPat, ChinScratch, Drink, Fondness, Grumpiness, Species, Treat, in_hours,
+};
 use crate::tickle::{Reaction, Tickle};
 use crate::{Personality, Zone};
 
@@ -163,10 +165,20 @@ pub enum Line {
     Zapped,
     /// Pressed flat by the fox's 重力.
     Pressed,
+    /// The fox's swig from her gourd (Roger's twenty-ninth pass).
+    Drink,
+    /// The fox's bite of a 醉仙桃.
+    EatPeach,
+    /// Asked for another the same day: a 傲嬌 no.
+    DrinkTomorrow,
+    /// Tipsy: a hiccup, 「嗝」.
+    Hic,
+    /// Tipsy: 微醺 murmurs, 傲嬌 still.
+    Tipsy,
 }
 
 impl Line {
-    pub const ALL: [Line; 73] = [
+    pub const ALL: [Line; 78] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -240,6 +252,11 @@ impl Line {
         Line::SpellGravity,
         Line::Zapped,
         Line::Pressed,
+        Line::Drink,
+        Line::EatPeach,
+        Line::DrinkTomorrow,
+        Line::Hic,
+        Line::Tipsy,
     ];
 
     /// Key in the line tables.
@@ -316,6 +333,11 @@ impl Line {
             Line::TailPeak => "tail_peak",
             Line::SpellZap => "spell_zap",
             Line::SpellGravity => "spell_gravity",
+            Line::Drink => "drink",
+            Line::EatPeach => "eat_peach",
+            Line::DrinkTomorrow => "drink_tomorrow",
+            Line::Hic => "hic",
+            Line::Tipsy => "tipsy",
             Line::Zapped => "zapped",
             Line::Pressed => "pressed",
         }
@@ -329,9 +351,15 @@ impl Line {
             // Only a pet with a favourite among its snacks says these.
             Line::EatFave | Line::FaveTomorrow => Some(Species::RedPanda),
             // Only she casts them.
-            Line::TailShy | Line::TailPeak | Line::SpellZap | Line::SpellGravity => {
-                Some(Species::Fox)
-            }
+            Line::TailShy
+            | Line::TailPeak
+            | Line::SpellZap
+            | Line::SpellGravity
+            | Line::Drink
+            | Line::EatPeach
+            | Line::DrinkTomorrow
+            | Line::Hic
+            | Line::Tipsy => Some(Species::Fox),
             _ => None,
         }
     }
@@ -347,6 +375,9 @@ pub struct Out {
     pub level_up: bool,
     /// Pleased beyond a pat: more hearts (a spot it loves).
     pub bliss: bool,
+    /// The fox has had her drink: the swig from the gourd, or the peach
+    /// eaten (see [`Mind::tipsy`]).
+    pub drink: Option<Drink>,
 }
 
 impl Out {
@@ -362,6 +393,17 @@ impl Out {
         self
     }
 }
+
+/// The fox tipsy (Roger's twenty-ninth pass): it comes on over this long
+/// after her drink, seconds, and (until the build's steps 2 and 3 carry it
+/// on) wears off over the last this long of this long; a hiccup (or now
+/// and then a murmur, this share of them) every so often, seconds: at
+/// least the first, at most both.
+const TIPSY_RISE: f32 = 6.0;
+const TIPSY_SECS: f32 = 50.0;
+const TIPSY_FADE: f32 = 8.0;
+const HIC_EVERY: (f32, f32) = (3.5, 4.0);
+const TIPSY_MURMUR: f32 = 0.3;
 
 /// Long-term fondness: only ever goes up (PLAN §0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -442,6 +484,11 @@ pub struct Mind {
     snacks: u8,
     /// The day it last had its favourite snack (one a day).
     fave_day: i64,
+    /// Tipsy (the fox, Roger's twenty-ninth pass): since when, on what;
+    /// the day she last had one (one a day); her next hiccup or murmur.
+    tipsy: Option<(f64, Drink)>,
+    tipsy_day: i64,
+    next_hic: f64,
     tickle: Tickle,
     /// Happiness that builds while you pet it (see [`Joy`]).
     joy: Joy,
@@ -465,6 +512,9 @@ impl Mind {
             snack_day: i64::MIN,
             snacks: 0,
             fave_day: i64::MIN,
+            tipsy: None,
+            tipsy_day: i64::MIN,
+            next_hic: 0.0,
             tickle: Tickle::default(),
             joy: Joy::default(),
             shy_said: None,
@@ -493,6 +543,19 @@ impl Mind {
     /// Busy with a grumpiness act (zoomies, swat, …).
     pub fn acting(&self) -> bool {
         self.act_until.is_some()
+    }
+
+    /// What a pet made again (the fox's 變身, a new look) keeps of its
+    /// day from the one it was: the snacks it had and its favourite, and
+    /// the fox's drink and how tipsy she still is; nothing else (asleep,
+    /// sulking and the like start afresh with its new picture).
+    pub fn keep_day(&mut self, was: &Mind) {
+        self.snack_day = was.snack_day;
+        self.snacks = was.snacks;
+        self.fave_day = was.fave_day;
+        self.tipsy = was.tipsy;
+        self.tipsy_day = was.tipsy_day;
+        self.next_hic = was.next_hic;
     }
 
     pub fn snacks_left(&self, day: i64) -> u8 {
@@ -791,6 +854,9 @@ impl Mind {
         if self.sleep.is_some() {
             return Out::say(Line::TurnOver);
         }
+        if let Treat::Tipsy(drink) = treat {
+            return self.drink(w, drink);
+        }
         if self.snacks_left(w.day) == 0 {
             return Out::say(Line::Full);
         }
@@ -808,7 +874,7 @@ impl Mind {
         }
         let (line, gain) = match treat {
             Treat::Everyday => (Line::Eat, 12),
-            Treat::Liked => (Line::Eat, 25),
+            Treat::Liked | Treat::Tipsy(_) => (Line::Eat, 25),
             Treat::Favourite => (Line::EatFave, 40),
         };
         let mut out = Out::say(line).with(Expression::Happy);
@@ -823,6 +889,45 @@ impl Mind {
     /// Whether its favourite snack is still to come today.
     pub fn fave_left(&self, day: i64) -> bool {
         self.fave_day != day
+    }
+
+    /// Whether the fox's drink is still to come today (see [`Mind::tipsy`]).
+    pub fn tipsy_left(&self, day: i64) -> bool {
+        self.tipsy_day != day
+    }
+
+    /// The fox's drink (Roger's twenty-ninth pass): a swig of 酒 or a
+    /// 醉仙桃, one of them a day (not one of her snacks), and she is
+    /// tipsy (see [`Mind::tipsy`]); asked again the same day, a 傲嬌 no.
+    fn drink(&mut self, w: &World, drink: Drink) -> Out {
+        if self.tipsy_day == w.day {
+            return Out::say(Line::DrinkTomorrow).with(Expression::FedUp);
+        }
+        self.tipsy_day = w.day;
+        self.tipsy = Some((w.now, drink));
+        self.next_hic = w.now + f64::from(TIPSY_RISE);
+        let line = match drink {
+            Drink::Wine => Line::Drink,
+            Drink::Peach => Line::EatPeach,
+        };
+        let mut out = Out::say(line).with(Expression::Happy);
+        out.drink = Some(drink);
+        self.gain(&mut out, 25, w.day);
+        out
+    }
+
+    /// How tipsy the fox is just now, 0 … 1: rising over [`TIPSY_RISE`]
+    /// after her drink, held, and wearing off at the end of
+    /// [`TIPSY_SECS`] (steps 2 and 3 of the build carry it on into 酒瘋
+    /// and sleep); 0 while she is not.
+    pub fn tipsy(&self, now: f64) -> f32 {
+        let Some((since, _)) = self.tipsy else {
+            return 0.0;
+        };
+        let t = (now - since) as f32;
+        let up = (t / TIPSY_RISE).clamp(0.0, 1.0);
+        let off = ((TIPSY_SECS - t) / TIPSY_FADE).clamp(0.0, 1.0);
+        up.min(off)
     }
 
     pub fn put_to_sleep(&mut self, w: &World, rng: &mut fastrand::Rng) -> Out {
@@ -856,8 +961,7 @@ impl Mind {
             line: Some(Line::Grumpy),
             expression: Some(Expression::FedUp),
             act: Some(self.species.grumpiness()),
-            level_up: false,
-            bliss: false,
+            ..Out::default()
         }
     }
 
@@ -884,6 +988,20 @@ impl Mind {
             Some(Reaction::MadeUp) => return Out::say(Line::MadeUp).with(Expression::Happy),
             Some(Reaction::CalmedDown) => return Out::default().with(Expression::Neutral),
             _ => {}
+        }
+
+        // Tipsy: a hiccup now and then, or a murmur; worn off, gone.
+        if let Some((since, _)) = self.tipsy {
+            if w.now - since >= f64::from(TIPSY_SECS) {
+                self.tipsy = None;
+            } else if self.sleep.is_none() && w.now >= self.next_hic {
+                self.next_hic = w.now + f64::from(HIC_EVERY.0 + rng.f32() * HIC_EVERY.1);
+                return Out::say(if rng.f32() < TIPSY_MURMUR {
+                    Line::Tipsy
+                } else {
+                    Line::Hic
+                });
+            }
         }
 
         let sleepy = in_hours(w.hour, self.sleep_hours);
@@ -1365,6 +1483,66 @@ mod tests {
             m.feed_treat(&tomorrow, Treat::Favourite).line,
             Some(Line::EatFave)
         );
+    }
+
+    /// The fox's drink (twenty-ninth pass, step 1): either one a day, not
+    /// one of her snacks; she gets tipsy slowly, hiccups now and then, and
+    /// it wears off; asked again the same day, a 傲嬌 no.
+    #[test]
+    fn the_fox_drinks_once_a_day_and_gets_tipsy_for_a_while() {
+        let (mut m, mut r) = (of(Species::Fox), rng());
+        let snacks = m.snacks_left(100);
+        let out = m.feed_treat(&world(10.0), Treat::Tipsy(Drink::Wine));
+        assert_eq!(out.line, Some(Line::Drink));
+        assert_eq!(out.drink, Some(Drink::Wine));
+        assert_eq!(m.snacks_left(100), snacks, "a drink is not a snack");
+        assert!(!m.tipsy_left(100));
+        let again = m.feed_treat(&world(11.0), Treat::Tipsy(Drink::Peach));
+        assert_eq!(again.line, Some(Line::DrinkTomorrow));
+        assert_eq!(again.drink, None);
+        // Rising, held, worn off.
+        assert!(m.tipsy(10.0) < 0.01);
+        assert!((0.3..0.7).contains(&m.tipsy(13.0)), "{}", m.tipsy(13.0));
+        assert!(m.tipsy(30.0) > 0.99);
+        assert!(m.tipsy(10.0 + f64::from(TIPSY_SECS)) < 0.01);
+        // Hiccups (and a murmur or two) while tipsy, none after.
+        let (mut hics, mut murmurs, mut t) = (0, 0, 10.0);
+        while t < 10.0 + f64::from(TIPSY_SECS) + 30.0 {
+            t += 1.0 / 30.0;
+            match m.tick(&world(t), &mut r).line {
+                Some(Line::Hic) if t < 10.0 + f64::from(TIPSY_SECS) => hics += 1,
+                Some(Line::Tipsy) if t < 10.0 + f64::from(TIPSY_SECS) => murmurs += 1,
+                Some(l @ (Line::Hic | Line::Tipsy)) => panic!("{l:?} at {t} after it wore off"),
+                _ => {}
+            }
+        }
+        assert!(hics + murmurs >= 6, "{hics} hiccups, {murmurs} murmurs");
+        assert!(hics > murmurs, "{hics} hiccups, {murmurs} murmurs");
+        assert_eq!(m.tipsy(t), 0.0);
+        // The peach, the next day.
+        let tomorrow = World {
+            day: 101,
+            ..world(t)
+        };
+        let out = m.feed_treat(&tomorrow, Treat::Tipsy(Drink::Peach));
+        assert_eq!(out.line, Some(Line::EatPeach));
+        assert_eq!(out.drink, Some(Drink::Peach));
+        // 變身 (she is made again) keeps her drink, how tipsy she is and
+        // the snacks she had: no second drink, nor sobered up, by it.
+        let now = t + 20.0;
+        m.feed_treat(
+            &World {
+                day: 101,
+                ..world(now)
+            },
+            Treat::Liked,
+        );
+        let mut again = of(Species::Fox);
+        again.keep_day(&m);
+        assert!(!again.tipsy_left(101));
+        assert_eq!(again.tipsy(now), m.tipsy(now));
+        assert!(again.tipsy(now) > 0.99);
+        assert_eq!(again.snacks_left(101), m.snacks_left(101));
     }
 
     #[test]

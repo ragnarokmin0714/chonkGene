@@ -705,10 +705,13 @@ impl MeshRenderer {
             }
             self.changed = true;
         } else if let Some(t) = eating {
-            // The snack on the floor before it, a bite smaller each bite.
+            // The snack on the floor before it, a bite smaller each bite
+            // (one held at its mouth is drawn by the app).
             self.pixmap.data_mut().copy_from_slice(self.base.data());
             let eaten = (t / BITE_SECS).floor() / (EAT_SECS / BITE_SECS);
-            if let Some(at) = self.snack_spot() {
+            if !params.held_snack
+                && let Some(at) = self.snack_spot()
+            {
                 snack_overlay(&mut self.pixmap, at, self.scale, eaten);
             }
             self.changed = true;
@@ -854,6 +857,7 @@ impl MeshRenderer {
         self.walk.set_pace(params.pace);
         self.walk
             .set_hug(params.hug, params.hug_reach / (PPU * self.scale));
+        self.walk.set_tipsy(params.tipsy);
         self.walk.breathe(params.breath);
         // A bird held on a spot it loves fluffs up, pleased.
         let fluffed = self.bird()

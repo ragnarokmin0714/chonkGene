@@ -4133,6 +4133,100 @@ pub fn otter_stone(pm: &mut Pixmap, at: (f32, f32), s: f32, turn: f32) {
     );
 }
 
+/// The fox's gourd of 酒 (Roger's twenty-ninth pass), tipped up to her
+/// mouth: its neck at `mouth`, the rest out the way she faces (`facing`,
+/// +1 right) and up, `up` of the way (0 … 1, see `anim::swig`) from
+/// nearly level to steeply tipped; `face_on` (her human form, facing
+/// you), tipped out to the side only so far, clear of her eyes. Two round
+/// bulbs, warm yellow, a red cord round the waist with a tassel, a cork
+/// in the neck; `s` her scale.
+pub fn gourd(pm: &mut Pixmap, mouth: (f32, f32), facing: f32, up: f32, face_on: bool, s: f32) {
+    let len = 38.0 * s;
+    let (level, most) = if face_on { (8.0, 22.0) } else { (18.0, 45.0) };
+    let tip = (level + most * up.clamp(0.0, 1.0)).to_radians();
+    let d = (facing.signum() * tip.cos(), -tip.sin());
+    let at = |k: f32| (mouth.0 + d.0 * k * len, mouth.1 + d.1 * k * len);
+    let none = Transform::identity();
+    let (ink, skin, light) = (
+        [0x7A, 0x4A, 0x1C, 255],
+        [0xE2, 0xA8, 0x48, 255],
+        [0xF6, 0xD3, 0x86, 255],
+    );
+    let edge = 1.4 * s;
+    // The bulbs, outlined, the lower (further from her mouth) bigger.
+    for (k, r) in [(0.78, 0.3), (0.36, 0.2)] {
+        let (x, y) = at(k);
+        circle(pm, x, y, r * len + edge, ink);
+    }
+    for (k, r) in [(0.78, 0.3), (0.36, 0.2)] {
+        let (x, y) = at(k);
+        circle(pm, x, y, r * len, skin);
+        circle(
+            pm,
+            x - 0.3 * r * len,
+            y - 0.35 * r * len,
+            0.32 * r * len,
+            light,
+        );
+    }
+    // The cork in its neck, at her mouth.
+    let (cx, cy) = at(0.1);
+    circle(pm, cx, cy, 0.11 * len + edge, ink);
+    circle(pm, cx, cy, 0.11 * len, [0xA8, 0x6E, 0x3A, 255]);
+    // The cord round the waist, and its tassel hanging straight down.
+    let (wx, wy) = at(0.54);
+    let n = (-d.1, d.0);
+    let red = [0xC8, 0x2A, 0x2A, 255];
+    let mut pb = PathBuilder::new();
+    pb.move_to(wx - n.0 * 0.15 * len, wy - n.1 * 0.15 * len);
+    pb.line_to(wx + n.0 * 0.15 * len, wy + n.1 * 0.15 * len);
+    stroke_path(pm, pb, red, 2.6 * s, none);
+    let mut pb = PathBuilder::new();
+    pb.move_to(wx, wy);
+    pb.line_to(wx + 0.06 * len * facing.signum(), wy + 0.42 * len);
+    stroke_path(pm, pb, red, 1.8 * s, none);
+    circle(
+        pm,
+        wx + 0.06 * len * facing.signum(),
+        wy + 0.44 * len,
+        2.0 * s,
+        red,
+    );
+}
+
+/// A 醉仙桃 at the fox's `mouth` as she eats it (Roger's twenty-ninth
+/// pass), out the way she faces (`facing`): round and pink, flushed deeper
+/// on one cheek, its crease, a green leaf on top; `left` of it still to
+/// eat (1 … 0: smaller with every bite); `s` her scale.
+pub fn peach(pm: &mut Pixmap, mouth: (f32, f32), facing: f32, left: f32, s: f32) {
+    let r = 8.5 * s * (0.55 + 0.45 * left.clamp(0.0, 1.0));
+    let (x, y) = (mouth.0 + facing.signum() * 0.7 * r, mouth.1 + 0.4 * r);
+    let none = Transform::identity();
+    circle(pm, x, y, r + 1.3 * s, [0xB0, 0x4A, 0x5A, 255]);
+    circle(pm, x, y, r, [0xFF, 0xC4, 0xB8, 255]);
+    circle(
+        pm,
+        x + 0.3 * r,
+        y + 0.25 * r,
+        0.62 * r,
+        [0xFF, 0x86, 0x8E, 200],
+    );
+    circle(pm, x - 0.4 * r, y - 0.4 * r, 0.22 * r, [255, 255, 255, 170]);
+    let mut pb = PathBuilder::new();
+    pb.move_to(x, y - r);
+    pb.quad_to(x - 0.35 * r, y, x - 0.1 * r, y + 0.8 * r);
+    stroke_path(pm, pb, [0xD8, 0x6A, 0x78, 255], 1.2 * s, none);
+    oval(
+        pm,
+        x + 0.35 * r,
+        y - 1.05 * r,
+        0.42 * r,
+        0.2 * r,
+        [0x5C, 0xA8, 0x4E, 255],
+        Transform::from_rotate_at(-25.0, x + 0.35 * r, y - 1.05 * r),
+    );
+}
+
 /// How far open the shell the sea otter cracks is (0 … 1), `t` seconds into
 /// cracking it (`Act::Crack`): shut through the knocks, then open.
 pub fn clam_open(t: f32) -> f32 {

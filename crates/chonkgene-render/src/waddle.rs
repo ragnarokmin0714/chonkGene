@@ -466,6 +466,14 @@ impl Mover {
         }
     }
 
+    /// How tipsy it is, 0 … 1 (see `PoseParams::tipsy`): set every frame.
+    pub fn set_tipsy(&mut self, tipsy: f32) {
+        match self {
+            Self::Quad(w) => w.tipsy = tipsy,
+            Self::Biped(w) => w.tipsy = tipsy,
+        }
+    }
+
     /// 0 standing … 1 full pace.
     pub fn speed(&self) -> f32 {
         match self {
@@ -597,6 +605,10 @@ pub struct Waddle {
     /// her power blows her hair up), and where its flutter is, cycles.
     glow: f32,
     blow: f32,
+    /// How tipsy she is, 0 … 1 (see `PoseParams::tipsy`), and her own
+    /// clock for the head's lolling.
+    tipsy: f32,
+    tipsy_t: f32,
     /// Ears that bounce with the steps, and a bell on a cord.
     ears: [Option<usize>; 2],
     ear: Spring,
@@ -702,6 +714,8 @@ impl Waddle {
                 .map(|(b, side)| (b, Spring::default(), Spring::default(), side))
                 .collect(),
             glow: 0.0,
+            tipsy: 0.0,
+            tipsy_t: 0.0,
             blow: 0.0,
             ears: [sk.bone("ear_l"), sk.bone("ear_r")],
             ear: Spring::default(),
@@ -964,6 +978,7 @@ impl Waddle {
             self.yaw_v = self.yaw.v;
             let wave = Wave {
                 amp: LONG_TAIL_SWISH.0 + (LONG_TAIL_SWISH.1 - LONG_TAIL_SWISH.0) * s,
+                tipsy: self.tipsy,
                 ripple: LONG_TAIL_RIPPLE * ripple,
                 trail: 0.0,
                 swish: self.swish,
@@ -1441,7 +1456,15 @@ impl Waddle {
             facing,
         };
         self.human_form(&mut j, &shake, &lv, &f, dt);
+        // Tipsy (her drink): the head lolling slow and loose.
+        self.tipsy_t += dt;
+        if self.tipsy > 0.0 {
+            let (lx, lz) = crate::skin::tipsy_loll(self.tipsy_t);
+            j[self.head].rot.x += self.tipsy * lx;
+            j[self.head].rot.z += self.tipsy * lz;
+        }
         self.busy = s > 0.0
+            || self.tipsy > 0.0
             || self.gesture.is_some()
             || self.yaw.v.abs() > 1.0
             || self.look.v.abs() > 1.0

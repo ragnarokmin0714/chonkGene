@@ -618,8 +618,9 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Stretch => (PoseId::Stretch, Look::Happy),
         Act::Yawn => (PoseId::Yawn, Look::Yawn),
         Act::Wave => (PoseId::Wave, Look::Happy),
-        // Sprites have no eating pose: a happy sit (meshes bite and chew).
-        Act::Eat => (PoseId::Sit, Look::Happy),
+        // Sprites have no eating pose: a happy sit (meshes bite and chew,
+        // and the fox tips her gourd up to her mouth).
+        Act::Eat | Act::Drink => (PoseId::Sit, Look::Happy),
         // Nor poses for the little things done at rest: the nearest one
         // (the meshes do them properly).
         Act::Dig | Act::Peck => (PoseId::Stretch, Look::Happy),

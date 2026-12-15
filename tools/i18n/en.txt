@@ -326,6 +326,10 @@
 每天吃的 → everyday
 喜歡 → likes it
 最愛・一天一顆 → favourite · one a day
+一口酒 → a sip of wine
+醉仙桃 → drunken peach
+會醉喔・一天一次 → tipsy · once a day
+明天再來 → tomorrow
 明天再吃 → tomorrow
 # The 「造型」 row (PLAN §8, the red panda one-to-one, 2026-12-04).
 造型 → Look

@@ -30,6 +30,14 @@ const BLOW_KICK: f32 = 4.5;
 /// 2026-11-27: weight): the jolt to the body's squash spring, softer than
 /// a blow's (see [`Animator::bump`]).
 const BUMP_KICK: f32 = 2.6;
+/// A hiccup's hop (design pixels a second up) and jolt to the squash.
+const HIC_HOP: f32 = 110.0;
+const HIC_KICK: f32 = 1.6;
+/// Tipsy at the full, it sways side to side this far (degrees) this
+/// often (Hz), slow and wide; its cheeks this rosy.
+const TIPSY_SWAY: f32 = 5.0;
+const TIPSY_SWAY_HZ: f32 = 0.32;
+const TIPSY_ROSY: f32 = 0.75;
 /// Lifted in the fox's arms, it goes up at this many design pixels a
 /// second (see [`Animator::hug_lift`]).
 const LIFT_RATE: f32 = 40.0;
@@ -168,6 +176,10 @@ pub enum Act {
     /// then brought down and forward fast at the other, landing
     /// [`SWAT_HIT`] in, and back down ([`SWAT_SECS`]).
     Swat,
+    /// The fox's swigs from her gourd (Roger's twenty-ninth pass): sitting,
+    /// it held up to her mouth in her paws (her hands), her head tipped
+    /// back with each of [`SWIGS`] swigs (see [`swig`]).
+    Drink,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -387,6 +399,7 @@ impl Act {
                 | Act::Tap
                 | Act::Tilt
                 | Act::Chew
+                | Act::Drink
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -428,6 +441,28 @@ const RUN_MOST: f32 = 6.0;
 /// How long a snack takes, and each bite of it.
 pub const EAT_SECS: f32 = 3.6;
 pub const BITE_SECS: f32 = 1.2;
+
+/// The fox's drink ([`Act::Drink`]): this many swigs, the first this far
+/// in, one after another this far apart, seconds; all of it this long.
+pub const SWIGS: usize = 3;
+pub const SWIG_FIRST: f32 = 0.45;
+pub const SWIG_BEAT: f32 = 0.75;
+pub const DRINK_SECS: f32 = 2.8;
+
+/// How far the gourd is tipped up to her mouth `t` seconds into
+/// [`Act::Drink`], 0 … 1: raised to it first, tipped up for each swig and
+/// down a little between, lowered at the end.
+pub fn swig(t: f32) -> f32 {
+    let raised = ((t / SWIG_FIRST).min((DRINK_SECS - t) / 0.35)).clamp(0.0, 1.0);
+    let k = ((t - SWIG_FIRST) / SWIG_BEAT).floor();
+    let up = if (0.0..SWIGS as f32).contains(&k) {
+        let u = (t - SWIG_FIRST - k * SWIG_BEAT) / SWIG_BEAT;
+        (std::f32::consts::PI * u).sin()
+    } else {
+        0.0
+    };
+    0.35 * raised + 0.65 * up * raised
+}
 
 /// How long [`Act::Pick`] takes: eased down to the floor over the first
 /// 0.3 s, held there, up over the last 0.3 s; it takes the thing in its
@@ -528,6 +563,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Crack => Some(CRACK_SECS),
         Act::Topple => Some(TOPPLE_SECS),
         Act::Popcorn => Some(POPCORN_SECS),
+        Act::Drink => Some(DRINK_SECS),
         _ => None,
     }
 }
@@ -754,6 +790,14 @@ pub struct PoseParams {
     /// itself (positive: its front swings to the right): the settings
     /// preview's 360°. Never set by the animator.
     pub turn: f32,
+    /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
+    /// twenty-ninth pass): it sways slow and wide (in [`Self::sway`]
+    /// already), its cheeks rosy (in [`Touch::rosy`]); the meshes set its
+    /// tails out of step and its head lolling.
+    pub tipsy: f32,
+    /// Eating something held at its mouth (the fox's 醉仙桃, drawn there
+    /// by the app), not a snack on the floor before it.
+    pub held_snack: bool,
 }
 
 impl Default for PoseParams {
@@ -788,6 +832,8 @@ impl Default for PoseParams {
             dazed: 0.0,
             frazzle: 0.0,
             turn: 0.0,
+            tipsy: 0.0,
+            held_snack: false,
         }
     }
 }
@@ -881,6 +927,12 @@ pub struct Animator {
     /// How far off its feet it is lifted just now (see
     /// [`Animator::hug_lift`]).
     lift: f32,
+    /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
+    /// twenty-ninth pass): set by the app every frame (see
+    /// [`PoseParams::tipsy`]).
+    pub tipsy: f32,
+    /// See [`PoseParams::held_snack`]; set by the app with the snack.
+    pub held_snack: bool,
     /// See [`Touch::fond`]; set by the app with each press.
     pub fond: Option<Fondness>,
     /// See [`Touch::from_above`]; set by the app while it pats the head.
@@ -955,6 +1007,8 @@ impl Animator {
             hug_reach: 0.0,
             hug_lift: 0.0,
             lift: 0.0,
+            tipsy: 0.0,
+            held_snack: false,
             trap_until: 0.0,
             held: None,
             last_touch: None,
@@ -1296,6 +1350,19 @@ impl Animator {
 
     fn turning(&self) -> bool {
         self.turn != self.facing.signum()
+    }
+
+    /// Her drink now (see [`Act::Drink`]): stops whatever gesture was
+    /// under way. The caller stops her walking first.
+    pub fn drink(&mut self) {
+        self.walking = false;
+        self.start(Act::Drink);
+    }
+
+    /// A hiccup, tipsy: a little jolt up off its feet.
+    pub fn hic(&mut self) {
+        self.jump(HIC_HOP, 0);
+        self.body.kick(HIC_KICK);
     }
 
     /// Eat a snack now: stops whatever gesture was under way. The caller
@@ -1748,7 +1815,9 @@ impl Animator {
             }),
             tail,
             bob: bob + self.hop - self.lift,
-            sway: self.sway + roll,
+            sway: self.sway
+                + roll
+                + self.tipsy * TIPSY_SWAY * (std::f32::consts::TAU * TIPSY_SWAY_HZ * self.t).sin(),
             facing: self.turn,
             act,
             blink: blinking,
@@ -1784,7 +1853,9 @@ impl Animator {
                 squeeze: self.squeeze(),
                 rosy: {
                     let left = (1.0 - (self.t - self.rosy_from) / ROSY_SECS).clamp(0.0, 1.0);
-                    (left * left * (3.0 - 2.0 * left)).max(ROSY_HELD * self.squeeze())
+                    (left * left * (3.0 - 2.0 * left))
+                        .max(ROSY_HELD * self.squeeze())
+                        .max(TIPSY_ROSY * self.tipsy)
                 },
                 chin: self
                     .chin
@@ -1824,6 +1895,8 @@ impl Animator {
             dazed: 0.0,
             frazzle: 0.0,
             turn: 0.0,
+            tipsy: self.tipsy,
+            held_snack: self.held_snack,
         }
     }
 }
@@ -1839,6 +1912,50 @@ mod tests {
             a.step(DT);
             each(a);
         }
+    }
+
+    /// Her drink (twenty-ninth pass, step 1): the gourd raised, tipped up
+    /// for each of three swigs and lowered, all within the act; tipsy, she
+    /// sways and her cheeks stay rosy; a hiccup jolts her up.
+    #[test]
+    fn the_drink_swigs_three_times_and_tipsy_sways_and_blushes() {
+        let (mut peaks, mut last, mut rising) = (0, 0.0, true);
+        let mut t = 0.0;
+        while t < DRINK_SECS {
+            let s = swig(t);
+            if rising && s < last && last > 0.8 {
+                peaks += 1;
+            }
+            rising = s >= last;
+            last = s;
+            t += 0.005;
+        }
+        assert_eq!(peaks, SWIGS);
+        assert!(swig(0.0) < 0.01 && swig(DRINK_SECS) < 0.01);
+        assert!(SWIG_FIRST + SWIG_BEAT * (SWIGS as f32 - 0.5) < DRINK_SECS - 0.35);
+
+        let mut a = Animator::new(8, 0.33, 0.35);
+        a.drink();
+        assert_eq!(a.params().act, Act::Drink);
+        run(&mut a, DRINK_SECS + 0.1, |_| {});
+        assert_ne!(a.params().act, Act::Drink);
+
+        let (mut lo, mut hi, mut rosy) = (0.0f32, 0.0f32, 1.0f32);
+        a.tipsy = 1.0;
+        run(&mut a, 4.0, |a| {
+            let p = a.params();
+            lo = lo.min(p.sway);
+            hi = hi.max(p.sway);
+            rosy = rosy.min(p.touch.rosy);
+        });
+        assert!(hi - lo > 1.5 * TIPSY_SWAY, "{lo} … {hi}");
+        assert!(rosy >= TIPSY_ROSY - 1e-3, "{rosy}");
+        a.tipsy = 0.0;
+        // Up is negative (the picture's y).
+        let mut up = 0.0f32;
+        a.hic();
+        run(&mut a, 0.6, |a| up = up.max(-a.params().bob));
+        assert!(up > 2.0, "{up}");
     }
 
     /// 重力 (PLAN §8, Roger's twenty-eighth pass, item 4): slammed flat at

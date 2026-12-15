@@ -527,6 +527,7 @@ impl Waddle {
                     * (1.0 + 0.9 * lv.laugh)
                     * (1.0 - 0.8 * lv.melt)
                     * (1.0 + 1.6 * wag),
+                tipsy: self.tipsy,
                 ripple: FLOW_RIPPLE * s,
                 trail: 1.0,
                 swish: self.swish,
@@ -807,6 +808,14 @@ impl Waddle {
                 let shake = 0.05 * (TAU * 2.6 * t).sin();
                 set(&mut layer, n, OFFER.plus(v3(0.0, shake, 0.0)), e);
                 j[self.head].rot.z += facing * 10.0 * e;
+            }
+            // Her drink: the gourd in both hands up to her mouth, her head
+            // tipped back with each swig.
+            Act::Drink => {
+                let up = chonkgene_core::anim::swig(t);
+                both(&mut layer, SNACK.plus(v3(0.0, 0.05 * up, 0.0)), e);
+                j[self.head].rot.x -= e * (4.0 + 22.0 * up);
+                j[self.body].rot.x -= e * 3.0 * up;
             }
             Act::Eat | Act::Chew => {
                 let (dip, chew) = bite(t);

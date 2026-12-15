@@ -18,7 +18,7 @@ use chonkgene_core::play::{Command as Ask, Scene, Scenes, Thing};
 use chonkgene_core::shake::ShakeDetector;
 use chonkgene_core::skit::{Actor, Awe, Cmd, Director, Outline, Spell};
 use chonkgene_core::sound::Sound;
-use chonkgene_core::species::{Fondness, Grumpiness, Play, Snack, Species, Treat};
+use chonkgene_core::species::{Drink, Fondness, Grumpiness, Play, Snack, Species, Treat};
 use chonkgene_core::switch::{On, Touch};
 use chonkgene_core::terrain::{Support, Terrain, Win};
 use chonkgene_platform::tray::{Tray, TrayCommand};
@@ -462,6 +462,9 @@ struct Pet {
     /// Hugging this pet (its id), while the hug lasts (see
     /// [`hug_holds`]).
     hug_with: Option<u64>,
+    /// Eating a 醉仙桃 until then (the world's clock): the peach drawn at
+    /// her mouth (Roger's twenty-ninth pass).
+    peach_until: f64,
     /// Running (not walking) until then (Roger's eighteenth pass: 奔跑).
     dash_until: f64,
     /// This fall has been looked at for a glide.
@@ -724,6 +727,9 @@ struct App {
     /// The fox changing form: her id and where she stood (her feet's
     /// middle, x); she comes back there in her other form.
     morphs: Vec<(u64, f32)>,
+    /// What pets made again (see `morphs`, `remade`) keep of their day
+    /// (see [`Mind::keep_day`]).
+    kept_days: Vec<(u64, Mind)>,
     /// Pets made again in another 「造型」 and where they stood (as
     /// `morphs`); each comes back there in a puff.
     remade: Vec<(u64, f32)>,
@@ -816,6 +822,7 @@ impl App {
             called: Vec::new(),
             handover: Vec::new(),
             morphs: Vec::new(),
+            kept_days: Vec::new(),
             remade: Vec::new(),
         };
         // Trying the skits out: the next one soon, of the kind named.
@@ -1124,6 +1131,9 @@ impl App {
                         let k = list.iter().position(|m| m.0 == *id)?;
                         Some(list.remove(k).1)
                     };
+                    if let Some(k) = self.kept_days.iter().position(|m| m.0 == *id) {
+                        pet.mind.keep_day(&self.kept_days.remove(k).1);
+                    }
                     let back = take(&mut self.morphs)
                         .map(|x| (x, Fx::Spell, 0.5))
                         .or_else(|| take(&mut self.remade).map(|x| (x, Fx::Dust, 0.4)))
@@ -1264,10 +1274,17 @@ impl App {
         self.collect_affinity();
         self.dirty = true;
         let x = self.pets[i].body.feet().0;
-        self.pets.remove(i);
+        let was = self.pets.remove(i);
+        self.keep_day(id, was.mind);
         self.morphs.retain(|m| m.0 != id);
         self.morphs.push((id, x));
         self.sync_desktop(el);
+    }
+
+    /// Keep what pet `id`, about to be made again, had of its day.
+    fn keep_day(&mut self, id: u64, mind: Mind) {
+        self.kept_days.retain(|m| m.0 != id);
+        self.kept_days.push((id, mind));
     }
 
     /// Now and then the fox changes form by herself (隨牠變), when she is
@@ -1830,20 +1847,23 @@ impl App {
                         // Made again in her new form or look, where she
                         // stands, in a burst of fox-fire.
                         let x = self.pets[i].body.feet().0;
-                        self.pets.remove(i);
+                        let was = self.pets.remove(i);
+                        self.keep_day(save.id, was.mind);
                         self.morphs.retain(|m| m.0 != save.id);
                         self.morphs.push((save.id, x));
                     } else if reformed {
                         // Made again in its new look, where it stands, in
                         // a puff.
                         let x = self.pets[i].body.feet().0;
-                        self.pets.remove(i);
+                        let was = self.pets.remove(i);
+                        self.keep_day(save.id, was.mind);
                         self.remade.retain(|m| m.0 != save.id);
                         self.remade.push((save.id, x));
                     } else if resized || (recoloured && !self.repaint(i, &save)) {
                         // Made again: at its new size, or in new colours
                         // where it is not a skinned mesh (sprites).
-                        self.pets.remove(i);
+                        let was = self.pets.remove(i);
+                        self.keep_day(save.id, was.mind);
                     } else {
                         let p = &mut self.pets[i];
                         let kind = self.kinds.get(p.species, save.form());
@@ -1966,6 +1986,7 @@ impl App {
             snacks: p.mind.snacks_left(world.day),
             kinds: p.species.snacks(),
             fave_left: p.mind.fave_left(world.day),
+            tipsy_left: p.mind.tipsy_left(world.day),
             fox: p.species == Species::Fox,
             morph: morphs(p.species).then_some(p.save.human),
             others: self
@@ -2415,6 +2436,8 @@ struct MenuFacts {
     /// favourite is still to come today.
     kinds: &'static [Snack],
     fave_left: bool,
+    /// The fox's drink still to come today (one of them a day).
+    tipsy_left: bool,
     fox: bool,
     /// She can change form here (the fox, on a real GPU): whether she is in
     /// her human form now.
@@ -2558,6 +2581,9 @@ fn menu_page(page: Page, f: &MenuFacts) -> (Vec<Item>, Vec<Action>) {
                     Treat::Liked => tr("喜歡"),
                     Treat::Favourite if f.fave_left => tr("最愛・一天一顆"),
                     Treat::Favourite => tr("明天再吃"),
+                    // Either of her two, one a day.
+                    Treat::Tipsy(_) if f.tipsy_left => tr("會醉喔・一天一次"),
+                    Treat::Tipsy(_) => tr("明天再來"),
                 };
                 let item = r.add(tr(snack.name), Icon::Snack, Action::FeedWith(i as u8));
                 item.hint = Some(hint.into());
@@ -3361,6 +3387,7 @@ fn spawn(
         poke_due: None,
         knocked_until: 0.0,
         hug_with: None,
+        peach_until: f64::NEG_INFINITY,
         dash_until: 0.0,
         glide_checked: false,
         shown_at: now,
@@ -4514,8 +4541,32 @@ impl Pet {
     }
 
     fn apply(&mut self, ctx: &mut Ctx, out: Out) {
-        // A snack is eaten on the spot: stop, bite, chew (no hop).
-        let eating = out.line == Some(Line::Eat);
+        // A snack is eaten on the spot: stop, bite, chew (no hop); the
+        // fox's 醉仙桃 too, drawn at her mouth; her swig of 酒 likewise
+        // (no cheer's hops to cut either short).
+        let eating = matches!(out.line, Some(Line::Eat | Line::EatPeach));
+        let wine = out.drink == Some(Drink::Wine);
+        if eating {
+            self.peach_until = if out.line == Some(Line::EatPeach) {
+                ctx.world.now + f64::from(chonkgene_core::anim::EAT_SECS)
+            } else {
+                f64::NEG_INFINITY
+            };
+            self.anim.held_snack = out.line == Some(Line::EatPeach);
+        }
+        // Her swig of 酒: stopped, the gourd tipped up to her mouth.
+        if wine {
+            if self.body.motion == Motion::Walk {
+                self.body.motion = Motion::Idle;
+            }
+            self.anim.drink();
+            let done = ctx.world.now + f64::from(chonkgene_core::anim::DRINK_SECS) + 1.0;
+            self.switch_at = self.switch_at.max(done);
+        }
+        // Tipsy, a hiccup: a little jolt.
+        if out.line == Some(Line::Hic) {
+            self.anim.hic();
+        }
         if eating {
             if self.body.motion == Motion::Walk {
                 self.body.motion = Motion::Idle;
@@ -4534,6 +4585,7 @@ impl Pet {
             if e == Expression::Happy
                 && self.anim.expression != Expression::Happy
                 && !eating
+                && !wine
                 && joy < JoyStage::Peak
             {
                 self.anim.cheer();
@@ -4880,6 +4932,10 @@ impl Pet {
         if out != Out::default() {
             self.apply(ctx, out);
         }
+        // Tipsy after her drink: swaying, rosy, lolling, a lurching walk.
+        let tipsy = self.mind.tipsy(t);
+        self.anim.tipsy = tipsy;
+        self.body.stagger = TIPSY_STAGGER * tipsy;
         if self.mind.asleep() {
             if self.anim.expression != Expression::Asleep {
                 self.asleep_since = t;
@@ -5035,7 +5091,8 @@ impl Pet {
         if crate::diag::dumping()
             && (self.fun.pond.lately(t)
                 || self.fun.on_sand
-                || matches!(self.anim.doing(), Some(Act::Hug | Act::Topple))
+                || matches!(self.anim.doing(), Some(Act::Hug | Act::Topple | Act::Drink))
+                || self.anim.tipsy > 0.0
                 || self.fun.pat_by_you.is_some()
                 || self.fun.chin_by_you.is_some()
                 || self.fun.carry.is_some()
@@ -5213,6 +5270,10 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
         }
     }
 }
+
+/// Tipsy at the full, the fox's walk lurches this much (see
+/// `Body::stagger`).
+const TIPSY_STAGGER: f32 = 0.6;
 
 /// Held in the fox's bear hug, a pet smaller than her is lifted off its
 /// feet (Roger, 2026-11-27: weight; see `Animator::hug_lift`): once she
@@ -6036,6 +6097,22 @@ impl ApplicationHandler<UserEvent> for App {
                     self.stage_test = "morph-back".into();
                     self.stage_at = Some(t + 10.0);
                 }
+            } else if matches!(self.stage_test.as_str(), "drink" | "peach" | "drink-human") {
+                // The fox's drink (twenty-ninth pass), from her 餵零食…
+                // page; as a girl, 變身 first and the drink 6 s later.
+                let fox = self.pets.iter().find(|p| p.species == Species::Fox);
+                if let Some(fox) = fox.map(|p| p.save.id) {
+                    if self.stage_test == "drink-human" {
+                        self.act(el, fox, Action::Morph);
+                        self.stage_test = "drink".into();
+                        self.stage_at = Some(t + 6.0);
+                        diag!("CHONKGENE_STAGE=drink-human: the fox's 變身");
+                    } else {
+                        let i = if self.stage_test == "peach" { 2 } else { 1 };
+                        self.act(el, fox, Action::FeedWith(i));
+                        diag!("CHONKGENE_STAGE={}: the fox's drink", self.stage_test);
+                    }
+                }
             } else if self.stage_test == "hug-other" {
                 if let Some(other) = self.pets.get(1).map(|p| p.save.id) {
                     self.act(el, pet, Action::HugWith(other));
@@ -6327,6 +6404,7 @@ mod tests {
             snacks: 2,
             kinds: Species::Shiba.snacks(),
             fave_left: true,
+            tipsy_left: true,
             fox,
             morph: None,
             others: vec![(2, "芋圓".into())],
@@ -6594,6 +6672,41 @@ mod tests {
         };
         let (items, _) = menu_page(Page::Snacks, &had_grapes);
         assert_eq!(items[2].hint.as_deref(), Some(tr("明天再吃")));
+    }
+
+    /// The fox's page (twenty-ninth pass, step 1): her 豆皮壽司, then a
+    /// sip of 酒 and a 醉仙桃, the two told as one a day between them.
+    #[test]
+    fn the_foxs_snacks_hold_her_wine_and_peach_once_a_day() {
+        let fox = MenuFacts {
+            kinds: Species::Fox.snacks(),
+            ..facts(false, true, free())
+        };
+        let (items, actions) = menu_page(Page::Snacks, &fox);
+        assert_eq!(
+            actions,
+            [
+                Action::FeedWith(0),
+                Action::FeedWith(1),
+                Action::FeedWith(2),
+                Action::Back
+            ]
+        );
+        let labels: Vec<&str> = items[..3].iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels, [tr("豆皮壽司"), tr("一口酒"), tr("醉仙桃")]);
+        for item in &items[1..3] {
+            assert_eq!(item.hint.as_deref(), Some(tr("會醉喔・一天一次")));
+        }
+        let had_one = MenuFacts {
+            tipsy_left: false,
+            ..fox
+        };
+        let (items, _) = menu_page(Page::Snacks, &had_one);
+        for item in &items[1..3] {
+            assert_eq!(item.hint.as_deref(), Some(tr("明天再來")));
+        }
+        // The quick 餵零食 is still her 豆皮壽司, never the drink.
+        assert_eq!(Species::Fox.snack(), tr("豆皮壽司"));
     }
 
     #[test]

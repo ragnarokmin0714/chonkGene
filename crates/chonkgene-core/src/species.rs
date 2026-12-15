@@ -217,6 +217,20 @@ pub enum Treat {
     Liked,
     /// Its favourite: in bliss, the most 親密度, once a day.
     Favourite,
+    /// What makes the fox tipsy (Roger's twenty-ninth pass): one of them
+    /// a day, either (see [`Drink`]).
+    Tipsy(Drink),
+}
+
+/// What the fox gets tipsy on (Roger's twenty-ninth pass, 2026-12-15:
+/// 「我全都要」): the same arc after either. Only ever hers: real alcohol
+/// is poison to the animals, so they never drink it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Drink {
+    /// A swig of 酒 from her gourd.
+    Wine,
+    /// A peach of the immortals, 醉仙桃.
+    Peach,
 }
 
 /// One of a species' snacks: its name as the code writes it (translated
@@ -1147,7 +1161,19 @@ impl Species {
         const OWL: [Snack; 1] = [liked(mark("小餅乾"))];
         const CHICK: [Snack; 1] = [liked(mark("玉米粒"))];
         const DUCK: [Snack; 1] = [liked(mark("豌豆"))];
-        const FOX: [Snack; 1] = [liked(mark("豆皮壽司"))];
+        // Her inari sushi, and what makes her tipsy (Roger's
+        // twenty-ninth pass).
+        const FOX: [Snack; 3] = [
+            liked(mark("豆皮壽司")),
+            Snack {
+                name: mark("一口酒"),
+                treat: Treat::Tipsy(Drink::Wine),
+            },
+            Snack {
+                name: mark("醉仙桃"),
+                treat: Treat::Tipsy(Drink::Peach),
+            },
+        ];
         const SANDCAT: [Snack; 1] = [liked(mark("小魚乾"))];
         const PENGUIN: [Snack; 1] = [liked(mark("磷蝦"))];
         // Hokkaido's tits lick the sweet sap frozen in icicles on maples.
@@ -1195,11 +1221,16 @@ impl Species {
         }
     }
 
-    /// Favourite snack (PLAN §1.13; the last of [`Self::snacks`]), in the
-    /// language shown now; the owl's is still open (§10).
+    /// Favourite snack (PLAN §1.13; the last of [`Self::snacks`] that is
+    /// food, not her drink), in the language shown now; the owl's is still
+    /// open (§10).
     pub fn snack(self) -> &'static str {
-        let snacks = self.snacks();
-        tr(snacks[snacks.len() - 1].name)
+        let food = self
+            .snacks()
+            .iter()
+            .rfind(|s| !matches!(s.treat, Treat::Tipsy(_)))
+            .expect("every species eats something");
+        tr(food.name)
     }
 }
 
