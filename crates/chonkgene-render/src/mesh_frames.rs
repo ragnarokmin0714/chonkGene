@@ -2279,7 +2279,7 @@ fn touched_look(touch: &Touch, dog: bool, gaze: Gaze) -> Option<Look> {
     // 「是微笑閉眼嗎？」).
     if touch
         .contact
-        .is_some_and(|c| c.ago.is_some_and(|ago| ago < BLOW_WINCE))
+        .is_some_and(|c| c.ouch && c.ago.is_some_and(|ago| ago < BLOW_WINCE))
     {
         return Some(Look::Pout);
     }

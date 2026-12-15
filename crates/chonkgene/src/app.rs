@@ -2868,6 +2868,9 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 by,
                 ..
             } => p.hit(ctx, from, high, knock, by),
+            Cmd::Bump {
+                from, high, knock, ..
+            } => p.bump(from, high, knock),
             Cmd::Tussle { with, secs, .. } => {
                 // One cloud for both: drawn over this one, the other gone
                 // into it; both come out panting.
@@ -3814,17 +3817,9 @@ impl Pet {
     /// a skid, dust at its feet.
     fn hit(&mut self, ctx: &mut Ctx, from: f32, high: f32, knock: f32, by: Striker) {
         let now = ctx.world.now;
-        let pm = self.renderer.pixmap();
-        let (mid, floor) = (pm.width() as f32 / 2.0, pm.height() as f32 - self.body.foot);
         let right = from >= self.center_x();
         let tall = self.outline.height();
-        let (reach, up) = self
-            .outline
-            .side_at(high, right)
-            .unwrap_or((0.3 * pm.width() as f32, high));
-        // A little in from its edge, on it.
-        let inside = (reach - 6.0 * self.fun.scale).max(0.0);
-        let at = (mid + if right { inside } else { -inside }, floor - up);
+        let (at, up) = self.side_spot(right, high);
         // Harder for a harder knock (a small pet bumped by a big one).
         let firm = (knock / KNOCK_FIRM).clamp(0.6, 1.4);
         self.anim.blow(at, if right { -1.0 } else { 1.0 }, firm, by);
@@ -3848,6 +3843,46 @@ impl Pet {
             at.0,
             at.1,
             100.0 * up / tall.max(1.0)
+        );
+    }
+
+    /// Where on its picture something coming from its right (else its
+    /// left) side `high` pixels above its feet meets it: a little in from
+    /// its edge there, and the height that was found at (lower down on a
+    /// small one; see `Outline::side_at`).
+    fn side_spot(&self, right: bool, high: f32) -> ((f32, f32), f32) {
+        let pm = self.renderer.pixmap();
+        let (mid, floor) = (pm.width() as f32 / 2.0, pm.height() as f32 - self.body.foot);
+        let (reach, up) = self
+            .outline
+            .side_at(high, right)
+            .unwrap_or((0.3 * pm.width() as f32, high));
+        let inside = (reach - 6.0 * self.fun.scale).max(0.0);
+        ((mid + if right { inside } else { -inside }, floor - up), up)
+    }
+
+    /// Bumped softly by another's body (see [`Cmd::Bump`]): run into
+    /// meeting for a hug, its flesh giving where they met (`high`); or
+    /// pushed off it letting go. Either way it wobbles, and is pushed
+    /// back `knock` pixels on its feet; no wince, no dust.
+    fn bump(&mut self, from: f32, high: Option<f32>, knock: f32) {
+        let right = from >= self.center_x();
+        // Harder for a harder push (a small pet bumped by a big one).
+        let firm = (knock / BUMP_FIRM).clamp(0.5, 1.4);
+        match high {
+            Some(high) => {
+                let (at, _) = self.side_spot(right, high);
+                self.anim.bump(at, if right { -1.0 } else { 1.0 }, firm);
+            }
+            None => self.anim.wobble(firm),
+        }
+        self.body
+            .shove(if right { -knock } else { knock }, BUMP_SECS);
+        diag!(
+            "{}: bumped from the {} ({}), pushed {knock:.0} px",
+            self.save.name,
+            if right { "right" } else { "left" },
+            if high.is_some() { "met" } else { "let go" }
         );
     }
 
@@ -5094,6 +5129,7 @@ impl Pet {
 fn hug_holds(pets: &mut [Pet], now: Instant) {
     let mut holds: Vec<Option<Contact>> = vec![None; pets.len()];
     let mut reach: Vec<Option<f32>> = vec![None; pets.len()];
+    let mut lift: Vec<Option<f32>> = vec![None; pets.len()];
     for p in pets.iter_mut() {
         if !matches!(p.anim.doing_for(), Some((Act::Hug, _))) {
             p.hug_with = None;
@@ -5112,6 +5148,13 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
             continue;
         };
         let q = &pets[k];
+        // In her arms a smaller one is lifted off its feet, the smaller the
+        // higher; one her size or bigger stays on them.
+        if bear {
+            let (big, small) = (p.outline.size(), q.outline.size());
+            let over = if small > 0.0 { big / small - 1.0 } else { 0.0 };
+            lift[k] = Some(HUG_LIFT * ((over - HUG_LIFT_FROM) / HUG_LIFT_FULL).clamp(0.0, 1.0));
+        }
         let right = q.center_x() >= p.center_x();
         let toward = if right { 1.0 } else { -1.0 };
         let Some((x, y)) = p.renderer.paw_reach(toward) else {
@@ -5157,15 +5200,27 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
             by: Striker::Paw,
             ago: None,
             across,
+            ouch: false,
         });
     }
-    for ((p, hold), reach) in pets.iter_mut().zip(holds).zip(reach) {
+    for (((p, hold), reach), lift) in pets.iter_mut().zip(holds).zip(reach).zip(lift) {
         p.anim.hold_by(hold);
         if let Some(r) = reach {
             p.anim.hug_reach = r;
         }
+        if let Some(l) = lift {
+            p.anim.hug_lift = l;
+        }
     }
 }
+
+/// Held in the fox's bear hug, a pet smaller than her is lifted off its
+/// feet (Roger, 2026-11-27: weight; see `Animator::hug_lift`): once she
+/// is this much bigger than it (her outline's size over its, less one),
+/// up to this far (design pixels) once she is this much bigger again.
+const HUG_LIFT: f32 = 14.0;
+const HUG_LIFT_FROM: f32 = 0.15;
+const HUG_LIFT_FULL: f32 = 0.35;
 
 /// How often a hug squeezes, Hz (as the render crate's hug poses).
 const HUG_SQUEEZE_HZ: f32 = 1.1;
@@ -5202,6 +5257,11 @@ fn row_edge(pm: &Pixmap, y: f32, from_left: bool) -> Option<f32> {
 /// strength.
 const KNOCK_SECS: f32 = 0.25;
 const KNOCK_FIRM: f32 = 18.0;
+/// Bumped (see `Pet::bump`): pushed back over this long, seconds; pushed
+/// back this far, pixels, it wobbles at full strength (a smaller one
+/// pushed further, harder).
+const BUMP_SECS: f32 = 0.3;
+const BUMP_FIRM: f32 = 9.0;
 
 /// A pet's outline (see `Pet::outline`) is measured again at most this
 /// often out of a skit, seconds.

@@ -249,6 +249,18 @@ pub enum Cmd {
         knock: f32,
         by: Striker,
     },
+    /// Bumped softly by another's body (Roger, 2026-11-27: weight): run
+    /// into meeting for a hug, or pushed off it letting go. Where they met,
+    /// `high` pixels above its feet on its side toward `from`, its flesh
+    /// gives (none letting go); the whole of it wobbles, and it is pushed
+    /// back `knock` pixels along the floor on its feet. Not a blow: no
+    /// wince, no dust.
+    Bump {
+        id: u64,
+        from: f32,
+        high: Option<f32>,
+        knock: f32,
+    },
     Say {
         id: u64,
         line: Line,
@@ -335,6 +347,7 @@ impl Cmd {
             | Cmd::Face { id, .. }
             | Cmd::Shove { id, .. }
             | Cmd::Hit { id, .. }
+            | Cmd::Bump { id, .. }
             | Cmd::Say { id, .. }
             | Cmd::Express { id, .. }
             | Cmd::Act { id, .. }
@@ -576,6 +589,8 @@ enum Phase {
     Pressed,
     /// Hugging.
     Hugging,
+    /// Just let go of a hug, pushed off each other; then a step apart.
+    LetGo,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -601,6 +616,9 @@ struct Skit {
     /// In a hug, how many times they have been shuffled in close (see
     /// [`SNUG_AT`], [`settle`]).
     snug: usize,
+    /// Approaching, they walked to each other (else they were already
+    /// there): running into a hug, they bump.
+    came: bool,
 }
 
 /// Something a skit does a moment from now (see `Director::later`),
@@ -641,6 +659,22 @@ const BUMP: f32 = 1.4;
 const BUMP_BACK: f32 = 0.4;
 /// It bumps once this far into the other, pixels.
 const BUMP_INTO: f32 = 6.0;
+
+/// The weight of a hug (Roger, 2026-11-27, step 3): the last this many
+/// pixels before they touch they break into a trot at this pace, run
+/// this far into each other, and are bounced back this far each if they
+/// are of a size (a smaller one further, a bigger one less, as a blow);
+/// letting go, they push off each other and step back this far.
+const HUG_RUN_UP: f32 = 110.0;
+const HUG_RUN_PACE: f32 = 2.0;
+const HUG_INTO: f32 = 6.0;
+const HUG_BUMP: f32 = 7.0;
+const HUG_LET_GO: f32 = 10.0;
+/// Let go, this long after it, seconds, a step apart to stand with this
+/// much space between them (a share of the narrower one's width, see
+/// [`touching`]), and as long again once all the way into their own poses.
+const LET_GO_AT: [f64; 2] = [0.6, 1.2];
+const PARTED_SINK: f32 = -0.08;
 
 #[derive(Clone, Debug, Default)]
 pub struct Director {
@@ -804,7 +838,12 @@ impl Director {
         if !own_mood
             && !matches!(
                 s.phase,
-                Phase::MakeUp | Phase::Float | Phase::Hugging | Phase::Zapped(_) | Phase::Pressed
+                Phase::MakeUp
+                    | Phase::Float
+                    | Phase::Hugging
+                    | Phase::LetGo
+                    | Phase::Zapped(_)
+                    | Phase::Pressed
             )
             && (!a.available || !b.available)
         {
@@ -832,7 +871,10 @@ impl Director {
                 // [`STOPPING`]): stopped that much short, they come to rest
                 // with their bodies just touching, not walked into each
                 // other.
-                if (a.x - b.x).abs() <= meet + 2.0 * STOPPING || now >= s.until {
+                // Running into a hug, they come on a little into each other
+                // and bump (see [`HUG_INTO`]).
+                let into = if s.kind == Kind::Hug { HUG_INTO } else { 0.0 };
+                if (a.x - b.x).abs() <= meet + 2.0 * STOPPING - into || now >= s.until {
                     out.extend([
                         Cmd::Face { id: a.id, x: b.x },
                         Cmd::Face { id: b.id, x: a.x },
@@ -870,6 +912,9 @@ impl Director {
                         Kind::Hug => {
                             s.phase = Phase::Hugging;
                             s.until = now + f64::from(HUG_SECS) + 0.2;
+                            if s.came {
+                                out.extend(bump(a, b, HUG_BUMP, true));
+                            }
                             out.extend(hug(a, b));
                         }
                         // A spell starts casting at once, never approaching.
@@ -880,7 +925,13 @@ impl Director {
                     // (toward the middle, each stopped short of it at its
                     // own distance, and the two never quite met or walked
                     // into each other).
-                    let pace = if s.kind == Kind::Hug { 1.3 } else { 1.6 };
+                    s.came = true;
+                    // Into a hug, a trot the last of the way (its run-up).
+                    let pace = match s.kind {
+                        Kind::Hug if (a.x - b.x).abs() - meet < HUG_RUN_UP => HUG_RUN_PACE,
+                        Kind::Hug => 1.3,
+                        _ => 1.6,
+                    };
                     out.extend([
                         Cmd::Walk {
                             id: a.id,
@@ -1474,6 +1525,7 @@ impl Director {
                     s.kind = Kind::Hug;
                     s.phase = Phase::Approach;
                     s.until = now + APPROACH_SECS;
+                    s.came = false;
                     self.skit = Some(s);
                     return out;
                 }
@@ -1489,10 +1541,12 @@ impl Director {
                 out.extend(settle(Kind::Hug, a, b));
             }
             Phase::Hugging if now >= s.until => {
-                // Let go, both pleased; caught in the fox's arms, it says
-                // how that was.
-                self.rested.insert(pair(s.a, s.b), now);
-                self.skit = None;
+                // Let go, both pleased, pushing off each other; caught in
+                // the fox's arms, it says how that was.
+                s.phase = Phase::LetGo;
+                s.until = now + LET_GO_AT[LET_GO_AT.len() - 1];
+                s.snug = 0;
+                out.extend(bump(a, b, HUG_LET_GO, false));
                 out.extend([
                     Cmd::Express {
                         id: a.id,
@@ -1509,7 +1563,23 @@ impl Director {
                         line: Line::BearHugged,
                     });
                 }
-                return out;
+            }
+            // Back in their own poses (turned to you again, or the fox down
+            // off her hind legs), a step apart to stand with a little space
+            // between them, not still cheek to cheek; and again once all
+            // the way into them.
+            Phase::LetGo
+                if now
+                    >= s.until - LET_GO_AT[LET_GO_AT.len() - 1]
+                        + LET_GO_AT[s.snug.min(LET_GO_AT.len() - 1)] =>
+            {
+                s.snug += 1;
+                out.extend(parted(a, b));
+                if s.snug >= LET_GO_AT.len() {
+                    self.rested.insert(pair(s.a, s.b), now);
+                    self.skit = None;
+                    return out;
+                }
             }
             _ => {}
         }
@@ -1556,6 +1626,7 @@ impl Director {
             off: None,
             waited: 0.0,
             snug: 0,
+            came: false,
         });
         let line = match spell {
             Spell::Freeze => Line::SkitSpell,
@@ -1694,6 +1765,7 @@ impl Director {
             off: None,
             waited: 0.0,
             snug: 0,
+            came: false,
         });
         let mid = (a.x + b.x) / 2.0;
         vec![
@@ -1775,6 +1847,7 @@ impl Director {
             off: None,
             waited: 0.0,
             snug: 0,
+            came: false,
         });
         vec![
             Cmd::Say {
@@ -1879,13 +1952,28 @@ fn hug(a: Actor, b: Actor) -> Vec<Cmd> {
 /// hug poses (see [`SNUG_AT`]); met too close, apart. The bigger one moves
 /// less; the fox stands and pulls the one in her arms in.
 fn settle(kind: Kind, a: Actor, b: Actor) -> Vec<Cmd> {
-    let want = apart(kind, a, b);
+    shuffle(a, b, apart(kind, a, b), kind == Kind::Hug)
+}
+
+/// Just let go of a hug (see [`Phase::LetGo`]): a step apart, if they
+/// are closer than a little space between them ([`PARTED_SINK`]).
+fn parted(a: Actor, b: Actor) -> Vec<Cmd> {
+    let want = touching(a, b, PARTED_SINK, HUG_CONTACT);
+    if (a.x - b.x).abs() >= want {
+        return Vec::new();
+    }
+    shuffle(a, b, want, false)
+}
+
+/// `a` and `b` shuffled in or apart to stand `want` apart (see
+/// [`settle`]); `hug`: the fox pulls the one in her arms in.
+fn shuffle(a: Actor, b: Actor, want: f32, hug: bool) -> Vec<Cmd> {
     let gap = (a.x - b.x).abs() - want;
     if gap.abs() < 3.0 || !a.outline.known() || !b.outline.known() {
         return Vec::new();
     }
     let (wa, wb) = (a.outline.size(), b.outline.size());
-    let a_share = match bear_held(a, b).filter(|_| kind == Kind::Hug) {
+    let a_share = match bear_held(a, b).filter(|_| hug) {
         Some(held) if held.id == a.id => 0.8,
         Some(_) => 0.2,
         None => wb / (wa + wb).max(1.0),
@@ -1936,20 +2024,59 @@ fn call(fox: Actor, actors: &[Actor]) -> Vec<Cmd> {
 /// `by`'s height: knocked back `knock` pixels if they are of a size, a
 /// smaller one further (at most [`KNOCK_MOST`] times), a bigger one less.
 fn hit(by: Actor, on: Actor, high: f32, knock: f32, with: Striker) -> Cmd {
-    let (wb, wo) = (by.outline.size(), on.outline.size());
-    let size = if wb > 0.0 && wo > 0.0 {
-        (wb / wo).clamp(1.0 / KNOCK_MOST, KNOCK_MOST)
-    } else {
-        1.0
-    };
     let tall = by.outline.height();
     Cmd::Hit {
         id: on.id,
         from: by.x,
         high: high * if tall > 0.0 { tall } else { 120.0 },
-        knock: knock * size,
+        knock: knock * heavier(by, on),
         by: with,
     }
+}
+
+/// How much further `on` is pushed by `by` than by one its own size: by
+/// how much bigger `by` is (the square root of their outlines' areas),
+/// at most [`KNOCK_MOST`] times, at least its inverse; 1 while either is
+/// not known.
+fn heavier(by: Actor, on: Actor) -> f32 {
+    let (wb, wo) = (by.outline.size(), on.outline.size());
+    if wb > 0.0 && wo > 0.0 {
+        (wb / wo).clamp(1.0 / KNOCK_MOST, KNOCK_MOST)
+    } else {
+        1.0
+    }
+}
+
+/// `a` and `b` bumped apart (see [`Cmd::Bump`]): each pushed back `knock`
+/// pixels if they are of a size, the smaller further; `met`, run into
+/// each other, their flesh giving where they came closest; else pushed
+/// off each other letting go.
+fn bump(a: Actor, b: Actor, knock: f32, met: bool) -> Vec<Cmd> {
+    let high = met.then(|| met_at(a, b)).flatten();
+    [(a, b), (b, a)]
+        .into_iter()
+        .map(|(p, q)| Cmd::Bump {
+            id: p.id,
+            from: q.x,
+            high,
+            knock: knock * heavier(q, p),
+        })
+        .collect()
+}
+
+/// How high above their feet `a` and `b` come closest (see
+/// [`touching`]), pixels: the middle of that band; none while their
+/// outlines are not known or meet at no height.
+fn met_at(a: Actor, b: Actor) -> Option<f32> {
+    let (l, r) = if a.x <= b.x { (a, b) } else { (b, a) };
+    l.outline
+        .0
+        .iter()
+        .zip(&r.outline.0)
+        .enumerate()
+        .filter_map(|(k, (p, q))| Some((k, p.as_ref()?.1 + q.as_ref()?.0)))
+        .max_by(|x, y| x.1.total_cmp(&y.1))
+        .map(|(k, _)| (k as f32 + 0.5) * BAND_PX)
 }
 
 /// `me`'s turn in a play-fight with `other`: what it does now, and what
@@ -2226,6 +2353,9 @@ mod tests {
                     }
                     Cmd::Hit {
                         id, from, knock, ..
+                    }
+                    | Cmd::Bump {
+                        id, from, knock, ..
                     } => {
                         let p = cast.iter_mut().find(|p| p.id == id).unwrap();
                         p.x += if p.x >= from { knock } else { -knock };
@@ -2279,10 +2409,16 @@ mod tests {
                     all.iter().any(|c| matches!(c, Cmd::Face { .. })),
                     "{kind:?}: never met"
                 );
-                // Playing, a blow lunges a little way into the other.
-                let into = if kind == Kind::Play { LUNGE_IN } else { 0.0 };
+                // Playing, a blow lunges a little way into the other;
+                // running into a hug, they bump. Every 0.05 s here both go
+                // on a step at their pace.
+                let (into, pace) = match kind {
+                    Kind::Play => (LUNGE_IN, 1.6),
+                    _ => (HUG_INTO, HUG_RUN_PACE),
+                };
+                let tick = 2.0 * WALK_SPEED * pace * 0.05;
                 assert!(
-                    closest >= touch - into - 10.0,
+                    closest >= touch - into - tick - 0.5,
                     "{kind:?}, wide {wide}: {closest} px apart, should touch at {touch}"
                 );
                 assert!(
@@ -2304,7 +2440,13 @@ mod tests {
         let posed = [block(80.0, 70.0, 170.0), block(60.0, 75.0, 150.0)];
         let (mut dir, t) = started_as(Kind::Hug, &cast);
         let (all, _) = run_posed(&mut dir, &mut cast, t, Some(posed));
-        let shoves: Vec<(u64, f32)> = all
+        // Up to letting go (then they push off and step apart).
+        let let_go = all
+            .iter()
+            .position(|c| matches!(c, Cmd::Bump { high: None, .. }))
+            .expect("let go");
+        let (hugging, after) = all.split_at(let_go);
+        let shoves: Vec<(u64, f32)> = hugging
             .iter()
             .filter_map(|c| match *c {
                 Cmd::Shove { id, dx, .. } => Some((id, dx)),
@@ -2316,11 +2458,95 @@ mod tests {
         let (shiba, fold) = (shoves[0], shoves[1]);
         assert!(shiba.1 > 0.0 && fold.1 < 0.0, "{shoves:?}");
         assert!(shiba.1.abs() < fold.1.abs(), "{shoves:?}");
+        // Touching until they let go and step back.
         let want = touching(cast[0], cast[1], HUG_SINK, 0.0);
-        let gap = (cast[0].x - cast[1].x).abs();
+        let back: f32 = after
+            .iter()
+            .filter_map(|c| match *c {
+                Cmd::Bump { knock, .. } => Some(knock),
+                Cmd::Shove { dx, .. } => Some(dx.abs()),
+                _ => None,
+            })
+            .sum();
+        let gap = (cast[0].x - cast[1].x).abs() - back;
         assert!(
             (gap - want).abs() < 3.0,
-            "{gap} px apart, touching at {want}"
+            "{gap} px apart before letting go, touching at {want}"
+        );
+    }
+
+    /// Roger, 2026-11-27 (hugs more physical), step 3, weight: into a hug
+    /// they break into a trot the last of the way, run into each other
+    /// and bump, both bounced back where their bodies met (the smaller
+    /// one further), shuffle in again, and letting go push off each other
+    /// with a step back.
+    #[test]
+    fn into_a_hug_they_run_and_bump_and_let_go_with_a_step_back() {
+        let mut cast = actors([Species::Shiba, Species::Fold], [100.0, 900.0]);
+        cast[0].outline = block(90.0, 120.0, 150.0);
+        cast[1].outline = block(60.0, 60.0, 110.0);
+        let (mut dir, t) = started_as(Kind::Hug, &cast);
+        let (all, _) = run_posed(&mut dir, &mut cast, t, None);
+        // A walk, then a trot.
+        let paces: Vec<f32> = all
+            .iter()
+            .filter_map(|c| match *c {
+                Cmd::Walk { pace, .. } => Some(pace),
+                _ => None,
+            })
+            .collect();
+        assert!(paces[0] < HUG_RUN_PACE, "{paces:?}");
+        assert_eq!(paces[paces.len() - 1], HUG_RUN_PACE, "{paces:?}");
+        let bumps: Vec<(u64, f32, Option<f32>, f32)> = all
+            .iter()
+            .filter_map(|c| match *c {
+                Cmd::Bump {
+                    id,
+                    from,
+                    high,
+                    knock,
+                } => Some((id, from, high, knock)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(bumps.len(), 4, "{bumps:?}");
+        // Meeting: where they met (the cat's top band, against the
+        // Shiba's side), the cat bounced further; the hug starts with it.
+        let met = &bumps[..2];
+        for &(_, _, high, _) in met {
+            let high = high.expect("where they met");
+            assert!((0.0..110.0).contains(&high), "{met:?}");
+        }
+        let knock = |id| met.iter().find(|b| b.0 == id).unwrap().3;
+        assert!(knock(2) > knock(1), "{met:?}");
+        assert!(knock(1) > 0.5 * HUG_BUMP, "{met:?}");
+        let first_bump = all.iter().position(|c| matches!(c, Cmd::Bump { .. }));
+        let first_hug = all.iter().position(|c| matches!(c, Cmd::Hug { .. }));
+        assert!(first_bump < first_hug, "the bump, then the hug");
+        // Letting go: pushed off each other, no dent, the last of it.
+        let gone = &bumps[2..];
+        assert!(gone.iter().all(|b| b.2.is_none()), "{gone:?}");
+        let back = |id| gone.iter().find(|b| b.0 == id).unwrap().3;
+        assert!(back(2) > back(1) && back(1) > 0.5 * HUG_LET_GO, "{gone:?}");
+        // Then a step apart to a little space between them.
+        let pushed = touching(cast[0], cast[1], HUG_SINK, 0.0) + back(1) + back(2);
+        // (Already together, nobody ran into anybody: no bump.)
+        let mut near = actors([Species::Shiba, Species::Fold], [500.0, 640.0]);
+        (near[0].outline, near[1].outline) = (cast[0].outline, cast[1].outline);
+        let (mut dir2, t2) = started_as(Kind::Hug, &near);
+        let (all2, _) = run_posed(&mut dir2, &mut near, t2, None);
+        assert!(
+            !all2
+                .iter()
+                .any(|c| matches!(c, Cmd::Walk { .. } | Cmd::Bump { high: Some(_), .. })),
+            "{all2:?}"
+        );
+        let spaced = touching(cast[0], cast[1], PARTED_SINK, 0.0);
+        assert!(spaced > pushed, "the push alone left space");
+        let gap = (cast[0].x - cast[1].x).abs();
+        assert!(
+            (gap - spaced).abs() < 3.0,
+            "{gap} px apart after letting go, spaced at {spaced}"
         );
     }
 

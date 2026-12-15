@@ -26,6 +26,13 @@ const PRESS_SQUASH: f32 = 0.28;
 /// A blow's jolt to the body's squash spring (a poke on the shoulder's is
 /// 4).
 const BLOW_KICK: f32 = 4.5;
+/// Bumping into another for a hug, or pushed off it letting go (Roger,
+/// 2026-11-27: weight): the jolt to the body's squash spring, softer than
+/// a blow's (see [`Animator::bump`]).
+const BUMP_KICK: f32 = 2.6;
+/// Lifted in the fox's arms, it goes up at this many design pixels a
+/// second (see [`Animator::hug_lift`]).
+const LIFT_RATE: f32 = 40.0;
 /// The fox's 重力 (PLAN §8, Roger's twenty-eighth pass, item 4): the slam
 /// that presses it flat, and the push up past its height when let go (the
 /// flat spring's kicks; see [`Animator::flatten`]).
@@ -604,6 +611,9 @@ pub struct Contact {
     /// against its side; arms round it (the fox's bear hug) drawing its
     /// far side in.
     pub across: bool,
+    /// It hurt: a blow, which makes it wince ([`BLOW_WINCE`]); not a bump
+    /// into a hug, nor a paw laid on it.
+    pub ouch: bool,
 }
 
 /// What another pet presses a pet with (see [`Contact`]).
@@ -861,6 +871,16 @@ pub struct Animator {
     /// See [`PoseParams::hug_reach`]: set by the app every frame of a hug
     /// (it sees how far the other is), back to none with each new hug.
     pub hug_reach: f32,
+    /// Held in the fox's bear hug ([`Hug::Squeezed`]), how far off its
+    /// feet she lifts it, design pixels (as [`PoseParams::bob`], up
+    /// positive): set by the app every frame of
+    /// the hug (a small one high, one her size or bigger not at all),
+    /// back to none with each new hug. It goes up over a moment; let go,
+    /// it drops back onto its feet.
+    pub hug_lift: f32,
+    /// How far off its feet it is lifted just now (see
+    /// [`Animator::hug_lift`]).
+    lift: f32,
     /// See [`Touch::fond`]; set by the app with each press.
     pub fond: Option<Fondness>,
     /// See [`Touch::from_above`]; set by the app while it pats the head.
@@ -933,6 +953,8 @@ impl Animator {
             patted: false,
             hug: Hug::default(),
             hug_reach: 0.0,
+            hug_lift: 0.0,
+            lift: 0.0,
             trap_until: 0.0,
             held: None,
             last_touch: None,
@@ -1158,10 +1180,36 @@ impl Animator {
             by,
             ago: Some(0.0),
             across: false,
+            ouch: true,
         };
         self.blow = Some((contact, self.t));
         self.body.kick(BLOW_KICK * firm);
         self.belly.kick(0.5 * BLOW_KICK * firm);
+    }
+
+    /// Bumped by another's body running into it for a hug (Roger,
+    /// 2026-11-27: weight): its flesh gives at `at` (picture pixels),
+    /// pushed `dir` across the picture, `firm` hard, and springs back as a
+    /// blow's does, and the whole of it wobbles; it does not wince.
+    pub fn bump(&mut self, at: (f32, f32), dir: f32, firm: f32) {
+        let contact = Contact {
+            at,
+            dir: dir.signum(),
+            firm,
+            by: Striker::Body,
+            ago: Some(0.0),
+            across: false,
+            ouch: false,
+        };
+        self.blow = Some((contact, self.t));
+        self.wobble(firm);
+    }
+
+    /// A wobble of the whole body, `firm` hard: bumped, or pushed off
+    /// another letting go of a hug.
+    pub fn wobble(&mut self, firm: f32) {
+        self.body.kick(BUMP_KICK * firm);
+        self.belly.kick(0.6 * BUMP_KICK * firm);
     }
 
     /// Another pet's paw on it, or none (see [`Contact`]): set every frame
@@ -1284,6 +1332,7 @@ impl Animator {
         self.walking = false;
         self.hug = role;
         self.hug_reach = 0.0;
+        self.hug_lift = 0.0;
         self.start(Act::Hug);
     }
 
@@ -1493,6 +1542,17 @@ impl Animator {
             self.run = 0.0;
         }
 
+        // In the fox's arms, lifted off its feet over a moment; the hug
+        // over, it drops back onto them as from a hop (and lands with a
+        // wobble).
+        if self.hug == Hug::Squeezed && self.doing() == Some(Act::Hug) {
+            let most = LIFT_RATE * dt;
+            self.lift += (self.hug_lift.max(0.0) - self.lift).clamp(-most, most);
+        } else if self.lift > 0.0 {
+            self.hop -= self.lift;
+            self.lift = 0.0;
+        }
+
         if self.hopping() {
             self.hop_vel += HOP_GRAVITY * dt;
             self.hop += self.hop_vel * dt;
@@ -1687,7 +1747,7 @@ impl Animator {
                 Expression::Neutral => 1.0,
             }),
             tail,
-            bob: bob + self.hop,
+            bob: bob + self.hop - self.lift,
             sway: self.sway + roll,
             facing: self.turn,
             act,
@@ -2358,6 +2418,7 @@ mod tests {
             by: Striker::Paw,
             ago: None,
             across: false,
+            ouch: false,
         };
         a.hold_by(Some(paw));
         a.step(0.1);
@@ -2373,6 +2434,70 @@ mod tests {
         assert_eq!(a.params().touch.contact, Some(paw), "the blow gone");
         a.hold_by(None);
         assert_eq!(a.params().touch.contact, None);
+    }
+
+    /// Roger, 2026-11-27 (hugs more physical), step 3: bumping into
+    /// another for a hug, its flesh gives and it wobbles, but it does not
+    /// wince as at a blow.
+    #[test]
+    fn a_bump_into_a_hug_wobbles_without_a_wince() {
+        let mut a = Animator::new(1, 1.0, 0.5);
+        a.bump((90.0, 70.0), -1.0, 0.8);
+        a.step(0.05);
+        let c = a.params().touch.contact.expect("the bump");
+        assert_eq!((c.by, c.dir, c.ouch), (Striker::Body, -1.0, false));
+        let mut b = Animator::new(1, 1.0, 0.5);
+        b.blow((90.0, 70.0), -1.0, 0.8, Striker::Body);
+        b.step(0.05);
+        assert!(b.params().touch.contact.expect("the blow").ouch);
+        // Wobbling: its squash moves as a still one's does not.
+        let mut still = Animator::new(1, 1.0, 0.5);
+        let mut most = 0.0f32;
+        for _ in 0..10 {
+            a.step(0.02);
+            still.step(0.02);
+            most = most.max((a.params().squash - still.params().squash).abs());
+        }
+        assert!(most > 0.02, "never wobbled ({most})");
+    }
+
+    /// Step 3 too: held in the fox's bear hug a small one is lifted off
+    /// its feet over a moment, held up while she hugs it, and the hug
+    /// over drops back onto them; hugged face to face, nobody is lifted.
+    #[test]
+    fn a_small_one_in_her_arms_is_lifted_and_dropped_back() {
+        let lifted = |role: Hug| {
+            let (mut a, mut b) = (Animator::new(5, 0.33, 0.35), Animator::new(5, 0.33, 0.35));
+            for x in [&mut a, &mut b] {
+                x.hug(role);
+            }
+            a.hug_lift = 14.0;
+            let mut up = Vec::new();
+            for _ in 0..((HUG_SECS + 1.0) / 0.02) as usize {
+                a.step(0.02);
+                b.step(0.02);
+                up.push(b.params().bob - a.params().bob);
+            }
+            up
+        };
+        let up = lifted(Hug::Squeezed);
+        let at = |secs: f32| up[(secs / 0.02) as usize - 1];
+        assert!(
+            at(0.1) > 0.5 && at(0.1) < 7.0,
+            "went up at once: {}",
+            at(0.1)
+        );
+        assert!((at(1.0) - 14.0).abs() < 0.5, "held up {}", at(1.0));
+        assert!((at(HUG_SECS - 0.1) - 14.0).abs() < 0.5);
+        assert!(up.last().unwrap().abs() < 0.01, "never came down");
+        // Down by falling: passing every height on the way.
+        let after = &up[(HUG_SECS / 0.02) as usize..];
+        assert!(after.iter().any(|&u| u > 2.0 && u < 12.0), "{after:?}");
+        assert!(
+            lifted(Hug::Cuddle { front: false })
+                .iter()
+                .all(|u| u.abs() < 0.01)
+        );
     }
 
     /// A hug outlasts the happy hops that come with it (they cut every

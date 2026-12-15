@@ -2910,6 +2910,7 @@ fn arms_round_it_draw_its_far_side_in_while_they_hold() {
                 by: Striker::Paw,
                 ago: None,
                 across: true,
+                ouch: false,
             }));
         })
         .expect("the GPU went");
