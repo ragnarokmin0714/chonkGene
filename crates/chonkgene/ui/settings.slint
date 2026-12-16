@@ -59,6 +59,19 @@ export struct SoundRow {
     label: string,
 }
 
+// 「試試看」 (Roger's forty-second pass, item 1 (b)): what the pet can do,
+// played on the preview at a click, in groups each with its caption
+// (settings.rs `try_groups`, tryout.rs).
+export struct TryRow {
+    id: string,
+    label: string,
+}
+
+export struct TryGroup {
+    caption: string,
+    rows: [TryRow],
+}
+
 // One of the fox's colour rows (髮色, 尾巴, 咒印, 法術, 護體魔力): its
 // dots (「跟毛色」 first, then each preset), what is picked ("custom" for
 // her own), her own colour for the 「自訂」 dot, if one was made, and the
@@ -875,6 +888,33 @@ component PaintRowView inherits Rectangle {
 
 // A switch, on (peach) or off; a click turns it over. Locked (off for
 // everyone, on a pet's page), an outline only, and a click does nothing.
+// One of 「試試看」's buttons: lit while it plays on the preview.
+component TryChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> playing;
+    callback clicked();
+    height: 32px;
+    border-radius: 16px;
+    border-width: 1.5px;
+    border-color: playing ? Theme.peach : Theme.line;
+    background: playing ? Theme.peach : (ta.pressed || ta.has-hover ? Theme.hover : Theme.card);
+    animate background { duration: 150ms; }
+    Text {
+        x: 6px;
+        width: parent.width - 12px;
+        text: root.text;
+        color: Theme.ink;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 component SceneChip inherits Rectangle {
     in property <string> text;
     in property <bool> on;
@@ -1040,6 +1080,10 @@ export component SettingsWindow inherits Window {
     // Its sounds to hear, under the preview.
     in property <[SoundRow]> sounds;
     callback sound-picked(string);
+    in property <[TryGroup]> tries;
+    // The one playing on the preview now ("" none).
+    in property <string> trying;
+    callback try-out(string);
     in property <color> preview-tint;
     in property <string> preview-line;
     in property <string> level-text;
@@ -1544,6 +1588,30 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
                                     Text { text: s.label; color: Theme.muted; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
+                                }
+                            }
+                            // 「試試看」: two to a row, under each caption.
+                            Label { text: @tr("試試看"); horizontal-alignment: center; }
+                            Hint { text: @tr("點一下，預覽裡的牠就做給你看；只是看看，不會算進親密度，也不會用掉點心。"); horizontal-alignment: center; }
+                            for g in root.tries: VerticalLayout {
+                                spacing: 6px;
+                                Text { text: g.caption; color: Theme.muted; font-size: 12px; font-weight: 600; }
+                                GridLayout {
+                                    spacing: 6px;
+                                    for r[i] in g.rows: TryChip {
+                                        col: mod(i, 2);
+                                        row: floor(i / 2);
+                                        text: r.label;
+                                        playing: r.id == root.trying;
+                                        clicked => { root.try-out(r.id); }
+                                    }
+                                    // One alone in its group is as wide as
+                                    // in a full row.
+                                    if g.rows.length == 1: Rectangle {
+                                        col: 1;
+                                        row: 0;
+                                        height: 32px;
+                                    }
                                 }
                             }
                         }

@@ -36,6 +36,7 @@ use crate::store::{
     self, DataDir, FormLock, Off, PetSave, Pets, ROTATE_CHOICES, Room, Settings, half_hour,
     species_gaze,
 };
+use crate::tryout;
 use crate::turn::Turn;
 
 slint::include_modules!();
@@ -563,6 +564,10 @@ struct Preview {
     grab: Option<Grab>,
     /// The face it makes for a sound played from the 聲音 row, until then.
     acting: Option<Instant>,
+    /// What it plays from 「試試看」, and the picture it is drawn into with
+    /// its effects.
+    trying: Option<tryout::Playing>,
+    canvas: Option<tiny_skia::Pixmap>,
     renderer: Renderer,
     anim: Animator,
     /// When the last frame was drawn: the animator steps by the time
@@ -1687,6 +1692,8 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     show_forms(ui, st, &p);
     show_pet_switches(ui, &st.settings, &p);
     ui.set_sounds(sound_rows(species));
+    ui.set_tries(try_groups(species));
+    ui.set_trying(SharedString::new());
     let human = has_human(species);
     ui.set_has_human(human);
     if human {
@@ -1764,6 +1771,8 @@ fn make_preview(st: &mut State, p: &PetSave) {
             turn,
             grab: None,
             acting: None,
+            trying: None,
+            canvas: None,
             drawn: Instant::now(),
             renderer,
             anim: Animator::new(p.id, p.chonk, species.waddle())
@@ -1833,6 +1842,10 @@ fn picture_point(pic: (u32, u32), at: (f32, f32), size: (f32, f32)) -> Option<(f
 /// whichever way, it squishes in under the finger as on the desktop, to be
 /// poked there when let go; beside it, the turn takes hold.
 fn preview_down(pv: &mut Preview, at: (f32, f32), size: (f32, f32)) {
+    // Whatever it was trying out is over (asleep, it wakes).
+    if pv.trying.take().is_some() {
+        tryout::reset(&mut pv.anim, &mut pv.renderer);
+    }
     let spot = picture_point(pv.renderer.size(), pv.view.unzoom(at), size);
     let zone = spot.and_then(|(x, y)| Zone::from_name(pv.renderer.hit(x, y)?));
     match (zone, spot) {
@@ -1986,13 +1999,33 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
         pv.anim.expression = Expression::Neutral;
     }
     let dt = since.as_secs_f32().min(0.25);
-    pv.anim.step(dt);
+    // Held up by 定身術 it is frozen mid-pose.
+    if !pv.trying.as_ref().is_some_and(tryout::Playing::frozen) {
+        pv.anim.step(dt);
+    }
+    if let Some(p) = &mut pv.trying
+        && !p.step(dt, &mut pv.anim)
+    {
+        pv.trying = None;
+        tryout::reset(&mut pv.anim, &mut pv.renderer);
+        ui.set_trying(SharedString::new());
+    }
     let mut params = pv.anim.params();
+    if let Some(p) = &pv.trying {
+        p.looks(&mut params);
+    }
     params.turn = pv.turn.step(dt);
+    let asleep = pv.trying.as_ref().and_then(tryout::Playing::asleep);
     pv.renderer.poll();
     if let Some((next, scale)) = &mut pv.next {
         next.poll();
-        next.render(&params, pv.anim.expression);
+        if let Some(p) = &pv.trying {
+            p.ready(next);
+        }
+        match asleep {
+            Some(phase) => next.render_asleep(&params, phase),
+            None => next.render(&params, pv.anim.expression),
+        };
         if next.ready() {
             pv.scale = *scale;
             if let Some((next, _)) = pv.next.take() {
@@ -2000,8 +2033,48 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
             }
         }
     }
-    let frame = pv.renderer.render(&params, pv.anim.expression);
-    ui.set_preview(image(frame));
+    match asleep {
+        Some(phase) => pv.renderer.render_asleep(&params, phase),
+        None => pv.renderer.render(&params, pv.anim.expression),
+    };
+    let base = pv.renderer.pixmap();
+    let Some(p) = &pv.trying else {
+        ui.set_preview(image(base));
+        return;
+    };
+    // With what it is trying out drawn over it.
+    let fits = (pv.canvas.as_ref())
+        .is_some_and(|c| c.width() == base.width() && c.height() == base.height());
+    if !fits {
+        pv.canvas = tiny_skia::Pixmap::new(base.width(), base.height());
+    }
+    if let Some(canvas) = pv.canvas.as_mut() {
+        p.compose(base, &pv.renderer, pv.anim.facing, canvas);
+        ui.set_preview(image(canvas));
+    }
+}
+
+/// 「試試看」 for `species`: its groups, each under its caption.
+fn try_groups(species: Species) -> ModelRc<TryGroup> {
+    let mut groups: Vec<(tryout::Group, Vec<TryRow>)> = Vec::new();
+    for (group, t) in tryout::list(species) {
+        let row = TryRow {
+            id: tryout::id(t).into(),
+            label: tryout::label(t).into(),
+        };
+        match groups.last_mut() {
+            Some((g, rows)) if *g == group => rows.push(row),
+            _ => groups.push((group, vec![row])),
+        }
+    }
+    let rows: Vec<TryGroup> = groups
+        .into_iter()
+        .map(|(g, rows)| TryGroup {
+            caption: g.caption().into(),
+            rows: ModelRc::new(VecModel::from(rows)),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
 }
 
 /// The preview's zoom as the window shows it (縮放檢視).
@@ -2498,6 +2571,37 @@ fn setup(
             .play_now(p.id, species, sound, volume, pitch);
         if let Some(pv) = st.preview.as_mut().filter(|pv| pv.pet == p.id) {
             act_out(pv, sound);
+        }
+    });
+    // 「試試看」: played on the preview, its sound with it (as the 聲音
+    // row's, heard with the sound off on the desktop: asked for here).
+    // Nothing counts: the preview has no mind.
+    on!(on_try_out, |ui, st, id: SharedString| {
+        let Some(p) = st.pet().cloned() else { return };
+        let Some(species) = p.species() else { return };
+        let Some(what) = tryout::named(species, &id) else {
+            return;
+        };
+        let Some(pv) = st.preview.as_mut().filter(|pv| pv.pet == p.id) else {
+            return;
+        };
+        // Her spells in her own magic; another struck in a fox's plain one.
+        let magic = if species == Species::Fox {
+            pv.renderer.magic()
+        } else {
+            Default::default()
+        };
+        let (playing, sound) =
+            tryout::Playing::start(what, species, &mut pv.anim, &mut pv.renderer, magic);
+        pv.trying = Some(playing);
+        pv.acting = None;
+        ui.set_trying(id);
+        if let Some(sound) = sound {
+            let volume = f32::from(st.settings.volume) / 100.0;
+            let pitch = chonkgene_core::sound::voice_pitch(p.size, p.chonk);
+            st.sounds
+                .get_or_insert_with(Sounds::new)
+                .play_now(p.id, species, sound, volume, pitch);
         }
     });
     // Its 「造型」, saved at once and the preview made in it (`edit`);
@@ -4192,6 +4296,10 @@ mod tests {
             // outlined), her preview zoomed in on.
             ("play-switches", 1, false),
             ("pets-switches", 0, false),
+            // Roger's forty-second pass: the fox's 「試試看」 list under her
+            // preview, 施展法術 being played on it; the Shiba's, 啃骨頭.
+            ("pets-try", 0, false),
+            ("pets-try-shiba", 0, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -4207,6 +4315,8 @@ mod tests {
                 (w, 1700)
             } else if name == "play-switches" {
                 (w, 1500)
+            } else if name.starts_with("pets-try") {
+                (w, 2160)
             } else if name == "pets-switches" {
                 (w, 2700)
             } else if tall {
@@ -4222,7 +4332,7 @@ mod tests {
                 "pets-gaze" => "3",
                 "pets-form" => "9",
                 "pets-hood" => "10",
-                "pets-fox-open" | "pets-switches" => "7",
+                "pets-fox-open" | "pets-switches" | "pets-try" => "7",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
@@ -4327,6 +4437,29 @@ mod tests {
                 ui.invoke_preview_zoom_step(3, 208.0, 220.0);
                 std::thread::sleep(RESCALE_AFTER);
                 settle();
+            }
+            // Her spell a second in, the circle round her feet (its frames
+            // are timed by the wall, slow to draw here: so by its own clock);
+            // the Shiba lain down to gnaw its bone.
+            let trying = match name {
+                "pets-try" => Some(("cast", 1.0)),
+                "pets-try-shiba" => Some(("scene-bone", 3.0)),
+                _ => None,
+            };
+            if let Some((id, at)) = trying {
+                ui.invoke_try_out(id.into());
+                let since = || {
+                    let st = st.borrow();
+                    let pv = st.preview.as_ref();
+                    pv.and_then(|pv| pv.trying.as_ref())
+                        .map(tryout::Playing::since)
+                };
+                while since().is_some_and(|t| t < at) && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(20));
+                    pass(Duration::from_millis(20));
+                    slint::platform::update_timers_and_animations();
+                }
+                assert!(since().is_some(), "{id} still playing");
             }
             std::thread::sleep(Duration::from_millis(50));
             pass(Duration::from_millis(50));

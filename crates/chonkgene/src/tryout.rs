@@ -1,0 +1,805 @@
+//! 「試試看」 (PLAN §8, Roger's forty-second pass, item 1 (b): 「在我的
+//! 寵物視窗中進行互動，可以載入相關反應，方便我進行測試」): under a pet's
+//! preview, everything its species does, played on the preview at a click.
+//!
+//! Kept to the preview: nothing counts. The settings window has no mind for
+//! the pet, only its picture: no 親密度, no snack used, no drink of the
+//! day, no grudge. What plays is the animator's own gesture or pose, with
+//! the desktop's own effects drawn over it the way the pet process draws
+//! them (`app::play`'s `compose`).
+
+use chonkgene_core::Zone;
+use chonkgene_core::anim::{
+    Act, Animator, DRINK_SECS, EAT_SECS, Expression, PoseParams, Posture, swig,
+};
+use chonkgene_core::i18n::{mark, tr};
+use chonkgene_core::joy::{JoyStage, PEAK_SECS};
+use chonkgene_core::play::{Scene, Thing};
+use chonkgene_core::skit::{FLOAT_SECS, PRESS_SECS, Spell, ZAP_DAZED};
+use chonkgene_core::sound::Sound;
+use chonkgene_core::species::{Grumpiness, JoyPeak, Species};
+use chonkgene_render::Renderer;
+use chonkgene_render::props::{self, Fx, Magic};
+use chonkgene_render::raymarch::FLOOR_PX;
+use chonkgene_render::skin::SleepPose;
+use tiny_skia::{Pixmap, PixmapPaint, Transform};
+
+use crate::app::{
+    ACT_SECS, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING, SPELL_GLOW_SECS, ZAP_HOLD, ZAP_SWAY,
+    ZAP_SWAY_HZ, glow, puff_up, zap_looks,
+};
+
+/// Something to try out on the preview.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Try {
+    /// One of its gestures: its habits at rest and when pleased.
+    Act(Act),
+    /// A snack.
+    Eat,
+    /// The fox's 醉仙桃, held at her mouth.
+    Peach,
+    /// The fox's swigs of 酒 from her gourd, and tipsy a while after.
+    Drink,
+    /// Asleep in one of the poses it sleeps in.
+    Sleep(SleepPose),
+    /// Woken grumpy: its own act ([`Species::grumpiness`]).
+    Grumpy,
+    /// Its peak of joy under your hand, its own way ([`Species::joy_peak`]).
+    Joy,
+    /// The fox casting: up with her tails, her face glowing, her circle and
+    /// light round her.
+    Cast,
+    /// Struck by the fox's 定身術, 天雷 or 重力.
+    Struck(Spell),
+    /// The move of one of its scenes, without the rest of the scene: the
+    /// Shiba's bone, lying in the sun, the sea otter's shell, her 狐火.
+    Scene(Scene),
+}
+
+/// How the list is cut up under the preview, a caption over each part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Moves,
+    Food,
+    Sleep,
+    Mood,
+    Magic,
+    Struck,
+    Scenes,
+}
+
+impl Group {
+    pub fn caption(self) -> String {
+        tr(self.zh()).to_string()
+    }
+
+    fn zh(self) -> &'static str {
+        match self {
+            Group::Moves => mark("小動作"),
+            Group::Food => mark("吃吃喝喝"),
+            Group::Sleep => mark("睡覺"),
+            Group::Mood => mark("心情"),
+            Group::Magic => mark("施法"),
+            Group::Struck => mark("被法術打到"),
+            Group::Scenes => mark("場景"),
+        }
+    }
+}
+
+/// The sleep poses offered, in this order (draped over an edge only ever
+/// happens on one: not here).
+const SLEEPS: [SleepPose; 4] = [
+    SleepPose::Chin,
+    SleepPose::Curl,
+    SleepPose::Side,
+    SleepPose::BellyUp,
+];
+
+/// Everything `species` can try out, in the order shown, each with its
+/// group.
+pub fn list(species: Species) -> Vec<(Group, Try)> {
+    let mut out = Vec::new();
+    let mut acts: Vec<Act> = Vec::new();
+    for &(act, _) in species.habits().iter().chain(species.joys()) {
+        if !acts.contains(&act) && act_label(act).is_some() {
+            acts.push(act);
+        }
+    }
+    out.extend(acts.into_iter().map(|a| (Group::Moves, Try::Act(a))));
+    out.push((Group::Food, Try::Eat));
+    if species == Species::Fox {
+        out.push((Group::Food, Try::Peach));
+        out.push((Group::Food, Try::Drink));
+    }
+    let weights = SleepPose::weights(species.id());
+    for pose in SLEEPS {
+        let k = SleepPose::ALL.iter().position(|&p| p == pose).unwrap_or(0);
+        if weights[k] > 0 {
+            out.push((Group::Sleep, Try::Sleep(pose)));
+        }
+    }
+    out.push((Group::Mood, Try::Grumpy));
+    out.push((Group::Mood, Try::Joy));
+    if species == Species::Fox {
+        out.push((Group::Magic, Try::Cast));
+        out.push((Group::Magic, Try::Scene(Scene::Foxfire)));
+    }
+    for spell in [Spell::Freeze, Spell::Zap, Spell::Gravity] {
+        out.push((Group::Struck, Try::Struck(spell)));
+    }
+    for &scene in species.scenes() {
+        let shown = match scene {
+            Scene::Bone | Scene::Sunbeam => true,
+            Scene::Pond => species == Species::SeaOtter,
+            _ => false,
+        };
+        if shown {
+            out.push((Group::Scenes, Try::Scene(scene)));
+        }
+    }
+    out
+}
+
+/// Its name in the list's callbacks, the same in every language.
+pub fn id(t: Try) -> String {
+    match t {
+        Try::Act(a) => format!("act-{a:?}"),
+        Try::Sleep(p) => format!("sleep-{p:?}"),
+        Try::Struck(s) => format!("struck-{s:?}"),
+        Try::Scene(s) => format!("scene-{}", s.id()),
+        other => format!("{other:?}"),
+    }
+    .to_lowercase()
+}
+
+/// The one of `species`' tries named `name` (see [`id`]).
+pub fn named(species: Species, name: &str) -> Option<Try> {
+    list(species)
+        .into_iter()
+        .map(|(_, t)| t)
+        .find(|&t| id(t) == name)
+}
+
+/// What a gesture is called on its button; none for those not offered.
+fn act_label(act: Act) -> Option<&'static str> {
+    Some(match act {
+        Act::LookLeft => mark("看左邊"),
+        Act::LookRight => mark("看右邊"),
+        Act::Stretch => mark("伸懶腰"),
+        Act::Yawn => mark("打哈欠"),
+        Act::Wave => mark("揮揮手"),
+        Act::Dig => mark("挖洞"),
+        Act::Scratch => mark("抓癢"),
+        Act::Groom => mark("洗臉"),
+        Act::Shake => mark("甩甩身體"),
+        Act::Preen => mark("理羽毛"),
+        Act::Peck => mark("啄啄"),
+        Act::Flap => mark("拍翅膀"),
+        Act::Wiggle => mark("扭屁股"),
+        Act::Bounce => mark("跳跳"),
+        Act::Spin => mark("轉圈"),
+        Act::Knead => mark("踩奶"),
+        Act::Sniff => mark("聞聞"),
+        Act::Chew => mark("啃啃"),
+        Act::Topple => mark("跌倒"),
+        Act::Popcorn => mark("爆米花跳"),
+        Act::Binky => mark("開心扭跳"),
+        _ => return None,
+    })
+}
+
+/// What `t` is called on its button.
+pub fn label(t: Try) -> String {
+    tr(zh(t)).to_string()
+}
+
+fn zh(t: Try) -> &'static str {
+    match t {
+        Try::Act(a) => act_label(a).unwrap_or("？"),
+        Try::Eat => mark("吃點心"),
+        Try::Peach => mark("吃醉仙桃"),
+        Try::Drink => mark("喝酒"),
+        Try::Sleep(SleepPose::Chin) => mark("趴著睡"),
+        Try::Sleep(SleepPose::Curl) => mark("捲成一團睡"),
+        Try::Sleep(SleepPose::Side) => mark("側躺睡"),
+        Try::Sleep(SleepPose::BellyUp) => mark("翻肚睡"),
+        Try::Sleep(SleepPose::Drape) => mark("掛著睡"),
+        Try::Grumpy => mark("起床氣"),
+        Try::Joy => mark("開心到極點"),
+        Try::Cast => mark("施展法術"),
+        Try::Struck(Spell::Freeze) => mark("被定身"),
+        Try::Struck(Spell::Zap) => mark("被天雷劈"),
+        Try::Struck(Spell::Gravity) => mark("被重力壓"),
+        Try::Struck(Spell::Bless) => mark("被祝福"),
+        Try::Struck(Spell::Call) => mark("被招喚"),
+        Try::Scene(Scene::Bone) => mark("啃骨頭"),
+        Try::Scene(Scene::Sunbeam) => mark("曬太陽"),
+        Try::Scene(Scene::Pond) => mark("敲貝殼"),
+        Try::Scene(Scene::Foxfire) => mark("狐火"),
+        Try::Scene(_) => "？",
+    }
+}
+
+/// Playing it out on the preview.
+#[derive(Clone, Debug)]
+pub struct Playing {
+    pub what: Try,
+    species: Species,
+    /// Seconds since it began, and how long it lasts.
+    t: f32,
+    secs: f32,
+    /// Effects over it: which, and when (seconds in).
+    fx: Vec<(Fx, f32)>,
+    /// Held up by 定身術: the bubble round it (centre and size), found on
+    /// its picture as it was struck.
+    bubble: Option<((f32, f32), (f32, f32))>,
+    /// One-off steps done (the shake after 天雷, the drop after 定身術).
+    done: u8,
+    /// The magic its spells are in (the fox's own, or a fox's).
+    magic: Magic,
+}
+
+/// How long the sleep, the sun and the bone last, seconds.
+const SLEEP_SECS: f32 = 10.0;
+const LOLL_SECS: f32 = 7.0;
+/// Her fox-fire here (on the desktop its scene runs ten seconds).
+const FIRE_SECS: f32 = 7.0;
+/// After her drink: tipsy this long, up to this much.
+const TIPSY_SECS: f32 = 7.0;
+const TIPSY_MOST: f32 = 0.8;
+/// A gesture is given at most this long.
+const ACT_MOST: f32 = 8.0;
+
+impl Playing {
+    /// Start `what` on the preview's animator and renderer; the sound to
+    /// play with it, if any.
+    pub fn start(
+        what: Try,
+        species: Species,
+        anim: &mut Animator,
+        renderer: &mut Renderer,
+        magic: Magic,
+    ) -> (Self, Option<Sound>) {
+        reset(anim, renderer);
+        let mut p = Playing {
+            what,
+            species,
+            t: 0.0,
+            secs: 0.0,
+            fx: Vec::new(),
+            bubble: None,
+            done: 0,
+            magic,
+        };
+        let mut sound = None;
+        p.secs = match what {
+            Try::Act(act) => {
+                anim.burst(act);
+                ACT_MOST
+            }
+            Try::Eat | Try::Peach => {
+                anim.held_snack = what == Try::Peach;
+                anim.eat();
+                sound = Some(Sound::Eat);
+                EAT_SECS + 0.3
+            }
+            Try::Drink => {
+                anim.drink();
+                DRINK_SECS + TIPSY_SECS
+            }
+            Try::Sleep(pose) => {
+                renderer.sleep_in(Some(pose));
+                anim.expression = Expression::Asleep;
+                sound = Some(Sound::Snore);
+                SLEEP_SECS
+            }
+            Try::Grumpy => {
+                anim.expression = Expression::FedUp;
+                match species.grumpiness() {
+                    Grumpiness::Swat | Grumpiness::PuffUp | Grumpiness::Thump => {
+                        anim.poke(Zone::Belly);
+                        anim.land(1200.0);
+                    }
+                    Grumpiness::Zoomies => {
+                        anim.walking = true;
+                        anim.pace = 4.0;
+                    }
+                    Grumpiness::Rear => anim.rear(),
+                    Grumpiness::Dizzy
+                    | Grumpiness::Spin
+                    | Grumpiness::Freeze
+                    | Grumpiness::Unbothered => {}
+                }
+                sound = Some(Sound::Grumpy);
+                ACT_SECS as f32
+            }
+            Try::Joy => {
+                anim.expression = Expression::Happy;
+                anim.set_joy(JoyStage::Peak, false);
+                match species.joy_peak() {
+                    JoyPeak::Zoomies => {
+                        anim.walking = true;
+                        anim.pace = 4.0;
+                    }
+                    JoyPeak::Act(act) => anim.burst(act),
+                    JoyPeak::Chin(how) => anim.scratch_chin_from(how, how.peak_skip()),
+                    JoyPeak::Both(how, act) => {
+                        anim.scratch_chin_from(how, how.peak_skip());
+                        anim.burst(act);
+                    }
+                }
+                sound = Some(Sound::Laugh);
+                PEAK_SECS.max(props::joy_glow_secs()) + 0.3
+            }
+            Try::Cast => {
+                anim.burst(Act::Swish);
+                p.fx.push((Fx::Spell, 0.0));
+                sound = Some(Sound::Bell);
+                SPELL_GLOW_SECS as f32
+            }
+            Try::Struck(Spell::Freeze) => {
+                let pm = renderer.pixmap();
+                let canvas = (pm.width() as f32, pm.height() as f32);
+                let s = scale(renderer);
+                p.bubble = props::opaque_bounds(pm).map(|b| props::bubble_fit(b, canvas, s));
+                p.fx.push((Fx::Bubble, 0.0));
+                FLOAT_SECS + 0.9
+            }
+            Try::Struck(Spell::Zap) => {
+                anim.startle(renderer.anchor());
+                p.fx.push((Fx::Bolt, 0.0));
+                p.fx.push((Fx::Smoke, 0.0));
+                sound = Some(Sound::Thunder);
+                ZAP_HOLD as f32
+            }
+            Try::Struck(Spell::Gravity) => {
+                anim.flatten(PRESS_SECS);
+                anim.expression = Expression::FedUp;
+                p.fx.push((Fx::Impact, 0.0));
+                sound = Some(Sound::Thud);
+                PRESS_SECS + PRESS_SPRING as f32
+            }
+            Try::Struck(Spell::Bless | Spell::Call) => 0.0,
+            Try::Scene(Scene::Bone) => {
+                anim.posture = Posture::Lie;
+                anim.burst(Act::Chew);
+                renderer.set_holding(true);
+                LOLL_SECS
+            }
+            Try::Scene(Scene::Sunbeam) => {
+                anim.posture = Posture::Lie;
+                LOLL_SECS
+            }
+            Try::Scene(Scene::Pond) => {
+                anim.posture = Posture::Float;
+                anim.burst(Act::Crack);
+                LOLL_SECS
+            }
+            Try::Scene(Scene::Foxfire) => {
+                anim.burst(Act::Swish);
+                sound = Some(Sound::Bell);
+                FIRE_SECS
+            }
+            Try::Scene(_) => 0.0,
+        };
+        (p, sound)
+    }
+
+    /// Made ready on a renderer made afresh part way (zoomed in or out):
+    /// the pose it sleeps in, the bone in its paws.
+    pub fn ready(&self, renderer: &mut Renderer) {
+        if let Try::Sleep(pose) = self.what {
+            renderer.sleep_in(Some(pose));
+        }
+        if self.what == Try::Scene(Scene::Bone) {
+            renderer.set_holding(true);
+        }
+    }
+
+    /// Seconds since it began (the screenshots wait on it).
+    #[cfg(test)]
+    pub fn since(&self) -> f32 {
+        self.t
+    }
+
+    /// Held up by 定身術: the animator stands still (frozen mid-pose).
+    pub fn frozen(&self) -> bool {
+        self.what == Try::Struck(Spell::Freeze) && self.t < FLOAT_SECS
+    }
+
+    /// Seconds asleep, asleep.
+    pub fn asleep(&self) -> Option<f32> {
+        matches!(self.what, Try::Sleep(_)).then_some(self.t)
+    }
+
+    /// On `dt` seconds: true while it is still playing (over, call
+    /// [`reset`]).
+    pub fn step(&mut self, dt: f32, anim: &mut Animator) -> bool {
+        self.t += dt;
+        let t = self.t;
+        self.fx.retain(|&(fx, since)| t - since < fx.secs());
+        match self.what {
+            Try::Act(_) => {
+                if t > 0.2 && anim.doing().is_none() && !anim.hopping() {
+                    return false;
+                }
+            }
+            Try::Grumpy => match self.species.grumpiness() {
+                Grumpiness::Zoomies if (t * 2.0).fract() < dt * 2.0 => {
+                    anim.facing = -anim.facing;
+                }
+                Grumpiness::Spin if (t * 6.0).fract() < dt * 6.0 => {
+                    anim.facing = -anim.facing;
+                }
+                Grumpiness::Dizzy => anim.sway = 12.0 * (t * 7.0).sin(),
+                _ => {}
+            },
+            Try::Joy if self.species.joy_peak() == JoyPeak::Zoomies => {
+                if t >= PEAK_SECS {
+                    anim.walking = false;
+                    anim.pace = 1.0;
+                } else if (t * 2.0).fract() < dt * 2.0 {
+                    anim.facing = -anim.facing;
+                }
+            }
+            Try::Struck(Spell::Freeze) if t >= FLOAT_SECS && self.done == 0 => {
+                // The bubble bursts and it drops onto its feet, startled.
+                self.done = 1;
+                anim.land(700.0);
+                self.fx.push((Fx::Fright, t));
+            }
+            Try::Struck(Spell::Zap) => {
+                if t < ZAP_DAZED {
+                    let age = t;
+                    anim.sway = ZAP_SWAY * (std::f32::consts::TAU * ZAP_SWAY_HZ * age).sin();
+                } else if self.done == 0 {
+                    // Shaking itself out like a wet dog.
+                    self.done = 1;
+                    anim.sway = 0.0;
+                    anim.burst(Act::Shake);
+                }
+            }
+            Try::Scene(Scene::Bone) | Try::Scene(Scene::Pond) if anim.doing().is_none() => {
+                if t + 2.0 < self.secs {
+                    anim.burst(if self.what == Try::Scene(Scene::Bone) {
+                        Act::Chew
+                    } else {
+                        Act::Crack
+                    });
+                }
+            }
+            Try::Scene(Scene::Foxfire) if anim.doing().is_none() && (t % 2.4) < dt => {
+                anim.burst(Act::Swish);
+            }
+            _ => {}
+        }
+        t < self.secs
+    }
+
+    /// What it looks like this frame, on top of the animator's own.
+    pub fn looks(&self, params: &mut PoseParams) {
+        let t = self.t;
+        match self.what {
+            Try::Struck(Spell::Zap) => {
+                (params.dazed, params.frazzle) = zap_looks(t);
+            }
+            Try::Grumpy if self.species.grumpiness() == Grumpiness::PuffUp => {
+                params.frazzle = puff_up(t);
+            }
+            Try::Drink => {
+                // Tipsy after the swigs: up over a second, fading at the end.
+                let after = t - DRINK_SECS;
+                let up = (after / 1.0).clamp(0.0, 1.0);
+                let down = ((self.secs - t) / 2.0).clamp(0.0, 1.0);
+                params.tipsy = TIPSY_MOST * up.min(down);
+            }
+            Try::Cast => {
+                params.glow = glow(0.0, SPELL_GLOW_SECS, f64::from(t));
+            }
+            Try::Scene(Scene::Foxfire) => {
+                params.glow = glow(0.0, f64::from(self.secs), f64::from(t));
+            }
+            _ => {}
+        }
+    }
+
+    /// Its picture this frame with everything drawn over it (`base`, its
+    /// renderer's frame), into `canvas` (made to fit).
+    pub fn compose(&self, base: &Pixmap, renderer: &Renderer, facing: f32, canvas: &mut Pixmap) {
+        let s = scale(renderer);
+        let t = self.t;
+        let (w, h) = (base.width() as f32, base.height() as f32);
+        let floor = h - FLOOR_PX * s;
+        let head = renderer.anchor();
+        let aura = renderer.aura();
+        canvas.fill(tiny_skia::Color::TRANSPARENT);
+        // Held up in its bubble it bobs, a little above where it stood (no
+        // higher than its bubble, fitted inside the picture, has room for);
+        // pressed flat, its picture shakes.
+        let rise = match self.what {
+            Try::Struck(Spell::Freeze) if t < FLOAT_SECS => {
+                let up = (t / 0.5).min(1.0);
+                let lift = (10.0 * up + 3.0 * (std::f32::consts::TAU * 0.6 * t).sin() * up) * s;
+                let room = self.bubble.map_or(0.0, |((_, y), (_, ry))| y - ry - 1.0);
+                -lift.clamp(0.0, room.max(0.0))
+            }
+            _ => 0.0,
+        };
+        let shake = match self.what {
+            Try::Struck(Spell::Gravity) if f64::from(t) < PRESS_SHAKE_SECS => {
+                let k = 1.0 - t / PRESS_SHAKE_SECS as f32;
+                PRESS_SHAKE_PX * s * k * (std::f32::consts::TAU * 18.0 * t).sin()
+            }
+            _ => 0.0,
+        };
+        let glowing = match self.what {
+            Try::Cast => glow(0.0, SPELL_GLOW_SECS, f64::from(t)),
+            Try::Scene(Scene::Foxfire) => glow(0.0, f64::from(self.secs), f64::from(t)),
+            _ => 0.0,
+        };
+        if glowing > 0.0 {
+            props::sigil(canvas, base, s, t, glowing, aura);
+            props::magic_circle(canvas, (w / 2.0, floor), s, t, glowing, aura);
+            props::aura_flames(canvas, base, s, t, glowing, aura);
+        }
+        if self.what == Try::Scene(Scene::Foxfire) {
+            props::foxfire(
+                canvas,
+                (w / 2.0, floor - 0.4 * h),
+                (0.42 * w, 0.18 * h),
+                s,
+                t,
+                aura,
+            );
+        }
+        let middle = (w / 2.0, 0.5 * (head.1 + floor));
+        let round = (0.46 * w, 0.62 * (floor - head.1) + 10.0 * s);
+        if self.what == Try::Joy {
+            props::joy_glow(canvas, middle, round, t);
+        }
+        // The preview's picture is no bigger than the pet; her circle and
+        // flames reach past it (the desktop's window has room round her
+        // for them): faded out toward its edges, not cut off there.
+        if glowing > 0.0 || self.what == Try::Joy {
+            fade_edges(canvas, EDGE_FADE * w.min(h));
+        }
+        canvas.draw_pixmap(
+            shake.round() as i32,
+            rise.round() as i32,
+            base.as_ref(),
+            &PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
+        match self.what {
+            Try::Scene(Scene::Sunbeam) => props::sunlit(canvas, (t / 1.5).min(1.0)),
+            Try::Drink if t < DRINK_SECS => {
+                let up = swig(t);
+                props::gourd(canvas, renderer.mouth(facing), facing, up, false, s);
+            }
+            Try::Peach if t < EAT_SECS => {
+                let left = 1.0 - t / EAT_SECS;
+                props::peach(canvas, renderer.mouth(facing), facing, left, s);
+            }
+            Try::Scene(Scene::Bone) => {
+                let (at, turn) = renderer.carry_at(facing);
+                let look = props::Look {
+                    t,
+                    turn,
+                    ..props::Look::default()
+                };
+                props::carried(canvas, Thing::Bone, at, facing, s, look);
+            }
+            Try::Scene(Scene::Pond) => {
+                if let Some((paws, chest)) = renderer.paws_and_chest() {
+                    props::otter_clam(canvas, chest, s, props::clam_open(t % 3.0));
+                    props::otter_stone(canvas, paws, s, 0.3 * facing);
+                }
+            }
+            _ => {}
+        }
+        let mouth = renderer.mouth(facing);
+        for &(fx, since) in &self.fx {
+            let age = t - since;
+            if fx == Fx::Bubble
+                && let Some((at, size)) = self.bubble
+            {
+                let at = (at.0, at.1 + rise);
+                props::bubble_round(canvas, false, at, size, s, age, self.magic);
+                continue;
+            }
+            let at = match fx {
+                Fx::Impact | Fx::Dust | Fx::Sand | Fx::Spell => (w / 2.0, floor),
+                Fx::Sparkles => mouth,
+                _ => head,
+            };
+            let magic = match fx {
+                Fx::Bubble | Fx::Dream | Fx::Bolt | Fx::Impact => self.magic,
+                _ => renderer.magic(),
+            };
+            props::effect(canvas, fx, at, s, age, magic, aura);
+        }
+        if self.what == Try::Joy {
+            props::joy_gush(canvas, middle, round, s, t);
+        }
+    }
+}
+
+/// How far in from the preview's edges what is drawn behind the pet fades
+/// out, of its picture's shorter side.
+const EDGE_FADE: f32 = 0.12;
+
+/// What is in `canvas` faded out toward its edges over `m` pixels.
+fn fade_edges(canvas: &mut Pixmap, m: f32) {
+    if m < 1.0 {
+        return;
+    }
+    let (w, h) = (canvas.width() as usize, canvas.height() as usize);
+    let near = |i: usize, n: usize| ((i as f32 + 0.5).min(n as f32 - i as f32 - 0.5) / m).min(1.0);
+    let (px, _) = canvas.data_mut().as_chunks_mut::<4>();
+    for (i, px) in px.iter_mut().enumerate() {
+        let k = near(i % w, w).min(near(i / w, h));
+        if k < 1.0 {
+            // Premultiplied: every channel by the same.
+            let k = k * k * (3.0 - 2.0 * k);
+            for c in px {
+                *c = (f32::from(*c) * k).round() as u8;
+            }
+        }
+    }
+}
+
+/// The scale `renderer` draws at, as the desktop's effects are sized by:
+/// its picture's width against one at 100%.
+fn scale(renderer: &Renderer) -> f32 {
+    let (w, _) = renderer.size();
+    let (w1, _) = Renderer::pixel_size(1.0);
+    (w as f32 / w1.max(1) as f32).max(0.1)
+}
+
+/// Back as it was before anything was tried: awake, standing, plain.
+pub fn reset(anim: &mut Animator, renderer: &mut Renderer) {
+    anim.expression = Expression::Neutral;
+    anim.posture = Posture::Free;
+    anim.walking = false;
+    anim.pace = 1.0;
+    anim.sway = 0.0;
+    anim.tipsy = 0.0;
+    anim.held_snack = false;
+    anim.set_joy(JoyStage::Calm, false);
+    anim.scratch_chin(None);
+    renderer.sleep_in(None);
+    renderer.set_holding(false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every species has its moves, a snack, at least one way to sleep,
+    /// its moods and her three spells to be struck by; her own magic and
+    /// drink only the fox; each name found again, each button named.
+    #[test]
+    fn every_species_has_its_list() {
+        for s in Species::ALL {
+            let all = list(s);
+            let has = |g: Group| all.iter().any(|&(k, _)| k == g);
+            for g in [
+                Group::Moves,
+                Group::Food,
+                Group::Sleep,
+                Group::Mood,
+                Group::Struck,
+            ] {
+                assert!(has(g), "{s:?} {g:?}");
+            }
+            assert_eq!(has(Group::Magic), s == Species::Fox, "{s:?}");
+            assert_eq!(all.contains(&(Group::Food, Try::Drink)), s == Species::Fox);
+            for &(_, t) in &all {
+                assert_eq!(named(s, &id(t)), Some(t), "{s:?} {t:?}");
+                assert!(!label(t).contains('？'), "{s:?} {t:?}");
+            }
+            // In its groups, one after another.
+            let groups: Vec<Group> = all.iter().map(|&(g, _)| g).collect();
+            let mut seen = Vec::new();
+            for g in groups {
+                if seen.last() != Some(&g) {
+                    assert!(!seen.contains(&g), "{s:?}: {g:?} split");
+                    seen.push(g);
+                }
+            }
+        }
+        // Sleep as each sleeps: the Munchkin belly up, birds chin down only.
+        assert!(list(Species::Munchkin).contains(&(Group::Sleep, Try::Sleep(SleepPose::BellyUp))));
+        let owl: Vec<_> = list(Species::Owl)
+            .into_iter()
+            .filter(|&(g, _)| g == Group::Sleep)
+            .collect();
+        assert_eq!(owl, [(Group::Sleep, Try::Sleep(SleepPose::Chin))]);
+        // The rabbit binkies, the penguin topples, the otter cracks its shell.
+        assert!(list(Species::Rabbit).contains(&(Group::Moves, Try::Act(Act::Binky))));
+        assert!(list(Species::Penguin).contains(&(Group::Moves, Try::Act(Act::Topple))));
+        assert!(list(Species::SeaOtter).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
+        assert!(!list(Species::Duck).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
+    }
+
+    /// The words on the buttons and captions are there in Japanese and
+    /// English (狐火 is 狐火 in Japanese too).
+    #[test]
+    fn the_list_speaks_every_language() {
+        use chonkgene_core::i18n::{Lang, tr_in};
+        for s in Species::ALL {
+            for (g, t) in list(s) {
+                for zh in [g.zh(), zh(t)] {
+                    for lang in [Lang::En, Lang::Ja] {
+                        if lang == Lang::Ja && zh == "狐火" {
+                            continue;
+                        }
+                        assert_ne!(tr_in(lang, zh), zh, "{zh} in {lang:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// What is drawn behind the pet fades out toward the preview's edges.
+    #[test]
+    fn behind_her_fades_out_at_the_edges() {
+        let mut pm = Pixmap::new(100, 80).unwrap();
+        pm.fill(tiny_skia::Color::from_rgba8(200, 120, 40, 255));
+        fade_edges(&mut pm, 10.0);
+        let at = |x: u32, y: u32| pm.pixel(x, y).unwrap();
+        // Gone at the very edge, half way in part faded, whole inside.
+        assert!(at(0, 40).alpha() < 10);
+        assert!(at(50, 79).alpha() < 10);
+        assert!((60..200).contains(&at(5, 40).alpha()));
+        assert_eq!(at(50, 40).alpha(), 255);
+        assert_eq!(at(12, 12).red(), 200);
+        // Still premultiplied: no channel above its alpha.
+        for y in 0..80 {
+            for x in 0..100 {
+                let p = at(x, y);
+                assert!(p.red() <= p.alpha() && p.green() <= p.alpha());
+            }
+        }
+    }
+
+    /// Each one plays and is over in its time; none runs on for ever.
+    #[test]
+    fn each_plays_and_ends() {
+        for s in [
+            Species::Shiba,
+            Species::Fox,
+            Species::Owl,
+            Species::SeaOtter,
+        ] {
+            for (_, what) in list(s) {
+                let mut anim = Animator::new(1, 0.3, s.waddle()).with_habits(s.habits());
+                let mut p = Playing {
+                    what,
+                    species: s,
+                    t: 0.0,
+                    secs: 0.0,
+                    fx: Vec::new(),
+                    bubble: None,
+                    done: 0,
+                    magic: Magic::default(),
+                };
+                // As `start` without a renderer: its length.
+                p.secs = match what {
+                    Try::Act(act) => {
+                        anim.burst(act);
+                        ACT_MOST
+                    }
+                    _ => 3.0,
+                };
+                let mut steps = 0;
+                while p.step(0.05, &mut anim) {
+                    anim.step(0.05);
+                    steps += 1;
+                    assert!(steps < 400, "{s:?} {what:?} never ended");
+                }
+            }
+        }
+    }
+}

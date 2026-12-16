@@ -183,7 +183,7 @@ const STALL: Duration = Duration::from_millis(300);
 const FROZEN: Duration = Duration::from_millis(1500);
 /// How often the log sums up each pet's frames and the GPU time.
 const PERF_EVERY: Duration = Duration::from_secs(10);
-const ACT_SECS: f64 = 3.2;
+pub(crate) const ACT_SECS: f64 = 3.2;
 
 pub struct Options {
     pub data: Option<std::path::PathBuf>,
@@ -3199,7 +3199,7 @@ pub(crate) fn hand(h: Hand) -> Cursor {
 
 /// The fox's face glows this long from the start of a cast (through the
 /// others floating, for 定身術), seconds.
-const SPELL_GLOW_SECS: f64 = 5.2;
+pub(crate) const SPELL_GLOW_SECS: f64 = 5.2;
 /// The fox's human form against the pets (Roger, 2026-11-27: even a small
 /// child is bigger and taller than a pet; his pick of ×1.3 off
 /// `inbox/fox-human-height.png`, the extra GPU time taken): about 190 px
@@ -3234,19 +3234,29 @@ struct Struck {
 }
 
 /// Zapped, it stays put through the daze and its shake (`Act::Shake`).
-const ZAP_HOLD: f64 = chonkgene_core::skit::ZAP_DAZED as f64 + 1.2;
+pub(crate) const ZAP_HOLD: f64 = chonkgene_core::skit::ZAP_DAZED as f64 + 1.2;
 /// How far it sways, dazed (degrees), and how fast.
-const ZAP_SWAY: f32 = 7.0;
-const ZAP_SWAY_HZ: f32 = 1.4;
+pub(crate) const ZAP_SWAY: f32 = 7.0;
+pub(crate) const ZAP_SWAY_HZ: f32 = 1.4;
 /// Pressed flat, it stays put this long after it is let go, springing
 /// back.
-const PRESS_SPRING: f64 = 0.9;
+pub(crate) const PRESS_SPRING: f64 = 0.9;
+
+/// How far the fox's face glows at `t`, casting from `since` until
+/// `until` (see [`PoseParams::glow`]): up over half a second, flickering,
+/// out over the last 0.6 s.
+pub(crate) fn glow(since: f64, until: f64, t: f64) -> f32 {
+    let rise = ((t - since) / 0.5).clamp(0.0, 1.0);
+    let fall = ((until - t) / 0.6).clamp(0.0, 1.0);
+    let flicker = 0.92 + 0.08 * (std::f64::consts::TAU * 2.3 * t).sin();
+    (rise.min(fall) * flicker) as f32
+}
 
 /// Zapped by 天雷 `age` seconds ago: how dazed it looks (its eyes spin
 /// while it sways, `ZAP_DAZED`) and how far its fur stands on end: up at
 /// once, held while dazed, settling as it shakes itself out, a ripple
 /// running through it with each shake.
-fn zap_looks(age: f32) -> (f32, f32) {
+pub(crate) fn zap_looks(age: f32) -> (f32, f32) {
     let dazed_for = chonkgene_core::skit::ZAP_DAZED;
     let shake_for = (ZAP_HOLD as f32 - dazed_for).max(0.1);
     if age < 0.0 {
@@ -3263,7 +3273,7 @@ fn zap_looks(age: f32) -> (f32, f32) {
 /// How far a bird's feathers are puffed up, `age` seconds into puffing
 /// them at you (`Grumpiness::PuffUp`, `ACT_SECS` long): up quickly, held,
 /// smoothed down again at the end.
-fn puff_up(age: f32) -> f32 {
+pub(crate) fn puff_up(age: f32) -> f32 {
     const MOST: f32 = 0.8;
     let rise = (age / 0.15).clamp(0.0, 1.0);
     let fall = ((ACT_SECS as f32 - age) / 0.8).clamp(0.0, 1.0);
@@ -3271,8 +3281,8 @@ fn puff_up(age: f32) -> f32 {
 }
 /// Pressed, its own window shakes this long and this far (pixels at
 /// 100%; never the whole screen).
-const PRESS_SHAKE_SECS: f64 = 0.35;
-const PRESS_SHAKE_PX: f32 = 5.0;
+pub(crate) const PRESS_SHAKE_SECS: f64 = 0.35;
+pub(crate) const PRESS_SHAKE_PX: f32 = 5.0;
 
 /// Whether a pet of `species` can change form here: the fox, on a real GPU
 /// (her human form is meshes made in Blender; the CPU's sprites are
@@ -5165,13 +5175,8 @@ impl Pet {
     /// How brightly its face glows with a spell at `t`, 0 … 1: coming up
     /// over half a second, flickering, dying away at the end.
     fn glow_at(&self, t: f64) -> f32 {
-        let Some((since, until)) = self.glow else {
-            return 0.0;
-        };
-        let rise = ((t - since) / 0.5).clamp(0.0, 1.0);
-        let fall = ((until - t) / 0.6).clamp(0.0, 1.0);
-        let flicker = 0.92 + 0.08 * (std::f64::consts::TAU * 2.3 * t).sin();
-        (rise.min(fall) * flicker) as f32
+        self.glow
+            .map_or(0.0, |(since, until)| glow(since, until, t))
     }
 
     /// How dazed it looks and how far its fur stands on end (see

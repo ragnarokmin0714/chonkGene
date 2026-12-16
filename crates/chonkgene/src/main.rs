@@ -16,6 +16,7 @@ mod lines;
 mod settings;
 mod sounds;
 mod store;
+mod tryout;
 mod turn;
 
 use std::path::PathBuf;

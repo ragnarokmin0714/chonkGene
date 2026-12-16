@@ -376,6 +376,14 @@ impl Renderer {
         }
     }
 
+    /// Always sleep in `pose` (none: as the species likes): the settings
+    /// preview's 「試試看」. Only a mesh pet has poses to sleep in.
+    pub fn sleep_in(&mut self, pose: Option<skin::SleepPose>) {
+        if let Self::Mesh(r) = self {
+            r.sleep_in(pose);
+        }
+    }
+
     /// Render a sleeping pet: the frame plus a snot bubble that swells with
     /// each breath and a drifting 「z」. `phase` is seconds asleep.
     pub fn render_asleep(&mut self, params: &PoseParams, phase: f32) -> &Pixmap {

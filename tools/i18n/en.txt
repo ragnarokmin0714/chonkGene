@@ -502,3 +502,48 @@
 # Roger's forty-first pass: zooming the preview.
 縮放 → Zoom
 滾動滑鼠滾輪或按－／＋可以放大；放大後上下拖拉或按右鍵拖拉可以移動，點百分比回到原尺寸。 → Scroll the mouse wheel or use － and ＋ to zoom in; zoomed in, drag up and down or with the right button to move around. Click the percentage to go back.
+# Roger's forty-second pass: 試試看 on a pet's page.
+試試看 → Try it
+點一下，預覽裡的牠就做給你看；只是看看，不會算進親密度，也不會用掉點心。 → Click one and the pet in the preview shows you. It's only a look: nothing counts toward closeness and no snacks are used.
+小動作 → Little moves
+吃吃喝喝 → Food and drink
+睡覺 → Sleep
+心情 → Moods
+被法術打到 → Struck by a spell
+看左邊 → Look left
+看右邊 → Look right
+伸懶腰 → Stretch
+打哈欠 → Yawn
+揮揮手 → Wave
+挖洞 → Dig
+抓癢 → Scratch
+洗臉 → Wash face
+甩甩身體 → Shake off
+理羽毛 → Preen
+啄啄 → Peck
+拍翅膀 → Flap wings
+扭屁股 → Wiggle
+跳跳 → Hop
+踩奶 → Knead
+聞聞 → Sniff
+啃啃 → Nibble
+跌倒 → Topple over
+爆米花跳 → Popcorn
+開心扭跳 → Binky
+吃點心 → Eat a snack
+吃醉仙桃 → Drunken peach
+喝酒 → Have a drink
+趴著睡 → Sleep chin down
+捲成一團睡 → Sleep curled up
+側躺睡 → Sleep on its side
+翻肚睡 → Sleep belly up
+掛著睡 → Sleep draped
+起床氣 → Grumpy
+開心到極點 → Happiest ever
+施展法術 → Cast a spell
+被定身 → Frozen
+被天雷劈 → Thunderstruck
+被重力壓 → Pressed flat
+被祝福 → Blessed
+被招喚 → Summoned
+敲貝殼 → Crack a shell

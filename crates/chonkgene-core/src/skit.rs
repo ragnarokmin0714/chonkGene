@@ -46,7 +46,7 @@ const TUSSLE_SECS: f32 = 2.6;
 const GATHER_SECS: f64 = 3.0;
 /// The fox's spell (定身術): casting, then the others held up in the air.
 const CAST_SECS: f64 = 1.3;
-const FLOAT_SECS: f32 = 3.6;
+pub const FLOAT_SECS: f32 = 3.6;
 /// Of skits with the fox free to start one, this share are a spell (was
 /// 0.35: Roger's forty-first pass, 「天雷和重力不會自動使用」).
 const SPELL_SHARE: f32 = 0.5;
@@ -61,7 +61,7 @@ pub const ZAP_DAZED: f32 = 1.6;
 const ZAP_SHAKE: f64 = 1.5;
 /// 重力: pressed flat this long; let go, it springs up and wobbles this
 /// long more before the spell is over.
-const PRESS_SECS: f32 = 1.6;
+pub const PRESS_SECS: f32 = 1.6;
 const SPRING_SECS: f64 = 1.2;
 /// Struck by 重力 or 定身術, each one says its own line (Roger's
 /// forty-second pass, item 4: only one did), a beat of this many seconds
