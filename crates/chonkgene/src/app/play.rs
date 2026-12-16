@@ -2656,8 +2656,9 @@ fn maybe_scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
         return false;
     }
     p.fun.next_scene = now + SCENE_GAP * (1.0 + f64::from(ground.roll()));
-    // Those on for everyone and for it (Roger's forty-first pass, item 2).
-    let on = ctx.own_scenes.and(p.save.scenes_off.on());
+    // Those on for everyone and for it (Roger's forty-first pass, item 2);
+    // her 狐火 by her spells' switches (the forty-second, item 2).
+    let on = ctx.own_scenes.and(p.save.own_scenes());
     let scenes: Vec<Scene> = (p.species.scenes().iter().copied())
         .filter(|&s| on.has(s))
         .collect();

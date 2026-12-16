@@ -73,6 +73,10 @@ impl<T: Switch> On<T> {
         Self(self.0 & !(1 << t.bit()), PhantomData)
     }
 
+    pub fn with(self, t: T) -> Self {
+        Self(self.0 | (1 << t.bit()), PhantomData)
+    }
+
     /// On in both (everyone's and a pet's own).
     pub fn and(self, other: Self) -> Self {
         Self(self.0 & other.0, PhantomData)

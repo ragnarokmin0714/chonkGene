@@ -1490,7 +1490,11 @@ impl Chipped for Scene {
 /// Chips for `items`: on as `off` says; `locked`, those off for
 /// everyone (on a pet's page: greyed, the pet's own switch kept).
 fn chips<T: Chipped>(items: &[T], off: &Off, everyone: Option<&Off>) -> ModelRc<Chip> {
-    let rows: Vec<Chip> = items
+    ModelRc::new(VecModel::from(chip_rows(items, off, everyone)))
+}
+
+fn chip_rows<T: Chipped>(items: &[T], off: &Off, everyone: Option<&Off>) -> Vec<Chip> {
+    items
         .iter()
         .map(|&t| Chip {
             id: t.id().into(),
@@ -1498,7 +1502,18 @@ fn chips<T: Chipped>(items: &[T], off: &Off, everyone: Option<&Off>) -> ModelRc<
             on: off.is_on(t),
             locked: everyone.is_some_and(|e| !e.is_on(t)),
         })
-        .collect();
+        .collect()
+}
+
+/// The chips of the fox's own spells (`spells`, everyone's or hers), as
+/// [`chips`], and her 狐火 among them, second as on her menu (Roger's
+/// forty-second pass, item 2: kept in the same list by its scene's id).
+fn spell_chips(spells: &[Spell], off: &Off, everyone: Option<&Off>) -> ModelRc<Chip> {
+    let mut rows = chip_rows(spells, off, everyone);
+    if !spells.is_empty() {
+        let fire = chip_rows(&[Scene::Foxfire], off, everyone);
+        rows.splice(1.min(rows.len())..1.min(rows.len()), fire);
+    }
     ModelRc::new(VecModel::from(rows))
 }
 
@@ -1526,7 +1541,7 @@ fn show_switches(ui: &SettingsWindow, st: &State) {
     let s = &st.settings;
     ui.set_touch_chips(chips(Touch::ALL, &s.touch_off, None));
     ui.set_together_chips(chips(Together::ALL, &s.together_off, None));
-    ui.set_spell_chips(chips(Spell::ALL, &s.spells_off, None));
+    ui.set_spell_chips(spell_chips(Spell::ALL, &s.spells_off, None));
     ui.set_scene_chips(chips(Scene::ALL, &s.scenes_off, None));
     if let Some(p) = st.pet() {
         show_pet_switches(ui, s, p);
@@ -1558,14 +1573,24 @@ fn show_pet_switches(ui: &SettingsWindow, s: &Settings, p: &PetSave) {
         if s.irrational {
             s.spells_off.clone()
         } else {
-            all_off::<Spell>()
+            let mut off = all_off::<Spell>();
+            off.set(Scene::Foxfire, false);
+            off
         },
     );
     ui.set_pet_touch_chips(chips(Touch::ALL, &p.touch_off, Some(&s.touch_off)));
-    ui.set_pet_scene_chips(chips(species.scenes(), &p.scenes_off, Some(&scenes)));
+    // Her 狐火 is among her spells.
+    let own: Vec<Scene> = (species.scenes().iter().copied())
+        .filter(|s| Scene::OWN.contains(s))
+        .collect();
+    ui.set_pet_scene_chips(chips(&own, &p.scenes_off, Some(&scenes)));
     let mine = pet_together(species);
     ui.set_pet_together_chips(chips(&mine, &p.together_off, Some(&together)));
-    ui.set_pet_spell_chips(chips(pet_spells(species), &p.spells_off, Some(&spells)));
+    ui.set_pet_spell_chips(spell_chips(
+        pet_spells(species),
+        &p.spells_off,
+        Some(&spells),
+    ));
 }
 
 /// Turns over switch `id` (one of `T`'s) in `off`: true if there is one.
@@ -1578,6 +1603,17 @@ fn flip<T: Chipped>(off: &mut Off, id: &str) -> bool {
     true
 }
 
+/// Turns over a switch among the fox's spells in `off`: one of
+/// [`Spell`]'s or her 狐火 (see [`spell_chips`]).
+fn flip_spell(off: &mut Off, id: &str) -> bool {
+    if id == Scene::Foxfire.id() {
+        let on = off.is_on(Scene::Foxfire);
+        off.set(Scene::Foxfire, !on);
+        return true;
+    }
+    flip::<Spell>(off, id)
+}
+
 /// Turns over everyone's switch `id` of `group` (a chip's): true if
 /// there is one.
 fn flip_everyone(s: &mut Settings, group: &str, id: &str) -> bool {
@@ -1586,7 +1622,7 @@ fn flip_everyone(s: &mut Settings, group: &str, id: &str) -> bool {
     } else if group == Together::GROUP {
         flip::<Together>(Together::off(s), id)
     } else if group == Spell::GROUP {
-        flip::<Spell>(Spell::off(s), id)
+        flip_spell(Spell::off(s), id)
     } else if group == Scene::GROUP {
         flip::<Scene>(Scene::off(s), id)
     } else {
@@ -1601,7 +1637,7 @@ fn flip_pet(p: &mut PetSave, group: &str, id: &str) -> bool {
     } else if group == Together::GROUP {
         flip::<Together>(Together::pet_off(p), id)
     } else if group == Spell::GROUP {
-        flip::<Spell>(Spell::pet_off(p), id)
+        flip_spell(Spell::pet_off(p), id)
     } else if group == Scene::GROUP {
         flip::<Scene>(Scene::pet_off(p), id)
     } else {
@@ -3127,6 +3163,46 @@ mod tests {
         }
     }
 
+    /// Roger's forty-second pass, item 2: every one of the fox's own
+    /// spells, her 狐火 among them (second, as on her menu), switched off
+    /// and on again by its chip, for everyone and for her; her 狐火 no
+    /// longer among the scenes' chips.
+    #[test]
+    fn every_spell_of_hers_is_switched_by_its_chip() {
+        use slint::Model as _;
+        let ids = |m: ModelRc<Chip>| -> Vec<String> { m.iter().map(|c| c.id.into()).collect() };
+        let all = ids(spell_chips(Spell::ALL, &Off::default(), None));
+        assert_eq!(all, ["freeze", "foxfire", "zap", "gravity"]);
+        assert!(
+            ids(chips(Scene::ALL, &Off::default(), None))
+                .iter()
+                .all(|id| id != "foxfire")
+        );
+        assert!(ids(spell_chips(&[], &Off::default(), None)).is_empty());
+        let mut s = Settings::default();
+        let mut rng = fastrand::Rng::with_seed(1);
+        let mut fox = PetSave::adopt(1, Species::Fox, "", &mut rng);
+        for id in &all {
+            assert!(flip_everyone(&mut s, "spell", id), "{id}");
+            assert!(flip_pet(&mut fox, "spell", id), "{id}");
+            let chips = spell_chips(Spell::ALL, &s.spells_off, None);
+            assert!(
+                chips.iter().any(|c| c.id == id.as_str() && !c.on),
+                "{id} off"
+            );
+        }
+        assert!(!s.own_scenes().has(Scene::Foxfire));
+        assert!(!fox.own_scenes().has(Scene::Foxfire));
+        assert!(!s.spells(&fox).any(), "the director casts none of them");
+        for id in &all {
+            flip_everyone(&mut s, "spell", id);
+            flip_pet(&mut fox, "spell", id);
+        }
+        assert!(s.spells_off.0.is_empty() && fox.spells_off.0.is_empty());
+        assert!(s.own_scenes().has(Scene::Foxfire) && fox.own_scenes().has(Scene::Foxfire));
+        assert!(!flip_everyone(&mut s, "spell", "no-such-spell"));
+    }
+
     /// The 「造型」 row's words are there in Japanese and English.
     #[test]
     fn the_form_row_speaks_every_language() {
@@ -4185,7 +4261,7 @@ mod tests {
                 ui.invoke_adopt();
             }
             // Two scenes off for 「play-scenes」, on again for the rest.
-            for i in [0, 6] {
+            for i in [0, 5] {
                 let scene = Scene::OWN[i];
                 let on = st.borrow().settings.scenes_off.is_on(scene);
                 if on == (name == "play-scenes") {

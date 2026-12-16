@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use chonkgene_core::Personality;
 use chonkgene_core::i18n::{self, Lang};
 use chonkgene_core::mind::Affinity;
-use chonkgene_core::play::Scenes;
+use chonkgene_core::play::{Scene, Scenes};
 use chonkgene_core::skit::Spell;
 use chonkgene_core::species::{Form, Species};
 use chonkgene_core::switch::{On, Switch, Together, Touch};
@@ -218,18 +218,27 @@ impl Settings {
         true
     }
 
-    /// Clamp what a hand-edited file could get wrong.
+    /// Clamp what a hand-edited file could get wrong, and bring an old
+    /// one's switches up to date.
     pub fn sanitise(&mut self) {
         self.you = clean_you(&self.you);
         self.taps = self.taps.clamp(1, 2);
+        move_foxfire(&mut self.scenes_off, &mut self.spells_off);
     }
 
-    /// The scenes pets may start on their own.
+    /// The scenes pets may start on their own: those under 「讓牠們自己
+    /// 開場景」, and her 狐火 among her spells, with 非理性模式 as they
+    /// are (Roger's forty-second pass, item 2).
     pub fn own_scenes(&self) -> Scenes {
-        if !self.own_scenes {
-            return Scenes::NONE;
-        }
-        self.scenes_off.on()
+        let scenes = if self.own_scenes {
+            self.scenes_off.on()
+        } else {
+            Scenes::NONE
+        };
+        with_foxfire(
+            scenes,
+            self.irrational && self.spells_off.is_on(Scene::Foxfire),
+        )
     }
 
     /// What can be done to `p` (on for everyone and for it).
@@ -245,6 +254,27 @@ impl Settings {
     /// The spells `p` (a fox) may cast by herself.
     pub fn spells(&self, p: &PetSave) -> On<Spell> {
         self.spells_off.on().and(p.spells_off.on())
+    }
+}
+
+/// Her 狐火, a scene pets start on their own until Roger's forty-second
+/// pass (item 2), is one of her own spells: its switch, kept by the id it
+/// had, goes from the scenes' list to the spells' (off in a file from
+/// before, off still).
+fn move_foxfire(scenes_off: &mut Off, spells_off: &mut Off) {
+    if !scenes_off.is_on(Scene::Foxfire) {
+        scenes_off.set(Scene::Foxfire, true);
+        spells_off.set(Scene::Foxfire, false);
+    }
+}
+
+/// `scenes` with her 狐火 on or off as `on` says.
+fn with_foxfire(scenes: Scenes, on: bool) -> Scenes {
+    let scenes = scenes.without(Scene::Foxfire);
+    if on {
+        scenes.with(Scene::Foxfire)
+    } else {
+        scenes
     }
 }
 
@@ -518,6 +548,12 @@ impl PetSave {
         }
     }
 
+    /// The scenes it may start on its own by its own switches: its
+    /// scenes', and her 狐火 by her spells'.
+    pub fn own_scenes(&self) -> Scenes {
+        with_foxfire(self.scenes_off.on(), self.spells_off.is_on(Scene::Foxfire))
+    }
+
     pub fn set_affinity(&mut self, a: &Affinity) {
         self.level = a.level;
         self.xp = a.xp;
@@ -546,6 +582,7 @@ impl PetSave {
         self.name = self.name.chars().take(crate::lines::MAX_NAME).collect();
         self.you = self.you.chars().take(crate::lines::MAX_YOU).collect();
         self.level = self.level.max(1);
+        move_foxfire(&mut self.scenes_off, &mut self.spells_off);
         if Gaze::from_name(&self.gaze).is_none() {
             self.gaze.clear();
         }
@@ -1533,6 +1570,43 @@ mod tests {
         assert_eq!(s.own_scenes(), Scenes::ALL);
     }
 
+    /// Roger's forty-second pass, item 2: her 狐火 is one of her spells.
+    /// Its switch is among theirs, for everyone and for her, with
+    /// 非理性模式 as they are, 「讓牠們自己開場景」 no longer over it; off
+    /// among the scenes in a file from before, it is off among her spells.
+    #[test]
+    fn foxfire_is_one_of_her_spells() {
+        let mut old: Settings =
+            ron::from_str(r#"(volume: 40, scenes_off: ["foxfire", "pond"])"#).unwrap();
+        old.sanitise();
+        assert_eq!(old.scenes_off.0, ["pond"]);
+        assert_eq!(old.spells_off.0, ["foxfire"]);
+        assert!(!old.own_scenes().has(Scene::Foxfire));
+        old.sanitise();
+        assert_eq!(old.spells_off.0, ["foxfire"], "moved once");
+        let mut s = Settings::default();
+        assert!(s.own_scenes().has(Scene::Foxfire));
+        s.own_scenes = false;
+        assert!(s.own_scenes().has(Scene::Foxfire));
+        assert!(!s.own_scenes().has(Scene::Pond));
+        s.irrational = false;
+        assert!(!s.own_scenes().has(Scene::Foxfire));
+        s.irrational = true;
+        s.spells_off.set(Scene::Foxfire, false);
+        assert!(!s.own_scenes().has(Scene::Foxfire));
+        // Her own switch, as a pet's: an old save's moved over too.
+        let mut rng = fastrand::Rng::with_seed(1);
+        let mut fox = PetSave::adopt(1, Species::Fox, "", &mut rng);
+        assert!(fox.own_scenes().has(Scene::Foxfire));
+        fox.scenes_off.0 = vec!["foxfire".into()];
+        fox.sanitise();
+        assert!(fox.scenes_off.0.is_empty());
+        assert_eq!(fox.spells_off.0, ["foxfire"]);
+        assert!(!fox.own_scenes().has(Scene::Foxfire));
+        // Her spells cast by the director are not touched by it.
+        assert_eq!(Settings::default().spells(&fox), On::ALL);
+    }
+
     /// 全員/個別 (Roger's forty-first pass, item 2): everything on to begin
     /// with, settings and pets saved before it too; off for everyone or for
     /// the pet is off; kept across a save.
@@ -1561,8 +1635,8 @@ mod tests {
         let on = s.touches(&p);
         assert!(!on.has(Touch::Lift) && !on.has(Touch::Poke) && on.has(Touch::Stroke));
         assert!(s.touches(&pet).has(Touch::Poke));
-        p.scenes_off.set(Scene::Foxfire, false);
-        assert!(!p.scenes_off.on().has(Scene::Foxfire));
+        p.scenes_off.set(Scene::Bone, false);
+        assert!(!p.own_scenes().has(Scene::Bone));
         s.together_off.set(Together::Hug, false);
         p.spells_off.set(Spell::Zap, false);
         assert!(!s.together(&p).has(Together::Hug));

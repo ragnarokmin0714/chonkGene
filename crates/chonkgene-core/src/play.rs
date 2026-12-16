@@ -655,7 +655,10 @@ pub enum Scene {
     Butterfly,
     /// The Shiba lies chewing a bone.
     Bone,
-    /// The fox chases its tails round in fox-fire.
+    /// The fox chases its tails round in fox-fire. One of her own spells
+    /// since Roger's forty-second pass (item 2: 「狐火應該算九尾自己施法
+    /// 的範疇」): not among [`Scene::OWN`], its switch (by its id) is
+    /// among hers, with 非理性模式 as they are.
     Foxfire,
     /// 肉肉舞 in a spotlight (any species; asked for, or a spotlight put
     /// down).
@@ -668,17 +671,17 @@ impl Scene {
     /// sunbeam to lie in.
     pub const SHARED: [Scene; 2] = [Scene::Pond, Scene::Sunbeam];
 
-    /// The scenes pets start on their own (every species' own, see
-    /// [`Species::scenes`]; the dance only when asked for or a spotlight
-    /// is put down), in the order settings lists them.
-    pub const OWN: [Scene; 7] = [
+    /// The scenes pets start on their own under 「讓牠們自己開場景」
+    /// (every species' own, see [`Species::scenes`], but her 狐火, one of
+    /// her spells; the dance only when asked for or a spotlight is put
+    /// down), in the order settings lists them.
+    pub const OWN: [Scene; 6] = [
         Scene::Pond,
         Scene::Sunbeam,
         Scene::Perch,
         Scene::Butterfly,
         Scene::Seeds,
         Scene::Bone,
-        Scene::Foxfire,
     ];
 
     /// Its name in the settings file.
@@ -859,14 +862,23 @@ mod tests {
     use crate::motion::Area;
 
     /// Settings can turn off any scene a pet starts on its own, each by a
-    /// name of its own.
+    /// name of its own: under 「讓牠們自己開場景」, or her 狐火 among her
+    /// spells (Roger's forty-second pass, item 2).
     #[test]
     fn every_scene_a_pet_starts_on_its_own_can_be_turned_off() {
         for s in Species::ALL {
             for scene in s.scenes() {
-                assert!(Scene::OWN.contains(scene), "{s:?}'s {scene:?}");
+                assert!(
+                    Scene::OWN.contains(scene) || *scene == Scene::Foxfire,
+                    "{s:?}'s {scene:?}"
+                );
             }
         }
+        assert!(!Scene::OWN.contains(&Scene::Foxfire));
+        let spells: Vec<_> = (crate::skit::Spell::OWN.iter())
+            .map(|&s| crate::switch::Switch::id(s))
+            .collect();
+        assert!(!spells.contains(&Scene::Foxfire.id()), "its id is its own");
         let ids: std::collections::HashSet<_> = Scene::OWN.iter().map(|s| s.id()).collect();
         assert_eq!(ids.len(), Scene::OWN.len());
         let some = Scenes::ALL.without(Scene::Pond);
