@@ -2770,26 +2770,44 @@ fn tray_pick(
 /// their own switches let them do by themselves.
 fn actors(pets: &[Pet], settings: &Settings, now: f64) -> Vec<Actor> {
     pets.iter()
-        .map(|p| Actor {
-            id: p.save.id,
-            species: p.species,
-            x: p.center_x(),
-            outline: p.outline,
-            available: !p.mind.asleep()
+        .map(|p| {
+            let free = !p.mind.asleep()
                 && !p.mind.grumpy()
                 && p.act.is_none()
                 && p.press.is_none()
                 && p.struck.is_none()
-                && p.body.motion != Motion::Fall
                 && p.anim.expression != Expression::Sulk
                 // Busy with a toy, a scene, catnip or something asked.
-                && !p.fun.busy(now),
-            asleep: p.mind.asleep() && p.press.is_none() && p.body.motion == Motion::Idle,
-            energy: p.mind.personality.energy,
-            spells: settings.spells(&p.save),
-            together: settings.together(&p.save),
+                && !p.fun.busy(now);
+            let falling = p.body.motion == Motion::Fall;
+            Actor {
+                id: p.save.id,
+                species: p.species,
+                x: p.center_x(),
+                outline: p.outline,
+                available: free && !falling,
+                landing: free && falling,
+                asleep: p.mind.asleep() && p.press.is_none() && p.body.motion == Motion::Idle,
+                energy: p.mind.personality.energy,
+                spells: settings.spells(&p.save),
+                together: settings.together(&p.save),
+            }
         })
         .collect()
+}
+
+/// Turned to face `x` (the director's [`Cmd::Face`]) from where it is,
+/// `at`: standing, or stopped if it was walking. In the air (flying,
+/// falling, gliding, sliding on its belly) it turns and goes on: set to
+/// stand mid-flight, it dropped out of the air (Roger's 1215 log: the fox
+/// casting 天雷 on her fox-fire flight was set down, fell, and the spell
+/// was called off).
+fn face(body: &mut Body, x: f32, at: f32) {
+    body.facing = if x >= at { 1.0 } else { -1.0 };
+    if matches!(body.motion, Motion::Idle | Motion::Walk) {
+        body.motion = Motion::Idle;
+        body.pace = 1.0;
+    }
 }
 
 /// When a pet given `cmd` at `now` draws next, if it was to at `next`:
@@ -2842,9 +2860,8 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 p.body.head_for(x, pace, near, ctx.terrain);
             }
             Cmd::Face { x, .. } => {
-                p.body.facing = if x >= p.center_x() { 1.0 } else { -1.0 };
-                p.body.motion = Motion::Idle;
-                p.body.pace = 1.0;
+                let at = p.center_x();
+                face(&mut p.body, x, at);
             }
             // Knocked back by a blow, it is not lunging or shuffling in
             // until it has its feet again.
@@ -4505,6 +4522,10 @@ impl Pet {
         if let Err(e) = b.presenter.present(ctx.shared, &b.pixmap) {
             eprintln!("present failed: {e}");
         }
+        // Who said what, when (Roger's forty-second pass: of those struck
+        // by her spell, not every one spoke; the log could not tell).
+        diag!("{}: says {line:?}", self.save.name);
+        crate::diag::dump(format_args!("bubble{}", self.save.id), pos, &b.pixmap);
         if fresh && let Err(e) = b.presenter.set_visible(ctx.shared, &b.window, true) {
             eprintln!("speech bubble: {e}");
         }
@@ -6300,6 +6321,38 @@ mod tests {
             }
         }
         assert!(Species::SandCat.purrs());
+    }
+
+    /// Turned by the director in the air, it turns and flies on; walking,
+    /// it stops (Roger's 1215 log: the fox set down mid-flight as she
+    /// cast, falling, and the spell called off).
+    #[test]
+    fn turned_in_the_air_it_flies_on() {
+        let area = Area {
+            x: 0.0,
+            y: 0.0,
+            w: 1920.0,
+            h: 1080.0,
+        };
+        let terrain = Terrain::flat(area);
+        let mut body = Body::on_ground(&terrain, 500.0, (100.0, 100.0), 10.0);
+        body.fly_to(1200.0, 700.0);
+        let _ = body.step(0.2, &terrain);
+        let at = body.feet().0;
+        face(&mut body, 0.0, at);
+        assert_eq!(body.motion, Motion::Fly);
+        assert_eq!(body.facing, -1.0);
+        let _ = body.step(0.05, &terrain);
+        assert_eq!(body.motion, Motion::Fly, "still flying, not dropped");
+        let mut body = Body::on_ground(&terrain, 500.0, (100.0, 100.0), 10.0);
+        body.motion = Motion::Walk;
+        body.pace = 2.0;
+        let at = body.feet().0;
+        face(&mut body, 900.0, at);
+        assert_eq!(
+            (body.motion, body.pace, body.facing),
+            (Motion::Idle, 1.0, 1.0)
+        );
     }
 
     /// Thrown up, falling, gliding down or sliding on its belly, its window

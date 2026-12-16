@@ -63,6 +63,13 @@ const ZAP_SHAKE: f64 = 1.5;
 /// long more before the spell is over.
 const PRESS_SECS: f32 = 1.6;
 const SPRING_SECS: f64 = 1.2;
+/// Struck by 重力 or 定身術, each one says its own line (Roger's
+/// forty-second pass, item 4: only one did), a beat of this many seconds
+/// apart, the one picked on first, then the rest nearest the fox first;
+/// many of them closer together, all said within this long of the first
+/// (重力: while still pressed or springing back; 定身術: while held up).
+const STRUCK_BEAT: (f64, f64) = (0.15, 0.5);
+const STRUCK_SAID_WITHIN: f64 = 2.4;
 /// Of the spells the fox casts by itself, this share is 重力 and this
 /// 天雷 (on the one it picked on); the rest 定身術. A third each (was a
 /// quarter each).
@@ -202,6 +209,11 @@ pub struct Actor {
     pub outline: Outline,
     /// Awake, not held, not grumpy, not busy: free to squabble.
     pub available: bool,
+    /// Coming down to its feet (a hop, a drop, set down from a flight)
+    /// and otherwise free: free again as it lands. The fox casting is not
+    /// called off for it (Roger's 1215 log: set down from her fox-fire
+    /// flight as she cast 天雷, she fell, and the spell stopped 9 ms in).
+    pub landing: bool,
     /// Asleep where it lies (not held, not falling): the fox's 定身術
     /// floats it up in a dream bubble without waking it.
     pub asleep: bool,
@@ -835,6 +847,8 @@ impl Director {
         // Held up by a spell, or sulking in the skit, a pet is not free,
         // but the skit goes on.
         let own_mood = matches!(s.phase, Phase::Argue(_) | Phase::Sulk | Phase::Sorry(_));
+        // The fox coming down to her feet as she casts is waited out.
+        let free = |p: &Actor| p.available || (s.phase == Phase::Cast && p.id == s.a && p.landing);
         if !own_mood
             && !matches!(
                 s.phase,
@@ -845,7 +859,7 @@ impl Director {
                     | Phase::Zapped(_)
                     | Phase::Pressed
             )
-            && (!a.available || !b.available)
+            && (!free(&a) || !free(&b))
         {
             return self.make_up(now, actors);
         }
@@ -1239,15 +1253,7 @@ impl Director {
                         by: a.id,
                     });
                 }
-                let says = if pressed.contains(&b.id) {
-                    b.id
-                } else {
-                    pressed[0]
-                };
-                out.push(Cmd::Say {
-                    id: says,
-                    line: Line::Pressed,
-                });
+                out.extend(self.struck_say(now, a, b.id, &pressed, actors, Line::Pressed, rng));
                 s.phase = Phase::Pressed;
                 s.until = now + f64::from(PRESS_SECS) + SPRING_SECS;
             }
@@ -1298,12 +1304,22 @@ impl Director {
                             by: a.id,
                         });
                     }
-                    if b.id != a.id {
-                        out.push(Cmd::Say {
-                            id: b.id,
-                            line: Line::SkitFloated,
-                        });
-                    }
+                    // Each one awake says so; a sleeper floats on asleep,
+                    // frozen in its dream, saying nothing.
+                    let awake: Vec<u64> = actors
+                        .iter()
+                        .filter(|p| p.available && p.id != a.id)
+                        .map(|p| p.id)
+                        .collect();
+                    out.extend(self.struck_say(
+                        now,
+                        a,
+                        b.id,
+                        &awake,
+                        actors,
+                        Line::SkitFloated,
+                        rng,
+                    ));
                 }
                 s.phase = Phase::Float;
                 s.until = now + f64::from(secs) + 0.6;
@@ -1593,7 +1609,9 @@ impl Director {
         let Some(f) = actors.iter().find(|p| p.id == fox).copied() else {
             return Vec::new();
         };
-        if self.skit.is_some() || !f.available {
+        // Coming down to her feet (a hop, set down from a flight), she
+        // casts all the same.
+        if self.skit.is_some() || !(f.available || f.landing) {
             return Vec::new();
         }
         // The nearest one free is the one it picks on; alone, it casts all
@@ -1785,6 +1803,46 @@ impl Director {
 
 impl Director {
     /// What is due of `later` by `now`, judged from where everyone is.
+    /// Each of `struck` (struck by `fox`'s spell) says its own `line`:
+    /// `first` (the one she picked on) at once if it was struck, else the
+    /// one nearest her; the rest after, nearest her first, a beat apart
+    /// (see [`STRUCK_BEAT`]), said later through [`Director::later`].
+    #[allow(clippy::too_many_arguments)]
+    fn struck_say(
+        &mut self,
+        now: f64,
+        fox: Actor,
+        first: u64,
+        struck: &[u64],
+        actors: &[Actor],
+        line: Line,
+        rng: &mut fastrand::Rng,
+    ) -> Vec<Cmd> {
+        let far = |id: &u64| {
+            actors
+                .iter()
+                .find(|p| p.id == *id)
+                .map_or(f32::INFINITY, |p| (p.x - fox.x).abs())
+        };
+        let mut order: Vec<u64> = struck.to_vec();
+        order.sort_by(|p, q| {
+            (*q == first)
+                .cmp(&(*p == first))
+                .then(far(p).total_cmp(&far(q)))
+        });
+        let Some((&now_says, rest)) = order.split_first() else {
+            return Vec::new();
+        };
+        let (least, most) = STRUCK_BEAT;
+        let most = (STRUCK_SAID_WITHIN / rest.len().max(1) as f64).clamp(least, most);
+        let mut at = now;
+        for &id in rest {
+            at += least + (most - least) * f64::from(rng.f32());
+            self.later.push((at, Later::Do(Cmd::Say { id, line })));
+        }
+        vec![Cmd::Say { id: now_says, line }]
+    }
+
     fn due(&mut self, now: f64, actors: &[Actor]) -> Vec<Cmd> {
         let find = |id| actors.iter().find(|p| p.id == id).copied();
         let mut out = Vec::new();
@@ -2266,6 +2324,7 @@ mod tests {
                 x: xs[i],
                 outline: Outline::default(),
                 available: true,
+                landing: false,
                 asleep: false,
                 energy: 0.5,
                 spells: On::ALL,
@@ -2933,6 +2992,7 @@ mod tests {
             x: 500.0,
             outline: Outline::default(),
             available: true,
+            landing: false,
             asleep: false,
             energy: 0.5,
             spells: On::ALL,
@@ -2984,6 +3044,7 @@ mod tests {
             x,
             outline: Outline::default(),
             available: true,
+            landing: false,
             asleep: false,
             energy,
             spells: On::ALL,
@@ -3033,6 +3094,7 @@ mod tests {
             x: 500.0,
             outline: Outline::default(),
             available: false,
+            landing: false,
             asleep: true,
             energy: 0.5,
             spells: On::ALL,
@@ -3110,6 +3172,7 @@ mod tests {
                 x: 100.0,
                 outline: Outline::default(),
                 available: true,
+                landing: false,
                 asleep: false,
                 energy: 0.5,
                 spells: On::ALL,
@@ -3199,6 +3262,7 @@ mod tests {
                 x: 100.0,
                 outline: Outline::default(),
                 available: true,
+                landing: false,
                 asleep: false,
                 energy: 0.5,
                 spells: On::ALL,
@@ -3299,6 +3363,7 @@ mod tests {
                 x,
                 outline: Outline::default(),
                 available: !asleep,
+                landing: false,
                 asleep,
                 energy: 0.5,
                 spells: On::ALL,
@@ -3343,6 +3408,157 @@ mod tests {
             id: 1,
             expression: Expression::FedUp
         }));
+    }
+
+    /// Roger's forty-second pass, item 4: struck by 重力 or 定身術, each
+    /// one says its own line, once, the one picked on at once and the rest
+    /// a beat apart, nearest the fox first; a sleeper floated in its dream
+    /// says nothing.
+    #[test]
+    fn each_one_struck_says_its_own_line_a_beat_apart() {
+        for (spell, line) in [
+            (Spell::Gravity, Line::Pressed),
+            (Spell::Freeze, Line::SkitFloated),
+        ] {
+            let mut cast = actors([Species::Fox, Species::Shiba], [500.0, 700.0]);
+            for (id, x, asleep) in [
+                (3, 1400.0, false),
+                (4, 200.0, false),
+                (5, 900.0, true),
+                (6, 1000.0, false),
+            ] {
+                cast.push(Actor {
+                    id,
+                    species: Species::Chick,
+                    x,
+                    outline: Outline::default(),
+                    available: !asleep,
+                    landing: false,
+                    asleep,
+                    energy: 0.5,
+                    spells: On::ALL,
+                    together: On::ALL,
+                });
+            }
+            let mut dir = Director::default();
+            dir.cast(1, spell, 0.0, &cast);
+            let mut rng = fastrand::Rng::with_seed(7);
+            let mut said = Vec::new();
+            let mut t = 0.0;
+            while dir.skit.is_some() {
+                for cmd in dir.tick(t, false, 2, &cast, &mut rng) {
+                    if let Cmd::Say { id, line: l } = cmd
+                        && l == line
+                    {
+                        said.push((id, t));
+                    }
+                }
+                t += 0.01;
+                assert!(t < 30.0, "never ended");
+            }
+            // The Shiba picked on (the nearest), then by distance from her:
+            // 4 at 300 px, 6 at 500, 3 at 900; 5 asleep, none.
+            let who: Vec<u64> = said.iter().map(|&(id, _)| id).collect();
+            assert_eq!(who, [2, 4, 6, 3], "{spell:?}: {said:?}");
+            for pair in said.windows(2) {
+                let beat = pair[1].1 - pair[0].1;
+                assert!(
+                    (STRUCK_BEAT.0 - 0.02..=STRUCK_BEAT.1 + 0.02).contains(&beat),
+                    "{spell:?}: a beat of {beat:.2} s in {said:?}"
+                );
+            }
+            assert!(said.last().unwrap().1 - said[0].1 <= STRUCK_SAID_WITHIN + 0.05);
+        }
+        // Many at once: all said within the window, still a beat apart.
+        let mut cast = actors([Species::Fox, Species::Shiba], [500.0, 700.0]);
+        for id in 3..18 {
+            cast.push(Actor {
+                id,
+                x: 100.0 * id as f32,
+                ..cast[1]
+            });
+        }
+        let mut dir = Director::default();
+        dir.cast(1, Spell::Gravity, 0.0, &cast);
+        let mut rng = fastrand::Rng::with_seed(7);
+        let mut said = Vec::new();
+        let mut t = 0.0;
+        while dir.skit.is_some() {
+            for cmd in dir.tick(t, false, 2, &cast, &mut rng) {
+                if let Cmd::Say {
+                    id,
+                    line: Line::Pressed,
+                } = cmd
+                {
+                    said.push((id, t));
+                }
+            }
+            t += 0.01;
+        }
+        let mut who: Vec<u64> = said.iter().map(|&(id, _)| id).collect();
+        who.sort_unstable();
+        assert_eq!(who, (2..18).collect::<Vec<_>>(), "each once: {said:?}");
+        let spread = said.last().unwrap().1 - said[0].1;
+        assert!(spread <= STRUCK_SAID_WITHIN + 0.05, "{said:?}");
+        assert!(
+            said.windows(2)
+                .all(|p| p[1].1 - p[0].1 >= STRUCK_BEAT.0 - 0.02)
+        );
+    }
+
+    /// Roger's 1215 log, 2861 s: she cast 天雷 from her menu on her
+    /// fox-fire flight, was set down, and her falling called the spell off
+    /// 9 ms in. Coming down to her feet is waited out; asked while she
+    /// comes down, she casts all the same. Taken off her feet otherwise
+    /// (picked up by you), it is still called off.
+    #[test]
+    fn a_cast_begun_as_she_comes_down_goes_on() {
+        let pair = || actors([Species::Fox, Species::Shiba], [500.0, 700.0]);
+        let zapped = |landing_until: f64, held: bool| {
+            let mut cast = pair();
+            let mut dir = Director::default();
+            assert!(!dir.cast(1, Spell::Zap, 0.0, &cast).is_empty());
+            let mut rng = fastrand::Rng::with_seed(1);
+            let mut all = Vec::new();
+            let mut t = 0.01;
+            while dir.skit.is_some() && t < 20.0 {
+                let down = t >= landing_until;
+                cast[0].available = down;
+                cast[0].landing = !down && !held;
+                all.extend(dir.tick(t, false, 2, &cast, &mut rng));
+                t += 0.01;
+            }
+            all
+        };
+        let cmds = zapped(0.5, false);
+        assert!(cmds.contains(&Cmd::Zap { id: 2, by: 1 }), "{cmds:?}");
+        // Still coming down when the cast is done: struck all the same.
+        let cmds = zapped(2.0, false);
+        assert!(cmds.contains(&Cmd::Zap { id: 2, by: 1 }), "{cmds:?}");
+        // Picked up instead: called off, nobody struck.
+        let cmds = zapped(0.5, true);
+        assert!(
+            !cmds.iter().any(|c| matches!(c, Cmd::Zap { .. })),
+            "{cmds:?}"
+        );
+        // Asked as she comes down: cast.
+        let mut cast = pair();
+        cast[0].available = false;
+        cast[0].landing = true;
+        let first = Director::default().cast(1, Spell::Zap, 0.0, &cast);
+        assert!(first.contains(&Cmd::Cast { id: 1 }), "{first:?}");
+        // Only she is waited for: the one picked on coming down is not.
+        let mut cast = pair();
+        let mut dir = Director::default();
+        dir.cast(1, Spell::Zap, 0.0, &cast);
+        cast[1].available = false;
+        cast[1].landing = true;
+        let mut rng = fastrand::Rng::with_seed(1);
+        let cmds = dir.tick(0.1, false, 2, &cast, &mut rng);
+        assert!(
+            dir.skit.is_none_or(|s| s.phase == Phase::MakeUp),
+            "{cmds:?}"
+        );
     }
 
     /// In 非理性模式, squabbling with another, the fox sometimes loses her
