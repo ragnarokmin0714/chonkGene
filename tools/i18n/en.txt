@@ -547,3 +547,7 @@
 被祝福 → Blessed
 被招喚 → Summoned
 敲貝殼 → Crack a shell
+# Roger, 2026-12-16: 試試看 in a panel of its own.
+試試看… → Try it…
+動作 → Moves
+點一下，聽聽牠的聲音；音量照「互動與聲音」裡設的。 → Click one to hear it, at the volume set in Play & sound.

@@ -886,22 +886,35 @@ component PaintRowView inherits Rectangle {
     }
 }
 
-// A switch, on (peach) or off; a click turns it over. Locked (off for
-// everyone, on a pet's page), an outline only, and a click does nothing.
-// One of 「試試看」's buttons: lit while it plays on the preview.
+// One of 「試試看」's buttons: lit while it plays on the preview; one of its
+// sounds (`speaker`) with a little speaker before its name.
 component TryChip inherits Rectangle {
     in property <string> text;
     in property <bool> playing;
+    in property <bool> speaker;
     callback clicked();
-    height: 32px;
-    border-radius: 16px;
+    height: 34px;
+    border-radius: 17px;
     border-width: 1.5px;
     border-color: playing ? Theme.peach : Theme.line;
-    background: playing ? Theme.peach : (ta.pressed || ta.has-hover ? Theme.hover : Theme.card);
+    background: playing || ta.pressed ? Theme.peach : (ta.has-hover ? Theme.hover : Theme.card);
     animate background { duration: 150ms; }
+    if root.speaker: Path {
+        x: 12px; y: (parent.height - 14px) / 2; width: 18px; height: 14px;
+        viewbox-width: 18; viewbox-height: 14;
+        fill: Theme.accent;
+        commands: "M 0 4.5 L 3.5 4.5 L 8 0.5 L 8 13.5 L 3.5 9.5 L 0 9.5 Z";
+    }
+    if root.speaker: Path {
+        x: 22px; y: (parent.height - 14px) / 2; width: 7px; height: 14px;
+        viewbox-width: 7; viewbox-height: 14;
+        stroke: Theme.accent;
+        stroke-width: 1.5px;
+        commands: "M 1 4 Q 3 7 1 10 M 3.5 1.5 Q 7 7 3.5 12.5";
+    }
     Text {
-        x: 6px;
-        width: parent.width - 12px;
+        x: root.speaker ? 30px : 6px;
+        width: parent.width - (root.speaker ? 36px : 12px);
         text: root.text;
         color: Theme.ink;
         font-size: 13px;
@@ -915,6 +928,145 @@ component TryChip inherits Rectangle {
     }
 }
 
+// 「試試看」's buttons of one group, `columns` to a row.
+component TryGrid {
+    in property <[TryRow]> rows;
+    in property <int> columns: 3;
+    in property <string> trying;
+    callback picked(string);
+    GridLayout {
+        spacing: 6px;
+        for r[i] in root.rows: TryChip {
+            col: mod(i, root.columns);
+            row: floor(i / root.columns);
+            text: r.label;
+            playing: r.id == root.trying;
+            clicked => { root.picked(r.id); }
+        }
+        // A short first row filled out, so a chip alone is as wide as in
+        // a full row.
+        for k in max(0, root.columns - root.rows.length): Rectangle {
+            col: root.rows.length + k;
+            row: 0;
+            height: 34px;
+        }
+    }
+}
+
+// The pet's preview (on its page, and larger in 「試試看」): its picture on
+// its species' tint, a speech bubble over it, its name and level under it
+// (if given). Pressed on the pet it is touched; dragged beside it or
+// sideways, it turns round; zoomed in (the wheel), the right button moves
+// it about. `box-width` and `box-tall`: the picture's size, for zooming.
+component PetPreview inherits Rectangle {
+    in property <image> source;
+    in property <float> zoom: 1;
+    in property <float> at-x;
+    in property <float> at-y;
+    in property <color> tint;
+    in property <string> line;
+    in property <string> name;
+    in property <string> about;
+    in property <length> box-height: 220px;
+    out property <length> box-width: preview-box.width;
+    out property <length> box-tall: preview-box.height;
+    callback down(float, float, float, float);
+    callback pan-down(float, float, float, float);
+    callback moved(float, float);
+    callback up();
+    callback wheel(float, float, float, float, float) -> bool;
+    border-radius: 26px;
+    background: root.tint;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        alignment: end;
+        Rectangle {
+            height: bubble-text.preferred-height + 18px;
+            border-radius: 18px;
+            background: white;
+            // A long line (Japanese, English) wraps inside the bubble,
+            // which grows to fit.
+            bubble-text := Text {
+                x: 12px;
+                width: parent.width - 24px;
+                text: root.line;
+                color: Theme.ink;
+                font-size: 17px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        preview-box := Rectangle {
+            height: root.box-height;
+            clip: true;
+            Image {
+                x: root.at-x * 1px;
+                y: root.at-y * 1px;
+                width: parent.width * root.zoom;
+                height: parent.height * root.zoom;
+                source: root.source;
+                image-fit: contain;
+            }
+            TouchArea {
+                mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.pointer;
+                pointer-event(e) => {
+                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                        root.down(self.mouse-x / 1px, self.mouse-y / 1px, self.width / 1px, self.height / 1px);
+                    } else if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                        root.pan-down(self.mouse-x / 1px, self.mouse-y / 1px, self.width / 1px, self.height / 1px);
+                    } else if (e.button == PointerEventButton.left || e.button == PointerEventButton.right) && e.kind == PointerEventKind.up {
+                        root.up();
+                    } else if e.kind == PointerEventKind.cancel {
+                        root.up();
+                    }
+                }
+                moved => {
+                    root.moved(self.mouse-x / 1px, self.mouse-y / 1px);
+                }
+                scroll-event(e) => {
+                    if root.wheel(self.mouse-x / 1px, self.mouse-y / 1px, e.delta-y / 60px, self.width / 1px, self.height / 1px) {
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+        }
+        if root.name != "": Text { text: root.name; color: Theme.ink; font-size: 22px; horizontal-alignment: center; }
+        if root.about != "": Text { text: root.about; color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+    }
+}
+
+// 縮放檢視: －, how far (a click: back to fitted), ＋, for a picture
+// `box-width` × `box-height` big; `titled`, 「縮放」 before them.
+component ZoomControl inherits HorizontalLayout {
+    in property <float> zoom;
+    in property <length> box-width;
+    in property <length> box-height;
+    in property <bool> titled: true;
+    callback step(int, float, float);
+    alignment: center;
+    spacing: 6px;
+    if root.titled: Text { text: @tr("縮放"); color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+    CuteButton { text: "－"; primary: false; width: 34px; height: 32px; clicked => { root.step(-1, root.box-width / 1px, root.box-height / 1px); } }
+    Text {
+        text: round(root.zoom * 100) + "%";
+        color: root.zoom > 1 ? Theme.accent : Theme.muted;
+        font-size: 14px;
+        min-width: 48px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.step(0, root.box-width / 1px, root.box-height / 1px); }
+        }
+    }
+    CuteButton { text: "＋"; primary: false; width: 34px; height: 32px; clicked => { root.step(1, root.box-width / 1px, root.box-height / 1px); } }
+}
+
+// A switch, on (peach) or off; a click turns it over. Locked (off for
+// everyone, on a pet's page), an outline only, and a click does nothing.
 component SceneChip inherits Rectangle {
     in property <string> text;
     in property <bool> on;
@@ -1077,13 +1229,19 @@ export component SettingsWindow inherits Window {
     callback preview-zoom-step(int, float, float);
     in-out property <bool> view-fixed;
     callback view-fixed-toggled(bool);
-    // Its sounds to hear, under the preview.
+    // Its sounds to hear, in 「試試看」.
     in property <[SoundRow]> sounds;
     callback sound-picked(string);
     in property <[TryGroup]> tries;
     // The one playing on the preview now ("" none).
     in property <string> trying;
     callback try-out(string);
+    // 「試試看」 open over the window (Roger, 2026-12-16), on its tab (0
+    // 動作, 1 聲音); opened from the pet's page, closed by ✕ or Esc.
+    in-out property <bool> playroom;
+    in-out property <int> playroom-tab;
+    callback playroom-open();
+    callback playroom-close();
     in property <color> preview-tint;
     in property <string> preview-line;
     in property <string> level-text;
@@ -1435,74 +1593,30 @@ export component SettingsWindow inherits Window {
                             spacing: 14px;
                             alignment: start;
                             width: 240px;
-                            Rectangle {
+                            page-preview := PetPreview {
                                 width: 240px;
                                 height: 420px;
-                                border-radius: 26px;
-                                background: root.preview-tint;
-                                VerticalLayout {
-                                    padding: 16px;
-                                    spacing: 8px;
-                                    alignment: end;
-                                    Rectangle {
-                                        height: bubble-text.preferred-height + 18px;
-                                        border-radius: 18px;
-                                        background: white;
-                                        // A long line (Japanese, English) wraps
-                                        // inside the bubble, which grows to fit.
-                                        bubble-text := Text {
-                                            x: 12px;
-                                            width: parent.width - 24px;
-                                            text: root.preview-line;
-                                            color: Theme.ink;
-                                            font-size: 17px;
-                                            wrap: word-wrap;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                    // Pressed on, it is poked; dragged
-                                    // sideways, it turns round; zoomed in
-                                    // (the wheel), the right button moves
-                                    // it about.
-                                    preview-box := Rectangle {
-                                        height: 220px;
-                                        clip: true;
-                                        Image {
-                                            x: root.preview-x * 1px;
-                                            y: root.preview-y * 1px;
-                                            width: parent.width * root.preview-zoom;
-                                            height: parent.height * root.preview-zoom;
-                                            source: root.preview;
-                                            image-fit: contain;
-                                        }
-                                        TouchArea {
-                                            mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.pointer;
-                                            pointer-event(e) => {
-                                                if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
-                                                    root.preview-down(self.mouse-x / 1px, self.mouse-y / 1px, self.width / 1px, self.height / 1px);
-                                                } else if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
-                                                    root.preview-pan-down(self.mouse-x / 1px, self.mouse-y / 1px, self.width / 1px, self.height / 1px);
-                                                } else if (e.button == PointerEventButton.left || e.button == PointerEventButton.right) && e.kind == PointerEventKind.up {
-                                                    root.preview-up();
-                                                } else if e.kind == PointerEventKind.cancel {
-                                                    root.preview-up();
-                                                }
-                                            }
-                                            moved => {
-                                                root.preview-moved(self.mouse-x / 1px, self.mouse-y / 1px);
-                                            }
-                                            scroll-event(e) => {
-                                                if root.preview-wheel(self.mouse-x / 1px, self.mouse-y / 1px, e.delta-y / 60px, self.width / 1px, self.height / 1px) {
-                                                    return accept;
-                                                }
-                                                return reject;
-                                            }
-                                        }
-                                    }
-                                    Text { text: root.pet-name; color: Theme.ink; font-size: 22px; horizontal-alignment: center; }
-                                    Text { text: root.species-label + @tr("・") + root.level-text; color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
-                                }
+                                source: root.preview;
+                                zoom: root.preview-zoom;
+                                at-x: root.preview-x;
+                                at-y: root.preview-y;
+                                tint: root.preview-tint;
+                                line: root.preview-line;
+                                name: root.pet-name;
+                                about: root.species-label + @tr("・") + root.level-text;
+                                down(x, y, w, h) => { root.preview-down(x, y, w, h); }
+                                pan-down(x, y, w, h) => { root.preview-pan-down(x, y, w, h); }
+                                moved(x, y) => { root.preview-moved(x, y); }
+                                up => { root.preview-up(); }
+                                wheel(x, y, n, w, h) => { return root.preview-wheel(x, y, n, w, h); }
+                            }
+                            // What it can do, its touches and sounds, in
+                            // a panel of their own (Roger, 2026-12-16:
+                            // under the preview the list ran so long it
+                            // was out of sight by the time it was clicked).
+                            CuteButton {
+                                text: @tr("試試看…");
+                                clicked => { root.playroom-open(); }
                             }
                             HorizontalLayout {
                                 alignment: center;
@@ -1512,26 +1626,11 @@ export component SettingsWindow inherits Window {
                                     clicked => { root.spin-round(); }
                                 }
                             }
-                            // 縮放檢視: －, how far (a click: back to
-                            // fitted), ＋.
-                            HorizontalLayout {
-                                alignment: center;
-                                spacing: 6px;
-                                Text { text: @tr("縮放"); color: Theme.ink; font-size: 14px; vertical-alignment: center; }
-                                CuteButton { text: "－"; primary: false; width: 34px; height: 32px; clicked => { root.preview-zoom-step(-1, preview-box.width / 1px, preview-box.height / 1px); } }
-                                Text {
-                                    text: round(root.preview-zoom * 100) + "%";
-                                    color: root.preview-zoom > 1 ? Theme.accent : Theme.muted;
-                                    font-size: 14px;
-                                    min-width: 48px;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.preview-zoom-step(0, preview-box.width / 1px, preview-box.height / 1px); }
-                                    }
-                                }
-                                CuteButton { text: "＋"; primary: false; width: 34px; height: 32px; clicked => { root.preview-zoom-step(1, preview-box.width / 1px, preview-box.height / 1px); } }
+                            ZoomControl {
+                                zoom: root.preview-zoom;
+                                box-width: page-preview.box-width;
+                                box-height: page-preview.box-tall;
+                                step(k, w, h) => { root.preview-zoom-step(k, w, h); }
                             }
                             // Its own row: beside the button it is too
                             // wide for the column in English and Japanese.
@@ -1551,69 +1650,6 @@ export component SettingsWindow inherits Window {
                             }
                             Hint { text: @tr("左右拖拉牠可以轉著看，點牠可以戳戳牠。開了固定視角，轉到哪就停在哪。"); horizontal-alignment: center; }
                             Hint { text: @tr("滾動滑鼠滾輪或按－／＋可以放大；放大後上下拖拉或按右鍵拖拉可以移動，點百分比回到原尺寸。"); horizontal-alignment: center; }
-                            // Its sounds: a round button each, its name under it.
-                            Label { text: @tr("聽聽牠的聲音"); horizontal-alignment: center; }
-                            HorizontalLayout {
-                                alignment: center;
-                                spacing: 4px;
-                                for s in root.sounds: VerticalLayout {
-                                    spacing: 4px;
-                                    width: 56px;
-                                    alignment: start;
-                                    Rectangle {
-                                        x: 6px;
-                                        width: 44px;
-                                        height: 44px;
-                                        border-radius: 22px;
-                                        background: sound-ta.pressed ? Theme.peach : sound-ta.has-hover ? Theme.hover : Theme.card;
-                                        border-width: 1.5px;
-                                        border-color: Theme.line;
-                                        // A little speaker and its sound.
-                                        Path {
-                                            x: 11px; y: 13px; width: 12px; height: 18px;
-                                            viewbox-width: 12; viewbox-height: 18;
-                                            fill: Theme.accent;
-                                            commands: "M 1 6 L 5 6 L 11 1 L 11 17 L 5 12 L 1 12 Z";
-                                        }
-                                        Path {
-                                            x: 25px; y: 13px; width: 9px; height: 18px;
-                                            viewbox-width: 9; viewbox-height: 18;
-                                            stroke: Theme.accent;
-                                            stroke-width: 1.8px;
-                                            commands: "M 1 5 Q 4 9 1 13 M 4 2 Q 9 9 4 16";
-                                        }
-                                        sound-ta := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => { root.sound-picked(s.id); }
-                                        }
-                                    }
-                                    Text { text: s.label; color: Theme.muted; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
-                                }
-                            }
-                            // 「試試看」: two to a row, under each caption.
-                            Label { text: @tr("試試看"); horizontal-alignment: center; }
-                            Hint { text: @tr("點一下，預覽裡的牠就做給你看；只是看看，不會算進親密度，也不會用掉點心。"); horizontal-alignment: center; }
-                            for g in root.tries: VerticalLayout {
-                                spacing: 6px;
-                                Text { text: g.caption; color: Theme.muted; font-size: 12px; font-weight: 600; }
-                                GridLayout {
-                                    spacing: 6px;
-                                    for r[i] in g.rows: TryChip {
-                                        col: mod(i, 2);
-                                        row: floor(i / 2);
-                                        text: r.label;
-                                        playing: r.id == root.trying;
-                                        clicked => { root.try-out(r.id); }
-                                    }
-                                    // One alone in its group is as wide as
-                                    // in a full row.
-                                    if g.rows.length == 1: Rectangle {
-                                        col: 1;
-                                        row: 0;
-                                        height: 32px;
-                                    }
-                                }
-                            }
                         }
                         VerticalLayout {
                             spacing: 16px;
@@ -2257,6 +2293,162 @@ export component SettingsWindow inherits Window {
                     HorizontalLayout {
                         alignment: center;
                         AboutSlint { max-width: 260px; }
+                    }
+                }
+            }
+        }
+    }
+
+    // 「試試看」 (Roger, 2026-12-16): over the whole window, the pet's
+    // preview larger and held still on the left, what it can do and its
+    // sounds on the right in tabs, only they scrolling. ✕ or Esc closes it;
+    // a click beside it does not (one too many would end a try).
+    if root.playroom: Rectangle {
+        background: #4B352859;
+        // Nothing under it is clicked or scrolled.
+        TouchArea {
+            scroll-event(e) => { return accept; }
+        }
+        FocusScope {
+            init => { self.focus(); }
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    root.playroom-close();
+                    return accept;
+                }
+                return reject;
+            }
+        }
+        Rectangle {
+            x: 20px;
+            y: 20px;
+            width: parent.width - 40px;
+            height: parent.height - 40px;
+            border-radius: 26px;
+            background: Theme.bg;
+            drop-shadow-blur: 18px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #4B352840;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.pet-name + @tr("・") + @tr("試試看");
+                        color: Theme.ink;
+                        font-size: 20px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    // ✕
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        border-radius: 17px;
+                        background: close-ta.pressed ? Theme.peach : close-ta.has-hover ? Theme.hover : Theme.card;
+                        border-width: 1.5px;
+                        border-color: Theme.line;
+                        Path {
+                            x: 11px; y: 11px; width: 12px; height: 12px;
+                            viewbox-width: 12; viewbox-height: 12;
+                            stroke: Theme.ink;
+                            stroke-width: 2px;
+                            commands: "M 1 1 L 11 11 M 11 1 L 1 11";
+                        }
+                        close-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.playroom-close(); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 20px;
+                    VerticalLayout {
+                        width: 300px;
+                        spacing: 10px;
+                        alignment: start;
+                        room-preview := PetPreview {
+                            width: 300px;
+                            height: 360px;
+                            box-height: 270px;
+                            source: root.preview;
+                            zoom: root.preview-zoom;
+                            at-x: root.preview-x;
+                            at-y: root.preview-y;
+                            tint: root.preview-tint;
+                            line: root.preview-line;
+                            down(x, y, w, h) => { root.preview-down(x, y, w, h); }
+                            pan-down(x, y, w, h) => { root.preview-pan-down(x, y, w, h); }
+                            moved(x, y) => { root.preview-moved(x, y); }
+                            up => { root.preview-up(); }
+                            wheel(x, y, n, w, h) => { return root.preview-wheel(x, y, n, w, h); }
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            CuteButton {
+                                text: @tr("轉一圈");
+                                primary: false;
+                                clicked => { root.spin-round(); }
+                            }
+                            ZoomControl {
+                                titled: false;
+                                zoom: root.preview-zoom;
+                                box-width: room-preview.box-width;
+                                box-height: room-preview.box-tall;
+                                step(k, w, h) => { root.preview-zoom-step(k, w, h); }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 10px;
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented {
+                                options: [@tr("動作"), @tr("聲音")];
+                                selected <=> root.playroom-tab;
+                            }
+                        }
+                        Hint {
+                            text: root.playroom-tab == 0
+                                ? @tr("點一下，預覽裡的牠就做給你看；只是看看，不會算進親密度，也不會用掉點心。")
+                                : @tr("點一下，聽聽牠的聲音；音量照「互動與聲音」裡設的。");
+                        }
+                        room-list := ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                padding-right: 14px;
+                                padding-bottom: 8px;
+                                spacing: 12px;
+                                alignment: start;
+                                if root.playroom-tab == 0: VerticalLayout {
+                                    spacing: 12px;
+                                    for g in root.tries: VerticalLayout {
+                                        spacing: 6px;
+                                        Text { text: g.caption; color: Theme.muted; font-size: 12px; font-weight: 600; }
+                                        TryGrid {
+                                            rows: g.rows;
+                                            columns: room-list.visible-width >= 400px ? 3 : 2;
+                                            trying: root.trying;
+                                            picked(id) => { root.try-out(id); }
+                                        }
+                                    }
+                                }
+                                if root.playroom-tab == 1: GridLayout {
+                                    spacing: 6px;
+                                    for t[i] in root.sounds: TryChip {
+                                        col: mod(i, room-list.visible-width >= 400px ? 3 : 2);
+                                        row: floor(i / (room-list.visible-width >= 400px ? 3 : 2));
+                                        speaker: true;
+                                        text: t.label;
+                                        clicked => { root.sound-picked(t.id); }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

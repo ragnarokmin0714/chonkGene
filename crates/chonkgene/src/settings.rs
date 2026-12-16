@@ -575,6 +575,9 @@ struct Preview {
     drawn: Instant,
     /// 縮放檢視: zoomed in, and where.
     view: View,
+    /// How much bigger it is shown than on the pet's page: larger in
+    /// 「試試看」 ([`PLAYROOM_ENLARGE`]), so drawn sharper for it.
+    enlarge: f32,
     /// The scale its renderer draws at (1.0 = 100%), and when it is to be
     /// made again at the scale the zoom wants (a moment after the last
     /// change: see [`render_scale`]).
@@ -683,6 +686,10 @@ fn box_point(pic: (u32, u32), p: (f32, f32), size: (f32, f32)) -> (f32, f32) {
         0.5 * (size.1 - h * k) + p.1 * k,
     )
 }
+
+/// How much bigger 「試試看」's preview is than the page's (settings.slint:
+/// its picture 268 × 270 against 208 × 220).
+const PLAYROOM_ENLARGE: f32 = 1.25;
 
 /// The scale the preview's renderer draws at for `zoom` in a window
 /// scaled `window` times: sharp zoomed in, in halves (each another
@@ -1676,6 +1683,7 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
     show_rows(ui, st);
     let Some(p) = st.pet().cloned() else {
         ui.set_selected_pet(SharedString::new());
+        ui.set_playroom(false);
         st.preview = None;
         return;
     };
@@ -1748,12 +1756,13 @@ fn make_preview(st: &mut State, p: &PetSave) {
     let Some(species) = p.species() else {
         return;
     };
-    // The same pet made again (another 「造型」): as zoomed in as it was.
-    let (view, scale) = st
+    // The same pet made again (another 「造型」): as zoomed in as it was,
+    // as large (in 「試試看」 or not).
+    let (view, scale, enlarge) = st
         .preview
         .as_ref()
         .filter(|pv| pv.pet == p.id)
-        .map_or((View::FIT, 1.0), |pv| (pv.view, pv.scale));
+        .map_or((View::FIT, 1.0, 1.0), |pv| (pv.view, pv.scale, pv.enlarge));
     if let Some(renderer) = preview_renderer(st, p, scale) {
         // Pops hide cuts between sprites; GPU frames blend instead.
         let pops = !renderer.is_gpu();
@@ -1780,6 +1789,7 @@ fn make_preview(st: &mut State, p: &PetSave) {
                 .with_slow_blinks(species.slow_blinks())
                 .with_pops(pops),
             view,
+            enlarge,
             scale,
             rescale_at: None,
             next: None,
@@ -1811,7 +1821,7 @@ fn preview_renderer(st: &State, p: &PetSave, scale: f32) -> Option<Renderer> {
 /// scale factor).
 fn set_view(pv: &mut Preview, view: View, window: f32) {
     pv.view = view;
-    let want = render_scale(view.zoom, window, pv.renderer.is_gpu());
+    let want = render_scale(view.zoom * pv.enlarge, window, pv.renderer.is_gpu());
     let going = pv.next.as_ref().map_or(pv.scale, |(_, s)| *s);
     pv.rescale_at = (want != going).then(|| Instant::now() + RESCALE_AFTER);
 }
@@ -1967,7 +1977,7 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
         && pv.rescale_at.is_some_and(|at| Instant::now() >= at)
     {
         let id = pv.pet;
-        let want = render_scale(pv.view.zoom, window, pv.renderer.is_gpu());
+        let want = render_scale(pv.view.zoom * pv.enlarge, window, pv.renderer.is_gpu());
         let next = (st.pets.pets.iter().find(|p| p.id == id).cloned())
             .filter(|_| want != pv.scale)
             .and_then(|p| preview_renderer(st, &p, want))
@@ -2572,6 +2582,32 @@ fn setup(
         if let Some(pv) = st.preview.as_mut().filter(|pv| pv.pet == p.id) {
             act_out(pv, sound);
         }
+    });
+    // 「試試看」 opened over the window: its preview larger (fitted, drawn
+    // sharper for it a moment later), on 動作; closed, what plays ends and
+    // the page's preview is as it was, fitted.
+    on!(on_playroom_open, |ui, st| {
+        let window = ui.window().scale_factor();
+        if let Some(pv) = &mut st.preview {
+            pv.enlarge = PLAYROOM_ENLARGE;
+            set_view(pv, View::FIT, window);
+            show_view(&ui, pv.view);
+        }
+        ui.set_playroom_tab(0);
+        ui.set_playroom(true);
+    });
+    on!(on_playroom_close, |ui, st| {
+        let window = ui.window().scale_factor();
+        if let Some(pv) = &mut st.preview {
+            if pv.trying.take().is_some() {
+                tryout::reset(&mut pv.anim, &mut pv.renderer);
+            }
+            pv.enlarge = 1.0;
+            set_view(pv, View::FIT, window);
+            show_view(&ui, pv.view);
+        }
+        ui.set_trying(SharedString::new());
+        ui.set_playroom(false);
     });
     // 「試試看」: played on the preview, its sound with it (as the 聲音
     // row's, heard with the sound off on the desktop: asked for here).
@@ -4296,10 +4332,13 @@ mod tests {
             // outlined), her preview zoomed in on.
             ("play-switches", 1, false),
             ("pets-switches", 0, false),
-            // Roger's forty-second pass: the fox's 「試試看」 list under her
-            // preview, 施展法術 being played on it; the Shiba's, 啃骨頭.
-            ("pets-try", 0, false),
-            ("pets-try-shiba", 0, false),
+            // Roger's forty-second pass: 「試試看」 opened over the window,
+            // the fox's, 施展法術 being played; the Shiba's, 啃骨頭; the
+            // fox's sounds; the fox's in the smallest window.
+            ("playroom", 0, false),
+            ("playroom-shiba", 0, false),
+            ("playroom-sounds", 0, false),
+            ("playroom-narrow", 0, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -4315,8 +4354,8 @@ mod tests {
                 (w, 1700)
             } else if name == "play-switches" {
                 (w, 1500)
-            } else if name.starts_with("pets-try") {
-                (w, 2160)
+            } else if name == "playroom-narrow" {
+                (760, 560)
             } else if name == "pets-switches" {
                 (w, 2700)
             } else if tall {
@@ -4332,10 +4371,19 @@ mod tests {
                 "pets-gaze" => "3",
                 "pets-form" => "9",
                 "pets-hood" => "10",
-                "pets-fox-open" | "pets-switches" | "pets-try" => "7",
+                "pets-fox-open" | "pets-switches" => "7",
+                "playroom" | "playroom-sounds" | "playroom-narrow" => "7",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
+            // Opened on the pet picked (in the window no other can be picked
+            // while it is open), closed for the rest.
+            if name.starts_with("playroom") {
+                ui.invoke_playroom_open();
+                ui.set_playroom_tab(i32::from(name == "playroom-sounds"));
+            } else if ui.get_playroom() {
+                ui.invoke_playroom_close();
+            }
             if name == "pets-hood" {
                 ui.invoke_form_picked("hood".into());
             }
@@ -4442,8 +4490,8 @@ mod tests {
             // are timed by the wall, slow to draw here: so by its own clock);
             // the Shiba lain down to gnaw its bone.
             let trying = match name {
-                "pets-try" => Some(("cast", 1.0)),
-                "pets-try-shiba" => Some(("scene-bone", 3.0)),
+                "playroom" | "playroom-narrow" => Some(("cast", 1.0)),
+                "playroom-shiba" => Some(("scene-bone", 3.0)),
                 _ => None,
             };
             if let Some((id, at)) = trying {
