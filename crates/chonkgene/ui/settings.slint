@@ -69,6 +69,8 @@ export struct TryRow {
 
 export struct TryGroup {
     caption: string,
+    // How it is done with the mouse (摸摸's; "" none).
+    how: string,
     rows: [TryRow],
 }
 
@@ -1233,11 +1235,14 @@ export component SettingsWindow inherits Window {
     in property <[SoundRow]> sounds;
     callback sound-picked(string);
     in property <[TryGroup]> tries;
+    // 摸摸's: your hand on it, in 「試試看」.
+    in property <[TryGroup]> hands;
     // The one playing on the preview now ("" none).
     in property <string> trying;
     callback try-out(string);
     // 「試試看」 open over the window (Roger, 2026-12-16), on its tab (0
-    // 動作, 1 聲音); opened from the pet's page, closed by ✕ or Esc.
+    // 動作, 1 摸摸, 2 聲音); opened from the pet's page, closed by ✕ or
+    // Esc.
     in-out property <bool> playroom;
     in-out property <int> playroom-tab;
     callback playroom-open();
@@ -2408,13 +2413,15 @@ export component SettingsWindow inherits Window {
                         HorizontalLayout {
                             alignment: start;
                             Segmented {
-                                options: [@tr("動作"), @tr("聲音")];
+                                options: [@tr("動作"), @tr("摸摸"), @tr("聲音")];
                                 selected <=> root.playroom-tab;
                             }
                         }
                         Hint {
                             text: root.playroom-tab == 0
                                 ? @tr("點一下，預覽裡的牠就做給你看；只是看看，不會算進親密度，也不會用掉點心。")
+                                : root.playroom-tab == 1
+                                ? @tr("用滑鼠摸摸左邊的牠，跟桌面上一樣；或點按鈕看一隻手示範。不會算進親密度。")
                                 : @tr("點一下，聽聽牠的聲音；音量照「互動與聲音」裡設的。");
                         }
                         room-list := ScrollView {
@@ -2437,7 +2444,21 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
                                 }
-                                if root.playroom-tab == 1: GridLayout {
+                                if root.playroom-tab == 1: VerticalLayout {
+                                    spacing: 12px;
+                                    for g in root.hands: VerticalLayout {
+                                        spacing: 6px;
+                                        Text { text: g.caption; color: Theme.muted; font-size: 12px; font-weight: 600; }
+                                        if g.how != "": Text { text: g.how; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                                        TryGrid {
+                                            rows: g.rows;
+                                            columns: room-list.visible-width >= 400px ? 3 : 2;
+                                            trying: root.trying;
+                                            picked(id) => { root.try-out(id); }
+                                        }
+                                    }
+                                }
+                                if root.playroom-tab == 2: GridLayout {
                                     spacing: 6px;
                                     for t[i] in root.sounds: TryChip {
                                         col: mod(i, room-list.visible-width >= 400px ? 3 : 2);

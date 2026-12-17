@@ -13,9 +13,11 @@ mod diag;
 mod ipc;
 mod kinds;
 mod lines;
+mod petting;
 mod settings;
 mod sounds;
 mod store;
+mod touch;
 mod tryout;
 mod turn;
 

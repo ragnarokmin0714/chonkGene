@@ -651,7 +651,7 @@ fn fade_edges(canvas: &mut Pixmap, m: f32) {
 
 /// The scale `renderer` draws at, as the desktop's effects are sized by:
 /// its picture's width against one at 100%.
-fn scale(renderer: &Renderer) -> f32 {
+pub(crate) fn scale(renderer: &Renderer) -> f32 {
     let (w, _) = renderer.size();
     let (w1, _) = Renderer::pixel_size(1.0);
     (w as f32 / w1.max(1) as f32).max(0.1)

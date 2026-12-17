@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{
-    Act, Animator, Contact, Expression, HOLD_SECS, HUG_SECS, Hug, HugHold, HugMood, Striker,
+    Act, Animator, Contact, Expression, HUG_SECS, Hug, HugHold, HugMood, Striker,
 };
 use chonkgene_core::joy::JoyStage;
 use chonkgene_core::mind::{Line, Mind, Out, World, XP_PER_LEVEL};
@@ -44,6 +44,7 @@ use crate::kinds::{Kind, Kinds};
 use crate::lines::Lines;
 use crate::sounds::Sounds;
 use crate::store::{self, DataDir, FormLock, PetSave, Pets, Room, Settings};
+use crate::touch::{self, Held, LetGo, QUICK_SECS, TapAction, tap_on};
 use chonkgene_render::props::{self, Fx};
 
 mod play;
@@ -62,12 +63,12 @@ const TERRAIN_BUSY_EVERY: Duration = Duration::from_millis(100);
 /// at 100%), is a lift; rubbing about inside that is a scratch.
 const LIFT_UP: f32 = 12.0;
 const LIFT_ANY: f32 = 36.0;
-const HAPPY_SECS: f64 = 3.0;
+pub(crate) const HAPPY_SECS: f64 = 3.0;
 /// A hand on a spot it does not like: it pulls away after this long held,
 /// seconds (a quick poke there is just a poke).
-const DISLIKE_SECS: f32 = 0.35;
+pub(crate) const DISLIKE_SECS: f32 = 0.35;
 /// The belly trap lasts this long, seconds.
-const TRAP_SECS: f32 = 1.8;
+pub(crate) const TRAP_SECS: f32 = 1.8;
 /// Running, a pet goes this many times its walking pace; a run ends in a
 /// belly slide this often (Roger's eighteenth pass: 奔跑, 滑行), the
 /// penguin chick's nearly always (tobogganing is how it goes fast, PLAN §8
@@ -123,58 +124,13 @@ fn glide_chance(species: Species) -> f32 {
     }
 }
 
-/// What a tap does on each spot (PLAN §8, Roger's twenty-seventh pass,
-/// item 2): two taps (or one, as 「動作要點幾下」 says) on its head pat it,
-/// on a front paw (a bird's wing) ask for 握手 (a high five), on a hind
-/// paw lift it up high, on its shoulders hug it round, on its back rock it
-/// like a baby, on its bottom pat it lightly (each its own way, item 6
-/// (b)), on its chin scratch it (each its own way too). Belly, cheeks and
-/// tail have none: a tap there is a poke. The fox's human form has hers on
-/// her head, hands and shoulders only (her chin comes with her own zones).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum TapAction {
-    Pat,
-    Paw,
-    Hug(HugHold),
-    PatBottom,
-    Chin,
-}
-
-impl TapAction {
-    /// Its switch (Roger's forty-first pass, item 2).
-    fn touch(self) -> Touch {
-        match self {
-            TapAction::Pat | TapAction::Chin => Touch::Stroke,
-            TapAction::Paw | TapAction::Hug(_) => Touch::PawHug,
-            TapAction::PatBottom => Touch::Bottom,
-        }
-    }
-}
-
-/// What a tap on `zone` does, if anything and switched on (`on`).
-fn tap_on(human: bool, zone: Zone, on: On<Touch>) -> Option<TapAction> {
-    tap_action(human, zone).filter(|a| on.has(a.touch()))
-}
-
-fn tap_action(human: bool, zone: Zone) -> Option<TapAction> {
-    match zone {
-        Zone::Head => Some(TapAction::Pat),
-        Zone::Paw | Zone::Wing => Some(TapAction::Paw),
-        Zone::Shoulder => Some(TapAction::Hug(HugHold::Wrap)),
-        Zone::Foot if !human => Some(TapAction::Hug(HugHold::Carry)),
-        Zone::Back if !human => Some(TapAction::Hug(HugHold::Cradle)),
-        Zone::Bottom if !human => Some(TapAction::PatBottom),
-        Zone::Chin if !human => Some(TapAction::Chin),
-        _ => None,
-    }
-}
 /// 舒服 under your hand (PLAN §8, Roger's twenty-seventh pass, item 5):
 /// a single heart this often, seconds; 超開心 and up have bubbles instead.
-const COMFY_HEART_EVERY: f64 = 1.6;
+pub(crate) const COMFY_HEART_EVERY: f64 = 1.6;
 /// A purr (a dog's pant) this often under your hand, seconds, and how much
 /// louder 超開心 and high到不行 make it.
-const PURR_EVERY: f64 = 2.6;
-const PURR_LOUDER: [f32; 2] = [1.3, 1.6];
+pub(crate) const PURR_EVERY: f64 = 2.6;
+pub(crate) const PURR_LOUDER: [f32; 2] = [1.3, 1.6];
 /// A giggle the app or the director starts lasts this long.
 const GIGGLE_SECS: f64 = 3.0;
 /// The log notes the program held up for longer than this, and a pet's
@@ -263,10 +219,6 @@ struct Press {
     /// comes of it (see [`Pet::touch_step`]).
     dropped: bool,
 }
-
-/// A press let go of within this long (and not rubbed about) is a quick
-/// poke; held longer it is a hand on it.
-const QUICK_SECS: f32 = 0.3;
 
 struct Bubble {
     window: Window,
@@ -611,7 +563,7 @@ struct Ctx<'a> {
 
 /// Which sound goes with a line: a patted cat purrs (its chin scratched,
 /// too).
-fn line_sound(line: Line, species: Species) -> Sound {
+pub(crate) fn line_sound(line: Line, species: Species) -> Sound {
     match line {
         Line::Pat | Line::PatLove | Line::ChinScratch if species.purrs() => Sound::Purr,
         Line::Hugged if species.purrs() => Sound::Purr,
@@ -5733,23 +5685,20 @@ impl ApplicationHandler<UserEvent> for App {
                                 .held
                                 .map_or(Zone::Belly, |(zone, ..)| zone);
                             let touches = settings.touches(&p.save);
-                            let stroke = touches.has(Touch::Stroke);
-                            // Held a while anywhere it does not mind, it was
-                            // a rub or a scratch (a pat), not a poke; how
-                            // pleased it is goes by the spot.
-                            let rub = stroke
-                                && p.anim.held_secs() >= HOLD_SECS
-                                && p.species.fondness(zone) != Fondness::Dislikes;
-                            // A quick poke: a start, hopping back from
-                            // the finger (still facing the same way).
-                            let quick = p.anim.held_secs() < QUICK_SECS
-                                && p.anim.params().touch.scratch < 0.2;
+                            let touch = p.anim.params().touch;
                             let held = p.anim.held_secs();
-                            // Held still on a cheek, your hands came to
-                            // squeeze it: let go, that is its answer.
-                            let squeezed = p.anim.params().touch.squeeze > 0.0;
-                            let action =
-                                tap_on(p.save.human, zone, touches).filter(|_| quick && !rub);
+                            let what = touch::let_go(
+                                p.save.human,
+                                touches,
+                                settings.taps,
+                                p.species.fondness(zone),
+                                Held {
+                                    zone,
+                                    secs: held,
+                                    scratch: touch.scratch,
+                                    squeeze: touch.squeeze,
+                                },
+                            );
                             let mut ctx = Ctx {
                                 el,
                                 shared,
@@ -5766,9 +5715,9 @@ impl ApplicationHandler<UserEvent> for App {
                                 ui_scale: *ui_scale,
                                 world,
                             };
-                            match action {
+                            match what {
                                 // One tap does it.
-                                Some(action) if settings.taps == 1 => {
+                                LetGo::Tap(action) => {
                                     p.anim.tap(zone);
                                     p.anim.untap();
                                     p.tap(&mut ctx, zone, action);
@@ -5781,7 +5730,7 @@ impl ApplicationHandler<UserEvent> for App {
                                 // still there for the second (Roger's
                                 // eighteenth pass: the first click sent it
                                 // hopping away).
-                                Some(_) => {
+                                LetGo::FirstTap => {
                                     p.anim.tap(zone);
                                     p.tapped = Some((now, zone));
                                     p.poke_due =
@@ -5790,44 +5739,31 @@ impl ApplicationHandler<UserEvent> for App {
                                     self.dirty = true;
                                     return;
                                 }
-                                // Nothing to do there: a poke, at once
-                                // (switched off, nothing at all).
-                                None if quick && !rub => {
-                                    if touches.has(Touch::Poke) {
-                                        p.anim.poke(zone);
-                                        p.poke_now(&mut ctx, zone);
-                                    } else {
-                                        p.anim.let_go();
-                                    }
+                                // Nothing to do there: a poke, at once.
+                                LetGo::QuickPoke => {
+                                    p.anim.poke(zone);
+                                    p.poke_now(&mut ctx, zone);
                                     p.next = now;
                                     self.dirty = true;
                                     return;
                                 }
-                                None => {}
-                            }
-                            // Held a while, it was a hand on it (摸摸);
-                            // less, a poke: switched off, nothing comes of
-                            // it.
-                            let on = squeezed
-                                || rub
-                                || if held >= HOLD_SECS {
-                                    stroke
-                                } else {
-                                    touches.has(Touch::Poke)
-                                };
-                            if !on {
-                                p.anim.let_go();
-                                p.next = now;
-                                self.dirty = true;
-                                return;
+                                // Switched off: nothing comes of it.
+                                LetGo::Nothing => {
+                                    p.anim.let_go();
+                                    p.next = now;
+                                    self.dirty = true;
+                                    return;
+                                }
+                                LetGo::Squeezed | LetGo::Rub | LetGo::Poke => {}
                             }
                             p.anim.poke(zone);
-                            if squeezed {
+                            if what == LetGo::Squeezed {
                                 p.cheeks_let_go(&mut ctx);
                                 p.next = now;
                                 self.dirty = true;
                                 return;
                             }
+                            let rub = what == LetGo::Rub;
                             let out = if rub {
                                 let mut out = p.mind.pat(&world, zone);
                                 // At its peak it has just said so.
@@ -6371,70 +6307,6 @@ mod tests {
         for m in [Motion::Idle, Motion::Walk, Motion::Held] {
             assert!(!moves_itself(m), "{m:?}");
         }
-    }
-
-    /// Roger's twenty-seventh pass, item 2: each spot's action, the human
-    /// form's on her head, hands and shoulders only; belly, cheeks, chin,
-    /// tail (and a human form's legs and back) a poke.
-    #[test]
-    fn a_tap_does_what_the_spot_does() {
-        use TapAction::*;
-        for (zone, beast, human) in [
-            (Zone::Head, Some(Pat), Some(Pat)),
-            (Zone::Paw, Some(Paw), Some(Paw)),
-            (Zone::Wing, Some(Paw), Some(Paw)),
-            (Zone::Foot, Some(Hug(HugHold::Carry)), None),
-            (
-                Zone::Shoulder,
-                Some(Hug(HugHold::Wrap)),
-                Some(Hug(HugHold::Wrap)),
-            ),
-            (Zone::Back, Some(Hug(HugHold::Cradle)), None),
-            (Zone::Bottom, Some(PatBottom), None),
-            (Zone::Belly, None, None),
-            (Zone::Cheek, None, None),
-            (Zone::Chin, Some(Chin), None),
-            (Zone::Tail, None, None),
-        ] {
-            assert_eq!(tap_action(false, zone), beast, "{zone:?}");
-            assert_eq!(tap_action(true, zone), human, "{zone:?} in human form");
-        }
-    }
-
-    /// Roger's forty-first pass, item 2: a spot whose action is switched
-    /// off has none (a tap there is a poke, if that is on).
-    #[test]
-    fn a_tap_switched_off_does_nothing_there() {
-        use TapAction::*;
-        let pairs = [
-            (Zone::Head, Touch::Stroke),
-            (Zone::Chin, Touch::Stroke),
-            (Zone::Paw, Touch::PawHug),
-            (Zone::Shoulder, Touch::PawHug),
-            (Zone::Foot, Touch::PawHug),
-            (Zone::Back, Touch::PawHug),
-            (Zone::Bottom, Touch::Bottom),
-        ];
-        for (zone, touch) in pairs {
-            assert_eq!(tap_on(false, zone, On::ALL), tap_action(false, zone));
-            assert_eq!(
-                tap_on(false, zone, On::ALL.without(touch)),
-                None,
-                "{zone:?}"
-            );
-            let others =
-                <Touch as chonkgene_core::switch::Switch>::ALL
-                    .iter()
-                    .fold(
-                        On::ALL,
-                        |on, &t| if t == touch { on } else { on.without(t) },
-                    );
-            assert!(tap_on(false, zone, others).is_some(), "{zone:?}");
-        }
-        assert_eq!(
-            tap_on(false, Zone::Head, On::ALL.without(Touch::PawHug)),
-            Some(Pat)
-        );
     }
 
     #[test]

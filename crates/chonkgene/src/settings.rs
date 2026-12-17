@@ -31,6 +31,7 @@ use crate::colors::{self, CUSTOM, Row};
 use crate::ipc::{self, Msg};
 use crate::kinds::Kinds;
 use crate::lines::{MAX_NAME, MAX_YOU};
+use crate::petting::{self, Petting};
 use crate::sounds::{self, Sounds};
 use crate::store::{
     self, DataDir, FormLock, Off, PetSave, Pets, ROTATE_CHOICES, Room, Settings, half_hour,
@@ -567,6 +568,12 @@ struct Preview {
     /// What it plays from 「試試看」, and the picture it is drawn into with
     /// its effects.
     trying: Option<tryout::Playing>,
+    /// In 「試試看」, touched as on the desktop (its 摸摸): your mouse on
+    /// it, the 摸摸 tab's buttons.
+    petting: Option<Petting>,
+    /// The preview's own line, while its words in 「試試看」 are shown in
+    /// its place.
+    page_line: Option<SharedString>,
     canvas: Option<tiny_skia::Pixmap>,
     renderer: Renderer,
     anim: Animator,
@@ -1763,6 +1770,10 @@ fn make_preview(st: &mut State, p: &PetSave) {
         .as_ref()
         .filter(|pv| pv.pet == p.id)
         .map_or((View::FIT, 1.0, 1.0), |pv| (pv.view, pv.scale, pv.enlarge));
+    // Its 摸摸 too, with its hands taken away (a new animator).
+    let petting = (st.preview.as_mut())
+        .filter(|pv| pv.pet == p.id)
+        .and_then(|pv| pv.petting.take());
     if let Some(renderer) = preview_renderer(st, p, scale) {
         // Pops hide cuts between sprites; GPU frames blend instead.
         let pops = !renderer.is_gpu();
@@ -1774,6 +1785,14 @@ fn make_preview(st: &mut State, p: &PetSave) {
             .filter(|t| st.view_fixed && t.fixed())
             .unwrap_or_default();
         turn.fix(st.view_fixed);
+        let mut anim = Animator::new(p.id, p.chonk, species.waddle())
+            .with_habits(species.habits())
+            .with_slow_blinks(species.slow_blinks())
+            .with_pops(pops);
+        let petting = petting.map(|mut petting| {
+            petting.stop(&mut anim);
+            petting
+        });
         st.preview = Some(Preview {
             pet: p.id,
             form: p.form(),
@@ -1781,13 +1800,12 @@ fn make_preview(st: &mut State, p: &PetSave) {
             grab: None,
             acting: None,
             trying: None,
+            petting,
+            page_line: None,
             canvas: None,
             drawn: Instant::now(),
             renderer,
-            anim: Animator::new(p.id, p.chonk, species.waddle())
-                .with_habits(species.habits())
-                .with_slow_blinks(species.slow_blinks())
-                .with_pops(pops),
+            anim,
             view,
             enlarge,
             scale,
@@ -1850,7 +1868,8 @@ fn picture_point(pic: (u32, u32), at: (f32, f32), size: (f32, f32)) -> Option<(f
 /// The mouse down on the preview at `at` (its size `size`, logical pixels;
 /// Roger's thirty-seventh pass: 「旋轉時……且可戳它」): on the pet, turned
 /// whichever way, it squishes in under the finger as on the desktop, to be
-/// poked there when let go; beside it, the turn takes hold.
+/// poked there when let go (in 「試試看」, touched as on the desktop: see
+/// [`Petting`]); beside it, the turn takes hold.
 fn preview_down(pv: &mut Preview, at: (f32, f32), size: (f32, f32)) {
     // Whatever it was trying out is over (asleep, it wakes).
     if pv.trying.take().is_some() {
@@ -1858,8 +1877,9 @@ fn preview_down(pv: &mut Preview, at: (f32, f32), size: (f32, f32)) {
     }
     let spot = picture_point(pv.renderer.size(), pv.view.unzoom(at), size);
     let zone = spot.and_then(|(x, y)| Zone::from_name(pv.renderer.hit(x, y)?));
-    match (zone, spot) {
-        (Some(zone), Some(spot)) => pv.anim.press(zone, spot),
+    match (zone, spot, &mut pv.petting) {
+        (Some(zone), Some(spot), Some(petting)) => petting.down(&mut pv.anim, zone, spot),
+        (Some(zone), Some(spot), None) => pv.anim.press(zone, spot),
         _ => pv.turn.hold(true),
     }
     pv.grab = Some(Grab {
@@ -1888,7 +1908,9 @@ fn preview_pan_down(pv: &mut Preview, at: (f32, f32), size: (f32, f32)) {
 /// The mouse moved to `at`, down on the preview: kneading the pet under it,
 /// or, dragged sideways (past [`POKE_SLOP`] from where it came down on the
 /// pet), turning it round; zoomed in, dragged up or down, moving the
-/// picture up or down too (the right button: any way, never turning).
+/// picture up or down too (the right button: any way, never turning). In
+/// 「試試看」 a hand on the pet rubs it, never turns it (the turn is beside
+/// it).
 fn preview_moved(pv: &mut Preview, at: (f32, f32)) {
     let Some(grab) = &mut pv.grab else {
         return;
@@ -1899,8 +1921,9 @@ fn preview_moved(pv: &mut Preview, at: (f32, f32)) {
     match grab.poke {
         _ if grab.pan => pv.view = pv.view.panned(d, size),
         Some(_)
-            if (at.0 - from.0).abs() > POKE_SLOP
-                || (zoomed && (at.1 - from.1).abs() > POKE_SLOP) =>
+            if pv.petting.is_none()
+                && ((at.0 - from.0).abs() > POKE_SLOP
+                    || (zoomed && (at.1 - from.1).abs() > POKE_SLOP)) =>
         {
             pv.anim.let_go();
             pv.turn.hold(true);
@@ -1912,8 +1935,13 @@ fn preview_moved(pv: &mut Preview, at: (f32, f32)) {
         }
         Some(_) => {
             let unzoomed = pv.view.unzoom(at);
-            if let Some(spot) = picture_point(pv.renderer.size(), unzoomed, size) {
-                pv.anim.knead(spot);
+            match (
+                picture_point(pv.renderer.size(), unzoomed, size),
+                &mut pv.petting,
+            ) {
+                (Some(spot), Some(petting)) => petting.moved(&mut pv.anim, spot),
+                (Some(spot), None) => pv.anim.knead(spot),
+                (None, _) => {}
             }
         }
         None => {
@@ -1927,11 +1955,17 @@ fn preview_moved(pv: &mut Preview, at: (f32, f32)) {
     grab.last_y = at.1;
 }
 
-/// The mouse let go of the preview: the pet poked where it was pressed, or
-/// the turn let go (easing back, or with 「固定視角」 staying).
+/// The mouse let go of the preview: the pet poked where it was pressed (in
+/// 「試試看」, what that was: see [`Petting::up`]), or the turn let go
+/// (easing back, or with 「固定視角」 staying).
 fn preview_up(pv: &mut Preview) {
     match pv.grab.take().map(|g| (g.poke, g.pan)) {
         Some((_, true)) => {}
+        Some((Some(_), _)) if pv.petting.is_some() => {
+            if let Some(petting) = &mut pv.petting {
+                petting.up(&mut pv.anim);
+            }
+        }
         Some((Some(zone), _)) => pv.anim.poke(zone),
         Some((None, _)) => pv.turn.hold(false),
         None => {}
@@ -2009,6 +2043,42 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
         pv.anim.expression = Expression::Neutral;
     }
     let dt = since.as_secs_f32().min(0.25);
+    // Touched in 「試試看」: its mind and your hands (found on its last
+    // picture); its words in the preview's bubble, its sounds (heard with
+    // the sound off on the desktop, as the 聲音 tab's: asked for here).
+    let s = tryout::scale(&pv.renderer);
+    if let Some(petting) = &mut pv.petting {
+        petting.step(dt, &mut pv.anim, &mut pv.renderer, s);
+        let (id, species, pitch) = petting.voice();
+        let volume = f32::from(st.settings.volume) / 100.0;
+        for (sound, louder) in petting.take_sounds() {
+            st.sounds.get_or_insert_with(Sounds::new).play_now(
+                id,
+                species,
+                sound,
+                (volume * louder).min(1.0),
+                pitch,
+            );
+        }
+        match petting.line() {
+            Some(line) => {
+                if pv.page_line.is_none() {
+                    pv.page_line = Some(ui.get_preview_line());
+                }
+                if ui.get_preview_line() != line {
+                    ui.set_preview_line(line.into());
+                }
+            }
+            None => {
+                if let Some(line) = pv.page_line.take() {
+                    ui.set_preview_line(line);
+                }
+            }
+        }
+        if petting.playing().is_none() && ui.get_trying().starts_with("hand-") {
+            ui.set_trying(SharedString::new());
+        }
+    }
     // Held up by 定身術 it is frozen mid-pose.
     if !pv.trying.as_ref().is_some_and(tryout::Playing::frozen) {
         pv.anim.step(dt);
@@ -2025,7 +2095,8 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
         p.looks(&mut params);
     }
     params.turn = pv.turn.step(dt);
-    let asleep = pv.trying.as_ref().and_then(tryout::Playing::asleep);
+    let asleep = (pv.trying.as_ref().and_then(tryout::Playing::asleep))
+        .or_else(|| pv.petting.as_ref().and_then(Petting::asleep));
     pv.renderer.poll();
     if let Some((next, scale)) = &mut pv.next {
         next.poll();
@@ -2048,18 +2119,24 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
         None => pv.renderer.render(&params, pv.anim.expression),
     };
     let base = pv.renderer.pixmap();
-    let Some(p) = &pv.trying else {
+    let petting = pv.petting.as_ref().filter(|p| p.drawing());
+    if pv.trying.is_none() && petting.is_none() {
         ui.set_preview(image(base));
         return;
-    };
-    // With what it is trying out drawn over it.
+    }
+    // With what it is trying out, or your hands and its hearts, drawn over
+    // it.
     let fits = (pv.canvas.as_ref())
         .is_some_and(|c| c.width() == base.width() && c.height() == base.height());
     if !fits {
         pv.canvas = tiny_skia::Pixmap::new(base.width(), base.height());
     }
     if let Some(canvas) = pv.canvas.as_mut() {
-        p.compose(base, &pv.renderer, pv.anim.facing, canvas);
+        match (&pv.trying, petting) {
+            (Some(p), _) => p.compose(base, &pv.renderer, pv.anim.facing, canvas),
+            (None, Some(p)) => p.compose(base, &pv.renderer, pv.anim.facing, s, canvas),
+            (None, None) => {}
+        }
         ui.set_preview(image(canvas));
     }
 }
@@ -2081,6 +2158,33 @@ fn try_groups(species: Species) -> ModelRc<TryGroup> {
         .into_iter()
         .map(|(g, rows)| TryGroup {
             caption: g.caption().into(),
+            how: SharedString::new(),
+            rows: ModelRc::new(VecModel::from(rows)),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
+/// 「試試看」's 摸摸 for `species` (`human`: the fox in her human form):
+/// its groups, each under its caption and how it is done with the mouse
+/// (`taps` taps to an action).
+fn hand_groups(species: Species, human: bool, taps: u8) -> ModelRc<TryGroup> {
+    let mut groups: Vec<(petting::Group, Vec<TryRow>)> = Vec::new();
+    for (group, hand) in petting::list(species, human) {
+        let row = TryRow {
+            id: petting::id(hand).into(),
+            label: petting::label(hand).into(),
+        };
+        match groups.last_mut() {
+            Some((g, rows)) if *g == group => rows.push(row),
+            _ => groups.push((group, vec![row])),
+        }
+    }
+    let rows: Vec<TryGroup> = groups
+        .into_iter()
+        .map(|(g, rows)| TryGroup {
+            caption: g.caption().into(),
+            how: g.how(taps).into(),
             rows: ModelRc::new(VecModel::from(rows)),
         })
         .collect();
@@ -2588,8 +2692,14 @@ fn setup(
     // the page's preview is as it was, fitted.
     on!(on_playroom_open, |ui, st| {
         let window = ui.window().scale_factor();
+        let touched = st.pet().and_then(|p| {
+            let species = p.species()?;
+            ui.set_hands(hand_groups(species, p.human, st.settings.taps));
+            Some(Petting::new(p, species, &st.settings))
+        });
         if let Some(pv) = &mut st.preview {
             pv.enlarge = PLAYROOM_ENLARGE;
+            pv.petting = touched;
             set_view(pv, View::FIT, window);
             show_view(&ui, pv.view);
         }
@@ -2601,6 +2711,14 @@ fn setup(
         if let Some(pv) = &mut st.preview {
             if pv.trying.take().is_some() {
                 tryout::reset(&mut pv.anim, &mut pv.renderer);
+            }
+            // Its 摸摸 over: your hands away, calm and awake again.
+            if let Some(mut petting) = pv.petting.take() {
+                petting.stop(&mut pv.anim);
+                tryout::reset(&mut pv.anim, &mut pv.renderer);
+            }
+            if let Some(line) = pv.page_line.take() {
+                ui.set_preview_line(line);
             }
             pv.enlarge = 1.0;
             set_view(pv, View::FIT, window);
@@ -2615,12 +2733,31 @@ fn setup(
     on!(on_try_out, |ui, st, id: SharedString| {
         let Some(p) = st.pet().cloned() else { return };
         let Some(species) = p.species() else { return };
+        // One of 摸摸's: its hand on the preview's pet.
+        if let Some(hand) = petting::named(species, p.human, &id) {
+            let Some(pv) = st.preview.as_mut().filter(|pv| pv.pet == p.id) else {
+                return;
+            };
+            if pv.trying.take().is_some() {
+                tryout::reset(&mut pv.anim, &mut pv.renderer);
+            }
+            pv.acting = None;
+            if let Some(petting) = &mut pv.petting {
+                petting.play(hand, &mut pv.anim, &pv.renderer);
+                ui.set_trying(id);
+            }
+            return;
+        }
         let Some(what) = tryout::named(species, &id) else {
             return;
         };
         let Some(pv) = st.preview.as_mut().filter(|pv| pv.pet == p.id) else {
             return;
         };
+        // Your hands away first.
+        if let Some(petting) = &mut pv.petting {
+            petting.stop(&mut pv.anim);
+        }
         // Her spells in her own magic; another struck in a fox's plain one.
         let magic = if species == Species::Fox {
             pv.renderer.magic()
@@ -3574,6 +3711,180 @@ mod tests {
     /// Pressed on the pet, the preview's pet is poked there (it squishes in
     /// and, let go, has been touched); pressed on it and dragged sideways,
     /// it turns round instead, unpoked.
+    /// 「試試看」's 摸摸 (Roger's forty-second pass): two taps on the
+    /// preview's head pat it (your hand comes), a hand on it rubs it and
+    /// never turns it; with 摸摸 and 握手・抱抱 off the mouse's taps do
+    /// nothing, but the tab's buttons still show what they do: a pat, a
+    /// 搖搖抱 that holds it.
+    #[test]
+    fn the_playroom_pet_is_touched_as_on_the_desktop() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-pet-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut pets = Pets::default();
+        let mut rng = fastrand::Rng::with_seed(9);
+        pets.pets
+            .push(PetSave::adopt(1, Species::Shiba, "red", &mut rng));
+        pets.next_id = 2;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let size = (300.0, 270.0);
+        let draw = |st: &Rc<RefCell<State>>| {
+            let mut st = st.borrow_mut();
+            let pv = st.preview.as_mut().unwrap();
+            for _ in 0..3 {
+                pv.anim.step(0.1);
+                let params = pv.anim.params();
+                pv.renderer.render(&params, Expression::Neutral);
+                pv.renderer.finish();
+            }
+        };
+        // Its head found on its picture, and on the widget.
+        let head = |st: &Rc<RefCell<State>>| {
+            let st = st.borrow();
+            let pv = st.preview.as_ref().unwrap();
+            let pic = pv.renderer.size();
+            let at = petting::zone_point(&pv.renderer, Zone::Head)?;
+            Some(box_point(pic, at, size))
+        };
+        let hand = |st: &Rc<RefCell<State>>| {
+            let st = st.borrow();
+            let pv = st.preview.as_ref().unwrap();
+            pv.petting.as_ref().unwrap().hand()
+        };
+        // Its frames stepped on (a button's taps are timed by the wall).
+        let step = |st: &Rc<RefCell<State>>| {
+            let mut st = st.borrow_mut();
+            let pv = st.preview.as_mut().unwrap();
+            let petting = pv.petting.as_mut().unwrap();
+            petting.step(0.05, &mut pv.anim, &mut pv.renderer, 1.0);
+            pv.anim.step(0.05);
+        };
+        let wait_for = |st: &Rc<RefCell<State>>, want: &str| {
+            let until = Instant::now() + Duration::from_secs(5);
+            while hand(st) != Some(want) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(30));
+                step(st);
+            }
+            hand(st)
+        };
+        ui.invoke_playroom_open();
+        draw(&st);
+        let Some(at) = head(&st) else {
+            eprintln!("skipped: nothing drawn to hit");
+            return;
+        };
+        for _ in 0..2 {
+            ui.invoke_preview_down(at.0, at.1, size.0, size.1);
+            ui.invoke_preview_up();
+        }
+        assert_eq!(hand(&st), Some("pat"), "two taps on its head pat it");
+        // Rubbed about on it: never turned.
+        ui.invoke_preview_down(at.0, at.1, size.0, size.1);
+        ui.invoke_preview_moved(at.0 + 30.0, at.1 + 4.0);
+        {
+            let st = st.borrow();
+            let pv = st.preview.as_ref().unwrap();
+            assert!(pv.grab.unwrap().poke.is_some(), "still a hand on it");
+            assert!(!pv.turn.moving(), "not turned");
+        }
+        ui.invoke_preview_up();
+        // 摸摸 and 握手・抱抱 off for everyone: the mouse's taps on its head
+        // do nothing; the buttons still pat it and hug it.
+        {
+            let mut st = st.borrow_mut();
+            st.settings.touch_off.set(Touch::Stroke, false);
+            st.settings.touch_off.set(Touch::PawHug, false);
+        }
+        ui.invoke_playroom_close();
+        ui.invoke_playroom_open();
+        draw(&st);
+        for _ in 0..2 {
+            ui.invoke_preview_down(at.0, at.1, size.0, size.1);
+            ui.invoke_preview_up();
+        }
+        assert_eq!(hand(&st), None, "switched off");
+        ui.invoke_try_out("hand-pat".into());
+        assert_eq!(wait_for(&st, "pat"), Some("pat"), "the button pats it");
+        ui.invoke_try_out("hand-hug-cradle".into());
+        assert_eq!(wait_for(&st, "hug"), Some("hug"), "the button hugs it");
+        let st = st.borrow();
+        let pv = st.preview.as_ref().unwrap();
+        assert_eq!(pv.anim.doing(), Some(chonkgene_core::anim::Act::Hug));
+        assert_eq!(ui.get_trying().as_str(), "hand-hug-cradle");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 摸摸's 按著不放 buttons, by the frames' clock (as slow as they
+    /// come): 捏臉 brings both your hands to squeeze its cheeks; each, 捏臉,
+    /// a spot it dislikes, the belly trap, lets go in the end.
+    #[test]
+    fn the_hold_buttons_squeeze_and_let_go() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-hold-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut pets = Pets::default();
+        let mut rng = fastrand::Rng::with_seed(9);
+        pets.pets
+            .push(PetSave::adopt(1, Species::Munchkin, "orange", &mut rng));
+        pets.next_id = 2;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        ui.invoke_playroom_open();
+        let frame = |st: &Rc<RefCell<State>>| {
+            let mut st = st.borrow_mut();
+            let pv = st.preview.as_mut().unwrap();
+            let petting = pv.petting.as_mut().unwrap();
+            petting.step(0.05, &mut pv.anim, &mut pv.renderer, 1.0);
+            pv.anim.step(0.05);
+            let params = pv.anim.params();
+            pv.renderer.render(&params, pv.anim.expression);
+            pv.renderer.finish();
+        };
+        for _ in 0..3 {
+            frame(&st);
+        }
+        if petting::zone_point(&st.borrow().preview.as_ref().unwrap().renderer, Zone::Cheek)
+            .is_none()
+        {
+            eprintln!("skipped: no cheek drawn");
+            return;
+        }
+        let holds: Vec<petting::Hand> = petting::list(Species::Munchkin, false)
+            .into_iter()
+            .filter(|&(g, _)| g == petting::Group::Hold)
+            .map(|(_, h)| h)
+            .filter(|&h| h != petting::Hand::Rub)
+            .collect();
+        assert!(holds.contains(&petting::Hand::Trap), "{holds:?}");
+        for hand in holds {
+            ui.invoke_try_out(petting::id(hand).into());
+            let mut most = 0.0f32;
+            let mut frames = 0;
+            while frames < 200 {
+                frame(&st);
+                frames += 1;
+                let st = st.borrow();
+                let pv = st.preview.as_ref().unwrap();
+                most = most.max(pv.anim.params().touch.squeeze);
+                if pv.petting.as_ref().unwrap().playing().is_none() {
+                    break;
+                }
+            }
+            assert!(frames < 200, "{hand:?} let go");
+            if hand == petting::Hand::Squeeze {
+                assert!(most > 0.9, "squeezed: {most}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn the_preview_pet_can_be_poked_or_turned_from_on_it() {
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
@@ -4334,11 +4645,17 @@ mod tests {
             ("pets-switches", 0, false),
             // Roger's forty-second pass: 「試試看」 opened over the window,
             // the fox's, 施展法術 being played; the Shiba's, 啃骨頭; the
-            // fox's sounds; the fox's in the smallest window.
+            // fox's sounds; the fox's in the smallest window; 摸摸, the
+            // Shiba's head patted, the fox held in a 環抱, the 折耳貓's
+            // cheeks squeezed, the Shiba rubbed to its peak of joy.
             ("playroom", 0, false),
             ("playroom-shiba", 0, false),
             ("playroom-sounds", 0, false),
             ("playroom-narrow", 0, false),
+            ("playroom-touch", 0, false),
+            ("playroom-hug", 0, false),
+            ("playroom-squeeze", 0, false),
+            ("playroom-rub", 0, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -4372,7 +4689,8 @@ mod tests {
                 "pets-form" => "9",
                 "pets-hood" => "10",
                 "pets-fox-open" | "pets-switches" => "7",
-                "playroom" | "playroom-sounds" | "playroom-narrow" => "7",
+                "playroom" | "playroom-sounds" | "playroom-narrow" | "playroom-hug" => "7",
+                "playroom-squeeze" => "2",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
@@ -4380,7 +4698,11 @@ mod tests {
             // while it is open), closed for the rest.
             if name.starts_with("playroom") {
                 ui.invoke_playroom_open();
-                ui.set_playroom_tab(i32::from(name == "playroom-sounds"));
+                ui.set_playroom_tab(match name {
+                    "playroom-sounds" => 2,
+                    "playroom-touch" | "playroom-hug" | "playroom-squeeze" | "playroom-rub" => 1,
+                    _ => 0,
+                });
             } else if ui.get_playroom() {
                 ui.invoke_playroom_close();
             }
@@ -4508,6 +4830,36 @@ mod tests {
                     slint::platform::update_timers_and_animations();
                 }
                 assert!(since().is_some(), "{id} still playing");
+            }
+            // A hand on it from 摸摸: the Shiba being stroked (its words
+            // said), the fox held round (both by the time since your hand
+            // came, as it is drawn), the 折耳貓's cheeks in your hands, the
+            // Shiba a second into its peak of joy.
+            let hand = match name {
+                "playroom-touch" => Some(("hand-pat", 2.4)),
+                "playroom-hug" => Some(("hand-hug-wrap", 1.2)),
+                "playroom-squeeze" => Some(("hand-squeeze", 0.0)),
+                "playroom-rub" => Some(("hand-rub", 0.0)),
+                _ => None,
+            };
+            if let Some((id, at)) = hand {
+                ui.invoke_try_out(id.into());
+                let ready = || {
+                    let st = st.borrow();
+                    let pv = st.preview.as_ref().unwrap();
+                    let p = pv.petting.as_ref().unwrap();
+                    match name {
+                        "playroom-squeeze" => pv.anim.params().touch.squeeze >= 1.0,
+                        "playroom-rub" => p.peak_secs().is_some_and(|t| t >= 1.0),
+                        _ => p.hand_secs().is_some_and(|t| t >= at),
+                    }
+                };
+                while !ready() && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(20));
+                    pass(Duration::from_millis(20));
+                    slint::platform::update_timers_and_animations();
+                }
+                assert!(ready(), "{id}: not seen in time");
             }
             std::thread::sleep(Duration::from_millis(50));
             pass(Duration::from_millis(50));
