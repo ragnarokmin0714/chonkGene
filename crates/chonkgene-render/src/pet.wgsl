@@ -258,7 +258,8 @@ struct Surf {
     fuzz: f32,
 }
 
-fn surface(p: vec3<f32>, px: f32) -> Surf {
+// `facing`: how far the surface turns toward you (−1 … 1), for the soot.
+fn surface(p: vec3<f32>, px: f32, facing: f32) -> Surf {
     var d = BIG;
     var color = vec3<f32>(0.0);
     var gloss = 0.0;
@@ -286,21 +287,37 @@ fn surface(p: vec3<f32>, px: f32) -> Surf {
             d = smin(d, dp, blend);
         }
     }
+    // Singed: the soot first, under its face's paint (paint.wgsl
+    // `sooty`), all over the front of its face and muzzle.
+    var eyes = false;
+    var fi = 0u;
+    var fq = vec3<f32>(0.0);
+    var face = 0.0;
     if u.face.x >= 0.0 {
-        let fi = u32(u.face.x);
-        let fq = local(fi, p);
-        let fp = parts[fi];
-        if abs(shape_distance(fp.b.w, fp.shape, fq)) < 0.05 {
-            color = paint_eyes(fq, fp.shape.xyz, color, px);
+        fi = u32(u.face.x);
+        fq = local(fi, p);
+        eyes = abs(shape_distance(parts[fi].b.w, parts[fi].shape, fq)) < 0.05;
+        if eyes {
+            face = clamp01(normalize(fq / parts[fi].shape.xyz).z);
         }
     }
+    var mouth = false;
+    var mi = 0u;
+    var mq = vec3<f32>(0.0);
     if u.face.y >= 0.0 {
-        let mi = u32(u.face.y);
-        let mq = local(mi, p);
-        let mp = parts[mi];
-        if abs(shape_distance(mp.b.w, mp.shape, mq)) < 0.04 {
-            color = paint_mouth(mq, mp.shape.xyz, color, px);
+        mi = u32(u.face.y);
+        mq = local(mi, p);
+        mouth = abs(shape_distance(parts[mi].b.w, parts[mi].shape, mq)) < 0.04;
+        if mouth {
+            face = max(face, clamp01(normalize(mq / parts[mi].shape.xyz).z));
         }
+    }
+    color = sooty(color, p, facing, face);
+    if eyes {
+        color = paint_eyes(fq, parts[fi].shape.xyz, color, px);
+    }
+    if mouth {
+        color = paint_mouth(mq, parts[mi].shape.xyz, color, px);
     }
     return Surf(color, gloss, fuzz);
 }
@@ -376,11 +393,12 @@ fn shade(x: f32, y: f32) -> Sample {
     }
     let p = o + d * t;
     let pp = to_pet(p);
-    let surf = surface(pp, 1.0 / ppu);
+    let n0 = normal_at(p);
+    let surf = surface(pp, 1.0 / ppu, dot(normalize(n0), -d));
     let f = ppu * 0.3;
     let fz = vec3<f32>(vnoise(pp * f), vnoise(pp * f + vec3<f32>(7.1)), vnoise(pp * f + vec3<f32>(13.7)))
         - vec3<f32>(0.5);
-    let n = normalize(normal_at(p) + fz * (0.14 * surf.fuzz));
+    let n = normalize(n0 + fz * (0.14 * surf.fuzz));
     let alb = surf.color * (0.97 + 0.06 * surf.fuzz * vnoise(pp * (f * 1.7)));
     let l = normalize(vec3<f32>(-0.55, 0.85, 0.65));
     let v = -d;

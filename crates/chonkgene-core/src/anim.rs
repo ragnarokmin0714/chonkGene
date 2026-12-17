@@ -33,6 +33,8 @@ const BUMP_KICK: f32 = 2.6;
 /// A hiccup's hop (design pixels a second up) and jolt to the squash.
 const HIC_HOP: f32 = 110.0;
 const HIC_KICK: f32 = 1.6;
+/// A cough's jolt to the squash (singed: see [`Animator::cough`]).
+const COUGH_KICK: f32 = 2.2;
 /// Tipsy at the full, it sways side to side this far (degrees) this
 /// often (Hz), slow and wide; its cheeks this rosy.
 const TIPSY_SWAY: f32 = 5.0;
@@ -786,6 +788,12 @@ pub struct PoseParams {
     /// puffed up, cross (`Grumpiness::PuffUp`). Drawn by the meshes. Set by
     /// the app.
     pub frazzle: f32,
+    /// Singed, 0 … 1 (Roger's forty-second pass, item 3: 天雷, or her 狐火
+    /// come too close to): soot over its colours on its face and the fur
+    /// facing you, in blotches, its eyes and strokes white on it; going
+    /// as it shakes itself out. Drawn by the GPU's shaders (paint.wgsl
+    /// `sooty`), not the sprites. Set by the app.
+    pub soot: f32,
     /// Degrees the whole pet is turned round on top of how it holds
     /// itself (positive: its front swings to the right): the settings
     /// preview's 360°. Never set by the animator.
@@ -831,6 +839,7 @@ impl Default for PoseParams {
             flat: 0.0,
             dazed: 0.0,
             frazzle: 0.0,
+            soot: 0.0,
             turn: 0.0,
             tipsy: 0.0,
             held_snack: false,
@@ -1365,6 +1374,11 @@ impl Animator {
         self.body.kick(HIC_KICK);
     }
 
+    /// A cough, singed: a little jolt where it stands, no hop.
+    pub fn cough(&mut self) {
+        self.body.kick(COUGH_KICK);
+    }
+
     /// Eat a snack now: stops whatever gesture was under way. The caller
     /// stops the pet walking first.
     pub fn eat(&mut self) {
@@ -1894,6 +1908,7 @@ impl Animator {
             flat: self.flat.pos,
             dazed: 0.0,
             frazzle: 0.0,
+            soot: 0.0,
             turn: 0.0,
             tipsy: self.tipsy,
             held_snack: self.held_snack,

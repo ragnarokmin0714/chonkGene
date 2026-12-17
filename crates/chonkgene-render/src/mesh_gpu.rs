@@ -240,6 +240,8 @@ pub struct MeshCanvas {
     /// stands (1 fur in tufts, less a bird's feathers puffed round).
     pub frazzle: f32,
     pub spiky: f32,
+    /// Singed, 0 … 1 (paint.wgsl `sooty`, read from `u.right.w`).
+    pub soot: f32,
     /// The coat's magic colour, 法術 (the fox's burning tails, paint.wgsl
     /// `magic`), RGB.
     pub magic: [u8; 3],
@@ -518,6 +520,7 @@ impl MeshCanvas {
             rosy: 0.0,
             spin: 0.0,
             frazzle: 0.0,
+            soot: 0.0,
             spiky: 1.0,
             clock: 0.0,
             magic: [0xA8, 0xD4, 0xFF],
@@ -614,6 +617,7 @@ impl MeshCanvas {
             ));
         }
         let mut u = uniforms(scene, &self.cam, &Frame::default(), true, 0);
+        u[1][3] = self.soot;
         u[3][3] = self.glow;
         u[13][1] = self.spin;
         u[13][2] = self.rosy;

@@ -383,6 +383,7 @@ impl GpuRenderer {
             lean: params.sway,
             lift: -params.bob,
             spin: crate::spin(params),
+            soot: params.soot.clamp(0.0, 1.0),
         };
         let mut pose = pose;
         let mut breath = 0.0;
@@ -396,7 +397,9 @@ impl GpuRenderer {
                     && id != PoseId::Wave
                     && frame.squash.abs() < 0.004
                     && frame.lean.abs() < 0.05
-                    && frame.lift == 0.0 =>
+                    && frame.lift == 0.0
+                    // Its still frames are kept: never a sooty one.
+                    && frame.soot == 0.0 =>
             {
                 // At rest: the tail snapped to its wag step, no breath
                 // (drawn in 2D below, from its step).

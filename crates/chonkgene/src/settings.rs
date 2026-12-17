@@ -2124,6 +2124,17 @@ fn tick_preview(ui: &SettingsWindow, st: &mut State) {
         tryout::reset(&mut pv.anim, &mut pv.renderer);
         ui.set_trying(SharedString::new());
     }
+    // A sound part way through (its cough, singed), in its voice.
+    if let Some(sound) = pv.trying.as_mut().and_then(tryout::Playing::take_sound)
+        && let Some(pet) = st.pets.pets.iter().find(|p| p.id == pv.pet)
+        && let Some(species) = pet.species()
+    {
+        let volume = f32::from(st.settings.volume) / 100.0;
+        let pitch = chonkgene_core::sound::voice_pitch(pet.size, pet.chonk);
+        st.sounds
+            .get_or_insert_with(Sounds::new)
+            .play_now(pet.id, species, sound, volume, pitch);
+    }
     let mut params = pv.anim.params();
     if let Some(p) = &pv.trying {
         p.looks(&mut params);
@@ -4730,7 +4741,8 @@ mod tests {
             // the fox's, 施展法術 being played; the Shiba's, 啃骨頭; the
             // fox's sounds; the fox's in the smallest window; 摸摸, the
             // Shiba's head patted, the fox held in a 環抱, the 折耳貓's
-            // cheeks squeezed, the Shiba rubbed to its peak of joy.
+            // cheeks squeezed, the Shiba rubbed to its peak of joy; the
+            // Shiba singed by her 狐火, sooty, its eyes white, coughing.
             ("playroom", 0, false),
             ("playroom-shiba", 0, false),
             ("playroom-sounds", 0, false),
@@ -4739,6 +4751,7 @@ mod tests {
             ("playroom-hug", 0, false),
             ("playroom-squeeze", 0, false),
             ("playroom-rub", 0, false),
+            ("playroom-singed", 0, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -4905,10 +4918,12 @@ mod tests {
             }
             // Her spell a second in, the circle round her feet (its frames
             // are timed by the wall, slow to draw here: so by its own clock);
-            // the Shiba lain down to gnaw its bone.
+            // the Shiba lain down to gnaw its bone; singed, past its daze
+            // and second blink, coughing.
             let trying = match name {
                 "playroom" | "playroom-narrow" => Some(("cast", 1.0)),
                 "playroom-shiba" => Some(("scene-bone", 3.0)),
+                "playroom-singed" => Some(("singed", 1.7)),
                 _ => None,
             };
             if let Some((id, at)) = trying {

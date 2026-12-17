@@ -928,9 +928,17 @@ pub enum Fx {
     /// her magic's light, flickering, and a white flash over the pet; `at`
     /// is the top of the head.
     Bolt,
-    /// A wisp of smoke curling up from the head after the bolt (no soot:
-    /// cute, not hurt); `at` is the top of the head.
+    /// A wisp of smoke curling up from the head after the bolt, or her
+    /// 狐火 come too close to; `at` is the top of the head.
     Smoke,
+    /// Singed (Roger's forty-second pass, item 3), a cough: a little grey
+    /// puff out of its mouth with each of the two, rising and spreading;
+    /// `at` is its mouth.
+    Cough,
+    /// The soot shaken off like water from a wet dog: dark flecks flung
+    /// out either side, falling, and a haze of it; `at` is the middle of
+    /// the pet.
+    Shed,
     /// Pressed flat by the fox's 重力: a ring of light flashing out over
     /// the floor round its feet in her magic's light, and speed lines
     /// streaking down beside and over it; `at` is the feet.
@@ -938,7 +946,7 @@ pub enum Fx {
 }
 
 impl Fx {
-    pub const ALL: [Fx; 16] = [
+    pub const ALL: [Fx; 18] = [
         Fx::Hearts,
         Fx::Heart,
         Fx::Sparkles,
@@ -954,6 +962,8 @@ impl Fx {
         Fx::Soaked,
         Fx::Bolt,
         Fx::Smoke,
+        Fx::Cough,
+        Fx::Shed,
         Fx::Impact,
     ];
 
@@ -972,6 +982,8 @@ impl Fx {
             Fx::Soaked => 1.1,
             Fx::Bolt => 0.55,
             Fx::Smoke => 2.6,
+            Fx::Cough => 1.2,
+            Fx::Shed => 1.5,
             Fx::Impact => 0.6,
         }
     }
@@ -1078,6 +1090,8 @@ pub fn effect(pm: &mut Pixmap, fx: Fx, at: (f32, f32), s: f32, t: f32, magic: Ma
         Fx::Notes => notes(pm, at, s, t, fade),
         Fx::Bolt => bolt(pm, at, s, t, magic),
         Fx::Smoke => smoke(pm, at, s, t),
+        Fx::Cough => cough(pm, at, s, t),
+        Fx::Shed => shed(pm, at, s, t),
         Fx::Impact => impact(pm, at, s, t, u, magic),
         Fx::Soaked => {
             // A burst of drops off the head, then a few running down.
@@ -2734,6 +2748,83 @@ fn smoke(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32) {
             py - 0.3 * r,
             0.45 * r,
             with_alpha([0xEE, 0xEB, 0xE8, 200], a),
+        );
+    }
+}
+
+/// A cough's puffs (see [`Fx::Cough`]): one at each cough (0.24 s apart,
+/// as `Sound::Cough`), out of the mouth, rising, spreading and fading.
+fn cough(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32) {
+    let (x, y) = at;
+    let id = Transform::identity();
+    for (k, start) in [0.0f32, 0.24].into_iter().enumerate() {
+        let life = 0.9;
+        let v = (t - start) / life;
+        if !(0.0..1.0).contains(&v) {
+            continue;
+        }
+        let side = if k == 0 { -1.0 } else { 1.0 };
+        let px = x + side * (3.0 + 10.0 * v) * s;
+        let py = y - (2.0 + 26.0 * v) * s;
+        let r = (5.0 + 9.0 * v) * s * (1.0 - 0.25 * k as f32);
+        let a = 0.85 * (1.0 - v) * (v / 0.1).min(1.0);
+        oval(
+            pm,
+            px,
+            py,
+            r,
+            0.8 * r,
+            with_alpha([0x8E, 0x88, 0x86, 235], a),
+            id,
+        );
+        circle(
+            pm,
+            px - 0.3 * r,
+            py - 0.25 * r,
+            0.4 * r,
+            with_alpha([0xE6, 0xE2, 0xDE, 200], a),
+        );
+    }
+}
+
+/// The soot flying off in the shake (see [`Fx::Shed`]): flecks flung out
+/// either side in turn as the body swings, arcing down, and a haze
+/// spreading where they left it.
+fn shed(pm: &mut Pixmap, at: (f32, f32), s: f32, t: f32) {
+    let (x, y) = at;
+    let id = Transform::identity();
+    for k in 0..14 {
+        // Each swing of the shake throws a few, left and right in turn.
+        let start = 0.06 * k as f32;
+        let v = t - start;
+        if v < 0.0 || v > 0.7 {
+            continue;
+        }
+        let side = if k % 2 == 0 { -1.0 } else { 1.0 };
+        let a = 0.15 + 0.5 * ((k * 7) % 5) as f32 / 4.0;
+        let speed = (70.0 + 12.0 * (k % 3) as f32) * s;
+        let px = x + side * (12.0 * s + a.cos() * speed * v);
+        let py = y - (6.0 + 10.0 * (k % 4) as f32) * s - a.sin() * speed * v + 190.0 * s * v * v;
+        let fade = 1.0 - v / 0.7;
+        let r = (1.6 + 0.6 * (k % 3) as f32) * s;
+        circle(pm, px, py, r, with_alpha([0x2A, 0x26, 0x28, 240], fade));
+    }
+    // The haze: a few dark-grey puffs either side, spreading.
+    for k in 0..4 {
+        let v = t / Fx::Shed.secs();
+        let side = if k % 2 == 0 { -1.0 } else { 1.0 };
+        let px = x + side * (18.0 + 22.0 * v + 6.0 * k as f32) * s;
+        let py = y - (4.0 + 12.0 * k as f32 + 10.0 * v) * s;
+        let r = (7.0 + 10.0 * v) * s;
+        let a = 0.45 * (1.0 - v) * (v / 0.1).min(1.0);
+        oval(
+            pm,
+            px,
+            py,
+            r,
+            0.75 * r,
+            with_alpha([0x5A, 0x55, 0x55, 220], a),
+            id,
         );
     }
 }

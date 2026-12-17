@@ -44,6 +44,8 @@ pub struct Frame {
     /// How far a dizzy face's spirals have turned, radians (paint.wgsl
     /// `dizzy_eye`); 0 for any other face, so still frames stay the same.
     pub spin: f32,
+    /// Singed, 0 … 1 (`PoseParams::soot`, paint.wgsl `sooty`).
+    pub soot: f32,
 }
 
 impl Frame {
@@ -1026,7 +1028,8 @@ pub(crate) fn uniforms(
         .map_or([0.0; 4], |b| [b.at.0, b.at.1, b.r.0, b.r.1]);
     let mut u = vec![
         [cam.w as f32, cam.h as f32, cam.ppu, cam.floor_px],
-        v4(cam.right, 0.0),
+        // right.w: singed (paint.wgsl `sooty`).
+        v4(cam.right, frame.soot),
         v4(cam.up, 0.0),
         v4(cam.fwd, 0.0),
         v4(cam.anchor, n as f32),

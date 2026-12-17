@@ -15,7 +15,7 @@ use chonkgene_core::anim::{
 use chonkgene_core::i18n::{mark, tr};
 use chonkgene_core::joy::{JoyStage, PEAK_SECS};
 use chonkgene_core::play::{Scene, Thing};
-use chonkgene_core::skit::{FLOAT_SECS, PRESS_SECS, Spell, ZAP_DAZED};
+use chonkgene_core::skit::{FLOAT_SECS, PRESS_SECS, SINGE_DAZED, SOOT_BLINK, Spell, ZAP_DAZED};
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Grumpiness, JoyPeak, Species};
 use chonkgene_render::Renderer;
@@ -25,8 +25,8 @@ use chonkgene_render::skin::SleepPose;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::app::{
-    ACT_SECS, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING, SPELL_GLOW_SECS, ZAP_SWAY,
-    ZAP_SWAY_HZ, glow, puff_up, zap_hold, zap_looks,
+    ACT_SECS, COUGH_AT, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING, SPELL_GLOW_SECS, ZAP_SWAY,
+    ZAP_SWAY_HZ, glow, puff_up, singed_hold, singed_looks,
 };
 
 /// Something to try out on the preview.
@@ -51,6 +51,9 @@ pub enum Try {
     Cast,
     /// Struck by the fox's 定身術, 天雷 or 重力.
     Struck(Spell),
+    /// Singed by her 狐火, come too close to it (Roger's forty-second
+    /// pass, item 3): sooty, blinking, coughing, shaking it off.
+    Singed,
     /// The move of one of its scenes, without the rest of the scene: the
     /// Shiba's bone, lying in the sun, the sea otter's shell, her 狐火.
     Scene(Scene),
@@ -127,6 +130,7 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
     for spell in [Spell::Freeze, Spell::Zap, Spell::Gravity] {
         out.push((Group::Struck, Try::Struck(spell)));
     }
+    out.push((Group::Struck, Try::Singed));
     for &scene in species.scenes() {
         let shown = match scene {
             Scene::Bone | Scene::Sunbeam => true,
@@ -212,6 +216,7 @@ fn zh(t: Try) -> &'static str {
         Try::Struck(Spell::Gravity) => mark("被重力壓"),
         Try::Struck(Spell::Bless) => mark("被祝福"),
         Try::Struck(Spell::Call) => mark("被招喚"),
+        Try::Singed => mark("被狐火燒到"),
         Try::Scene(Scene::Bone) => mark("啃骨頭"),
         Try::Scene(Scene::Sunbeam) => mark("曬太陽"),
         Try::Scene(Scene::Pond) => mark("敲貝殼"),
@@ -233,8 +238,11 @@ pub struct Playing {
     /// Held up by 定身術: the bubble round it (centre and size), found on
     /// its picture as it was struck.
     bubble: Option<((f32, f32), (f32, f32))>,
-    /// One-off steps done (the shake after 天雷, the drop after 定身術).
+    /// One-off steps done (the cough and the shake after 天雷 or 狐火,
+    /// the drop after 定身術).
     done: u8,
+    /// A sound due now (a cough), for [`Playing::take_sound`].
+    due: Option<Sound>,
     /// The magic its spells are in (the fox's own, or a fox's), and how
     /// long they hold it, times the usual (its 法術時間).
     magic: Magic,
@@ -273,6 +281,7 @@ impl Playing {
             fx: Vec::new(),
             bubble: None,
             done: 0,
+            due: None,
             magic,
             spell,
         };
@@ -355,7 +364,12 @@ impl Playing {
                 p.fx.push((Fx::Bolt, 0.0));
                 p.fx.push((Fx::Smoke, 0.0));
                 sound = Some(Sound::Thunder);
-                zap_hold(p.dazed_secs()) as f32
+                singed_hold(p.dazed_secs()) as f32
+            }
+            Try::Singed => {
+                anim.startle(renderer.anchor());
+                p.fx.push((Fx::Smoke, 0.0));
+                singed_hold(p.dazed_secs()) as f32
             }
             Try::Struck(Spell::Gravity) => {
                 anim.flatten(PRESS_SECS * spell);
@@ -417,8 +431,19 @@ impl Playing {
         FLOAT_SECS * self.spell
     }
 
+    /// How long 天雷 or her 狐火 daze it (its 法術時間's).
     fn dazed_secs(&self) -> f32 {
-        ZAP_DAZED * self.spell
+        let usual = if self.what == Try::Singed {
+            SINGE_DAZED
+        } else {
+            ZAP_DAZED
+        };
+        usual * self.spell
+    }
+
+    /// The sound due now, if any (a cough, part way through).
+    pub fn take_sound(&mut self) -> Option<Sound> {
+        self.due.take()
     }
 
     /// Seconds asleep, asleep.
@@ -462,15 +487,24 @@ impl Playing {
                 anim.land(700.0);
                 self.fx.push((Fx::Fright, t));
             }
-            Try::Struck(Spell::Zap) => {
-                if t < self.dazed_secs() {
-                    let age = t;
-                    anim.sway = ZAP_SWAY * (std::f32::consts::TAU * ZAP_SWAY_HZ * age).sin();
+            Try::Struck(Spell::Zap) | Try::Singed => {
+                let into = t - self.dazed_secs();
+                if into < 0.0 {
+                    anim.sway = ZAP_SWAY * (std::f32::consts::TAU * ZAP_SWAY_HZ * t).sin();
                 } else if self.done == 0 {
-                    // Shaking itself out like a wet dog.
                     self.done = 1;
                     anim.sway = 0.0;
+                } else if self.done == 1 && into >= COUGH_AT {
+                    // Sooty, blinking: a cough and a puff.
+                    self.done = 2;
+                    anim.cough();
+                    self.fx.push((Fx::Cough, t));
+                    self.due = Some(Sound::Cough);
+                } else if self.done == 2 && into >= SOOT_BLINK {
+                    // Shaking itself out like a wet dog, the soot flying.
+                    self.done = 3;
                     anim.burst(Act::Shake);
+                    self.fx.push((Fx::Shed, t));
                 }
             }
             Try::Scene(Scene::Bone) | Try::Scene(Scene::Pond) if anim.doing().is_none() => {
@@ -494,8 +528,13 @@ impl Playing {
     pub fn looks(&self, params: &mut PoseParams) {
         let t = self.t;
         match self.what {
-            Try::Struck(Spell::Zap) => {
-                (params.dazed, params.frazzle) = zap_looks(t, self.dazed_secs());
+            Try::Struck(Spell::Zap) | Try::Singed => {
+                let looks = singed_looks(t, self.dazed_secs());
+                (params.dazed, params.frazzle, params.soot) =
+                    (looks.dazed, looks.frazzle, looks.soot);
+                if looks.blink {
+                    params.eyes_open = 0.0;
+                }
             }
             Try::Grumpy if self.species.grumpiness() == Grumpiness::PuffUp => {
                 params.frazzle = puff_up(t);
@@ -625,7 +664,8 @@ impl Playing {
             }
             let at = match fx {
                 Fx::Impact | Fx::Dust | Fx::Sand | Fx::Spell => (w / 2.0, floor),
-                Fx::Sparkles => mouth,
+                Fx::Sparkles | Fx::Cough => mouth,
+                Fx::Shed => (w / 2.0, 0.5 * (head.1 + floor)),
                 _ => head,
             };
             let magic = match fx {
@@ -798,6 +838,7 @@ mod tests {
                     fx: Vec::new(),
                     bubble: None,
                     done: 0,
+                    due: None,
                     magic: Magic::default(),
                     spell: 1.0,
                 };
@@ -816,6 +857,55 @@ mod tests {
                     assert!(steps < 400, "{s:?} {what:?} never ended");
                 }
             }
+        }
+    }
+
+    /// Singed by her 狐火 (or zapped), the preview plays it as the desktop
+    /// does: sooty and dazed, then its eyes white in the soot, a cough
+    /// (its sound and puff) and the shake flinging the soot off, the soot
+    /// gone by the end; at its 法術時間.
+    #[test]
+    fn a_singed_one_coughs_and_shakes_the_soot_off() {
+        let s = Species::Munchkin;
+        assert!(list(s).contains(&(Group::Struck, Try::Singed)));
+        for spell in [0.5, 2.0] {
+            let mut anim = Animator::new(1, 0.3, s.waddle()).with_habits(s.habits());
+            let mut p = Playing {
+                what: Try::Singed,
+                species: s,
+                t: 0.0,
+                secs: 0.0,
+                fx: vec![(Fx::Smoke, 0.0)],
+                bubble: None,
+                done: 0,
+                due: None,
+                magic: Magic::default(),
+                spell,
+            };
+            p.secs = singed_hold(p.dazed_secs()) as f32;
+            assert_eq!(p.dazed_secs(), SINGE_DAZED * spell);
+            let (mut coughed, mut shook, mut sootiest) = (None, None, 0.0f32);
+            while p.step(0.02, &mut anim) {
+                anim.step(0.02);
+                let mut params = anim.params();
+                p.looks(&mut params);
+                sootiest = sootiest.max(params.soot);
+                if p.take_sound() == Some(Sound::Cough) {
+                    coughed = Some(p.t);
+                }
+                if shook.is_none() && anim.doing() == Some(Act::Shake) {
+                    shook = Some(p.t);
+                }
+            }
+            let (coughed, shook) = (coughed.expect("a cough"), shook.expect("a shake"));
+            let dazed = p.dazed_secs();
+            assert!((coughed - dazed - COUGH_AT).abs() < 0.05, "{coughed}");
+            assert!((shook - dazed - SOOT_BLINK).abs() < 0.05, "{shook}");
+            assert!(p.fx.iter().any(|&(fx, _)| fx == Fx::Shed) || p.t >= p.secs);
+            assert_eq!(sootiest, 1.0);
+            let mut params = anim.params();
+            p.looks(&mut params);
+            assert!(params.soot < 0.01, "{}", params.soot);
         }
     }
 }

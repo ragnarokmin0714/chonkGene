@@ -55,10 +55,19 @@ const SPELL_SHARE: f32 = 0.5;
 const CALL_SECS: f64 = 5.0;
 const CALL_GAP: f32 = 80.0;
 /// 天雷 (PLAN §8, Roger's twenty-eighth pass, item 4): struck, it stands
-/// there dazed, fur on end and smoking, this long; then shakes itself out
-/// like a wet dog (`Act::Shake`, 1.2 s) and a breath more.
+/// there dazed, fur on end and smoking, this long; sooty, it blinks and
+/// coughs ([`SOOT_BLINK`]), then shakes itself out like a wet dog
+/// (`Act::Shake`, 1.2 s) and a breath more.
 pub const ZAP_DAZED: f32 = 1.6;
 const ZAP_SHAKE: f64 = 1.5;
+/// Singed (Roger's forty-second pass, item 3: by 天雷, or her 狐火 come
+/// too close to), after the daze it stands there sooty this long, its
+/// eyes blinking white in it, and coughs a puff of smoke, before it
+/// shakes the soot off.
+pub const SOOT_BLINK: f32 = 1.2;
+/// Singed by her 狐火, it is dazed this long (times its 法術時間), less
+/// than by 天雷.
+pub const SINGE_DAZED: f32 = 1.0;
 /// 重力: pressed flat this long; let go, it springs up and wobbles this
 /// long more before the spell is over.
 pub const PRESS_SECS: f32 = 1.6;
@@ -1219,10 +1228,12 @@ impl Director {
                     },
                 ]);
                 s.phase = Phase::Zapped(0);
-                s.until = now + f64::from(secs);
+                s.until = now + f64::from(secs + SOOT_BLINK);
             }
             Phase::Zapped(0) if now >= s.until => {
-                // It shakes itself out like a wet dog, fur settling.
+                // Dazed, then sooty a moment, blinking and coughing: it
+                // shakes itself out like a wet dog, the soot flying off
+                // and its fur settling.
                 out.push(Cmd::Act {
                     id: b.id,
                     act: Act::Shake,
@@ -3644,12 +3655,24 @@ mod tests {
                 "{spell:?} ended at {ended}"
             );
         }
-        // 天雷: dazed as long as its own time.
+        // 天雷: dazed as long as its own time, then sooty a moment
+        // (blinking, coughing: the same whatever its time) before its
+        // shake.
         let mut dir = Director::default();
         let mut cmds = dir.cast(1, Spell::Zap, 0.0, &cast);
         let mut t = 0.0;
+        let (mut zapped, mut shook) = (None, None);
         while dir.skit.is_some() && t < 30.0 {
-            cmds.extend(dir.tick(t, false, 2, &cast, &mut rng));
+            for c in dir.tick(t, false, 2, &cast, &mut rng) {
+                match c {
+                    Cmd::Zap { .. } => zapped = Some(t),
+                    Cmd::Act {
+                        act: Act::Shake, ..
+                    } => shook = Some(t),
+                    _ => {}
+                }
+                cmds.push(c);
+            }
             t += 0.01;
         }
         assert!(
@@ -3659,6 +3682,12 @@ mod tests {
                 secs: 0.5 * ZAP_DAZED
             }),
             "{cmds:?}"
+        );
+        let after = shook.expect("a shake") - zapped.expect("a bolt");
+        let due = f64::from(0.5 * ZAP_DAZED + SOOT_BLINK);
+        assert!(
+            (after - due).abs() < 0.02,
+            "shook {after} s after, not {due}"
         );
     }
 

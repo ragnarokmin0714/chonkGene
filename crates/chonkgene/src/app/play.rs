@@ -40,6 +40,15 @@ const NIP_AGAIN: f64 = 20.0;
 /// Cats this far from the fox (pixels, centre to centre) come to bat at
 /// its fire.
 const SWAT_REACH: f32 = 700.0;
+/// Singed by her 狐火 (Roger's forty-second pass, item 3): a cat batting
+/// at it longer than a time between these (seconds), or anyone walking
+/// into it, within this share of its own width past her side; singed,
+/// not again for this long after (walking on through it once shaken).
+const SINGE_AFTER: (f32, f32) = (3.5, 7.0);
+const FIRE_REACH: f32 = 0.1;
+const FIRE_AGAIN: f64 = 20.0;
+/// She says hers (「誰叫你自己湊過來的。」) this long after its own.
+const TOO_CLOSE_AFTER: f64 = 0.9;
 /// Pets go for a thing within this far either side, pixels.
 const REACH: f32 = 1100.0;
 /// How often the input timing is sampled.
@@ -700,8 +709,15 @@ pub(super) struct Fun {
     /// Not back to the catnip before this (it has just been; one that
     /// does not care for it, not to this sprig again).
     nip_again: f64,
-    /// A cat batting at the fox's fire: this fox's.
+    /// A cat batting at the fox's fire: this fox's; singed at it if
+    /// still at it then. Singed by it (batting or walking in), not again
+    /// before `fire_again`.
     swat: Option<u64>,
+    singe_at: f64,
+    fire_again: f64,
+    /// A line to say a moment from now: when, and which (hers to one
+    /// singed by her fire).
+    line_at: Option<(f64, Line)>,
     /// Crouched at the fox's spell, bottom wiggling: it pounces then.
     pounce_at: Option<f64>,
     /// Frightened by the fox's spell, keeping low until then. Not busy:
@@ -1593,11 +1609,11 @@ impl Pet {
                 | Fx::Bolt
                 | Fx::Smoke => head,
                 Fx::Impact => (w / 2.0, floor),
-                Fx::Sparkles => mouth,
+                Fx::Sparkles | Fx::Cough => mouth,
                 Fx::Dust | Fx::Sand => (w / 2.0, floor),
                 Fx::Splash => (w / 2.0, floor - 0.13 * PPU * s),
                 Fx::Spell => (w / 2.0, floor),
-                Fx::Bubble | Fx::Dream | Fx::Brawl => (w / 2.0, floor - 0.95 * PPU * s),
+                Fx::Bubble | Fx::Dream | Fx::Brawl | Fx::Shed => (w / 2.0, floor - 0.95 * PPU * s),
             };
             // A bubble, a bolt, a press in its caster's magic; her
             // casting ring in her light round her.
@@ -1758,6 +1774,7 @@ pub(super) fn tick(
     ground.pond_step(pets, now, dt);
     water_fight(ground, pets, ctx);
     let mut start_scene = !scene_on;
+    let mut too_close = None;
     for i in 0..pets.len() {
         chase(ground, pets, i, ctx);
         let p = &mut pets[i];
@@ -1765,7 +1782,15 @@ pub(super) fn tick(
         order(p, ctx, cursor);
         smell_nip(ground, p, now);
         nip(ground, p, ctx);
-        swat(p, fire, ctx);
+        if swat(p, fire, ctx) || walk_into(p, fire, ctx) {
+            too_close = fire.map(|f| f.fox);
+        }
+        if let Some((at, line)) = p.fun.line_at
+            && now >= at
+        {
+            p.fun.line_at = None;
+            p.say(ctx, line);
+        }
         if p.fun.pounce_at.is_some_and(|at| now >= at) {
             p.fun.pounce_at = None;
             let free = p.press.is_none() && matches!(p.body.motion, Motion::Idle | Motion::Walk);
@@ -1846,6 +1871,13 @@ pub(super) fn tick(
         } else {
             Posture::Free
         };
+    }
+    // One singed by her fire just now: hers, a moment after its own.
+    if let Some(fox) = too_close
+        && let Some(f) = pets.iter_mut().find(|p| p.save.id == fox)
+        && f.fun.line_at.is_none()
+    {
+        f.fun.line_at = Some((now + TOO_CLOSE_AFTER, Line::TooClose));
     }
     // Rings on each pond from whoever is in it.
     for w in &mut ground.things {
@@ -2564,30 +2596,44 @@ struct Fire {
 
 /// A cat near the fox calling up its fire runs over and bats at the orbs
 /// hanging round it, now and then with a pounce, until the fire is gone.
-fn swat(p: &mut Pet, fire: Option<Fire>, ctx: &mut Ctx) {
+fn swat(p: &mut Pet, fire: Option<Fire>, ctx: &mut Ctx) -> bool {
     let now = ctx.world.now;
     let cat = matches!(p.species, Species::Munchkin | Species::Fold);
     let Some(f) = fire else {
         if p.fun.swat.take().is_some() {
             cheer(p, ctx);
         }
-        return;
+        return false;
     };
     if !cat || p.save.id == f.fox {
-        return;
+        return false;
     }
     if p.fun.swat.is_none() {
         let near = (p.center_x() - f.x).abs() < SWAT_REACH;
         let level = (p.body.feet().1 - f.feet).abs() < 0.3 * p.body.size.1;
-        if !near || !level || p.fun.busy(now) || !p.free_to_play(now) {
-            return;
+        if !near
+            || !level
+            || p.fun.busy(now)
+            || !p.free_to_play(now)
+            || p.struck.is_some()
+            || now < p.fun.fire_again
+        {
+            return false;
         }
         println!("{}: bats at the fox-fire", p.save.name);
         p.fun.swat = Some(f.fox);
+        let (soon, late) = SINGE_AFTER;
+        p.fun.singe_at = now + f64::from(soon + (late - soon) * p.rng.f32());
     }
     if p.press.is_some() || p.mind.asleep() {
         p.fun.swat = None;
-        return;
+        return false;
+    }
+    // At it too long: singed (unless her spells pass it by).
+    if now >= p.fun.singe_at && p.singe(ctx) {
+        p.fun.swat = None;
+        p.fun.fire_again = now + FIRE_AGAIN;
+        return true;
     }
     // Beside the fox, on its own side, where the orbs hang.
     let side = if p.center_x() < f.x { -1.0 } else { 1.0 };
@@ -2603,6 +2649,48 @@ fn swat(p: &mut Pet, fire: Option<Fire>, ctx: &mut Ctx) {
             }
         }
     }
+    false
+}
+
+/// A pet walking into the fox's fire (not a cat at it, nor one in a skit):
+/// singed (Roger's forty-second pass, item 3). True if it was.
+fn walk_into(p: &mut Pet, fire: Option<Fire>, ctx: &mut Ctx) -> bool {
+    let Some(f) = fire else {
+        return false;
+    };
+    let now = ctx.world.now;
+    if p.save.id == f.fox || p.fun.swat.is_some() || p.in_skit {
+        return false;
+    }
+    let walking = p.body.motion == Motion::Walk;
+    let (x, feet) = (p.center_x(), p.body.feet().1);
+    if !walks_into(f, (x, feet), p.body.size, walking, now, p.fun.fire_again) || !p.singe(ctx) {
+        return false;
+    }
+    p.fun.fire_again = now + FIRE_AGAIN;
+    true
+}
+
+/// Whether a pet with its middle at screen x `at.0`, its feet at `at.1`,
+/// of `size`, walks into fire `f` at `now`: walking, in it, and not singed
+/// by it lately (`again`: shaken off, it walks on through unharmed).
+fn walks_into(
+    f: Fire,
+    at: (f32, f32),
+    size: (f32, f32),
+    walking: bool,
+    now: f64,
+    again: f64,
+) -> bool {
+    walking && now >= again && in_fire(f, at.0, at.1, size)
+}
+
+/// Whether a pet with its middle at screen x `x`, its feet at `feet`, of
+/// `size`, is in fire `f`: across her side, on her floor.
+fn in_fire(f: Fire, x: f32, feet: f32, size: (f32, f32)) -> bool {
+    let into = (x - f.x).abs() < f.half + FIRE_REACH * size.0;
+    let level = (feet - f.feet).abs() < 0.3 * size.1;
+    into && level
 }
 
 /// Catnip lying on the floor within reach: a pet free to play goes over
@@ -4188,6 +4276,47 @@ mod tests {
         b.burst = Some(20.0);
         assert_eq!(b.heap(20.0 + BURY_BURST / 2.0), (1.0, 0.5));
         assert_eq!(b.heap(30.0), (1.0, 1.0));
+    }
+
+    /// Her 狐火 singes one walking into it (Roger's forty-second pass,
+    /// item 3): across her side, a little past it, on her floor; not one
+    /// passing beyond her nor on another floor.
+    #[test]
+    fn one_walking_into_her_fire_is_in_it() {
+        let f = Fire {
+            fox: 1,
+            x: 1000.0,
+            feet: 800.0,
+            half: 60.0,
+        };
+        let size = (100.0, 90.0);
+        assert!(in_fire(f, 1000.0, 800.0, size), "on her");
+        assert!(in_fire(f, 1065.0, 805.0, size), "just past her side");
+        assert!(!in_fire(f, 1080.0, 800.0, size), "beside her, clear of it");
+        assert!(!in_fire(f, 900.0, 800.0, size));
+        assert!(!in_fire(f, 1000.0, 700.0, size), "on a window above");
+        // Walking in it, singed; standing there, or just singed (shaking it
+        // off and walking on through), not.
+        let on = (1000.0, 800.0);
+        assert!(walks_into(f, on, size, true, 50.0, 0.0));
+        assert!(!walks_into(f, on, size, false, 50.0, 0.0), "standing");
+        assert!(!walks_into(
+            f,
+            on,
+            size,
+            true,
+            50.0,
+            50.0 + FIRE_AGAIN - 1.0
+        ));
+        assert!(walks_into(
+            f,
+            on,
+            size,
+            true,
+            50.0 + FIRE_AGAIN,
+            50.0 + FIRE_AGAIN
+        ));
+        assert!(!walks_into(f, (900.0, 800.0), size, true, 50.0, 0.0));
     }
 
     #[test]

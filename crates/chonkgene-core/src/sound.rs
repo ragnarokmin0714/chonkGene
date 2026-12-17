@@ -51,10 +51,13 @@ pub enum Sound {
     Thunder,
     /// 重力 slamming a pet flat: a heavy, soft 「咚」.
     Thud,
+    /// Singed (Roger's forty-second pass, item 3): 「咳咳」, two little
+    /// coughs in its voice, a puff of smoke with them.
+    Cough,
 }
 
 impl Sound {
-    pub const ALL: [Sound; 18] = [
+    pub const ALL: [Sound; 19] = [
         Sound::Voice,
         Sound::Poke,
         Sound::Laugh,
@@ -73,6 +76,7 @@ impl Sound {
         Sound::Knock,
         Sound::Thunder,
         Sound::Thud,
+        Sound::Cough,
     ];
 
     pub fn class(self) -> Class {
@@ -87,7 +91,9 @@ impl Sound {
             | Sound::Knock
             | Sound::Thunder
             | Sound::Thud => Class::Knock,
-            Sound::Sigh | Sound::Snore | Sound::Eat | Sound::Purr | Sound::Pant => Class::Soft,
+            Sound::Sigh | Sound::Snore | Sound::Eat | Sound::Purr | Sound::Pant | Sound::Cough => {
+                Class::Soft
+            }
         }
     }
 }
@@ -1321,6 +1327,42 @@ pub fn synth(species: Species, sound: Sound, take: u32) -> Vec<i16> {
                 ..Syllable::default()
             });
             secs
+        }
+        Sound::Cough => {
+            // 「咳咳」: two little coughs, each a breathy burst with a short
+            // bark of its voice in it, the second softer.
+            let (f0, hiss) = match kind {
+                Kind::Chirp => (1300.0, 3000.0),
+                Kind::Yip | Kind::Meow => (420.0, 1700.0),
+                _ => (300.0, 1300.0),
+            };
+            let p = [(0.0, f0), (1.0, 0.8 * f0)];
+            for (k, at) in [0.0f32, 0.24].into_iter().enumerate() {
+                let gain = 1.0 - 0.3 * k as f32;
+                b.noise(
+                    at,
+                    0.13,
+                    hiss,
+                    0.7,
+                    &|t| (t / 0.06).min(1.0) * (1.0 - t).powi(2),
+                    gain,
+                );
+                b.voice(&Syllable {
+                    at,
+                    secs: 0.09,
+                    pitch: &p,
+                    formants: [&[(0.0, 700.0)], &[(0.0, 1500.0)], &[(0.0, 2800.0)]],
+                    gains: [1.0, 0.5, 0.2],
+                    breath: &[(0.0, 0.7)],
+                    buzz: 0.6,
+                    attack: 0.008,
+                    release: 0.05,
+                    rough: (40.0, 0.5),
+                    gain: 0.8 * gain,
+                    ..Syllable::default()
+                });
+            }
+            0.42
         }
         Sound::Sigh => {
             // A long breath out, a soft "hmm" fading in it.

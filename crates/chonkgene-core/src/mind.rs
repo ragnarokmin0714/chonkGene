@@ -165,6 +165,11 @@ pub enum Line {
     Zapped,
     /// Pressed flat by the fox's 重力.
     Pressed,
+    /// Singed by her 狐火, come too close to it (Roger's forty-second
+    /// pass, item 3): sooty, coughing.
+    Singed,
+    /// The fox, to one singed by her 狐火: 「誰叫你自己湊過來的。」.
+    TooClose,
     /// The fox's swig from her gourd (Roger's twenty-ninth pass).
     Drink,
     /// The fox's bite of a 醉仙桃.
@@ -178,7 +183,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 78] = [
+    pub const ALL: [Line; 80] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -252,6 +257,8 @@ impl Line {
         Line::SpellGravity,
         Line::Zapped,
         Line::Pressed,
+        Line::Singed,
+        Line::TooClose,
         Line::Drink,
         Line::EatPeach,
         Line::DrinkTomorrow,
@@ -340,6 +347,8 @@ impl Line {
             Line::Tipsy => "tipsy",
             Line::Zapped => "zapped",
             Line::Pressed => "pressed",
+            Line::Singed => "singed",
+            Line::TooClose => "too_close",
         }
     }
 
@@ -355,6 +364,7 @@ impl Line {
             | Line::TailPeak
             | Line::SpellZap
             | Line::SpellGravity
+            | Line::TooClose
             | Line::Drink
             | Line::EatPeach
             | Line::DrinkTomorrow

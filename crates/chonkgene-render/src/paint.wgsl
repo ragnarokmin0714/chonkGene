@@ -371,7 +371,12 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
     let uv = n.xy;
     let ry_part = r.y;
     let aa = px / ry_part;
-    let ink_c = u.palette[u32(u.face.w)].rgb;
+    // Sooty (`sooty`), its strokes white on the soot, its eyes white
+    // ovals; the spirals keep their ink in their white discs.
+    let soot = u.right.w;
+    let sooted = soot > SOOT_EYES;
+    let face_ink = u.palette[u32(u.face.w)].rgb;
+    let ink_c = select(face_ink, SOOT_INK, sooted);
     let white = vec3<f32>(1.0);
     let look = i32(u.face.z);
     let g = gaze();
@@ -393,7 +398,7 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
             blush = vec4<f32>(u.blush.x * 1.05, u.blush.y - 0.08, u.blush.z * 1.3, u.blush.w * 0.85);
         }
         let db = ell(uv, vec2<f32>(blush.x * side, blush.y), blush.zw);
-        c = mix(c, u.palette[u32(u.spots.y)].rgb, 0.55 * ink(db, aa * 8.0));
+        c = mix(c, u.palette[u32(u.spots.y)].rgb, 0.55 * (1.0 - soot) * ink(db, aa * 8.0));
         // Rosy from a squeeze of its cheeks (u.style.z, mesh.wgsl only):
         // the blush deeper and wider, pink (never a sore red).
         let rosy = u.style.z;
@@ -427,7 +432,9 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
             pupil = u.iris.y;
         }
         let happy = look == HAPPY || look == LAUGH || look == PANT;
-        if (look == OPEN || look == BLEP) && u.style.x > 0.5 {
+        if sooted && (look == OPEN || look == BLEP || look == HALF || look == FED_UP) {
+            c = soot_eye(c, uv, ec, r, look == HALF || look == FED_UP, aa);
+        } else if (look == OPEN || look == BLEP) && u.style.x > 0.5 {
             c = chibi_eye(c, uv, ec, r, side, iris_c, ink_c, aa);
         } else if look == OPEN || look == BLEP {
             c = open_eye(c, uv, ec, r, side, k, iris_c, ink_c, pupil, aa);
@@ -460,7 +467,7 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
             let d = max(arc(uv, vec2<f32>(ec.x, ec.y - 0.4 * r.y), 0.75 * r.x, w), -(uv.y - (ec.y - 0.25 * r.y)));
             c = mix(c, ink_c, ink(d, aa));
         } else if look == DIZZY {
-            c = dizzy_eye(c, uv, ec, r, side, ink_c, u.style.y, aa);
+            c = dizzy_eye(c, uv, ec, r, side, face_ink, u.style.y, aa);
         } else if look == SQUASHED {
             c = mix(c, ink_c, ink(squashed_eye(uv, ec, r, side, w), aa));
         } else if look == POUT && lidded(g) {
@@ -647,7 +654,7 @@ fn paint_mouth(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32
         return base;
     }
     let uv = n.xy;
-    let ink_c = u.palette[u32(u.face.w)].rgb;
+    let ink_c = select(u.palette[u32(u.face.w)].rgb, SOOT_INK, u.right.w > SOOT_EYES);
     let aa = px / r.y;
     let look = i32(u.face.z);
     var c = base;
@@ -695,6 +702,51 @@ fn paint_mouth(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32
     }
     let ridge = max(abs(uv.x) - 0.022, max(uv.y + 0.10, -uv.y - 0.02));
     return mix(c, ink_c, ink(ridge, aa));
+}
+
+// ---- soot ----------------------------------------------------------------------------
+
+// Singed (u.right.w, 0 … 1, `PoseParams::soot`; Roger's forty-second pass,
+// item 3): soot over its colours where it faces you, in blotches that stay
+// put on its fur (`at`: where on the pet, at rest or in its own space),
+// over the whole front of its face (`face`, 0 … 1); `facing` how far the
+// surface turns to you (−1 … 1). Shaking it off, the thinnest goes first
+// and the face last. Its eyes and strokes are drawn white on it
+// (`paint_eyes`, `paint_mouth`) while it is thicker than SOOT_EYES.
+const SOOT: vec3<f32> = vec3<f32>(0.2, 0.185, 0.19);
+const SOOT_INK: vec3<f32> = vec3<f32>(0.96, 0.95, 0.93);
+const SOOT_EYES: f32 = 0.3;
+
+fn sooty(c: vec3<f32>, at: vec3<f32>, facing: f32, face: f32) -> vec3<f32> {
+    let s = u.right.w;
+    if s <= 0.0 {
+        return c;
+    }
+    let blot = 0.65 * vnoise(at * 7.0) + 0.35 * vnoise(at * 19.0 + vec3<f32>(3.1));
+    // The front of its face, ragged at the edge; smudges on the fur
+    // facing you, more the more it faces you.
+    let on_face = ss(0.38, 0.62, face + 0.3 * (blot - 0.5));
+    let on_fur = ss(0.5, 0.68, 0.55 * facing + 0.6 * blot);
+    // Going as it shakes: thinning, the faintest smudges first.
+    let left = clamp01(1.6 * s - 0.6 * (1.0 - blot));
+    let k = max(0.97 * on_face, 0.8 * on_fur) * left;
+    let grime = SOOT * (0.8 + 0.45 * blot);
+    return mix(c, grime, k);
+}
+
+// An eye in the soot: a white oval with a dot of a pupil, as a singed
+// cartoon's; half shut (`half`), the lid across its top.
+fn soot_eye(c0: vec3<f32>, uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, half: bool, aa: f32) -> vec3<f32> {
+    let rr = vec2<f32>(0.95 * r.x, 1.05 * r.y);
+    let mean = 0.5 * (rr.x + rr.y);
+    var d = ell(uv, ec, rr) * mean;
+    if half {
+        d = max(d, uv.y - (ec.y + 0.1 * rr.y));
+    }
+    var c = mix(c0, SOOT_INK, ink(d, aa));
+    let pc = vec2<f32>(ec.x, ec.y - 0.12 * rr.y);
+    let dp = max(length(uv - pc) - 0.3 * mean, d);
+    return mix(c, SOOT, ink(dp, aa));
 }
 
 // ---- fur noise -----------------------------------------------------------------------

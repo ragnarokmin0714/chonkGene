@@ -307,6 +307,8 @@ pub struct MeshRenderer {
     spin: f32,
     /// Its fur on end ([`PoseParams::frazzle`]).
     frazzle: f32,
+    /// Singed ([`PoseParams::soot`]).
+    soot: f32,
     /// Degrees the whole pet is turned round on top of how it holds
     /// itself, about the floor under it ([`PoseParams::turn`]).
     turn: f32,
@@ -401,6 +403,7 @@ impl MeshRenderer {
             flame_clock: 0.0,
             spin: 0.0,
             frazzle: 0.0,
+            soot: 0.0,
             turn: 0.0,
             hug_floor: None,
         })
@@ -880,6 +883,7 @@ impl MeshRenderer {
         self.flame_clock = params.clock;
         self.spin = crate::spin(params);
         self.frazzle = params.frazzle.clamp(0.0, 1.0);
+        self.soot = params.soot.clamp(0.0, 1.0);
         // A poke jiggles the animator's belly: jolt the mesh's.
         if params.belly > 0.15 && self.belly <= 0.15 {
             self.walk.poke(2.0);
@@ -1044,6 +1048,7 @@ impl MeshRenderer {
         live.canvas.clock = self.flame_clock;
         live.canvas.spin = self.spin;
         live.canvas.frazzle = self.frazzle;
+        live.canvas.soot = self.soot;
         live.canvas.spiky = spiky;
         live.canvas.magic = magic;
         live.canvas.aura = aura;

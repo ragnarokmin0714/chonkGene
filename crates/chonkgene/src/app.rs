@@ -16,10 +16,12 @@ use chonkgene_core::mind::{Line, Mind, Out, World, XP_PER_LEVEL};
 use chonkgene_core::motion::{Area, Body, Heading, Motion};
 use chonkgene_core::play::{Command as Ask, Scene, Scenes, Thing};
 use chonkgene_core::shake::ShakeDetector;
-use chonkgene_core::skit::{Actor, Awe, Cmd, Director, Outline, Spell};
+use chonkgene_core::skit::{
+    Actor, Awe, Cmd, Director, Outline, SINGE_DAZED, SOOT_BLINK, Spell, SpellTime,
+};
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Drink, Fondness, Grumpiness, Play, Snack, Species, Treat};
-use chonkgene_core::switch::{On, Touch};
+use chonkgene_core::switch::{On, Reach, Touch};
 use chonkgene_core::terrain::{Support, Terrain, Win};
 use chonkgene_platform::tray::{Tray, TrayCommand};
 use chonkgene_platform::{Presenter, Shared, autostart, hotkey};
@@ -108,6 +110,13 @@ fn move_test() -> bool {
 fn morph_test() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "morph"))
+}
+
+/// `CHONKGENE_STAGE=foxfire`: her 狐火 and the ones singed by it, every
+/// pet's frames dumped with `CHONKGENE_DUMP`.
+fn foxfire_test() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "foxfire"))
 }
 
 /// The duckling patted on the bottom waddles off this much quicker.
@@ -557,6 +566,11 @@ struct Ctx<'a> {
     everyone_you: &'a str,
     /// The scenes pets may start on their own ([`Settings::own_scenes`]).
     own_scenes: Scenes,
+    /// Whether her spells reach them, and how long they hold them, for
+    /// everyone (each pet has its own too: [`Pet::spelled`],
+    /// [`Pet::spell_time`]).
+    reach: On<Reach>,
+    spell_time: SpellTime,
     /// What can be done to the pets, as switched for everyone (each pet's
     /// own switches too: [`Pet::touches`]).
     touches: On<Touch>,
@@ -1549,6 +1563,8 @@ impl App {
             sound_on: settings.sound,
             everyone_you: &settings.you,
             own_scenes: settings.own_scenes(),
+            reach: settings.reach_off.on(),
+            spell_time: settings.spell_time(),
             touches: settings.touch_off.on(),
             volume: f32::from(settings.volume) / 100.0,
             area: *area,
@@ -2146,6 +2162,8 @@ impl App {
                     sound_on: settings.sound,
                     everyone_you: &settings.you,
                     own_scenes: settings.own_scenes(),
+                    reach: settings.reach_off.on(),
+                    spell_time: settings.spell_time(),
                     touches: settings.touch_off.on(),
                     volume: f32::from(settings.volume) / 100.0,
                     area: *area,
@@ -2189,6 +2207,8 @@ impl App {
                     sound_on: settings.sound,
                     everyone_you: &settings.you,
                     own_scenes: settings.own_scenes(),
+                    reach: settings.reach_off.on(),
+                    spell_time: settings.spell_time(),
                     touches: settings.touch_off.on(),
                     volume: f32::from(settings.volume) / 100.0,
                     area: *area,
@@ -2251,6 +2271,8 @@ impl App {
             sound_on: settings.sound,
             everyone_you: &settings.you,
             own_scenes: settings.own_scenes(),
+            reach: settings.reach_off.on(),
+            spell_time: settings.spell_time(),
             touches: settings.touch_off.on(),
             volume: f32::from(settings.volume) / 100.0,
             area: *area,
@@ -3071,12 +3093,7 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                         magic,
                         now,
                     );
-                    p.struck = Some(Struck {
-                        spell: Spell::Zap,
-                        since: now,
-                        until: now + zap_hold(dazed),
-                        dazed,
-                    });
+                    p.struck = Some(Struck::new(Hit::Zap, now, now + singed_hold(dazed), dazed));
                     if ctx.sound_on {
                         ctx.sounds
                             .play(p.save.id, p.species, Sound::Thunder, now, ctx.volume, 1.0);
@@ -3095,12 +3112,12 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                     p.anim.expression = Expression::FedUp;
                     p.fun.effect(Fx::Impact, now);
                     p.fun.bubble_magic = caster.unwrap_or_default();
-                    p.struck = Some(Struck {
-                        spell: Spell::Gravity,
-                        since: now,
-                        until: now + f64::from(secs) + PRESS_SPRING,
-                        dazed: 0.0,
-                    });
+                    p.struck = Some(Struck::new(
+                        Hit::Gravity,
+                        now,
+                        now + f64::from(secs) + PRESS_SPRING,
+                        0.0,
+                    ));
                     if ctx.sound_on {
                         ctx.sounds
                             .play(p.save.id, p.species, Sound::Thud, now, ctx.volume, 1.0);
@@ -3179,25 +3196,73 @@ struct Float {
 const FLOAT_RISE: f32 = 72.0;
 const FLOAT_BOB: f32 = 4.0;
 
+/// What struck it: her 天雷, her 重力, or her 狐火 come too close to
+/// (singed, Roger's forty-second pass, item 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hit {
+    Zap,
+    Gravity,
+    Fire,
+}
+
 /// Struck by one of the fox's spells (天雷, 重力; PLAN §8, Roger's
-/// twenty-eighth pass, item 4): which, since when, and until when it stays
-/// where it is (dazed and shaking itself out, or pressed flat and
-/// springing back up); zapped, how long it is dazed (its 法術時間's).
+/// twenty-eighth pass, item 4) or singed by her 狐火: by what, since when,
+/// and until when it stays where it is (dazed, sooty and shaking itself
+/// out, or pressed flat and springing back up); zapped or singed, how
+/// long it is dazed (its 法術時間's), whether it has coughed and begun
+/// its shake yet.
 #[derive(Clone, Copy, Debug)]
 struct Struck {
-    spell: Spell,
+    hit: Hit,
     since: f64,
     until: f64,
     dazed: f32,
+    coughed: bool,
+    shook: bool,
 }
 
-/// Zapped, it stays put through the daze, `dazed` seconds
-/// ([`chonkgene_core::skit::ZAP_DAZED`] times its 法術時間), and its shake
-/// (`Act::Shake`).
-pub(crate) fn zap_hold(dazed: f32) -> f64 {
-    f64::from(dazed) + ZAP_SHAKE_HOLD
+impl Struck {
+    fn new(hit: Hit, now: f64, until: f64, dazed: f32) -> Self {
+        Self {
+            hit,
+            since: now,
+            until,
+            dazed,
+            coughed: false,
+            shook: false,
+        }
+    }
+
+    /// Zapped or singed: sooty after it.
+    fn singed(&self) -> bool {
+        matches!(self.hit, Hit::Zap | Hit::Fire)
+    }
 }
-const ZAP_SHAKE_HOLD: f64 = 1.2;
+
+/// Zapped or singed, it stays put through the daze, `dazed` seconds
+/// ([`chonkgene_core::skit::ZAP_DAZED`] or [`SINGE_DAZED`] times its
+/// 法術時間), its moment in the soot ([`SOOT_BLINK`]) and its shake
+/// (`Act::Shake`).
+/// Whether her 狐火 can singe a pet: her spells reach it (`reach`,
+/// everyone's 「會被法術影響」 and its own), it is on its feet (not held,
+/// flying or falling) and not struck, pressed or floated already (`busy`).
+fn singeable(reach: On<Reach>, busy: bool, motion: Motion) -> bool {
+    reach.has(Reach::Spells)
+        && !busy
+        && !matches!(motion, Motion::Held | Motion::Fly | Motion::Fall)
+}
+
+pub(crate) fn singed_hold(dazed: f32) -> f64 {
+    f64::from(dazed + SOOT_BLINK) + SHAKE_HOLD
+}
+const SHAKE_HOLD: f64 = 1.2;
+/// Into its moment in the soot: when it blinks, each blink this long, and
+/// when it coughs.
+const SOOT_BLINKS: [f32; 2] = [0.2, 0.5];
+const BLINK_SECS: f32 = 0.13;
+pub(crate) const COUGH_AT: f32 = 0.75;
+// The cough comes before the shake.
+const _: () = assert!(COUGH_AT < SOOT_BLINK);
 /// How far it sways, dazed (degrees), and how fast.
 pub(crate) const ZAP_SWAY: f32 = 7.0;
 pub(crate) const ZAP_SWAY_HZ: f32 = 1.4;
@@ -3205,7 +3270,7 @@ pub(crate) const ZAP_SWAY_HZ: f32 = 1.4;
 /// back.
 pub(crate) const PRESS_SPRING: f64 = 0.9;
 
-/// How far the fox's face glows at `t`, casting from `since` until
+/// How the fox's face glows at `t`, casting from `since` until
 /// `until` (see [`PoseParams::glow`]): up over half a second, flickering,
 /// out over the last 0.6 s.
 pub(crate) fn glow(since: f64, until: f64, t: f64) -> f32 {
@@ -3215,20 +3280,50 @@ pub(crate) fn glow(since: f64, until: f64, t: f64) -> f32 {
     (rise.min(fall) * flicker) as f32
 }
 
-/// Zapped by 天雷 `age` seconds ago: how dazed it looks (its eyes spin
-/// while it sways, `dazed_for` seconds) and how far its fur stands on
-/// end: up at once, held while dazed, settling as it shakes itself out, a
-/// ripple running through it with each shake.
-pub(crate) fn zap_looks(age: f32, dazed_for: f32) -> (f32, f32) {
-    let shake_for = (ZAP_SHAKE_HOLD as f32).max(0.1);
+/// How a pet zapped or singed looks `age` seconds in, dazed `dazed_for`
+/// (Roger's forty-second pass, item 3): sooty and its fur on end at once,
+/// its eyes spinning through the daze; then a moment standing there
+/// sooty, its eyes white in it, blinking twice (and a cough); then as it
+/// shakes itself out the soot goes and its fur settles, rippling.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Singed {
+    pub dazed: f32,
+    pub frazzle: f32,
+    pub soot: f32,
+    pub blink: bool,
+}
+
+pub(crate) fn singed_looks(age: f32, dazed_for: f32) -> Singed {
     if age < 0.0 {
-        (0.0, 0.0)
-    } else if age < dazed_for {
-        (1.0, (age / 0.08).min(1.0))
-    } else {
-        let left = (1.0 - (age - dazed_for) / shake_for).clamp(0.0, 1.0);
-        let ripple = 0.85 + 0.15 * (std::f32::consts::TAU * 6.0 * age).cos();
-        (0.0, left * left * ripple)
+        return Singed::default();
+    }
+    let rise = (age / 0.08).min(1.0);
+    if age < dazed_for {
+        return Singed {
+            dazed: 1.0,
+            frazzle: rise,
+            soot: rise,
+            blink: false,
+        };
+    }
+    let into = age - dazed_for;
+    if into < SOOT_BLINK {
+        return Singed {
+            dazed: 0.0,
+            frazzle: 1.0,
+            soot: 1.0,
+            blink: SOOT_BLINKS
+                .iter()
+                .any(|&b| (b..b + BLINK_SECS).contains(&into)),
+        };
+    }
+    let left = (1.0 - (into - SOOT_BLINK) / SHAKE_HOLD as f32).clamp(0.0, 1.0);
+    let ripple = 0.85 + 0.15 * (std::f32::consts::TAU * 6.0 * age).cos();
+    Singed {
+        dazed: 0.0,
+        frazzle: left * left * ripple,
+        soot: left * left * (3.0 - 2.0 * left),
+        blink: false,
     }
 }
 
@@ -3503,13 +3598,78 @@ impl Pet {
     /// this moment, shaking (pixels), or 0.
     fn press_shake(&self, t: f64) -> f32 {
         match self.struck {
-            Some(st) if st.spell == Spell::Gravity && t - st.since < PRESS_SHAKE_SECS => {
+            Some(st) if st.hit == Hit::Gravity && t - st.since < PRESS_SHAKE_SECS => {
                 let k = 1.0 - ((t - st.since) / PRESS_SHAKE_SECS) as f32;
                 let age = (t - st.since) as f32;
                 PRESS_SHAKE_PX * self.fun.scale * k * (std::f32::consts::TAU * 18.0 * age).sin()
             }
             _ => 0.0,
         }
+    }
+
+    /// Zapped or singed, in its moment in the soot: it coughs a puff of
+    /// smoke; then the soot flies off as it shakes itself out (the
+    /// director shakes a zapped one, in its skit; singed, it shakes
+    /// itself).
+    fn soot_step(&mut self, ctx: &mut Ctx) {
+        let t = ctx.world.now;
+        let pitch = self.pitch();
+        let Some(st) = self.struck.as_mut().filter(|st| st.singed()) else {
+            return;
+        };
+        let into = (t - st.since) as f32 - st.dazed;
+        if into >= COUGH_AT && !st.coughed {
+            st.coughed = true;
+            self.anim.cough();
+            self.fun.effect(Fx::Cough, t);
+            if ctx.sound_on {
+                ctx.sounds.play(
+                    self.save.id,
+                    self.species,
+                    Sound::Cough,
+                    t,
+                    ctx.volume,
+                    pitch,
+                );
+            }
+        }
+        if into >= SOOT_BLINK && !st.shook {
+            st.shook = true;
+            self.fun.effect(Fx::Shed, t);
+            if st.hit == Hit::Fire {
+                self.anim.walking = false;
+                self.anim.burst(Act::Shake);
+            }
+        }
+    }
+
+    /// Singed by her 狐火 (Roger's forty-second pass, item 3), come too
+    /// close to it: a puff of smoke, sooty, its fur on end, dazed a moment
+    /// ([`SINGE_DAZED`] times its 法術時間), then it blinks, coughs and
+    /// shakes the soot off, saying its line. True if it was (see
+    /// [`singeable`]).
+    fn singe(&mut self, ctx: &mut Ctx) -> bool {
+        let busy = self.struck.is_some() || self.press.is_some() || self.float.is_some();
+        let reach = ctx.reach.and(self.save.reach_off.on());
+        if !singeable(reach, busy, self.body.motion) {
+            return false;
+        }
+        let now = ctx.world.now;
+        let dazed = SINGE_DAZED * self.spell_time(ctx).factor();
+        self.stop_here();
+        self.anim.walking = false;
+        self.anim.startle(self.renderer.anchor());
+        self.anim.expression = Expression::Neutral;
+        self.fun.effect(Fx::Smoke, now);
+        self.struck = Some(Struck::new(Hit::Fire, now, now + singed_hold(dazed), dazed));
+        self.say(ctx, Line::Singed);
+        println!("{}: singed by the fox-fire", self.save.name);
+        true
+    }
+
+    /// How long her spells hold it: its own 法術時間, or everyone's.
+    fn spell_time(&self, ctx: &Ctx) -> SpellTime {
+        self.save.spell_time().unwrap_or(ctx.spell_time)
     }
 
     /// Held up by the spell: rise, hang there bobbing, frozen mid-pose;
@@ -4772,17 +4932,19 @@ impl Pet {
             } else {
                 self.glide_checked = false;
             }
-            // Struck by the fox's 天雷 or 重力, it stays where it is.
+            // Struck by the fox's 天雷 or 重力, or singed by her 狐火, it
+            // stays where it is.
             if self.struck.is_some_and(|st| t >= st.until) {
                 self.struck = None;
             }
             if let Some(st) = self.struck
-                && st.spell == Spell::Zap
+                && st.singed()
                 && t - st.since < f64::from(st.dazed)
             {
                 let age = (t - st.since) as f32;
                 self.anim.sway = ZAP_SWAY * (std::f32::consts::TAU * ZAP_SWAY_HZ * age).sin();
             }
+            self.soot_step(ctx);
             let busy = self.fun.busy(t) || self.struck.is_some();
             let free = !self.mind.asleep() && self.act.is_none() && !self.in_skit && !busy;
             if !self.in_skit
@@ -5002,7 +5164,12 @@ impl Pet {
         params.travelling = self.travelling();
         params.ledge = matches!(self.body.on, Some(Support::Window(_) | Support::Perch(_)));
         params.glow = self.glow_at(t);
-        (params.dazed, params.frazzle) = self.struck_looks(t);
+        let looks = self.struck_looks(t);
+        (params.dazed, params.frazzle, params.soot) = (looks.dazed, looks.frazzle, looks.soot);
+        // Its eyes blinking white in the soot.
+        if looks.blink {
+            params.eyes_open = 0.0;
+        }
         // Your hands in a hug, or squeezing its cheeks: found on its last
         // picture, pressing in on this one, drawn over it (`compose`).
         let hug = self
@@ -5096,7 +5263,8 @@ impl Pet {
                 || self.in_skit
                 || !self.fun.fx.is_empty()
                 || move_test()
-                || morph_test())
+                || morph_test()
+                || foxfire_test())
         {
             let wading = if self.fun.pond.now.is_some() { "w" } else { "" };
             let what = format_args!("pet{}{wading}", self.save.id);
@@ -5141,19 +5309,21 @@ impl Pet {
             .map_or(0.0, |(since, until)| glow(since, until, t))
     }
 
-    /// How dazed it looks and how far its fur stands on end (see
-    /// [`PoseParams::dazed`], [`PoseParams::frazzle`]): zapped by the
-    /// fox's 天雷, or a bird puffing its feathers up, cross.
-    fn struck_looks(&self, t: f64) -> (f32, f32) {
-        let zapped = self
+    /// How dazed it looks, how far its fur stands on end and how sooty it
+    /// is (see [`PoseParams::dazed`], [`PoseParams::frazzle`],
+    /// [`PoseParams::soot`]): zapped by the fox's 天雷 or singed by her
+    /// 狐火, or a bird puffing its feathers up, cross.
+    fn struck_looks(&self, t: f64) -> Singed {
+        let mut looks = self
             .struck
-            .filter(|st| st.spell == Spell::Zap)
-            .map_or((0.0, 0.0), |st| zap_looks((t - st.since) as f32, st.dazed));
-        let puffed = match self.act {
-            Some((Grumpiness::PuffUp, until)) => puff_up((t - (until - ACT_SECS)) as f32),
-            _ => 0.0,
-        };
-        (zapped.0, zapped.1.max(puffed))
+            .filter(Struck::singed)
+            .map_or_else(Singed::default, |st| {
+                singed_looks((t - st.since) as f32, st.dazed)
+            });
+        if let Some((Grumpiness::PuffUp, until)) = self.act {
+            looks.frazzle = looks.frazzle.max(puff_up((t - (until - ACT_SECS)) as f32));
+        }
+        looks
     }
 
     /// Its window moves on its own, not walking: flying, falling (a hop, a
@@ -5567,6 +5737,8 @@ impl ApplicationHandler<UserEvent> for App {
                                 sound_on: settings.sound,
                                 everyone_you: &settings.you,
                                 own_scenes: settings.own_scenes(),
+                                reach: settings.reach_off.on(),
+                                spell_time: settings.spell_time(),
                                 touches: settings.touch_off.on(),
                                 volume: f32::from(settings.volume) / 100.0,
                                 area: *area,
@@ -5665,6 +5837,8 @@ impl ApplicationHandler<UserEvent> for App {
                                 sound_on: settings.sound,
                                 everyone_you: &settings.you,
                                 own_scenes: settings.own_scenes(),
+                                reach: settings.reach_off.on(),
+                                spell_time: settings.spell_time(),
                                 touches: settings.touch_off.on(),
                                 volume: f32::from(settings.volume) / 100.0,
                                 area: *area,
@@ -5718,6 +5892,8 @@ impl ApplicationHandler<UserEvent> for App {
                                 sound_on: settings.sound,
                                 everyone_you: &settings.you,
                                 own_scenes: settings.own_scenes(),
+                                reach: settings.reach_off.on(),
+                                spell_time: settings.spell_time(),
                                 touches: settings.touch_off.on(),
                                 volume: f32::from(settings.volume) / 100.0,
                                 area: *area,
@@ -5942,6 +6118,8 @@ impl ApplicationHandler<UserEvent> for App {
             sound_on: settings.sound,
             everyone_you: &settings.you,
             own_scenes: settings.own_scenes(),
+            reach: settings.reach_off.on(),
+            spell_time: settings.spell_time(),
             touches: settings.touch_off.on(),
             volume: f32::from(settings.volume) / 100.0,
             area: *area,
@@ -6098,6 +6276,33 @@ impl ApplicationHandler<UserEvent> for App {
             } else if self.stage_test == "quit" {
                 diag!("CHONKGENE_STAGE=settings-quit: 結束肉肉賴桌");
                 self.act(el, pet, Action::Quit);
+            } else if self.stage_test.starts_with("foxfire") {
+                // Her 狐火 (Roger's forty-second pass, item 3): the cats
+                // near bat at it till singed; 3 s on, another pet walks
+                // across her, into it.
+                let fox = self.pets.iter().find(|p| p.species == Species::Fox);
+                let fox = fox.map(|p| (p.save.id, p.center_x()));
+                if self.stage_test == "foxfire" {
+                    if let Some((fox, _)) = fox {
+                        self.start_scene(el, fox, Scene::Foxfire, world, now);
+                        diag!("CHONKGENE_STAGE=foxfire: her 狐火");
+                    }
+                    self.stage_test = "foxfire-walk".into();
+                    self.stage_at = Some(t + 3.0);
+                } else if let Some((fox, x)) = fox {
+                    let cat = |p: &Pet| matches!(p.species, Species::Munchkin | Species::Fold);
+                    let terrain = &self.terrain;
+                    if let Some(p) = self
+                        .pets
+                        .iter_mut()
+                        .find(|p| p.save.id != fox && !cat(p) && !p.mind.asleep())
+                    {
+                        let across = x + (x - p.center_x()).signum() * 300.0 * p.fun.scale;
+                        let near = 0.12 * p.body.size.0;
+                        p.body.head_for(across, 1.0, near, terrain);
+                        diag!("CHONKGENE_STAGE=foxfire: {} walks across her", p.save.name);
+                    }
+                }
             } else if self.stage_test == "bone" {
                 let shiba = self.pets.iter().find(|p| p.species == Species::Shiba);
                 if let Some(shiba) = shiba.map(|p| p.save.id) {
@@ -6232,30 +6437,57 @@ mod tests {
         assert_eq!(row_edge(&pm, 60.0, true), None);
     }
 
-    /// Zapped, its eyes spin while it is dazed and no longer; its fur is on
-    /// end at once, held while dazed, and has settled once it has shaken
-    /// itself out (PLAN §8, the twenty-eighth pass, item 4, step 2).
+    /// Zapped or singed (Roger's forty-second pass, item 3): sooty and its
+    /// fur on end at once, its eyes spinning while it is dazed and no
+    /// longer; then a moment in the soot, its eyes open and blinking twice;
+    /// then, shaking itself out, the soot goes and its fur settles, both
+    /// gone by the end (PLAN §8, the twenty-eighth pass, item 4, step 2).
     #[test]
-    fn a_zapped_pet_is_dazed_then_shakes_its_fur_back_down() {
-        // Its 法術時間 short, usual and long: dazed that long, then the same
-        // shake.
-        for k in [0.5, 1.0, 2.0] {
-            let dazed = k * chonkgene_core::skit::ZAP_DAZED;
-            let hold = zap_hold(dazed) as f32;
-            assert_eq!(zap_looks(-0.1, dazed), (0.0, 0.0));
-            let (d, f) = zap_looks(0.1, dazed);
-            assert_eq!((d, f), (1.0, 1.0));
-            assert_eq!(zap_looks(dazed - 0.01, dazed).0, 1.0);
-            assert_eq!(
-                zap_looks(dazed + 0.01, dazed).0,
-                0.0,
-                "the shake: eyes back"
-            );
-            // Settling through the shake, ripples and all.
-            let mid = zap_looks(dazed + 0.6, dazed).1;
-            assert!(mid > 0.05 && mid < 0.5, "{mid}");
-            assert!(zap_looks(hold - 0.01, dazed).1 < 0.01);
-            assert_eq!(zap_looks(hold + 1.0, dazed), (0.0, 0.0));
+    fn soot_comes_and_is_shaken_off() {
+        use chonkgene_core::skit::ZAP_DAZED;
+        // Its 法術時間 short, usual and long, by 天雷 and by her fire:
+        // dazed that long, then the same moment and shake.
+        for usual in [ZAP_DAZED, SINGE_DAZED] {
+            for k in [0.5, 1.0, 2.0] {
+                let dazed = k * usual;
+                let hold = singed_hold(dazed) as f32;
+                assert_eq!(singed_looks(-0.1, dazed), Singed::default());
+                let at = singed_looks(0.1, dazed);
+                assert_eq!((at.dazed, at.frazzle, at.soot), (1.0, 1.0, 1.0));
+                assert_eq!(singed_looks(dazed - 0.01, dazed).dazed, 1.0);
+                // In the soot: eyes back, blinking twice, fur still up.
+                let moment: Vec<Singed> = (0..120)
+                    .map(|i| singed_looks(dazed + SOOT_BLINK * i as f32 / 120.0, dazed))
+                    .collect();
+                assert!(moment.iter().all(|m| m.dazed == 0.0 && m.soot == 1.0));
+                assert!(moment.iter().all(|m| m.frazzle == 1.0));
+                let blinks = moment.windows(2).filter(|w| !w[0].blink && w[1].blink);
+                assert_eq!(blinks.count(), 2, "two blinks");
+                // Shaking it off: going, its fur settling, ripples and all.
+                let mid = singed_looks(dazed + SOOT_BLINK + 0.6, dazed);
+                assert!(mid.soot > 0.2 && mid.soot < 0.8, "{mid:?}");
+                assert!(mid.frazzle > 0.05 && mid.frazzle < 0.5, "{mid:?}");
+                let end = singed_looks(hold - 0.01, dazed);
+                assert!(end.soot < 0.01 && end.frazzle < 0.01, "{end:?}");
+                assert_eq!(singed_looks(hold + 1.0, dazed), Singed::default());
+            }
+        }
+    }
+
+    /// Her 狐火 singes only one her spells reach, on its feet and free: a
+    /// pet switched off, for everyone or itself, is never singed.
+    #[test]
+    fn a_pet_her_spells_pass_by_is_never_singed() {
+        let on = On::<Reach>::default();
+        let off = On::<Reach>::but(["spells"]);
+        assert!(singeable(on, false, Motion::Walk));
+        assert!(singeable(on, false, Motion::Idle));
+        assert!(!singeable(off, false, Motion::Walk));
+        assert!(!singeable(on.and(off), false, Motion::Walk));
+        assert!(!singeable(off.and(on), false, Motion::Idle));
+        assert!(!singeable(on, true, Motion::Walk), "struck already");
+        for m in [Motion::Held, Motion::Fly, Motion::Fall] {
+            assert!(!singeable(on, false, m), "{m:?}");
         }
     }
 

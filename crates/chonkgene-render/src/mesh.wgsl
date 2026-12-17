@@ -245,6 +245,17 @@ fn fs_pet(i: Out) -> @location(0) vec4<f32> {
     let px = 1.0 / ppu;
     var color = i.color.rgb;
     let fuzz = i.color.w;
+    // Singed: the soot under its face's paint (paint.wgsl `sooty`).
+    if u.right.w > 0.0 {
+        var face = 0.0;
+        if i.eye.w > 0.5 {
+            face = clamp01(normalize(i.eye.xyz / u.eye_r.xyz).z);
+        }
+        if i.mouth.w > 0.5 {
+            face = max(face, clamp01(normalize(i.mouth.xyz / u.mouth_r.xyz).z));
+        }
+        color = sooty(color, i.rest, dot(normalize(i.normal), -u.fwd.xyz), face);
+    }
     if i.eye.w > 0.5 {
         color = paint_eyes(i.eye.xyz, u.eye_r.xyz, color, px);
     }
