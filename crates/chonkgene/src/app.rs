@@ -148,7 +148,8 @@ pub struct Options {
 
 #[derive(Debug)]
 pub enum UserEvent {
-    Ipc(Msg),
+    /// Boxed: the settings it may carry are big beside a tray click.
+    Ipc(Box<Msg>),
     Tray(TrayCommand),
 }
 
@@ -186,7 +187,7 @@ pub fn run(opts: Options) -> Result<(), String> {
     let proxy = event_loop.create_proxy();
     let ipc_proxy = proxy.clone();
     ipc::serve(listener, move |msg| {
-        ipc_proxy.send_event(UserEvent::Ipc(msg)).is_ok()
+        ipc_proxy.send_event(UserEvent::Ipc(Box::new(msg))).is_ok()
     });
     let mut app = App::new(data, opts.stats, proxy)?;
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
@@ -2743,6 +2744,8 @@ fn actors(pets: &[Pet], settings: &Settings, now: f64) -> Vec<Actor> {
                 energy: p.mind.personality.energy,
                 spells: settings.spells(&p.save),
                 together: settings.together(&p.save),
+                spelled: settings.spelled(&p.save),
+                spell_time: settings.spell_time_of(&p.save).factor(),
             }
         })
         .collect()
@@ -3042,7 +3045,7 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 p.anim.expression = Expression::Happy;
                 p.happy_until = now + HAPPY_SECS;
             }
-            Cmd::Zap { .. } => {
+            Cmd::Zap { secs: dazed, .. } => {
                 // A bolt from above and a white flash, a start, a wisp of
                 // smoke from its head; dazed, swaying, it stays where it
                 // is through the shake the director sends after.
@@ -3071,7 +3074,8 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                     p.struck = Some(Struck {
                         spell: Spell::Zap,
                         since: now,
-                        until: now + ZAP_HOLD,
+                        until: now + zap_hold(dazed),
+                        dazed,
                     });
                     if ctx.sound_on {
                         ctx.sounds
@@ -3095,6 +3099,7 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                         spell: Spell::Gravity,
                         since: now,
                         until: now + f64::from(secs) + PRESS_SPRING,
+                        dazed: 0.0,
                     });
                     if ctx.sound_on {
                         ctx.sounds
@@ -3177,16 +3182,22 @@ const FLOAT_BOB: f32 = 4.0;
 /// Struck by one of the fox's spells (天雷, 重力; PLAN §8, Roger's
 /// twenty-eighth pass, item 4): which, since when, and until when it stays
 /// where it is (dazed and shaking itself out, or pressed flat and
-/// springing back up).
+/// springing back up); zapped, how long it is dazed (its 法術時間's).
 #[derive(Clone, Copy, Debug)]
 struct Struck {
     spell: Spell,
     since: f64,
     until: f64,
+    dazed: f32,
 }
 
-/// Zapped, it stays put through the daze and its shake (`Act::Shake`).
-pub(crate) const ZAP_HOLD: f64 = chonkgene_core::skit::ZAP_DAZED as f64 + 1.2;
+/// Zapped, it stays put through the daze, `dazed` seconds
+/// ([`chonkgene_core::skit::ZAP_DAZED`] times its 法術時間), and its shake
+/// (`Act::Shake`).
+pub(crate) fn zap_hold(dazed: f32) -> f64 {
+    f64::from(dazed) + ZAP_SHAKE_HOLD
+}
+const ZAP_SHAKE_HOLD: f64 = 1.2;
 /// How far it sways, dazed (degrees), and how fast.
 pub(crate) const ZAP_SWAY: f32 = 7.0;
 pub(crate) const ZAP_SWAY_HZ: f32 = 1.4;
@@ -3205,12 +3216,11 @@ pub(crate) fn glow(since: f64, until: f64, t: f64) -> f32 {
 }
 
 /// Zapped by 天雷 `age` seconds ago: how dazed it looks (its eyes spin
-/// while it sways, `ZAP_DAZED`) and how far its fur stands on end: up at
-/// once, held while dazed, settling as it shakes itself out, a ripple
-/// running through it with each shake.
-pub(crate) fn zap_looks(age: f32) -> (f32, f32) {
-    let dazed_for = chonkgene_core::skit::ZAP_DAZED;
-    let shake_for = (ZAP_HOLD as f32 - dazed_for).max(0.1);
+/// while it sways, `dazed_for` seconds) and how far its fur stands on
+/// end: up at once, held while dazed, settling as it shakes itself out, a
+/// ripple running through it with each shake.
+pub(crate) fn zap_looks(age: f32, dazed_for: f32) -> (f32, f32) {
+    let shake_for = (ZAP_SHAKE_HOLD as f32).max(0.1);
     if age < 0.0 {
         (0.0, 0.0)
     } else if age < dazed_for {
@@ -4768,7 +4778,7 @@ impl Pet {
             }
             if let Some(st) = self.struck
                 && st.spell == Spell::Zap
-                && t - st.since < f64::from(chonkgene_core::skit::ZAP_DAZED)
+                && t - st.since < f64::from(st.dazed)
             {
                 let age = (t - st.since) as f32;
                 self.anim.sway = ZAP_SWAY * (std::f32::consts::TAU * ZAP_SWAY_HZ * age).sin();
@@ -5138,7 +5148,7 @@ impl Pet {
         let zapped = self
             .struck
             .filter(|st| st.spell == Spell::Zap)
-            .map_or((0.0, 0.0), |st| zap_looks((t - st.since) as f32));
+            .map_or((0.0, 0.0), |st| zap_looks((t - st.since) as f32, st.dazed));
         let puffed = match self.act {
             Some((Grumpiness::PuffUp, until)) => puff_up((t - (until - ACT_SECS)) as f32),
             _ => 0.0,
@@ -5419,7 +5429,7 @@ impl ApplicationHandler<UserEvent> for App {
 
     fn user_event(&mut self, el: &ActiveEventLoop, event: UserEvent) {
         match event {
-            UserEvent::Ipc(msg) => self.handle(el, msg),
+            UserEvent::Ipc(msg) => self.handle(el, *msg),
             UserEvent::Tray(command) => self.command(el, command),
         }
     }
@@ -6227,17 +6237,26 @@ mod tests {
     /// itself out (PLAN §8, the twenty-eighth pass, item 4, step 2).
     #[test]
     fn a_zapped_pet_is_dazed_then_shakes_its_fur_back_down() {
-        let dazed = chonkgene_core::skit::ZAP_DAZED;
-        assert_eq!(zap_looks(-0.1), (0.0, 0.0));
-        let (d, f) = zap_looks(0.1);
-        assert_eq!((d, f), (1.0, 1.0));
-        assert_eq!(zap_looks(dazed - 0.01).0, 1.0);
-        assert_eq!(zap_looks(dazed + 0.01).0, 0.0, "the shake: eyes back");
-        // Settling through the shake, ripples and all.
-        let mid = zap_looks(dazed + 0.6).1;
-        assert!(mid > 0.05 && mid < 0.5, "{mid}");
-        assert!(zap_looks(ZAP_HOLD as f32 - 0.01).1 < 0.01);
-        assert_eq!(zap_looks(ZAP_HOLD as f32 + 1.0), (0.0, 0.0));
+        // Its 法術時間 short, usual and long: dazed that long, then the same
+        // shake.
+        for k in [0.5, 1.0, 2.0] {
+            let dazed = k * chonkgene_core::skit::ZAP_DAZED;
+            let hold = zap_hold(dazed) as f32;
+            assert_eq!(zap_looks(-0.1, dazed), (0.0, 0.0));
+            let (d, f) = zap_looks(0.1, dazed);
+            assert_eq!((d, f), (1.0, 1.0));
+            assert_eq!(zap_looks(dazed - 0.01, dazed).0, 1.0);
+            assert_eq!(
+                zap_looks(dazed + 0.01, dazed).0,
+                0.0,
+                "the shake: eyes back"
+            );
+            // Settling through the shake, ripples and all.
+            let mid = zap_looks(dazed + 0.6, dazed).1;
+            assert!(mid > 0.05 && mid < 0.5, "{mid}");
+            assert!(zap_looks(hold - 0.01, dazed).1 < 0.01);
+            assert_eq!(zap_looks(hold + 1.0, dazed), (0.0, 0.0));
+        }
     }
 
     /// A bird puffing its feathers at you puffs them quickly, holds them

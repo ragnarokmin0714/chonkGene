@@ -15,9 +15,10 @@ use chonkgene_core::anim::{Animator, Expression};
 use chonkgene_core::mind::XP_PER_LEVEL;
 use chonkgene_core::play::Scene;
 use chonkgene_core::skit::Spell;
+use chonkgene_core::skit::SpellTime;
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Form, Species};
-use chonkgene_core::switch::{Switch, Together, Touch};
+use chonkgene_core::switch::{Reach, Switch, Together, Touch};
 use chonkgene_render::sprites::{Variant, render_one};
 use chonkgene_render::{KEYS, Renderer};
 use chonkgene_rig::{Gaze, Model};
@@ -1484,6 +1485,21 @@ impl Chipped for Spell {
     }
 }
 
+impl Chipped for Reach {
+    const GROUP: &'static str = "reach";
+    fn label(self) -> &'static str {
+        match self {
+            Reach::Spells => tr("會被法術影響"),
+        }
+    }
+    fn off(s: &mut Settings) -> &mut Off {
+        &mut s.reach_off
+    }
+    fn pet_off(p: &mut PetSave) -> &mut Off {
+        &mut p.reach_off
+    }
+}
+
 impl Chipped for Scene {
     const GROUP: &'static str = "scene";
     fn label(self) -> &'static str {
@@ -1562,6 +1578,8 @@ fn show_switches(ui: &SettingsWindow, st: &State) {
     ui.set_together_chips(chips(Together::ALL, &s.together_off, None));
     ui.set_spell_chips(spell_chips(Spell::ALL, &s.spells_off, None));
     ui.set_scene_chips(chips(Scene::ALL, &s.scenes_off, None));
+    ui.set_spells_reach(s.reach_off.is_on(Reach::Spells));
+    ui.set_spell_time(spell_time_index(s.spell_time()));
     if let Some(p) = st.pet() {
         show_pet_switches(ui, s, p);
     }
@@ -1610,6 +1628,18 @@ fn show_pet_switches(ui: &SettingsWindow, s: &Settings, p: &PetSave) {
         &p.spells_off,
         Some(&spells),
     ));
+    ui.set_pet_reach_chips(chips(Reach::ALL, &p.reach_off, Some(&s.reach_off)));
+    // 0 「跟大家一樣」, then 短・普通・長.
+    ui.set_pet_spell_time(p.spell_time().map_or(0, |t| spell_time_index(t) + 1));
+}
+
+/// 「法術時間」's choice for `t` (短・普通・長), and back.
+fn spell_time_index(t: SpellTime) -> i32 {
+    SpellTime::ALL.iter().position(|&k| k == t).unwrap_or(1) as i32
+}
+
+fn spell_time_at(i: i32) -> Option<SpellTime> {
+    SpellTime::ALL.get(usize::try_from(i).ok()?).copied()
 }
 
 /// Turns over switch `id` (one of `T`'s) in `off`: true if there is one.
@@ -1644,6 +1674,8 @@ fn flip_everyone(s: &mut Settings, group: &str, id: &str) -> bool {
         flip_spell(Spell::off(s), id)
     } else if group == Scene::GROUP {
         flip::<Scene>(Scene::off(s), id)
+    } else if group == Reach::GROUP {
+        flip::<Reach>(Reach::off(s), id)
     } else {
         false
     }
@@ -1659,6 +1691,8 @@ fn flip_pet(p: &mut PetSave, group: &str, id: &str) -> bool {
         flip_spell(Spell::pet_off(p), id)
     } else if group == Scene::GROUP {
         flip::<Scene>(Scene::pet_off(p), id)
+    } else if group == Reach::GROUP {
+        flip::<Reach>(Reach::pet_off(p), id)
     } else {
         false
     }
@@ -2751,6 +2785,8 @@ fn setup(
         let Some(what) = tryout::named(species, &id) else {
             return;
         };
+        // Held by her spells as long as on the desktop (its 法術時間).
+        let spell = st.settings.spell_time_of(&p).factor();
         let Some(pv) = st.preview.as_mut().filter(|pv| pv.pet == p.id) else {
             return;
         };
@@ -2765,7 +2801,7 @@ fn setup(
             Default::default()
         };
         let (playing, sound) =
-            tryout::Playing::start(what, species, &mut pv.anim, &mut pv.renderer, magic);
+            tryout::Playing::start(what, species, &mut pv.anim, &mut pv.renderer, magic, spell);
         pv.trying = Some(playing);
         pv.acting = None;
         ui.set_trying(id);
@@ -3073,6 +3109,20 @@ fn setup(
             }
         }
     );
+    // 法術時間 (Roger's forty-second pass, item 3): everyone's, and a
+    // pet's own or 「跟大家一樣」.
+    on!(on_spell_time_picked, |ui, st, i: i32| {
+        if let Some(t) = spell_time_at(i) {
+            st.settings.spell_time = t.id().to_string();
+            show_switches(&ui, st);
+            st.send_settings();
+        }
+    });
+    on!(on_pet_spell_time_picked, |ui, st, i: i32| {
+        let own = spell_time_at(i - 1).map_or(String::new(), |t| t.id().to_string());
+        edit(&ui, st, |p| p.spell_time = own);
+        show_switches(&ui, st);
+    });
     on!(on_react_input_toggled, |_ui, st, v: bool| {
         st.settings.react_to_input = v;
         st.send_settings();
@@ -3478,6 +3528,39 @@ mod tests {
         assert!(s.spells_off.0.is_empty() && fox.spells_off.0.is_empty());
         assert!(s.own_scenes().has(Scene::Foxfire) && fox.own_scenes().has(Scene::Foxfire));
         assert!(!flip_everyone(&mut s, "spell", "no-such-spell"));
+    }
+
+    /// 「會被法術影響」 by its switch (everyone's) and chip (a pet's, greyed
+    /// with everyone's off), and 法術時間's choices (Roger's forty-second
+    /// pass, item 3), each its own setting.
+    #[test]
+    fn her_spells_reach_and_time_are_set_here() {
+        use slint::Model as _;
+        let mut s = Settings::default();
+        let mut rng = fastrand::Rng::with_seed(1);
+        let mut p = PetSave::adopt(1, Species::Shiba, "red", &mut rng);
+        assert!(flip_pet(&mut p, "reach", "spells"));
+        assert!(!s.spelled(&p));
+        assert!(flip_pet(&mut p, "reach", "spells"));
+        assert!(flip_everyone(&mut s, "reach", "spells"));
+        assert!(!s.spelled(&p));
+        let chip = chips(Reach::ALL, &p.reach_off, Some(&s.reach_off))
+            .row_data(0)
+            .unwrap();
+        assert!(chip.on && chip.locked, "its own on, greyed");
+        assert!(!flip_everyone(&mut s, "reach", "no-such"));
+        for (i, t) in SpellTime::ALL.into_iter().enumerate() {
+            assert_eq!(spell_time_at(i as i32), Some(t));
+            assert_eq!(spell_time_index(t), i as i32);
+        }
+        assert_eq!(spell_time_at(-1), None, "「跟大家一樣」 on a pet's page");
+        assert_eq!(spell_time_at(3), None);
+        for zh in ["會被法術影響", "法術時間", "跟大家一樣", "短", "普通", "長"]
+        {
+            for lang in [Lang::En, Lang::Ja] {
+                assert_ne!(i18n::tr_in(lang, zh), zh, "{zh} in {lang:?}");
+            }
+        }
     }
 
     /// The 「造型」 row's words are there in Japanese and English.
@@ -4770,6 +4853,9 @@ mod tests {
                     ui.invoke_switch_toggled(group.into(), id.into());
                 }
             }
+            // 法術時間 短 for everyone in the switch pictures, 普通 again for
+            // the rest.
+            ui.invoke_spell_time_picked(if switches { 0 } else { 1 });
             if pet == "7" {
                 let off = st
                     .borrow()
@@ -4778,6 +4864,15 @@ mod tests {
                 if off != switches {
                     ui.invoke_pet_switch_toggled("touch".into(), "poke".into());
                 }
+                // Hers: her spells pass her by, held 長 (shown, though off).
+                let off = st
+                    .borrow()
+                    .pet()
+                    .is_some_and(|p| !p.reach_off.is_on(Reach::Spells));
+                if off != switches {
+                    ui.invoke_pet_switch_toggled("reach".into(), "spells".into());
+                }
+                ui.invoke_pet_spell_time_picked(if switches { 3 } else { 0 });
                 ui.invoke_preview_zoom_step(0, 208.0, 220.0);
             }
             // The preview once it can be seen (its frames are drawn on

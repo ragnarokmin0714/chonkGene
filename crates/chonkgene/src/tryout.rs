@@ -25,8 +25,8 @@ use chonkgene_render::skin::SleepPose;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::app::{
-    ACT_SECS, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING, SPELL_GLOW_SECS, ZAP_HOLD, ZAP_SWAY,
-    ZAP_SWAY_HZ, glow, puff_up, zap_looks,
+    ACT_SECS, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING, SPELL_GLOW_SECS, ZAP_SWAY,
+    ZAP_SWAY_HZ, glow, puff_up, zap_hold, zap_looks,
 };
 
 /// Something to try out on the preview.
@@ -235,8 +235,10 @@ pub struct Playing {
     bubble: Option<((f32, f32), (f32, f32))>,
     /// One-off steps done (the shake after 天雷, the drop after 定身術).
     done: u8,
-    /// The magic its spells are in (the fox's own, or a fox's).
+    /// The magic its spells are in (the fox's own, or a fox's), and how
+    /// long they hold it, times the usual (its 法術時間).
     magic: Magic,
+    spell: f32,
 }
 
 /// How long the sleep, the sun and the bone last, seconds.
@@ -251,14 +253,16 @@ const TIPSY_MOST: f32 = 0.8;
 const ACT_MOST: f32 = 8.0;
 
 impl Playing {
-    /// Start `what` on the preview's animator and renderer; the sound to
-    /// play with it, if any.
+    /// Start `what` on the preview's animator and renderer, a spell held
+    /// `spell` times the usual (its 法術時間); the sound to play with it,
+    /// if any.
     pub fn start(
         what: Try,
         species: Species,
         anim: &mut Animator,
         renderer: &mut Renderer,
         magic: Magic,
+        spell: f32,
     ) -> (Self, Option<Sound>) {
         reset(anim, renderer);
         let mut p = Playing {
@@ -270,6 +274,7 @@ impl Playing {
             bubble: None,
             done: 0,
             magic,
+            spell,
         };
         let mut sound = None;
         p.secs = match what {
@@ -343,21 +348,21 @@ impl Playing {
                 let s = scale(renderer);
                 p.bubble = props::opaque_bounds(pm).map(|b| props::bubble_fit(b, canvas, s));
                 p.fx.push((Fx::Bubble, 0.0));
-                FLOAT_SECS + 0.9
+                p.float_secs() + 0.9
             }
             Try::Struck(Spell::Zap) => {
                 anim.startle(renderer.anchor());
                 p.fx.push((Fx::Bolt, 0.0));
                 p.fx.push((Fx::Smoke, 0.0));
                 sound = Some(Sound::Thunder);
-                ZAP_HOLD as f32
+                zap_hold(p.dazed_secs()) as f32
             }
             Try::Struck(Spell::Gravity) => {
-                anim.flatten(PRESS_SECS);
+                anim.flatten(PRESS_SECS * spell);
                 anim.expression = Expression::FedUp;
                 p.fx.push((Fx::Impact, 0.0));
                 sound = Some(Sound::Thud);
-                PRESS_SECS + PRESS_SPRING as f32
+                PRESS_SECS * spell + PRESS_SPRING as f32
             }
             Try::Struck(Spell::Bless | Spell::Call) => 0.0,
             Try::Scene(Scene::Bone) => {
@@ -404,7 +409,16 @@ impl Playing {
 
     /// Held up by 定身術: the animator stands still (frozen mid-pose).
     pub fn frozen(&self) -> bool {
-        self.what == Try::Struck(Spell::Freeze) && self.t < FLOAT_SECS
+        self.what == Try::Struck(Spell::Freeze) && self.t < self.float_secs()
+    }
+
+    /// How long 定身術 holds it up, and 天雷 dazes it (its 法術時間's).
+    fn float_secs(&self) -> f32 {
+        FLOAT_SECS * self.spell
+    }
+
+    fn dazed_secs(&self) -> f32 {
+        ZAP_DAZED * self.spell
     }
 
     /// Seconds asleep, asleep.
@@ -442,14 +456,14 @@ impl Playing {
                     anim.facing = -anim.facing;
                 }
             }
-            Try::Struck(Spell::Freeze) if t >= FLOAT_SECS && self.done == 0 => {
+            Try::Struck(Spell::Freeze) if t >= self.float_secs() && self.done == 0 => {
                 // The bubble bursts and it drops onto its feet, startled.
                 self.done = 1;
                 anim.land(700.0);
                 self.fx.push((Fx::Fright, t));
             }
             Try::Struck(Spell::Zap) => {
-                if t < ZAP_DAZED {
+                if t < self.dazed_secs() {
                     let age = t;
                     anim.sway = ZAP_SWAY * (std::f32::consts::TAU * ZAP_SWAY_HZ * age).sin();
                 } else if self.done == 0 {
@@ -481,7 +495,7 @@ impl Playing {
         let t = self.t;
         match self.what {
             Try::Struck(Spell::Zap) => {
-                (params.dazed, params.frazzle) = zap_looks(t);
+                (params.dazed, params.frazzle) = zap_looks(t, self.dazed_secs());
             }
             Try::Grumpy if self.species.grumpiness() == Grumpiness::PuffUp => {
                 params.frazzle = puff_up(t);
@@ -517,7 +531,7 @@ impl Playing {
         // higher than its bubble, fitted inside the picture, has room for);
         // pressed flat, its picture shakes.
         let rise = match self.what {
-            Try::Struck(Spell::Freeze) if t < FLOAT_SECS => {
+            Try::Struck(Spell::Freeze) if t < self.float_secs() => {
                 let up = (t / 0.5).min(1.0);
                 let lift = (10.0 * up + 3.0 * (std::f32::consts::TAU * 0.6 * t).sin() * up) * s;
                 let room = self.bubble.map_or(0.0, |((_, y), (_, ry))| y - ry - 1.0);
@@ -605,7 +619,8 @@ impl Playing {
                 && let Some((at, size)) = self.bubble
             {
                 let at = (at.0, at.1 + rise);
-                props::bubble_round(canvas, false, at, size, s, age, self.magic);
+                let life = self.float_secs();
+                props::bubble_round(canvas, false, at, size, s, age, life, self.magic);
                 continue;
             }
             let at = match fx {
@@ -784,6 +799,7 @@ mod tests {
                     bubble: None,
                     done: 0,
                     magic: Magic::default(),
+                    spell: 1.0,
                 };
                 // As `start` without a renderer: its length.
                 p.secs = match what {

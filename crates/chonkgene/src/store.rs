@@ -13,9 +13,9 @@ use chonkgene_core::Personality;
 use chonkgene_core::i18n::{self, Lang};
 use chonkgene_core::mind::Affinity;
 use chonkgene_core::play::{Scene, Scenes};
-use chonkgene_core::skit::Spell;
+use chonkgene_core::skit::{Spell, SpellTime};
 use chonkgene_core::species::{Form, Species};
-use chonkgene_core::switch::{On, Switch, Together, Touch};
+use chonkgene_core::switch::{On, Reach, Switch, Together, Touch};
 use chonkgene_rig::Gaze;
 use serde::{Deserialize, Serialize};
 
@@ -137,6 +137,12 @@ pub struct Settings {
     pub touch_off: Off,
     pub together_off: Off,
     pub spells_off: Off,
+    /// Her spells' reach (「會被法術影響」, [`Reach`]) and how long they
+    /// hold a pet (「法術時間」, a [`SpellTime`] id), for everyone (Roger's
+    /// forty-second pass, item 3); each pet has its own too. Missing from
+    /// files before 2026-12-17.
+    pub reach_off: Off,
+    pub spell_time: String,
 }
 
 /// The ids of what is switched off, everyone's or one pet's (see
@@ -191,6 +197,8 @@ impl Default for Settings {
             touch_off: Off::default(),
             together_off: Off::default(),
             spells_off: Off::default(),
+            reach_off: Off::default(),
+            spell_time: SpellTime::Normal.id().to_string(),
         }
     }
 }
@@ -224,6 +232,9 @@ impl Settings {
         self.you = clean_you(&self.you);
         self.taps = self.taps.clamp(1, 2);
         move_foxfire(&mut self.scenes_off, &mut self.spells_off);
+        if SpellTime::from_id(&self.spell_time).is_none() {
+            self.spell_time = SpellTime::Normal.id().to_string();
+        }
     }
 
     /// The scenes pets may start on their own: those under 「讓牠們自己
@@ -254,6 +265,22 @@ impl Settings {
     /// The spells `p` (a fox) may cast by herself.
     pub fn spells(&self, p: &PetSave) -> On<Spell> {
         self.spells_off.on().and(p.spells_off.on())
+    }
+
+    /// Whether the fox's spells reach `p` (on for everyone and for it).
+    pub fn spelled(&self, p: &PetSave) -> bool {
+        self.reach_off.on().and(p.reach_off.on()).has(Reach::Spells)
+    }
+
+    /// Everyone's 法術時間.
+    pub fn spell_time(&self) -> SpellTime {
+        SpellTime::from_id(&self.spell_time).unwrap_or_default()
+    }
+
+    /// How long her spells hold `p`: its own 法術時間, or everyone's
+    /// (「跟大家一樣」).
+    pub fn spell_time_of(&self, p: &PetSave) -> SpellTime {
+        p.spell_time().unwrap_or_else(|| self.spell_time())
     }
 }
 
@@ -371,6 +398,13 @@ pub struct PetSave {
     pub together_off: Off,
     #[serde(default)]
     pub spells_off: Off,
+    /// Its own 「會被法術影響」 and 法術時間 (a [`SpellTime`] id; empty,
+    /// 「跟大家一樣」); see [`Settings::reach_off`]. Missing from saves
+    /// before 2026-12-17.
+    #[serde(default)]
+    pub reach_off: Off,
+    #[serde(default)]
+    pub spell_time: String,
     pub level: u32,
     pub xp: u32,
     pub xp_day: i64,
@@ -413,6 +447,8 @@ impl PetSave {
             scenes_off: Off::default(),
             together_off: Off::default(),
             spells_off: Off::default(),
+            reach_off: Off::default(),
+            spell_time: String::new(),
             level: 1,
             xp: 0,
             xp_day: 0,
@@ -548,6 +584,11 @@ impl PetSave {
         }
     }
 
+    /// Its own 法術時間, if it has one (none: 「跟大家一樣」).
+    pub fn spell_time(&self) -> Option<SpellTime> {
+        SpellTime::from_id(&self.spell_time)
+    }
+
     /// The scenes it may start on its own by its own switches: its
     /// scenes', and her 狐火 by her spells'.
     pub fn own_scenes(&self) -> Scenes {
@@ -583,6 +624,9 @@ impl PetSave {
         self.you = self.you.chars().take(crate::lines::MAX_YOU).collect();
         self.level = self.level.max(1);
         move_foxfire(&mut self.scenes_off, &mut self.spells_off);
+        if SpellTime::from_id(&self.spell_time).is_none() {
+            self.spell_time.clear();
+        }
         if Gaze::from_name(&self.gaze).is_none() {
             self.gaze.clear();
         }
@@ -1570,6 +1614,42 @@ mod tests {
         assert_eq!(s.own_scenes(), Scenes::ALL);
     }
 
+    /// 「會被法術影響」 and 法術時間 (Roger's forty-second pass, item 3): a
+    /// file from before has her spells reaching everyone for the usual
+    /// time; a pet is reached only where both switches are on, and held its
+    /// own time or everyone's (「跟大家一樣」); an id no one knows is
+    /// dropped.
+    #[test]
+    fn her_spells_reach_and_time_for_everyone_and_each() {
+        let mut old: Settings = ron::from_str(r#"(volume: 40)"#).unwrap();
+        old.sanitise();
+        let mut rng = fastrand::Rng::with_seed(1);
+        let mut p = PetSave::adopt(1, Species::Shiba, "red", &mut rng);
+        assert!(old.spelled(&p));
+        assert_eq!(old.spell_time_of(&p), SpellTime::Normal);
+        let mut s = Settings {
+            spell_time: "long".into(),
+            ..Settings::default()
+        };
+        assert_eq!(s.spell_time_of(&p), SpellTime::Long, "跟大家一樣");
+        p.spell_time = "short".into();
+        assert_eq!(s.spell_time_of(&p), SpellTime::Short, "its own");
+        p.reach_off.set(Reach::Spells, false);
+        assert!(!s.spelled(&p));
+        p.reach_off.set(Reach::Spells, true);
+        s.reach_off.set(Reach::Spells, false);
+        assert!(!s.spelled(&p), "off for everyone");
+        s.spell_time = "forever".into();
+        s.sanitise();
+        assert_eq!(s.spell_time, "normal");
+        p.spell_time = "forever".into();
+        p.sanitise();
+        assert_eq!(p.spell_time(), None);
+        // Saved and read back.
+        let back: PetSave = ron::from_str(&ron::to_string(&p).unwrap()).unwrap();
+        assert_eq!(back.reach_off, p.reach_off);
+    }
+
     /// Roger's forty-second pass, item 2: her 狐火 is one of her spells.
     /// Its switch is among theirs, for everyone and for her, with
     /// 非理性模式 as they are, 「讓牠們自己開場景」 no longer over it; off
@@ -1616,15 +1696,25 @@ mod tests {
         let mut rng = fastrand::Rng::with_seed(1);
         let pet = PetSave::adopt(1, Species::Fox, "", &mut rng);
         let text = ron::to_string(&pet).unwrap();
-        let before = ["touch_off", "scenes_off", "together_off", "spells_off"]
-            .iter()
-            .fold(text, |t, f| t.replace(&format!("{f}:[],"), ""));
+        let before = [
+            "touch_off",
+            "scenes_off",
+            "together_off",
+            "spells_off",
+            "reach_off",
+        ]
+        .iter()
+        .fold(text, |t, f| t.replace(&format!("{f}:[],"), ""))
+        .replace("spell_time:\"\",", "");
         assert!(!before.contains("_off"), "{before}");
+        assert!(!before.contains("spell_time"), "{before}");
         let pet: PetSave = ron::from_str(&before).unwrap();
         assert_eq!(old.touches(&pet), On::ALL);
         assert_eq!(pet.scenes_off.on::<Scene>(), Scenes::ALL);
         assert_eq!(old.together(&pet), On::ALL);
         assert_eq!(old.spells(&pet), On::ALL);
+        assert!(old.spelled(&pet));
+        assert_eq!(pet.spell_time(), None);
 
         let mut s = Settings::default();
         let mut p = pet.clone();

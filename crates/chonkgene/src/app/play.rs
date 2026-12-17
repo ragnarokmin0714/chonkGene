@@ -1294,9 +1294,11 @@ impl Pet {
     /// false if none are on.
     pub(super) fn compose(&mut self, t: f64) -> bool {
         let s = self.fun.scale;
-        self.fun
-            .fx
-            .retain(|(fx, since)| t - since < f64::from(fx.secs()));
+        // Its spell's bubble lasts as long as it floats (its 法術時間): gone
+        // when the float is over (see `Pet::float`).
+        self.fun.fx.retain(|(fx, since)| {
+            matches!(fx, Fx::Bubble | Fx::Dream) || t - since < f64::from(fx.secs())
+        });
         let swimming = self.anim.posture == Posture::Swim;
         // Into the water at once, but the waterline rises over a moment,
         // and sinks once the feet are out; picked up, or the hold over,
@@ -1576,9 +1578,10 @@ impl Pet {
         });
         for &(fx, since) in &self.fun.fx {
             if let (Fx::Bubble | Fx::Dream, Some((at, size))) = (fx, self.fun.bubble_fit) {
+                let life = self.float.map_or(fx.secs(), |f| (f.until - f.since) as f32);
                 let t = (t - since) as f32;
                 let magic = self.fun.bubble_magic;
-                props::bubble_round(canvas, fx == Fx::Dream, at, size, s, t, magic);
+                props::bubble_round(canvas, fx == Fx::Dream, at, size, s, t, life, magic);
                 continue;
             }
             let at = match fx {

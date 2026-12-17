@@ -1336,6 +1336,15 @@ export component SettingsWindow inherits Window {
     in property <[Chip]> pet-scene-chips;
     in property <[Chip]> pet-together-chips;
     in property <[Chip]> pet-spell-chips;
+    // Her spells' reach and how long they hold a pet (Roger's forty-second
+    // pass, item 3): everyone's 「會被法術影響」 and 法術時間 (0 短, 1 普通,
+    // 2 長); a pet's own (its 法術時間 0 「跟大家一樣」, then 短・普通・長).
+    in-out property <bool> spells-reach: true;
+    in-out property <int> spell-time: 1;
+    callback spell-time-picked(int);
+    in property <[Chip]> pet-reach-chips;
+    in-out property <int> pet-spell-time;
+    callback pet-spell-time-picked(int);
     callback switch-toggled(string, string);
     callback pet-switch-toggled(string, string);
     in-out property <bool> react-input;
@@ -1977,6 +1986,25 @@ export component SettingsWindow inherits Window {
                                     toggled(id) => { root.pet-switch-toggled("spell", id); }
                                 }
                             }
+                            VerticalLayout {
+                                spacing: 8px;
+                                Label { text: @tr("九尾狐的法術"); }
+                                ChipGrid {
+                                    chips: root.pet-reach-chips;
+                                    columns: 3;
+                                    toggled(id) => { root.pet-switch-toggled("reach", id); }
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    alignment: start;
+                                    Text { text: @tr("法術時間"); color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                    Segmented {
+                                        options: [@tr("跟大家一樣"), @tr("短"), @tr("普通"), @tr("長")];
+                                        selected <=> root.pet-spell-time;
+                                        picked(i) => { root.pet-spell-time-picked(i); }
+                                    }
+                                }
+                            }
                             Hint { text: @tr("灰框的在「互動與聲音」裡對大家都關掉了，要先在那裡打開。"); }
                         }
                     }
@@ -2094,6 +2122,37 @@ export component SettingsWindow inherits Window {
                                         columns: 4;
                                         toggled(id) => { root.switch-toggled("spell", id); }
                                     }
+                                }
+                            }
+                        }
+                    }
+                    // Roger's forty-second pass, item 3: who her spells
+                    // reach, and for how long (every pet has its own too).
+                    SectionTitle { text: @tr("九尾狐的法術"); }
+                    Section {
+                        VerticalLayout {
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            Row {
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Label { text: @tr("會被法術影響"); }
+                                    Hint { text: root.spells-reach ? @tr("定身、天雷、重力、祝福、招喚都會影響牠們。每隻也可以在「我的寵物」裡個別關。") : @tr("九尾狐的法術會略過牠們；沒有對象時，重力和天雷會落到牠自己身上。"); }
+                                }
+                                PawSwitch { checked <=> root.spells-reach; toggled(v) => { root.switch-toggled("reach", "spells"); } }
+                            }
+                            Row {
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 4px;
+                                    Label { text: @tr("法術時間"); }
+                                    Hint { text: @tr("被定身、被天雷劈、被重力壓住要多久。"); }
+                                }
+                                Segmented {
+                                    options: [@tr("短"), @tr("普通"), @tr("長")];
+                                    selected <=> root.spell-time;
+                                    picked(i) => { root.spell-time-picked(i); }
                                 }
                             }
                         }

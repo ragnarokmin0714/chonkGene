@@ -567,3 +567,14 @@
 摸不喜歡的地方 → A spot it dislikes
 肚子陷阱 → Belly trap
 用滑鼠摸摸左邊的牠，跟桌面上一樣；或點按鈕看一隻手示範。不會算進親密度。 → Touch the pet on the left with your mouse, just as on the desktop, or click a button and a hand shows you. Nothing counts toward closeness.
+# Roger's forty-second pass, step 5: her spells' reach and time.
+會被法術影響 → Under spells
+九尾狐的法術 → The fox's spells
+法術時間 → Spell time
+跟大家一樣 → Same as all
+短 → Short
+普通 → Normal
+長 → Long
+定身、天雷、重力、祝福、招喚都會影響牠們。每隻也可以在「我的寵物」裡個別關。 → Freeze, thunderbolt, gravity, blessing and summoning all reach them. Each can be turned off on its own in My pets.
+九尾狐的法術會略過牠們；沒有對象時，重力和天雷會落到牠自己身上。 → The fox's spells pass them by; with no one to cast on, her gravity and thunderbolt land on herself.
+被定身、被天雷劈、被重力壓住要多久。 → How long a freeze, a thunderbolt or gravity holds them.

@@ -225,6 +225,48 @@ pub struct Actor {
     /// another by itself (see [`crate::switch`]).
     pub spells: On<Spell>,
     pub together: On<Together>,
+    /// The fox's spells reach it (「會被法術影響」, everyone's and its
+    /// own: see [`crate::switch::Reach`]), and how long they hold it, times
+    /// the usual (「法術時間」, see [`SpellTime`]).
+    pub spelled: bool,
+    pub spell_time: f32,
+}
+
+/// How long the fox's spells hold a pet (Roger's forty-second pass, item
+/// 3: 「受到咒術影響的萌寵，可以用設定 全部/個別 開關 進行影響時間」):
+/// 定身術's float, 天雷's daze, 重力's press.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpellTime {
+    Short,
+    #[default]
+    Normal,
+    Long,
+}
+
+impl SpellTime {
+    pub const ALL: [SpellTime; 3] = [SpellTime::Short, SpellTime::Normal, SpellTime::Long];
+
+    /// Times the usual.
+    pub fn factor(self) -> f32 {
+        match self {
+            SpellTime::Short => 0.5,
+            SpellTime::Normal => 1.0,
+            SpellTime::Long => 2.0,
+        }
+    }
+
+    /// Its name in the settings file; never changed once shipped.
+    pub fn id(self) -> &'static str {
+        match self {
+            SpellTime::Short => "short",
+            SpellTime::Normal => "normal",
+            SpellTime::Long => "long",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.id() == id)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -322,10 +364,12 @@ pub enum Cmd {
     },
     /// Struck by `by`'s 天雷: a bolt from above in its magic's colour, a
     /// white flash, fur on end, a wisp of smoke from its head, eyes
-    /// spinning for [`ZAP_DAZED`] (the director sends the shake after).
+    /// spinning for `secs` ([`ZAP_DAZED`] times its 法術時間; the director
+    /// sends the shake after).
     Zap {
         id: u64,
         by: u64,
+        secs: f32,
     },
     /// Pressed flat by `by`'s 重力 for `secs`, its face scrunched up, a
     /// flash ring and speed lines, its own window shaking; let go, it
@@ -974,6 +1018,7 @@ impl Director {
                     && self.wild
                     && let Some((fox, other)) = fox
                     && fox.spells.has(Spell::Zap)
+                    && other.spelled
                     && rng.f32() < ZAP_IN_SQUABBLE
                 {
                     return self.begin_spell(now, actors, fox, other, Spell::Zap);
@@ -1118,7 +1163,7 @@ impl Director {
                     id: a.id,
                     expression: Expression::Happy,
                 }];
-                for p in actors.iter().filter(|p| p.available && p.id != a.id) {
+                for p in actors.iter().filter(|p| reached(p, a)) {
                     out.push(Cmd::Bless { id: p.id });
                 }
                 return out;
@@ -1140,7 +1185,7 @@ impl Director {
                         id: a.id,
                         expression: Expression::Giggle,
                     }];
-                    for p in actors.iter().filter(|p| p.available && p.id != a.id) {
+                    for p in actors.iter().filter(|p| reached(p, a)) {
                         out.push(Cmd::Face { id: p.id, x: a.x });
                         out.push(Cmd::Express {
                             id: p.id,
@@ -1161,15 +1206,20 @@ impl Director {
             }
             Phase::Cast if now >= s.until && s.spell == Spell::Zap => {
                 // A bolt on the one it picked on (alone: on itself).
+                let secs = ZAP_DAZED * b.spell_time;
                 out.extend([
-                    Cmd::Zap { id: b.id, by: a.id },
+                    Cmd::Zap {
+                        id: b.id,
+                        by: a.id,
+                        secs,
+                    },
                     Cmd::Say {
                         id: b.id,
                         line: Line::Zapped,
                     },
                 ]);
                 s.phase = Phase::Zapped(0);
-                s.until = now + f64::from(ZAP_DAZED);
+                s.until = now + f64::from(secs);
             }
             Phase::Zapped(0) if now >= s.until => {
                 // It shakes itself out like a wet dog, fur settling.
@@ -1235,27 +1285,29 @@ impl Director {
             Phase::Cast if now >= s.until && s.spell == Spell::Gravity => {
                 // Everyone else free pressed flat (a sleeper is left to
                 // sleep); with nobody else, the fox herself.
-                let pressed: Vec<u64> = actors
-                    .iter()
-                    .filter(|p| p.available && p.id != a.id)
-                    .map(|p| p.id)
-                    .collect();
+                // Each pressed as long as its own 法術時間.
+                let pressed: Vec<Actor> =
+                    actors.iter().filter(|p| reached(p, a)).copied().collect();
                 let pressed = if pressed.is_empty() {
                     s.b = a.id;
-                    vec![a.id]
+                    vec![a]
                 } else {
                     pressed
                 };
-                for &id in &pressed {
+                let mut longest = 0.0f32;
+                for p in &pressed {
+                    let secs = PRESS_SECS * p.spell_time;
+                    longest = longest.max(secs);
                     out.push(Cmd::Press {
-                        id,
-                        secs: PRESS_SECS,
+                        id: p.id,
+                        secs,
                         by: a.id,
                     });
                 }
-                out.extend(self.struck_say(now, a, b.id, &pressed, actors, Line::Pressed, rng));
+                let ids: Vec<u64> = pressed.iter().map(|p| p.id).collect();
+                out.extend(self.struck_say(now, a, b.id, &ids, actors, Line::Pressed, rng));
                 s.phase = Phase::Pressed;
-                s.until = now + f64::from(PRESS_SECS) + SPRING_SECS;
+                s.until = now + f64::from(longest) + SPRING_SECS;
             }
             Phase::Pressed if now >= s.until => {
                 // Back up: the fox giggles (pressed herself, put out); the
@@ -1270,7 +1322,7 @@ impl Director {
                         Expression::Giggle
                     },
                 }];
-                for p in actors.iter().filter(|p| p.available && p.id != a.id) {
+                for p in actors.iter().filter(|p| reached(p, a)) {
                     out.push(Cmd::Face { id: p.id, x: a.x });
                     out.push(Cmd::Express {
                         id: p.id,
@@ -1281,9 +1333,12 @@ impl Director {
             }
             Phase::Cast if now >= s.until => {
                 // The owl stares the spell back: the fox floats instead.
-                let bounced = b.species == Species::Owl && b.id != a.id;
-                let secs = FLOAT_SECS;
+                let bounced = b.species == Species::Owl && b.id != a.id && b.spelled;
+                // Each held up as long as its own 法術時間.
+                let mut longest = 0.0f32;
                 if bounced {
+                    let secs = FLOAT_SECS * a.spell_time;
+                    longest = secs;
                     out.push(Cmd::Freeze {
                         id: a.id,
                         secs,
@@ -1296,8 +1351,10 @@ impl Director {
                 } else {
                     for p in actors
                         .iter()
-                        .filter(|p| (p.available || p.asleep) && p.id != a.id)
+                        .filter(|p| (p.available || p.asleep) && p.id != a.id && p.spelled)
                     {
+                        let secs = FLOAT_SECS * p.spell_time;
+                        longest = longest.max(secs);
                         out.push(Cmd::Freeze {
                             id: p.id,
                             secs,
@@ -1308,7 +1365,7 @@ impl Director {
                     // frozen in its dream, saying nothing.
                     let awake: Vec<u64> = actors
                         .iter()
-                        .filter(|p| p.available && p.id != a.id)
+                        .filter(|p| reached(p, a))
                         .map(|p| p.id)
                         .collect();
                     out.extend(self.struck_say(
@@ -1322,7 +1379,7 @@ impl Director {
                     ));
                 }
                 s.phase = Phase::Float;
-                s.until = now + f64::from(secs) + 0.6;
+                s.until = now + f64::from(longest) + 0.6;
             }
             Phase::Float if now >= s.until => {
                 // Down again: the fox giggles; the rest got a fright
@@ -1347,13 +1404,13 @@ impl Director {
                     id: a.id,
                     expression: Expression::Giggle,
                 }];
-                for p in actors.iter().filter(|p| p.id != a.id && p.available) {
+                for p in actors.iter().filter(|p| reached(p, a)) {
                     out.push(Cmd::Scare {
                         id: p.id,
                         from: a.x,
                     });
                 }
-                if b.id != a.id {
+                if b.id != a.id && b.spelled {
                     out.push(Cmd::Say {
                         id: b.id,
                         line: Line::SkitScared,
@@ -1616,12 +1673,7 @@ impl Director {
         }
         // The nearest one free is the one it picks on; alone, it casts all
         // the same.
-        let other = actors
-            .iter()
-            .filter(|p| p.id != fox && p.available)
-            .min_by(|p, q| (p.x - f.x).abs().total_cmp(&(q.x - f.x).abs()))
-            .copied()
-            .unwrap_or(f);
+        let other = nearest_reached(f, actors).unwrap_or(f);
         self.begin_spell(now, actors, f, other, spell)
     }
 
@@ -1732,13 +1784,18 @@ impl Director {
             // By itself, now and then 重力 or 天雷 instead of 定身術
             // (all of them only in 非理性模式: the director starts nothing
             // otherwise).
+            // On the one it is paired with, or the nearest its spells
+            // reach; none: no spell.
             let roll = rng.f32();
+            let other = Some(*other)
+                .filter(|o| o.spelled)
+                .or_else(|| nearest_reached(*fox, actors));
             let which = self
                 .forced_spell
                 .take()
                 .or_else(|| own_spell(fox.spells, roll));
-            if let Some(which) = which {
-                return self.begin_spell(now, actors, *fox, *other, which);
+            if let (Some(which), Some(other)) = (which, other) {
+                return self.begin_spell(now, actors, *fox, other, which);
             }
         }
         // A chick and a duckling present always get to talk past each other.
@@ -2049,11 +2106,22 @@ fn shuffle(a: Actor, b: Actor, want: f32, hug: bool) -> Vec<Cmd> {
 
 /// Called over by `fox` (招喚術): every other pet free runs to a place in a
 /// line either side of it, the nearest closest.
-fn call(fox: Actor, actors: &[Actor]) -> Vec<Cmd> {
-    let mut others: Vec<&Actor> = actors
+/// Free, not the fox casting, and her spells reach it (「會被法術影響」).
+fn reached(p: &Actor, fox: Actor) -> bool {
+    p.available && p.id != fox.id && p.spelled
+}
+
+/// The one free nearest `fox` her spells reach, if any.
+fn nearest_reached(fox: Actor, actors: &[Actor]) -> Option<Actor> {
+    actors
         .iter()
-        .filter(|p| p.available && p.id != fox.id)
-        .collect();
+        .filter(|p| reached(p, fox))
+        .min_by(|p, q| (p.x - fox.x).abs().total_cmp(&(q.x - fox.x).abs()))
+        .copied()
+}
+
+fn call(fox: Actor, actors: &[Actor]) -> Vec<Cmd> {
+    let mut others: Vec<&Actor> = actors.iter().filter(|p| reached(p, fox)).collect();
     others.sort_by(|p, q| (p.x - fox.x).abs().total_cmp(&(q.x - fox.x).abs()));
     let mut taken = [0u32; 2];
     let mut out = Vec::new();
@@ -2329,6 +2397,8 @@ mod tests {
                 energy: 0.5,
                 spells: On::ALL,
                 together: On::ALL,
+                spelled: true,
+                spell_time: 1.0,
             })
             .collect()
     }
@@ -2997,6 +3067,8 @@ mod tests {
             energy: 0.5,
             spells: On::ALL,
             together: On::ALL,
+            spelled: true,
+            spell_time: 1.0,
         });
         let (mut dir, t, mut cmds) = started_with(Kind::Spell, &cast);
         cmds.extend(run(&mut dir, &mut cast, t));
@@ -3049,6 +3121,8 @@ mod tests {
             energy,
             spells: On::ALL,
             together: On::ALL,
+            spelled: true,
+            spell_time: 1.0,
         };
         let cast = vec![
             pet(1, Species::Fox, 500.0, 0.7),
@@ -3099,6 +3173,8 @@ mod tests {
             energy: 0.5,
             spells: On::ALL,
             together: On::ALL,
+            spelled: true,
+            spell_time: 1.0,
         });
         let mut dir = Director::default();
         dir.cast(1, Spell::Freeze, 0.0, &cast);
@@ -3177,6 +3253,8 @@ mod tests {
                 energy: 0.5,
                 spells: On::ALL,
                 together: On::ALL,
+                spelled: true,
+                spell_time: 1.0,
             });
             cast
         };
@@ -3267,6 +3345,8 @@ mod tests {
                 energy: 0.5,
                 spells: On::ALL,
                 together: On::ALL,
+                spelled: true,
+                spell_time: 1.0,
             });
             cast
         };
@@ -3280,7 +3360,15 @@ mod tests {
             line: Line::SpellZap
         }));
         let cmds = until_over_with(&mut dir, &mut cast, 0.0, false, 3);
-        let zap = index(&cmds, Cmd::Zap { id: 2, by: 1 }).expect("the Shiba struck");
+        let zap = index(
+            &cmds,
+            Cmd::Zap {
+                id: 2,
+                by: 1,
+                secs: ZAP_DAZED,
+            },
+        )
+        .expect("the Shiba struck");
         assert!(!cmds.iter().any(|c| matches!(c, Cmd::Zap { id: 3, .. })));
         let shake = index(
             &cmds,
@@ -3344,7 +3432,11 @@ mod tests {
         let mut dir = Director::default();
         dir.cast(1, Spell::Zap, 0.0, &alone);
         let cmds = until_over_with(&mut dir, &mut alone, 0.0, true, 3);
-        assert!(cmds.contains(&Cmd::Zap { id: 1, by: 1 }));
+        assert!(cmds.contains(&Cmd::Zap {
+            id: 1,
+            by: 1,
+            secs: ZAP_DAZED
+        }));
         assert!(cmds.contains(&Cmd::Express {
             id: 1,
             expression: Expression::FedUp
@@ -3368,6 +3460,8 @@ mod tests {
                 energy: 0.5,
                 spells: On::ALL,
                 together: On::ALL,
+                spelled: true,
+                spell_time: 1.0,
             });
         }
         let mut dir = Director::default();
@@ -3410,6 +3504,164 @@ mod tests {
         }));
     }
 
+    /// 「會被法術影響」 off (Roger's forty-second pass, item 3): her
+    /// spells pass it by, every one of them, even nearest her; with none
+    /// she reaches, 重力 presses herself and 天雷 strikes herself.
+    #[test]
+    fn a_pet_her_spells_do_not_reach_is_passed_by() {
+        let mut cast = actors([Species::Fox, Species::Shiba], [500.0, 560.0]);
+        cast[1].spelled = false;
+        cast.push(Actor {
+            id: 3,
+            x: 900.0,
+            ..cast[1]
+        });
+        cast[2].spelled = true;
+        let mut rng = fastrand::Rng::with_seed(3);
+        let touches = |c: &Cmd, id: u64| match *c {
+            Cmd::Freeze { id: i, .. }
+            | Cmd::Press { id: i, .. }
+            | Cmd::Zap { id: i, .. }
+            | Cmd::Bless { id: i }
+            | Cmd::Scare { id: i, .. }
+            | Cmd::Walk { id: i, .. } => i == id,
+            Cmd::Say { id: i, line } => i == id && line != Line::SkitHuff,
+            _ => false,
+        };
+        let play = |dir: &mut Director, cast: &[Actor], rng: &mut fastrand::Rng| {
+            let mut all = Vec::new();
+            let mut t = 0.0;
+            while dir.skit.is_some() && t < 30.0 {
+                all.extend(dir.tick(t, false, 2, cast, rng));
+                t += 0.01;
+            }
+            all
+        };
+        for spell in [
+            Spell::Freeze,
+            Spell::Gravity,
+            Spell::Zap,
+            Spell::Bless,
+            Spell::Call,
+        ] {
+            let mut dir = Director::default();
+            let mut cmds = dir.cast(1, spell, 0.0, &cast);
+            cmds.extend(play(&mut dir, &cast, &mut rng));
+            assert!(
+                !cmds.iter().any(|c| touches(c, 2)),
+                "{spell:?} reached the Shiba: {cmds:?}"
+            );
+            assert!(
+                cmds.iter().any(|c| touches(c, 3)),
+                "{spell:?} missed 3: {cmds:?}"
+            );
+        }
+        // Nobody she reaches: on herself.
+        cast[2].spelled = false;
+        for (spell, hit) in [
+            (
+                Spell::Gravity,
+                Cmd::Press {
+                    id: 1,
+                    secs: PRESS_SECS,
+                    by: 1,
+                },
+            ),
+            (
+                Spell::Zap,
+                Cmd::Zap {
+                    id: 1,
+                    by: 1,
+                    secs: ZAP_DAZED,
+                },
+            ),
+        ] {
+            let mut dir = Director::default();
+            let mut cmds = dir.cast(1, spell, 0.0, &cast);
+            cmds.extend(play(&mut dir, &cast, &mut rng));
+            assert!(cmds.contains(&hit), "{spell:?}: {cmds:?}");
+            assert!(!cmds.iter().any(|c| touches(c, 2) || touches(c, 3)));
+        }
+        // By herself she casts nothing on those she cannot reach.
+        let mut dir = Director::default();
+        let mut t = 0.0;
+        while t < 2000.0 {
+            for c in dir.tick(t, true, 2, &cast, &mut rng) {
+                assert!(
+                    !matches!(c, Cmd::Freeze { .. } | Cmd::Press { .. } | Cmd::Zap { .. }),
+                    "{c:?}"
+                );
+            }
+            t += 0.05;
+        }
+    }
+
+    /// 法術時間 (Roger's forty-second pass, item 3): each one held its own
+    /// time, ×0.5・×1・×2, and the spell lasts as long as the longest.
+    #[test]
+    fn each_one_is_held_for_its_own_spell_time() {
+        assert_eq!(SpellTime::default(), SpellTime::Normal);
+        for t in SpellTime::ALL {
+            assert_eq!(SpellTime::from_id(t.id()), Some(t));
+        }
+        let mut cast = actors([Species::Fox, Species::Shiba], [500.0, 600.0]);
+        cast[1].spell_time = SpellTime::Short.factor();
+        cast.push(Actor {
+            id: 3,
+            x: 800.0,
+            spell_time: SpellTime::Long.factor(),
+            ..cast[1]
+        });
+        let mut rng = fastrand::Rng::with_seed(5);
+        for spell in [Spell::Freeze, Spell::Gravity] {
+            let mut dir = Director::default();
+            let mut cmds = dir.cast(1, spell, 0.0, &cast);
+            let mut t = 0.0;
+            let mut ended = 0.0;
+            while dir.skit.is_some() {
+                cmds.extend(dir.tick(t, false, 2, &cast, &mut rng));
+                t += 0.01;
+                ended = t;
+                assert!(t < 30.0, "never ended");
+            }
+            let held = |id: u64| {
+                cmds.iter().find_map(|c| match *c {
+                    Cmd::Freeze { id: i, secs, .. } | Cmd::Press { id: i, secs, .. } if i == id => {
+                        Some(secs)
+                    }
+                    _ => None,
+                })
+            };
+            let usual = if spell == Spell::Freeze {
+                FLOAT_SECS
+            } else {
+                PRESS_SECS
+            };
+            assert_eq!(held(2), Some(0.5 * usual), "{spell:?}");
+            assert_eq!(held(3), Some(2.0 * usual), "{spell:?}");
+            assert!(
+                ended > f64::from(CAST_SECS as f32 + 2.0 * usual),
+                "{spell:?} ended at {ended}"
+            );
+        }
+        // 天雷: dazed as long as its own time.
+        let mut dir = Director::default();
+        let mut cmds = dir.cast(1, Spell::Zap, 0.0, &cast);
+        let mut t = 0.0;
+        while dir.skit.is_some() && t < 30.0 {
+            cmds.extend(dir.tick(t, false, 2, &cast, &mut rng));
+            t += 0.01;
+        }
+        assert!(
+            cmds.contains(&Cmd::Zap {
+                id: 2,
+                by: 1,
+                secs: 0.5 * ZAP_DAZED
+            }),
+            "{cmds:?}"
+        );
+    }
+
     /// Roger's forty-second pass, item 4: struck by 重力 or 定身術, each
     /// one says its own line, once, the one picked on at once and the rest
     /// a beat apart, nearest the fox first; a sleeper floated in its dream
@@ -3438,6 +3690,8 @@ mod tests {
                     energy: 0.5,
                     spells: On::ALL,
                     together: On::ALL,
+                    spelled: true,
+                    spell_time: 1.0,
                 });
             }
             let mut dir = Director::default();
@@ -3531,10 +3785,24 @@ mod tests {
             all
         };
         let cmds = zapped(0.5, false);
-        assert!(cmds.contains(&Cmd::Zap { id: 2, by: 1 }), "{cmds:?}");
+        assert!(
+            cmds.contains(&Cmd::Zap {
+                id: 2,
+                by: 1,
+                secs: ZAP_DAZED
+            }),
+            "{cmds:?}"
+        );
         // Still coming down when the cast is done: struck all the same.
         let cmds = zapped(2.0, false);
-        assert!(cmds.contains(&Cmd::Zap { id: 2, by: 1 }), "{cmds:?}");
+        assert!(
+            cmds.contains(&Cmd::Zap {
+                id: 2,
+                by: 1,
+                secs: ZAP_DAZED
+            }),
+            "{cmds:?}"
+        );
         // Picked up instead: called off, nobody struck.
         let cmds = zapped(0.5, true);
         assert!(
@@ -3572,7 +3840,11 @@ mod tests {
             let mut dir = base.clone();
             let mut c = cast.clone();
             let cmds = until_over_with(&mut dir, &mut c, start, true, seed);
-            if cmds.contains(&Cmd::Zap { id: 2, by: 1 }) {
+            if cmds.contains(&Cmd::Zap {
+                id: 2,
+                by: 1,
+                secs: ZAP_DAZED,
+            }) {
                 zapped += 1;
                 assert!(cmds.contains(&Cmd::Say {
                     id: 1,

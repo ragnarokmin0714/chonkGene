@@ -173,6 +173,30 @@ impl Switch for Together {
     }
 }
 
+/// What reaches a pet (Roger's forty-second pass, item 3: 「會被法術影響」).
+/// Off, the fox's spells pass it by: never picked on, not frozen, pressed,
+/// blessed or called with the rest, no 天雷 aimed at it. A fox casting
+/// alone still presses or floats herself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// 會被法術影響.
+    Spells,
+}
+
+impl Switch for Reach {
+    const ALL: &'static [Self] = &[Reach::Spells];
+
+    fn id(self) -> &'static str {
+        match self {
+            Reach::Spells => "spells",
+        }
+    }
+
+    fn bit(self) -> u16 {
+        self as u16
+    }
+}
+
 impl Switch for crate::play::Scene {
     const ALL: &'static [Self] = &crate::play::Scene::OWN;
 

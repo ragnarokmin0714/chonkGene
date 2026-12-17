@@ -1119,9 +1119,10 @@ pub fn effect(pm: &mut Pixmap, fx: Fx, at: (f32, f32), s: f32, t: f32, magic: Ma
     }
 }
 
-/// The spell's bubble (or a dream bubble) round a pet, `t` seconds in:
-/// as [`effect`] for [`Fx::Bubble`] and [`Fx::Dream`], but in the middle
-/// `at` and of the radii `size` that [`bubble_fit`] found for it.
+/// The spell's bubble (or a dream bubble) round a pet, `t` seconds into
+/// its `life` (as long as the pet floats: 法術時間): as [`effect`] for
+/// [`Fx::Bubble`] and [`Fx::Dream`], but in the middle `at` and of the
+/// radii `size` that [`bubble_fit`] found for it.
 #[allow(clippy::too_many_arguments)]
 pub fn bubble_round(
     pm: &mut Pixmap,
@@ -1130,9 +1131,10 @@ pub fn bubble_round(
     size: (f32, f32),
     s: f32,
     t: f32,
+    life: f32,
     magic: Magic,
 ) {
-    let u = (t / Fx::Bubble.secs()).clamp(0.0, 1.0);
+    let u = (t / life.max(0.1)).clamp(0.0, 1.0);
     let fade = (1.0 - ((u - 0.92) / 0.08).max(0.0)).min(1.0);
     bubble(pm, at, size, s, t, fade, dream, magic);
 }
