@@ -1963,7 +1963,12 @@ impl App {
                 }
                 self.sync_desktop(el);
             }
-            Msg::Adopt { species, coat } => {
+            Msg::Adopt {
+                species,
+                coat,
+                rest,
+                spare,
+            } => {
                 let Some(s) = Species::from_id(&species) else {
                     return;
                 };
@@ -1972,8 +1977,12 @@ impl App {
                 let save = PetSave::adopt(id, s, &coat, &mut self.rng);
                 self.collect_affinity();
                 // Out at once, in the place of the last one out if the
-                // desktop is full.
-                if self.store.adopt(save, self.settings.on_desktop) == Room::Over {
+                // desktop is full (not one adopted with it); one of
+                // several past what it holds, in 寵物窩.
+                let cap = self.settings.on_desktop;
+                if rest {
+                    self.store.adopt_resting(save);
+                } else if self.store.adopt(save, cap, spare as usize) == Room::Over {
                     self.limit_to_fit();
                 }
                 // One that shared its name may be 一號 now.

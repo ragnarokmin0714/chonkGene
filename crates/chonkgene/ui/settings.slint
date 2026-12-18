@@ -96,6 +96,12 @@ export struct SpeciesRow {
     blurb: string,
     portrait: image,
     tint: color,
+    // Picked to adopt (Roger's forty-third pass, item 1: several at once):
+    // its place in the order picked (0 not picked), its coats and the one
+    // picked.
+    coats: [CoatRow],
+    coat: string,
+    picked: int,
 }
 
 // Pictures made in Rust (the software renderer draws a gradient's corners
@@ -1156,13 +1162,14 @@ export component SettingsWindow inherits Window {
     in-out property <string> selected-pet;
     in property <bool> adopting;
     in property <[SpeciesRow]> species;
-    in property <[CoatRow]> adopt-coats;
-    in-out property <string> adopt-species;
-    in-out property <string> adopt-coat;
+    // How many cards are picked, and whether every one is.
+    in property <int> adopt-count;
+    in property <bool> adopt-all-picked;
     callback select-pet(string);
     callback start-adopting();
     callback pick-adopt-species(string);
-    callback pick-adopt-coat(string);
+    callback pick-adopt-coat(string, string);
+    callback adopt-all();
     callback adopt();
     // The coat dots on the picked adoption card, in rows that fit it, each
     // row centred: one row of big dots when they all fit, else smaller ones
@@ -1171,10 +1178,6 @@ export component SettingsWindow inherits Window {
     property <length> adopt-card-width: (root.width - 200px - 48px - 30px) / 4;
     property <length> adopt-coat-room: adopt-card-width - 14px;
     property <length> adopt-coat-gap: 4px;
-    property <length> adopt-dot: root.adopt-coats.length * 28px + (root.adopt-coats.length - 1) * adopt-coat-gap <= adopt-coat-room ? 28px : 22px;
-    property <int> adopt-per-row: max(1, floor((adopt-coat-room + adopt-coat-gap) / (adopt-dot + adopt-coat-gap)));
-    property <int> adopt-coat-rows: max(1, ceil(root.adopt-coats.length / adopt-per-row));
-    property <length> adopt-coats-height: adopt-coat-rows * adopt-dot + (adopt-coat-rows - 1) * adopt-coat-gap + 4px;
 
     in property <string> species-label;
     in-out property <string> pet-name;
@@ -1461,8 +1464,8 @@ export component SettingsWindow inherits Window {
                             clicked => { root.select-pet(root.selected-pet); }
                         }
                         if root.adopting: CuteButton {
-                            text: root.adopt-species == "" ? @tr("先點一隻吧") : @tr("帶牠回家");
-                            enabled: root.adopt-species != "";
+                            text: root.adopt-count == 0 ? @tr("先點一隻吧") : root.adopt-count == 1 ? @tr("帶牠回家") : @tr("帶牠們回家（{}）", root.adopt-count);
+                            enabled: root.adopt-count > 0;
                             clicked => { root.adopt(); }
                         }
                         if !root.adopting: CuteButton {
@@ -1476,7 +1479,8 @@ export component SettingsWindow inherits Window {
                             alignment: center;
                             spacing: 4px;
                             horizontal-stretch: 1;
-                            Label { text: root.confirm-twin; }
+                            // Several asked for at once can run long.
+                            Label { text: root.confirm-twin; wrap: word-wrap; }
                             Hint { text: @tr("名字沒改的話，會自動加上一號、二號。這只會問一次。"); }
                         }
                         CuteButton { text: @tr("再想想"); primary: false; clicked => { root.confirm-twin = ""; } }
@@ -1527,15 +1531,41 @@ export component SettingsWindow inherits Window {
                     // card itself, which then shows the pet in that coat.
                     if root.adopting: VerticalLayout {
                         spacing: 12px;
-                        Hint { text: @tr("挑一隻帶回你的桌面吧，點牠還能選毛色。"); }
+                        // 「全部都要」 by the cards, not in the row above: three
+                        // buttons there run past a narrow window in Japanese.
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Hint {
+                                text: @tr("挑幾隻帶回你的桌面吧：點一下選牠、再點一下放回去，選了還能挑毛色。");
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            CuteButton {
+                                text: root.adopt-all-picked ? @tr("全部取消") : @tr("全部都要");
+                                primary: false;
+                                clicked => { root.adopt-all(); }
+                            }
+                        }
+                        // More picked than the desktop holds (「大家的人數」).
+                        if root.adopt-count > root.desktop-limit: Hint {
+                            text: @tr("桌面上最多 {} 隻：先選的會出來，其他的先在寵物窩休息。", root.desktop-limit);
+                        }
                         GridLayout {
                             spacing: 10px;
                             for s[i] in root.species: Rectangle {
                                 col: mod(i, 4);
                                 row: floor(i / 4);
+                                // Its coats as dots, in rows that fit the
+                                // card (smaller dots once they need more
+                                // than one row).
+                                property <int> n: s.coats.length;
+                                property <length> dot: n * 28px + (n - 1) * root.adopt-coat-gap <= root.adopt-coat-room ? 28px : 22px;
+                                property <int> per-row: max(1, floor((root.adopt-coat-room + root.adopt-coat-gap) / (dot + root.adopt-coat-gap)));
+                                property <int> lines: max(1, ceil(n / per-row));
+                                property <length> coats-height: lines * dot + (lines - 1) * root.adopt-coat-gap + 4px;
                                 // Taller only if its coats need more than
                                 // two rows of small dots (a narrow window).
-                                height: s.id == root.adopt-species ? max(194px, 146px + root.adopt-coats-height) : 194px;
+                                height: s.picked > 0 ? max(194px, 146px + coats-height) : 194px;
                                 // Four equal columns, however long a name or
                                 // blurb is (Japanese ones run long) and
                                 // whichever card shows its coats: a quarter
@@ -1546,7 +1576,7 @@ export component SettingsWindow inherits Window {
                                 border-radius: 20px;
                                 background: Theme.card;
                                 border-width: 2.5px;
-                                border-color: s.id == root.adopt-species ? Theme.accent : Theme.line;
+                                border-color: s.picked > 0 ? Theme.accent : Theme.line;
                                 TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => { root.pick-adopt-species(s.id); }
@@ -1560,27 +1590,42 @@ export component SettingsWindow inherits Window {
                                         border-radius: 14px;
                                         background: s.tint;
                                         Image { source: s.portrait; height: 98px; image-fit: contain; }
+                                        // Its place in the order picked.
+                                        if s.picked > 0: Rectangle {
+                                            x: 5px;
+                                            y: 5px;
+                                            width: 24px;
+                                            height: 24px;
+                                            border-radius: 12px;
+                                            background: Theme.accent;
+                                            Text {
+                                                text: s.picked;
+                                                color: white;
+                                                font-size: 13px;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
                                     }
                                     Text { text: s.label; color: Theme.ink; font-size: 15px; horizontal-alignment: center; overflow: elide; min-width: 0; }
-                                    if s.id != root.adopt-species: Text {
+                                    if s.picked == 0: Text {
                                         text: s.blurb;
                                         color: Theme.muted;
                                         font-size: 11px;
                                         horizontal-alignment: center;
                                         wrap: word-wrap;
                                     }
-                                    if s.id == root.adopt-species: Rectangle {
-                                        height: root.adopt-coats-height;
-                                        for c[j] in root.adopt-coats: Rectangle {
-                                            property <int> line: floor(j / root.adopt-per-row);
-                                            property <int> in-row: min(root.adopt-per-row, root.adopt-coats.length - line * root.adopt-per-row);
-                                            property <length> dot: root.adopt-dot;
-                                            x: (parent.width - in-row * dot - (in-row - 1) * root.adopt-coat-gap) / 2 + mod(j, root.adopt-per-row) * (dot + root.adopt-coat-gap);
+                                    if s.picked > 0: Rectangle {
+                                        height: coats-height;
+                                        for c[j] in s.coats: Rectangle {
+                                            property <int> line: floor(j / per-row);
+                                            property <int> in-row: min(per-row, n - line * per-row);
+                                            x: (parent.width - in-row * dot - (in-row - 1) * root.adopt-coat-gap) / 2 + mod(j, per-row) * (dot + root.adopt-coat-gap);
                                             y: 2px + line * (dot + root.adopt-coat-gap);
                                             width: dot;
                                             height: dot;
                                             border-radius: dot / 2;
-                                            border-width: c.id == root.adopt-coat ? 2.5px : 0px;
+                                            border-width: c.id == s.coat ? 2.5px : 0px;
                                             border-color: Theme.accent;
                                             Rectangle {
                                                 x: dot / 7; y: dot / 7; width: dot * 5 / 7; height: dot * 5 / 7; border-radius: dot * 5 / 14; background: c.main; border-width: 1px; border-color: #00000018;
@@ -1588,7 +1633,7 @@ export component SettingsWindow inherits Window {
                                             }
                                             TouchArea {
                                                 mouse-cursor: pointer;
-                                                clicked => { root.pick-adopt-coat(c.id); }
+                                                clicked => { root.pick-adopt-coat(s.id, c.id); }
                                             }
                                         }
                                     }

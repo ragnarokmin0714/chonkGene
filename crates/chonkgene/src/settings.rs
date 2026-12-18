@@ -4,7 +4,7 @@
 
 use chonkgene_core::i18n::{self, Lang, tr, trf};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -732,8 +732,13 @@ struct State {
     pets: Pets,
     kinds: Kinds,
     selected: Option<u64>,
-    adopt_species: Option<Species>,
-    adopt_coat: String,
+    /// The cards picked on the adoption page, in the order picked, each
+    /// in its coat (Roger's forty-third pass, item 1: several at once).
+    adopt_picks: Picks,
+    /// Adoptions still to send, one every [`ADOPT_EVERY`], and when the
+    /// last went.
+    adopt_queue: VecDeque<Msg>,
+    adopt_sent: Instant,
     reachable: bool,
     pet_dirty: bool,
     settings_dirty: bool,
@@ -808,12 +813,23 @@ impl State {
                 }
                 let _ = store::save(&self.data.pets(), &self.pets);
             }
-            Msg::Adopt { species, coat } => {
+            Msg::Adopt {
+                species,
+                coat,
+                rest,
+                spare,
+            } => {
                 if let Some(s) = Species::from_id(&species) {
                     let id = self.pets.next_id;
                     self.pets.next_id += 1;
                     let save = PetSave::adopt(id, s, &coat, &mut fastrand::Rng::new());
-                    if self.pets.adopt(save, self.settings.on_desktop) == Room::Over {
+                    if rest {
+                        self.pets.adopt_resting(save);
+                    } else if self
+                        .pets
+                        .adopt(save, self.settings.on_desktop, spare as usize)
+                        == Room::Over
+                    {
                         self.settings.on_desktop = self.pets.out() as u32;
                         let _ = store::save(&self.data.settings(), &self.settings);
                     }
@@ -2318,20 +2334,132 @@ fn commit_everyone(ui: &SettingsWindow, st: &mut State, typed: &str) -> SharedSt
     clean.into()
 }
 
-/// Adopt one of species `s` in the coat picked: the pet process saves it,
-/// the send timer reads it back (or, the pet process not running, it is
-/// ours at once).
-fn adopt_now(ui: &SettingsWindow, st: &mut State, s: Species) {
-    let coat = st.adopt_coat.clone();
-    st.send(Msg::Adopt {
-        species: s.id().into(),
-        coat,
-    });
+/// The cards picked on the adoption page, in the order picked: each
+/// species and its coat.
+type Picks = Vec<(Species, String)>;
+
+/// A click on species `s`'s card: picked, in its first coat `first`, or, if
+/// it was, put back. True if it is picked now.
+fn toggle_pick(picks: &mut Picks, s: Species, first: &str) -> bool {
+    if let Some(i) = picks.iter().position(|p| p.0 == s) {
+        picks.remove(i);
+        false
+    } else {
+        picks.push((s, first.into()));
+        true
+    }
+}
+
+/// 「全部都要」: every species in `all` picked (after those picked, in the
+/// list's order, each in its first coat), or, all picked already, none.
+fn pick_all(picks: &mut Picks, all: &[Species], first: impl Fn(Species) -> String) {
+    if all.iter().all(|s| picks.iter().any(|p| p.0 == *s)) {
+        picks.clear();
+        return;
+    }
+    for &s in all {
+        if !picks.iter().any(|p| p.0 == s) {
+            picks.push((s, first(s)));
+        }
+    }
+}
+
+/// What to send for `picks` with room on the desktop for `slots` (what it
+/// holds less those 常駐 there): in the order picked, the first `slots`
+/// out (making room as one adopted alone does, but never sending one
+/// adopted with it to rest), the rest straight into 寵物窩.
+fn adoptions(picks: &Picks, slots: u32) -> Vec<Msg> {
+    let slots = slots as usize;
+    picks
+        .iter()
+        .enumerate()
+        .map(|(i, (s, coat))| Msg::Adopt {
+            species: s.id().into(),
+            coat: coat.clone(),
+            rest: i >= slots,
+            spare: if i < slots { i as u32 } else { 0 },
+        })
+        .collect()
+}
+
+/// One after another, this far apart (each baked as it comes out).
+const ADOPT_EVERY: Duration = Duration::from_millis(500);
+
+/// Adopt the cards picked: the pet process saves them as they come, one
+/// every [`ADOPT_EVERY`], and the send timer reads them back (or, the pet
+/// process not running, they are ours at once).
+fn adopt_now(ui: &SettingsWindow, st: &mut State) {
+    let picks = std::mem::take(&mut st.adopt_picks);
+    for &(s, _) in &picks {
+        set_portrait(ui, st, s, 0);
+    }
+    // At least one out, as when the desktop is all 常駐 one comes out
+    // past it (see `Pets::seat`).
+    let pinned = st.pets.pets.iter().filter(|p| p.on_desktop && p.pinned);
+    let slots = st.settings.on_desktop.saturating_sub(pinned.count() as u32);
+    st.adopt_queue.extend(adoptions(&picks, slots.max(1)));
+    send_adoption(st);
+    if !st.reachable {
+        while let Some(msg) = st.adopt_queue.pop_front() {
+            st.send(msg);
+        }
+    }
+    show_picks(ui, st);
     ui.set_adopting(false);
     if !st.reachable {
         st.selected = st.pets.pets.last().map(|p| p.id);
         show_pet(ui, st);
     }
+}
+
+/// The next adoption waiting, once [`ADOPT_EVERY`] has gone by.
+fn send_adoption(st: &mut State) {
+    if st.adopt_sent.elapsed() < ADOPT_EVERY {
+        return;
+    }
+    if let Some(msg) = st.adopt_queue.pop_front() {
+        st.adopt_sent = Instant::now();
+        st.send(msg);
+    }
+}
+
+/// The adoption cards as picked: each picked card numbered, outlined and
+/// showing its coats; the button's count, 「全部都要」 or 「全部取消」.
+fn show_picks(ui: &SettingsWindow, st: &State) {
+    use slint::Model as _;
+    let rows = ui.get_species();
+    for (i, s) in Species::ALL.into_iter().enumerate() {
+        let Some(mut row) = rows.row_data(i) else {
+            continue;
+        };
+        let at = st.adopt_picks.iter().position(|p| p.0 == s);
+        let picked = at.map_or(0, |k| k as i32 + 1);
+        let coat = at.map(|k| st.adopt_picks[k].1.clone()).unwrap_or_default();
+        if row.picked == picked && row.coat == coat.as_str() {
+            continue;
+        }
+        if (row.picked == 0) != (picked == 0) {
+            row.coats = if picked > 0 {
+                coat_rows(s, st.coats(s, s.forms()[0]))
+            } else {
+                ModelRc::default()
+            };
+        }
+        row.picked = picked;
+        row.coat = coat.into();
+        rows.set_row_data(i, row);
+    }
+    let n = st.adopt_picks.len();
+    ui.set_adopt_count(n as i32);
+    ui.set_adopt_all_picked(n == Species::ALL.len());
+}
+
+/// Species `s`'s first coat, the one its card starts in.
+fn first_coat(st: &State, s: Species) -> String {
+    st.coats(s, s.forms()[0])
+        .first()
+        .map(|c| c.0.clone())
+        .unwrap_or_default()
 }
 
 /// Store the boxes as they stand (another pet picked, the page or the
@@ -2408,8 +2536,9 @@ fn setup(
         pets,
         kinds,
         selected,
-        adopt_species: None,
-        adopt_coat: String::new(),
+        adopt_picks: Vec::new(),
+        adopt_queue: VecDeque::new(),
+        adopt_sent: Instant::now(),
         reachable: true,
         pet_dirty: false,
         settings_dirty: false,
@@ -2479,6 +2608,9 @@ fn setup(
                     blurb: blurb(s).into(),
                     portrait,
                     tint: tint(s),
+                    coats: ModelRc::default(),
+                    coat: SharedString::new(),
+                    picked: 0,
                 }
             })
             .collect();
@@ -2526,59 +2658,94 @@ fn setup(
         commit_fields(&ui, st);
         ui.set_confirm_twin(SharedString::new());
         ui.set_adopting(true);
-        ui.set_adopt_species(SharedString::new());
-        if let Some(old) = st.adopt_species.take() {
-            set_portrait(&ui, st, old, 0);
+        for (s, _) in std::mem::take(&mut st.adopt_picks) {
+            set_portrait(&ui, st, s, 0);
         }
+        show_picks(&ui, st);
     });
     on!(on_pick_adopt_species, |ui, st, id: SharedString| {
         ui.set_confirm_twin(SharedString::new());
         if let Some(s) = Species::from_id(&id) {
-            // The card left shows its first coat again.
-            if let Some(old) = st.adopt_species.replace(s)
-                && old != s
-            {
-                set_portrait(&ui, st, old, 0);
+            let first = first_coat(st, s);
+            if !toggle_pick(&mut st.adopt_picks, s, &first) {
+                // Put back: its card shows its first coat again.
+                set_portrait(&ui, st, s, 0);
             }
-            let coats = st.coats(s, s.forms()[0]);
-            st.adopt_coat = coats.first().map(|c| c.0.clone()).unwrap_or_default();
-            ui.set_adopt_coats(coat_rows(s, coats));
-            ui.set_adopt_species(id);
-            ui.set_adopt_coat(st.adopt_coat.clone().into());
+            show_picks(&ui, st);
         }
     });
-    on!(on_pick_adopt_coat, |ui, st, id: SharedString| {
-        st.adopt_coat = id.to_string();
-        if let Some(s) = st.adopt_species {
-            let coat = st.kinds.first(s).model.coat(&id).unwrap_or(0);
-            set_portrait(&ui, st, s, coat);
+    on!(
+        on_pick_adopt_coat,
+        |ui, st, species: SharedString, id: SharedString| {
+            let Some(s) = Species::from_id(&species) else {
+                return;
+            };
+            if let Some(pick) = st.adopt_picks.iter_mut().find(|p| p.0 == s) {
+                pick.1 = id.to_string();
+                let coat = st.kinds.first(s).model.coat(&id).unwrap_or(0);
+                set_portrait(&ui, st, s, coat);
+                show_picks(&ui, st);
+            }
         }
-        ui.set_adopt_coat(id);
+    );
+    on!(on_adopt_all, |ui, st| {
+        ui.set_confirm_twin(SharedString::new());
+        let firsts: HashMap<Species, String> = Species::ALL
+            .into_iter()
+            .map(|s| (s, first_coat(st, s)))
+            .collect();
+        let before: Vec<Species> = st.adopt_picks.iter().map(|p| p.0).collect();
+        pick_all(&mut st.adopt_picks, &Species::ALL, |s| firsts[&s].clone());
+        // Those put back show their first coat again.
+        for s in before {
+            if !st.adopt_picks.iter().any(|p| p.0 == s) {
+                set_portrait(&ui, st, s, 0);
+            }
+        }
+        show_picks(&ui, st);
     });
     on!(on_adopt, |ui, st| {
-        let Some(s) = st.adopt_species else { return };
-        // One more of a species already here: asked once (Roger's
-        // thirty-third pass: 「會出現一次提示。若使用者仍堅持要，之後就不
-        // 用再出現提示了」).
-        if !st.settings.asked_twin
-            && let Some(have) = st.pets.pets.iter().find(|p| p.species() == Some(s))
-        {
-            let ask = trf(
-                "你已經有{name}了，還要再帶一隻{species}回家嗎？",
-                &[("name", &have.name), ("species", s.label())],
-            );
-            ui.set_confirm_twin(ask.into());
+        if st.adopt_picks.is_empty() {
             return;
         }
-        adopt_now(&ui, st, s);
+        // One more of a species already here: asked once (Roger's
+        // thirty-third pass: 「會出現一次提示。若使用者仍堅持要，之後就不
+        // 用再出現提示了」), all such species at once.
+        if !st.settings.asked_twin {
+            let have: Vec<(&str, Species)> = st
+                .adopt_picks
+                .iter()
+                .filter_map(|&(s, _)| {
+                    let p = st.pets.pets.iter().find(|p| p.species() == Some(s))?;
+                    Some((p.name.as_str(), s))
+                })
+                .collect();
+            let ask = match have.as_slice() {
+                [] => None,
+                [(name, s)] => Some(trf(
+                    "你已經有{name}了，還要再帶一隻{species}回家嗎？",
+                    &[("name", name), ("species", s.label())],
+                )),
+                many => {
+                    let names: Vec<&str> = many.iter().map(|(_, s)| s.label()).collect();
+                    Some(trf(
+                        "家裡已經有{species}了，還要再各帶一隻回家嗎？",
+                        &[("species", &names.join(tr("、")))],
+                    ))
+                }
+            };
+            if let Some(ask) = ask {
+                ui.set_confirm_twin(ask.into());
+                return;
+            }
+        }
+        adopt_now(&ui, st);
     });
     on!(on_adopt_anyway, |ui, st| {
         ui.set_confirm_twin(SharedString::new());
         st.settings.asked_twin = true;
         st.send_settings();
-        if let Some(s) = st.adopt_species {
-            adopt_now(&ui, st, s);
-        }
+        adopt_now(&ui, st);
     });
     // The name and 「牠怎麼叫你」 are stored when typing ends (Enter, a
     // click elsewhere), not at every key (Roger, 2026-11-19).
@@ -3212,7 +3379,12 @@ fn setup(
                     st.send(Msg::Pet(Box::new(p)));
                 }
             }
+            send_adoption(&mut st);
             if !st.reachable {
+                // Not running: what is left of a batch, ours at once.
+                while let Some(msg) = st.adopt_queue.pop_front() {
+                    st.send(msg);
+                }
                 ui.set_notice(
                     tr("肉肉賴桌目前沒有在執行。改動已經存起來，下次開啟時套用。").into(),
                 );
@@ -3480,6 +3652,81 @@ mod tests {
         // Never down to nothing: over the other end.
         assert_eq!(step_sleep((1.0, 1.5), 0, 1), (2.0, 1.5));
         assert_eq!(step_sleep((1.0, 1.5), 1, -1), (1.0, 0.5));
+    }
+
+    /// Roger's forty-third pass: 「領養新寵物可以複選」.
+    #[test]
+    fn adoption_cards_pick_and_put_back_in_order() {
+        let mut picks = Picks::new();
+        assert!(toggle_pick(&mut picks, Species::Fox, "white"));
+        assert!(toggle_pick(&mut picks, Species::Chick, "yellow"));
+        assert!(toggle_pick(&mut picks, Species::Shiba, "tan"));
+        // Put back: the others keep their order.
+        assert!(!toggle_pick(&mut picks, Species::Chick, "yellow"));
+        assert_eq!(
+            picks,
+            [
+                (Species::Fox, "white".into()),
+                (Species::Shiba, "tan".into())
+            ]
+        );
+        // Picked again: last now, in its first coat.
+        assert!(toggle_pick(&mut picks, Species::Chick, "yellow"));
+        assert_eq!(picks.last(), Some(&(Species::Chick, "yellow".into())));
+    }
+
+    /// 「全部都要」: every species after those picked; once all are picked,
+    /// 「全部取消」 puts them all back.
+    #[test]
+    fn all_of_them_picks_every_species_then_none() {
+        let first = |s: Species| format!("{}-1", s.id());
+        let mut picks = vec![(Species::Fox, "night".to_string())];
+        pick_all(&mut picks, &Species::ALL, first);
+        assert_eq!(picks.len(), Species::ALL.len());
+        // The one picked first keeps its place and coat.
+        assert_eq!(picks[0], (Species::Fox, "night".into()));
+        let rest: Vec<Species> = picks[1..].iter().map(|p| p.0).collect();
+        let want: Vec<Species> = Species::ALL
+            .into_iter()
+            .filter(|s| *s != Species::Fox)
+            .collect();
+        assert_eq!(rest, want);
+        assert!(picks[1..].iter().all(|(s, c)| *c == first(*s)));
+        pick_all(&mut picks, &Species::ALL, first);
+        assert!(picks.is_empty());
+    }
+
+    /// The first ones picked come out, as many as the desktop holds; the
+    /// rest rest.
+    #[test]
+    fn adoptions_past_the_desktop_rest() {
+        let picks: Picks = [Species::Chick, Species::Fox, Species::Shiba]
+            .map(|s| (s, "a".to_string()))
+            .into();
+        let rests = |cap| {
+            adoptions(&picks, cap)
+                .into_iter()
+                .map(|m| match m {
+                    Msg::Adopt { rest, .. } => rest,
+                    other => panic!("{other:?}"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(rests(2), [false, false, true]);
+        assert_eq!(rests(7), [false, false, false]);
+        assert!(matches!(
+            &adoptions(&picks, 1)[1],
+            Msg::Adopt { species, coat, rest: true, .. } if species == "fox" && coat == "a"
+        ));
+        // Those out spare the ones out before them.
+        let spares: Vec<u32> = adoptions(&picks, 2)
+            .into_iter()
+            .map(|m| match m {
+                Msg::Adopt { spare, .. } => spare,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(spares, [0, 1, 0]);
     }
 
     #[test]
@@ -4708,6 +4955,13 @@ mod tests {
             // Adopting one more fox: asked once (Roger's thirty-third and
             // fortieth passes).
             ("adopt-twin", 0, true),
+            // Several at once (Roger's forty-third pass, item 1): three
+            // picked, also in the narrowest window; asked once for the two
+            // already at home; 「全部都要」.
+            ("adopt-several", 0, true),
+            ("adopt-several-narrow", 0, true),
+            ("adopt-several-twins", 0, true),
+            ("adopt-all", 0, true),
             ("play", 1, false),
             ("quiet", 2, false),
             ("general", 3, false),
@@ -4825,16 +5079,31 @@ mod tests {
             let everyone = if name.ends_with("-you") { "阿傑" } else { "" };
             ui.invoke_everyone_you_committed(everyone.into());
             ui.set_everyone_you(everyone.into());
+            if adopting {
+                ui.invoke_start_adopting();
+            }
             if name == "adopt" {
                 ui.invoke_pick_adopt_species("chick".into());
             } else if name.starts_with("adopt-fox") {
                 ui.invoke_pick_adopt_species("fox".into());
-                ui.invoke_pick_adopt_coat("night".into());
+                ui.invoke_pick_adopt_coat("fox".into(), "night".into());
             } else if name.starts_with("adopt-munchkin") {
                 ui.invoke_pick_adopt_species("munchkin".into());
             } else if name == "adopt-twin" {
                 ui.invoke_pick_adopt_species("fox".into());
                 ui.invoke_adopt();
+            } else if name.starts_with("adopt-several") {
+                // Three picked, the fox in her night coat; the Shiba and
+                // the fox already at home, asked once for both.
+                for id in ["chick", "fox", "shiba"] {
+                    ui.invoke_pick_adopt_species(id.into());
+                }
+                ui.invoke_pick_adopt_coat("fox".into(), "night".into());
+                if name == "adopt-several-twins" {
+                    ui.invoke_adopt();
+                }
+            } else if name == "adopt-all" {
+                ui.invoke_adopt_all();
             }
             // Two scenes off for 「play-scenes」, on again for the rest.
             for i in [0, 5] {

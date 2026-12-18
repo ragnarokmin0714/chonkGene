@@ -911,6 +911,12 @@ impl Pets {
     /// back (換班; no longer a silently higher limit). Both processes end
     /// with the same list (the settings window sends it, `Msg::Roster`).
     pub fn seat(&mut self, id: u64, out: bool, before: Option<u64>, cap: u32) -> Room {
+        self.place(id, out, before, cap, 0)
+    }
+
+    /// [`Pets::seat`], sparing the last `spare` out before it: making room,
+    /// none of those goes to rest.
+    fn place(&mut self, id: u64, out: bool, before: Option<u64>, cap: u32, spare: usize) -> Room {
         self.normalize();
         let Some(i) = self.pets.iter().position(|p| p.id == id) else {
             return Room::Free;
@@ -934,7 +940,9 @@ impl Pets {
                 .pets
                 .iter_mut()
                 .rev()
-                .find(|p| p.on_desktop && !p.pinned && p.id != id)
+                .filter(|p| p.on_desktop && p.id != id)
+                .skip(spare)
+                .find(|p| !p.pinned)
             {
                 Some(p) => {
                     p.on_desktop = false;
@@ -949,27 +957,31 @@ impl Pets {
         room
     }
 
-    /// Call pet `id` out, last of those out (see [`Pets::seat`]).
-    pub fn call_out(&mut self, id: u64, cap: u32) -> Room {
-        self.seat(id, true, None, cap)
-    }
-
     /// Adopt `save` onto a desktop that holds `cap`: it comes out at once,
     /// last of those out, making room as [`Pets::seat`] does (Roger
     /// 2026-11-19: one just adopted rested unseen in 寵物窩 when the
-    /// desktop was full).
+    /// desktop was full). One of several adopted at once, after `spare` of
+    /// them came out, sends none of those to rest, only the ones out
+    /// before (Roger's forty-third pass: the ones picked first come out).
     /// It also takes the size the others share (「大家的大小」 sets every
     /// pet's own size; Roger's fortieth pass: one adopted after 小 still
     /// came 中).
-    pub fn adopt(&mut self, mut save: PetSave, cap: u32) -> Room {
+    pub fn adopt(&mut self, save: PetSave, cap: u32, spare: usize) -> Room {
         let id = save.id;
+        self.adopt_resting(save);
+        self.place(id, true, None, cap, spare)
+    }
+
+    /// Adopt `save` into 寵物窩, not out: one of several adopted at once,
+    /// past what the desktop holds (Roger's forty-third pass, item 1).
+    /// Its size and number as [`Pets::adopt`] gives them.
+    pub fn adopt_resting(&mut self, mut save: PetSave) {
         if let Some(size) = self.shared_size() {
             save.size = size;
         }
         self.number(&mut save);
         save.on_desktop = false;
         self.pets.push(save);
-        self.call_out(id, cap)
     }
 
     /// 常駐 or not (double-click in 「出場中」): never the one sent to rest
@@ -1162,25 +1174,25 @@ mod tests {
             p
         };
         let mut pets = Pets::default();
-        pets.adopt(fox(1, &mut rng), 7);
+        pets.adopt(fox(1, &mut rng), 7, 0);
         assert_eq!(pets.pets[0].name, "藻藻", "the first keeps her name");
-        pets.adopt(fox(2, &mut rng), 7);
-        pets.adopt(fox(3, &mut rng), 7);
+        pets.adopt(fox(2, &mut rng), 7, 0);
+        pets.adopt(fox(3, &mut rng), 7, 0);
         let names: Vec<&str> = pets.pets.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["藻藻一號", "藻藻二號", "藻藻三號"]);
         // Two gone: the next is after the highest still here.
         pets.pets.retain(|p| p.id == 3);
-        pets.adopt(fox(4, &mut rng), 7);
+        pets.adopt(fox(4, &mut rng), 7, 0);
         assert_eq!(pets.pets[1].name, "藻藻四號");
         // Other species and names typed by hand share nothing.
         let mut pets = Pets::default();
         let mut mine = fox(1, &mut rng);
         mine.name = "小白".into();
-        pets.adopt(mine, 7);
+        pets.adopt(mine, 7, 0);
         let mut shiba = PetSave::adopt(2, Species::Shiba, "red", &mut rng);
         shiba.name = "阿柴".into();
-        pets.adopt(shiba, 7);
-        pets.adopt(fox(3, &mut rng), 7);
+        pets.adopt(shiba, 7, 0);
+        pets.adopt(fox(3, &mut rng), 7, 0);
         let names: Vec<&str> = pets.pets.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["小白", "阿柴", "藻藻"]);
         // Numbered, the name still follows the language, the number kept.
@@ -1194,10 +1206,10 @@ mod tests {
         assert_eq!(p.name, "藻藻十二號");
         // Adopted in English beside a bare Chinese one: each in its own.
         let mut pets = Pets::default();
-        pets.adopt(fox(1, &mut rng), 7);
+        pets.adopt(fox(1, &mut rng), 7, 0);
         let mut momo = fox(2, &mut rng);
         momo.name = i18n::tr_in(Lang::En, "藻藻").into();
-        pets.adopt(momo, 7);
+        pets.adopt(momo, 7, 0);
         assert_eq!(pets.pets[0].name, "藻藻一號");
         assert_eq!(
             pets.pets[1].name,
@@ -1373,22 +1385,22 @@ mod tests {
     #[test]
     fn calling_one_out_onto_a_full_desktop_swaps_it_with_the_last_one_out() {
         let mut pets = shibas(5, 3);
-        assert_eq!(pets.call_out(5, 3), Room::Swapped(3));
+        assert_eq!(pets.seat(5, true, None, 3), Room::Swapped(3));
         assert_eq!(out_ids(&pets), [1, 2, 5]);
         assert_eq!(ids(&pets), [1, 2, 5, 3, 4], "3 first in line to come back");
         // Room to spare: it just comes out, last of those out.
-        assert_eq!(pets.call_out(4, 4), Room::Free);
+        assert_eq!(pets.seat(4, true, None, 4), Room::Free);
         assert_eq!(out_ids(&pets), [1, 2, 5, 4]);
         // The last one out is 常駐: the one before it goes instead.
         let mut pets = shibas(5, 3);
         pets.pets[2].pinned = true;
-        assert_eq!(pets.call_out(4, 3), Room::Swapped(2));
+        assert_eq!(pets.seat(4, true, None, 3), Room::Swapped(2));
         assert_eq!(out_ids(&pets), [1, 3, 4]);
         // Every other one out is 常駐: one over the limit.
         for p in &mut pets.pets {
             p.pinned = p.on_desktop;
         }
-        assert_eq!(pets.call_out(5, 3), Room::Over);
+        assert_eq!(pets.seat(5, true, None, 3), Room::Over);
         assert_eq!(pets.out(), 4);
     }
 
@@ -1397,12 +1409,58 @@ mod tests {
         let mut pets = shibas(3, 3);
         let mut rng = fastrand::Rng::with_seed(2);
         let new = PetSave::adopt(4, Species::Owl, "brown", &mut rng);
-        assert_eq!(pets.adopt(new, 3), Room::Swapped(3));
+        assert_eq!(pets.adopt(new, 3, 0), Room::Swapped(3));
         assert_eq!(ids(&pets), [1, 2, 4, 3]);
         assert_eq!(out_ids(&pets), [1, 2, 4]);
         let new = PetSave::adopt(5, Species::Chick, "yellow", &mut rng);
-        assert_eq!(pets.adopt(new, 7), Room::Free);
+        assert_eq!(pets.adopt(new, 7, 0), Room::Free);
         assert_eq!(out_ids(&pets), [1, 2, 4, 5]);
+    }
+
+    /// Roger's forty-third pass: several adopted at once, past what the
+    /// desktop holds, go straight into 寵物窩, sized and numbered alike.
+    #[test]
+    fn a_pet_adopted_resting_stays_in_the_den() {
+        let mut pets = shibas(3, 3);
+        for p in &mut pets.pets {
+            p.size = 0.7;
+        }
+        let mut rng = fastrand::Rng::with_seed(4);
+        let new = PetSave::adopt(4, Species::Shiba, "tan", &mut rng);
+        pets.adopt_resting(new);
+        assert_eq!(out_ids(&pets), [1, 2, 3]);
+        let it = pets.pets.iter().find(|p| p.id == 4).unwrap();
+        assert!(!it.on_desktop);
+        assert_eq!(it.size, 0.7);
+        // Numbered as one adopted alone is, to tell it from the others.
+        let alone = {
+            let mut pets = shibas(3, 7);
+            for p in &mut pets.pets {
+                p.size = 0.7;
+            }
+            pets.adopt(PetSave::adopt(4, Species::Shiba, "tan", &mut rng), 7, 0);
+            pets.pets.iter().find(|p| p.id == 4).unwrap().name.clone()
+        };
+        assert_eq!(it.name, alone);
+    }
+
+    /// Several adopted onto a full desktop: each sends one out before them
+    /// to rest, never one adopted with it, nor one 常駐.
+    #[test]
+    fn several_adopted_at_once_send_the_old_ones_to_rest() {
+        let mut rng = fastrand::Rng::with_seed(5);
+        let mut pets = shibas(4, 4);
+        pets.pets[0].pinned = true;
+        let mut adopt = |pets: &mut Pets, id, spare| {
+            let new = PetSave::adopt(id, Species::Owl, "brown", &mut rng);
+            pets.adopt(new, 4, spare)
+        };
+        assert_eq!(adopt(&mut pets, 5, 0), Room::Swapped(4));
+        assert_eq!(adopt(&mut pets, 6, 1), Room::Swapped(3));
+        assert_eq!(adopt(&mut pets, 7, 2), Room::Swapped(2));
+        assert_eq!(out_ids(&pets), [1, 5, 6, 7]);
+        // Alone, as before: the last one out goes.
+        assert_eq!(adopt(&mut pets, 8, 0), Room::Swapped(7));
     }
 
     /// Roger's fortieth pass: 「大家的大小已設定小，但新增的寵物還是中」.
@@ -1414,7 +1472,7 @@ mod tests {
             p.size = 0.7;
         }
         let new = PetSave::adopt(4, Species::Owl, "brown", &mut rng);
-        pets.adopt(new, 7);
+        pets.adopt(new, 7, 0);
         assert_eq!(
             pets.pets.iter().find(|p| p.id == 4).map(|p| p.size),
             Some(0.7)
@@ -1422,7 +1480,7 @@ mod tests {
         // One made bigger on its own: the others' size still wins.
         pets.pets[0].size = 1.5;
         let new = PetSave::adopt(5, Species::Chick, "yellow", &mut rng);
-        pets.adopt(new, 7);
+        pets.adopt(new, 7, 0);
         assert_eq!(
             pets.pets.iter().find(|p| p.id == 5).map(|p| p.size),
             Some(0.7)

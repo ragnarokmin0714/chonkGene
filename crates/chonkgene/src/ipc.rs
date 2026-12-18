@@ -24,10 +24,17 @@ pub enum Msg {
     /// Create or update a pet (matched by id). Boxed: a save is big beside
     /// the other messages.
     Pet(Box<PetSave>),
-    /// Adopt a new pet of this species and coat.
+    /// Adopt a new pet of this species and coat: out at once, or (`rest`,
+    /// one of several adopted past what the desktop holds) in 寵物窩.
+    /// Out, it never sends the `spare` adopted with it just before to
+    /// rest (see `Pets::adopt`).
     Adopt {
         species: String,
         coat: String,
+        #[serde(default)]
+        rest: bool,
+        #[serde(default)]
+        spare: u32,
     },
     /// Say goodbye to a pet for good.
     Release(u64),
@@ -143,6 +150,14 @@ mod tests {
             Msg::Adopt {
                 species: "owl".into(),
                 coat: "brown".into(),
+                rest: false,
+                spare: 2,
+            },
+            Msg::Adopt {
+                species: "owl".into(),
+                coat: "brown".into(),
+                rest: true,
+                spare: 0,
             },
             Msg::Release(3),
         ] {
@@ -150,5 +165,15 @@ mod tests {
             assert!(!line.contains('\n'), "a message must fit on one line");
             assert_eq!(ron::from_str::<Msg>(&line).unwrap(), msg);
         }
+        // From a build before `rest`: out, as then.
+        let old: Msg = ron::from_str(r#"Adopt(species:"owl",coat:"brown")"#).unwrap();
+        assert!(matches!(
+            old,
+            Msg::Adopt {
+                rest: false,
+                spare: 0,
+                ..
+            }
+        ));
     }
 }
