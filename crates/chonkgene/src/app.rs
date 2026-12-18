@@ -6471,8 +6471,9 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             } else if self.stage_test.starts_with("foxfire") {
                 // Her 狐火 (Roger's forty-second pass, item 3): the cats
-                // near bat at it till singed; 3 s on, another pet walks
-                // across her, into it.
+                // near bat at it till singed; from 3 s on, the others walk
+                // across her one by one, 1.5 s apart: two singed, the rest
+                // flinching at it (forty-third pass, item 4).
                 let fox = self.pets.iter().find(|p| p.species == Species::Fox);
                 let fox = fox.map(|p| (p.save.id, p.center_x()));
                 if self.stage_test == "foxfire" {
@@ -6480,20 +6481,26 @@ impl ApplicationHandler<UserEvent> for App {
                         self.start_scene(el, fox, Scene::Foxfire, world, now);
                         diag!("CHONKGENE_STAGE=foxfire: her 狐火");
                     }
-                    self.stage_test = "foxfire-walk".into();
+                    self.stage_test = "foxfire-walk-0".into();
                     self.stage_at = Some(t + 3.0);
                 } else if let Some((fox, x)) = fox {
+                    let n: usize = self.stage_test["foxfire-walk-".len()..]
+                        .parse()
+                        .unwrap_or(0);
                     let cat = |p: &Pet| matches!(p.species, Species::Munchkin | Species::Fold);
                     let terrain = &self.terrain;
                     if let Some(p) = self
                         .pets
                         .iter_mut()
-                        .find(|p| p.save.id != fox && !cat(p) && !p.mind.asleep())
+                        .filter(|p| p.save.id != fox && !cat(p) && !p.mind.asleep())
+                        .nth(n)
                     {
                         let across = x + (x - p.center_x()).signum() * 300.0 * p.fun.scale;
                         let near = 0.12 * p.body.size.0;
                         p.body.head_for(across, 1.0, near, terrain);
                         diag!("CHONKGENE_STAGE=foxfire: {} walks across her", p.save.name);
+                        self.stage_test = format!("foxfire-walk-{}", n + 1);
+                        self.stage_at = Some(t + 1.5);
                     }
                 }
             } else if self.stage_test == "bone" {

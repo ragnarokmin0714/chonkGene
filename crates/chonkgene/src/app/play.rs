@@ -47,6 +47,14 @@ const SWAT_REACH: f32 = 700.0;
 const SINGE_AFTER: (f32, f32) = (3.5, 7.0);
 const FIRE_REACH: f32 = 0.1;
 const FIRE_AGAIN: f64 = 20.0;
+/// One 狐火 singes at most this many (Roger's forty-third pass, item 4:
+/// on a crowded floor it singed four in ten seconds); the rest walking
+/// into it flinch at its edge and turn back, and keep clear this long.
+const FIRE_MOST: u8 = 2;
+const FLINCH_AGAIN: f64 = 3.0;
+/// Her fire singes one walking in only once it has been up this long
+/// (seconds): not one passing her as it comes up.
+const FIRE_LIT: f64 = 1.0;
 /// She says hers (「誰叫你自己湊過來的。」) this long after its own.
 const TOO_CLOSE_AFTER: f64 = 0.9;
 /// Pets go for a thing within this far either side, pixels.
@@ -715,6 +723,10 @@ pub(super) struct Fun {
     swat: Option<u64>,
     singe_at: f64,
     fire_again: f64,
+    /// Her own 狐火's tally (Roger's forty-third pass, item 4): the fire it
+    /// is for (its scene's start), how many it has singed, and whether she
+    /// has said hers.
+    fire_tally: Tally,
     /// A line to say a moment from now: when, and which (hers to one
     /// singed by her fire).
     line_at: Option<(f64, Line)>,
@@ -1765,22 +1777,24 @@ pub(super) fn tick(
         .collect();
     let scene_on = pets.iter().any(|p| p.fun.scene.is_some());
     // The fox calling up its fire: where, for the cats to bat at it.
-    let fire = pets.iter().find_map(|p| {
+    let mut fire = pets.iter().find_map(|p| {
         p.fun
             .scene
             .filter(|r| r.scene == Scene::Foxfire && r.phase == 1)
-            .map(|_| Fire {
+            .map(|r| Fire {
                 fox: p.save.id,
                 x: p.center_x(),
                 feet: p.body.feet().1,
                 half: 0.5 * p.body.size.0,
+                since: r.since,
+                singed: p.fun.fire_tally.of(r.since).singed,
             })
     });
     ground.stage_step(pets, now, dt);
     ground.pond_step(pets, now, dt);
     water_fight(ground, pets, ctx);
     let mut start_scene = !scene_on;
-    let mut too_close = None;
+    let mut singed = 0;
     for i in 0..pets.len() {
         chase(ground, pets, i, ctx);
         let p = &mut pets[i];
@@ -1788,8 +1802,11 @@ pub(super) fn tick(
         order(p, ctx, cursor);
         smell_nip(ground, p, now);
         nip(ground, p, ctx);
-        if swat(p, fire, ctx) || walk_into(p, fire, ctx) {
-            too_close = fire.map(|f| f.fox);
+        if (swat(p, fire, ctx) || walk_into(p, fire, ctx))
+            && let Some(f) = fire.as_mut()
+        {
+            f.singed += 1;
+            singed += 1;
         }
         if let Some((at, line)) = p.fun.line_at
             && now >= at
@@ -1878,12 +1895,17 @@ pub(super) fn tick(
             Posture::Free
         };
     }
-    // One singed by her fire just now: hers, a moment after its own.
-    if let Some(fox) = too_close
-        && let Some(f) = pets.iter_mut().find(|p| p.save.id == fox)
-        && f.fun.line_at.is_none()
+    // Singed by her fire just now: hers, a moment after its own, once a
+    // 狐火.
+    if let Some(f) = fire
+        && singed > 0
+        && let Some(fox) = pets.iter_mut().find(|p| p.save.id == f.fox)
     {
-        f.fun.line_at = Some((now + TOO_CLOSE_AFTER, Line::TooClose));
+        let (tally, say) = fox.fun.fire_tally.of(f.since).singe(singed);
+        fox.fun.fire_tally = tally;
+        if say && fox.fun.line_at.is_none() {
+            fox.fun.line_at = Some((now + TOO_CLOSE_AFTER, Line::TooClose));
+        }
     }
     // Rings on each pond from whoever is in it.
     for w in &mut ground.things {
@@ -2598,6 +2620,43 @@ struct Fire {
     x: f32,
     feet: f32,
     half: f32,
+    /// When it was lit (its scene's start), and how many it has singed.
+    since: f64,
+    singed: u8,
+}
+
+/// The tally of her 狐火 lit at `since` (see `Fun::fire_tally`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Tally {
+    since: f64,
+    singed: u8,
+    told: bool,
+}
+
+impl Tally {
+    /// This tally if it is for the fire lit at `since`, else a new one.
+    fn of(self, since: f64) -> Self {
+        if self.since == since {
+            self
+        } else {
+            Self {
+                since,
+                ..Self::default()
+            }
+        }
+    }
+
+    /// `n` more singed: the tally then, and whether she says hers now (the
+    /// first time only).
+    fn singe(self, n: u8) -> (Self, bool) {
+        let said = !self.told && n > 0;
+        let tally = Self {
+            singed: self.singed.saturating_add(n),
+            told: self.told || said,
+            ..self
+        };
+        (tally, said)
+    }
 }
 
 /// A cat near the fox calling up its fire runs over and bats at the orbs
@@ -2635,8 +2694,9 @@ fn swat(p: &mut Pet, fire: Option<Fire>, ctx: &mut Ctx) -> bool {
         p.fun.swat = None;
         return false;
     }
-    // At it too long: singed (unless her spells pass it by).
-    if now >= p.fun.singe_at && p.singe(ctx) {
+    // At it too long: singed (unless her spells pass it by, or her fire
+    // has singed its most).
+    if now >= p.fun.singe_at && f.singed < FIRE_MOST && p.singe(ctx) {
         p.fun.swat = None;
         p.fun.fire_again = now + FIRE_AGAIN;
         return true;
@@ -2659,7 +2719,9 @@ fn swat(p: &mut Pet, fire: Option<Fire>, ctx: &mut Ctx) -> bool {
 }
 
 /// A pet walking into the fox's fire (not a cat at it, nor one in a skit):
-/// singed (Roger's forty-second pass, item 3). True if it was.
+/// singed (Roger's forty-second pass, item 3), unless it has singed its
+/// most already: then it flinches at its edge and turns back. True if it
+/// was singed.
 fn walk_into(p: &mut Pet, fire: Option<Fire>, ctx: &mut Ctx) -> bool {
     let Some(f) = fire else {
         return false;
@@ -2670,7 +2732,21 @@ fn walk_into(p: &mut Pet, fire: Option<Fire>, ctx: &mut Ctx) -> bool {
     }
     let walking = p.body.motion == Motion::Walk;
     let (x, feet) = (p.center_x(), p.body.feet().1);
-    if !walks_into(f, (x, feet), p.body.size, walking, now, p.fun.fire_again) || !p.singe(ctx) {
+    if !walks_into(f, (x, feet), p.body.size, walking, now, p.fun.fire_again) {
+        return false;
+    }
+    if f.singed >= FIRE_MOST {
+        diag!("{}: flinches at the fox-fire and turns back", p.save.name);
+        p.stop();
+        p.anim.startle(p.renderer.anchor());
+        let away = if x < f.x { -1.0 } else { 1.0 };
+        let to = f.x + away * (f.half + 0.9 * p.body.size.0);
+        let near = 0.12 * p.body.size.0;
+        p.body.head_for(to, 1.4, near, ctx.terrain);
+        p.fun.fire_again = now + FLINCH_AGAIN;
+        return false;
+    }
+    if !p.singe(ctx) {
         return false;
     }
     p.fun.fire_again = now + FIRE_AGAIN;
@@ -2678,8 +2754,9 @@ fn walk_into(p: &mut Pet, fire: Option<Fire>, ctx: &mut Ctx) -> bool {
 }
 
 /// Whether a pet with its middle at screen x `at.0`, its feet at `at.1`,
-/// of `size`, walks into fire `f` at `now`: walking, in it, and not singed
-/// by it lately (`again`: shaken off, it walks on through unharmed).
+/// of `size`, walks into fire `f` at `now`: walking, in it, the fire up a
+/// moment ([`FIRE_LIT`]), and not singed or turned back by it lately
+/// (`again`: shaken off, it walks on through unharmed).
 fn walks_into(
     f: Fire,
     at: (f32, f32),
@@ -2688,7 +2765,7 @@ fn walks_into(
     now: f64,
     again: f64,
 ) -> bool {
-    walking && now >= again && in_fire(f, at.0, at.1, size)
+    walking && now >= again && now - f.since >= FIRE_LIT && in_fire(f, at.0, at.1, size)
 }
 
 /// Whether a pet with its middle at screen x `x`, its feet at `feet`, of
@@ -4294,6 +4371,8 @@ mod tests {
             x: 1000.0,
             feet: 800.0,
             half: 60.0,
+            since: 0.0,
+            singed: 0,
         };
         let size = (100.0, 90.0);
         assert!(in_fire(f, 1000.0, 800.0, size), "on her");
@@ -4323,6 +4402,29 @@ mod tests {
             50.0 + FIRE_AGAIN
         ));
         assert!(!walks_into(f, (900.0, 800.0), size, true, 50.0, 0.0));
+        // Passing her as it comes up: not yet.
+        let lit = Fire { since: 49.5, ..f };
+        assert!(!walks_into(lit, on, size, true, 50.0, 0.0));
+        assert!(walks_into(lit, on, size, true, 49.5 + FIRE_LIT, 0.0));
+    }
+
+    /// One 狐火 (Roger's forty-third pass, item 4): she says hers the first
+    /// time it singes one, never again for that fire; the next fire, again;
+    /// it counts how many it has singed.
+    #[test]
+    fn her_fire_tells_once_and_counts() {
+        let t = Tally::default().of(10.0);
+        let (t, say) = t.singe(1);
+        assert!(say);
+        assert_eq!(t.singed, 1);
+        let (t, say) = t.of(10.0).singe(2);
+        assert!(!say, "said already for this fire");
+        assert_eq!(t.singed, 3);
+        assert!(t.singed >= FIRE_MOST);
+        let (t, say) = t.of(40.0).singe(1);
+        assert!(say, "a new fire");
+        assert_eq!(t.singed, 1);
+        assert_eq!(t.of(40.0).singe(0), (t, false), "nothing singed");
     }
 
     #[test]
