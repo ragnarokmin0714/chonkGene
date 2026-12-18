@@ -446,6 +446,8 @@ struct Pet {
     float: Option<Float>,
     /// Struck by the fox's 天雷 or pressed flat by her 重力.
     struck: Option<Struck>,
+    /// Asked from its menu while it could not: done once it can.
+    wish: Option<Wish>,
     /// The fox's face glowing with a spell: since when, until when.
     glow: Option<(f64, f64)>,
     /// Frames asked for since the log's last summary.
@@ -1481,6 +1483,105 @@ impl App {
 
     /// Start `scene` for `pet` now, if it is free (跳舞: a spotlight comes
     /// down on it and it dances the 肉肉舞; 施法… › 狐火).
+    /// Asked from its menu for `action` (one of her spells, 狐火, 跳舞,
+    /// 去抱抱 someone; Roger's forty-third pass, item 2): your word first.
+    /// Its lying about ends and a scene of its own is put away; done now
+    /// if it can be, else kept ([`Wish`]), said so, and done as soon as it
+    /// can ([`grant_wishes`]). Nothing if it is doing just that already.
+    fn ask(&mut self, el: &ActiveEventLoop, pet: u64, action: Action, world: World, now: Instant) {
+        let wanted = wished_scene(action);
+        let Some(p) = self.pets.iter_mut().find(|p| p.save.id == pet) else {
+            return;
+        };
+        let own = p.fun.scene.filter(|_| !p.in_skit).map(|r| r.scene);
+        if own.is_some() && own == wanted {
+            return;
+        }
+        p.fun.end_leisure();
+        if own.is_some() {
+            play::wind_down(&mut self.play, p, world.now);
+        }
+        if self.try_wish(el, pet, action, world, now) {
+            if let Some(p) = self.pets.iter_mut().find(|p| p.save.id == pet) {
+                p.wish = None;
+            }
+            return;
+        }
+        diag!("{pet}: {action:?} kept till it can");
+        self.with_pet(el, pet, world, now, |_, p, ctx| {
+            p.wish = Some(Wish {
+                action,
+                since: world.now,
+            });
+            // Putting its own scene away, it is about to.
+            if own.is_none() {
+                p.say(ctx, Line::Wait);
+            }
+        });
+    }
+
+    /// Do `action` asked of pet `pet` now, if it can be: true if it was.
+    fn try_wish(
+        &mut self,
+        el: &ActiveEventLoop,
+        pet: u64,
+        action: Action,
+        world: World,
+        now: Instant,
+    ) -> bool {
+        if let Some(scene) = wished_scene(action) {
+            self.start_scene(el, pet, scene, world, now);
+            return self
+                .pets
+                .iter()
+                .any(|p| p.save.id == pet && p.fun.scene.is_some_and(|r| r.scene == scene));
+        }
+        let cast = actors(&self.pets, &self.settings, world.now);
+        let cmds = match action {
+            Action::HugWith(whom) => self.director.hug(pet, whom, world.now, &cast),
+            Action::Magic(Magic::Spell(spell)) => self.director.cast(pet, spell, world.now, &cast),
+            _ => return true,
+        };
+        if cmds.is_empty() {
+            return false;
+        }
+        let App {
+            pets,
+            shared,
+            lines,
+            bubble_face,
+            sounds,
+            settings,
+            area,
+            terrain,
+            ui_scale,
+            ..
+        } = self;
+        let Some(shared) = shared.as_ref() else {
+            return false;
+        };
+        let mut ctx = Ctx {
+            el,
+            shared,
+            lines,
+            face: bubble_face,
+            sounds,
+            sound_on: settings.sound,
+            everyone_you: &settings.you,
+            own_scenes: settings.own_scenes(),
+            reach: settings.reach_off.on(),
+            spell_time: settings.spell_time(),
+            touches: settings.touch_off.on(),
+            volume: f32::from(settings.volume) / 100.0,
+            area: *area,
+            terrain,
+            ui_scale: *ui_scale,
+            world,
+        };
+        direct(pets, &mut ctx, cmds);
+        true
+    }
+
     fn start_scene(
         &mut self,
         el: &ActiveEventLoop,
@@ -1968,6 +2069,7 @@ impl App {
             catnip: self.play.has(Thing::Catnip),
             stage: self.play.stage.is_some(),
             scenes,
+            wish: p.wish.map(|w| w.action),
         }
     }
 
@@ -2101,12 +2203,8 @@ impl App {
                     .toggle_stage(el, shared, &mut self.pets, pet, self.area, world.now);
                 return;
             }
-            Action::Dance => {
-                self.start_scene(el, pet, Scene::Dance, world, now);
-                return;
-            }
-            Action::Magic(Magic::Foxfire) => {
-                self.start_scene(el, pet, Scene::Foxfire, world, now);
+            Action::Dance | Action::Magic(_) | Action::HugWith(_) => {
+                self.ask(el, pet, action, world, now);
                 return;
             }
             Action::Morph => {
@@ -2124,54 +2222,6 @@ impl App {
                     play::wind_down(&mut self.play, p, world.now);
                     p.next = now;
                 }
-                return;
-            }
-            Action::HugWith(_) | Action::Magic(Magic::Spell(_)) => {
-                let cast = actors(&self.pets, &self.settings, world.now);
-                let cmds = match action {
-                    Action::HugWith(whom) => self.director.hug(pet, whom, world.now, &cast),
-                    Action::Magic(Magic::Spell(spell)) => {
-                        self.director.cast(pet, spell, world.now, &cast)
-                    }
-                    _ => Vec::new(),
-                };
-                if cmds.is_empty() {
-                    return;
-                }
-                let App {
-                    pets,
-                    shared,
-                    lines,
-                    bubble_face,
-                    sounds,
-                    settings,
-                    area,
-                    terrain,
-                    ui_scale,
-                    ..
-                } = self;
-                let Some(shared) = shared.as_ref() else {
-                    return;
-                };
-                let mut ctx = Ctx {
-                    el,
-                    shared,
-                    lines,
-                    face: bubble_face,
-                    sounds,
-                    sound_on: settings.sound,
-                    everyone_you: &settings.you,
-                    own_scenes: settings.own_scenes(),
-                    reach: settings.reach_off.on(),
-                    spell_time: settings.spell_time(),
-                    touches: settings.touch_off.on(),
-                    volume: f32::from(settings.volume) / 100.0,
-                    area: *area,
-                    terrain,
-                    ui_scale: *ui_scale,
-                    world,
-                };
-                direct(pets, &mut ctx, cmds);
                 return;
             }
             Action::Throw(thing) => return self.throw(el, thing),
@@ -2424,6 +2474,8 @@ struct MenuFacts {
     catnip: bool,
     stage: bool,
     scenes: SceneRows,
+    /// What it was asked from here and waits to do (see [`Wish`]).
+    wish: Option<Action>,
 }
 
 /// The 場景 section of 一起玩….
@@ -2665,6 +2717,12 @@ fn menu_page(page: Page, f: &MenuFacts) -> (Vec<Item>, Vec<Action>) {
                 r.add(name, Icon::Hug, Action::HugWith(*id));
             }
             r.back(Action::Commands);
+        }
+    }
+    // What it was asked and waits to do (Roger's forty-third pass, item 2).
+    for (item, action) in r.items.iter_mut().zip(&r.actions) {
+        if f.wish == Some(*action) {
+            item.hint = Some(tr("等一下就做").into());
         }
     }
     (r.items, r.actions)
@@ -3243,6 +3301,114 @@ impl Struck {
 /// ([`chonkgene_core::skit::ZAP_DAZED`] or [`SINGE_DAZED`] times its
 /// 法術時間), its moment in the soot ([`SOOT_BLINK`]) and its shake
 /// (`Act::Shake`).
+/// Asked from its menu while it could not (Roger's forty-third pass,
+/// item 2: 「九尾若有執行其他動作，我再使用叫牠下指令是不會後續有動作」):
+/// what (one of her spells, 狐火, 跳舞, 去抱抱 someone) and when. One a
+/// pet, the newest in place of the last.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Wish {
+    action: Action,
+    since: f64,
+}
+
+/// How long a wish is kept, seconds, before it is given up.
+const WISH_SECS: f64 = 30.0;
+
+/// What becomes of a wish `age` seconds old: kept (`None`), or given up,
+/// saying so (`Some(true)`: waited too long) or not (`Some(false)`: asleep
+/// or in your hands).
+fn wish_given_up(age: f64, asleep: bool, held: bool) -> Option<bool> {
+    if asleep || held {
+        Some(false)
+    } else if age > WISH_SECS {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// The scene `action` asks for, if it asks for one (狐火, 跳舞).
+fn wished_scene(action: Action) -> Option<Scene> {
+    match action {
+        Action::Magic(Magic::Foxfire) => Some(Scene::Foxfire),
+        Action::Dance => Some(Scene::Dance),
+        _ => None,
+    }
+}
+
+/// Each pet's wish (see [`Wish`]) tried while it is free, your word
+/// first: its lying about ends, a scene of its own is put away. Given up
+/// asleep or in your hands, and after [`WISH_SECS`] with a line.
+fn grant_wishes(
+    director: &mut Director,
+    ground: &mut play::Playground,
+    pets: &mut [Pet],
+    ctx: &mut Ctx,
+    settings: &Settings,
+) {
+    let now = ctx.world.now;
+    for i in 0..pets.len() {
+        let Some(w) = pets[i].wish else {
+            continue;
+        };
+        let p = &mut pets[i];
+        if let Some(say) = wish_given_up(
+            now - w.since,
+            p.mind.asleep(),
+            p.body.motion == Motion::Held,
+        ) {
+            diag!("{}: gives up {:?}", p.save.name, w.action);
+            p.wish = None;
+            if say {
+                p.say(ctx, Line::NeverMind);
+            }
+            continue;
+        }
+        if p.in_skit
+            || p.struck.is_some()
+            || p.press.is_some()
+            || p.float.is_some()
+            || p.act.is_some()
+        {
+            continue;
+        }
+        p.fun.stop_lounging();
+        // A scene it started by itself meanwhile, put away.
+        if let Some(run) = p.fun.scene
+            && Some(run.scene) != wished_scene(w.action)
+            && run.until > now
+        {
+            play::wind_down(ground, p, now);
+        }
+        if p.fun.busy(now) {
+            continue;
+        }
+        let id = p.save.id;
+        let done = if let Some(scene) = wished_scene(w.action) {
+            play::start_scene(ground, p, ctx, scene)
+        } else {
+            let cast = actors(pets, settings, now);
+            let cmds = match w.action {
+                Action::HugWith(whom) => director.hug(id, whom, now, &cast),
+                Action::Magic(Magic::Spell(spell)) => director.cast(id, spell, now, &cast),
+                _ => Vec::new(),
+            };
+            let done = !cmds.is_empty();
+            direct(pets, ctx, cmds);
+            done
+        };
+        if done {
+            diag!(
+                "{}: does {:?}, asked {:.1} s ago",
+                pets[i].save.name,
+                w.action,
+                now - w.since
+            );
+            pets[i].wish = None;
+        }
+    }
+}
+
 /// Whether her 狐火 can singe a pet: her spells reach it (`reach`,
 /// everyone's 「會被法術影響」 and its own), it is on its feet (not held,
 /// flying or falling) and not struck, pressed or floated already (`busy`).
@@ -3481,6 +3647,7 @@ fn spawn(
         outline_at: f64::NEG_INFINITY,
         float: None,
         struck: None,
+        wish: None,
         glow: None,
         draws: 0,
         giggle_until: None,
@@ -6141,6 +6308,10 @@ impl ApplicationHandler<UserEvent> for App {
                 p.in_skit = director.involves(p.save.id);
                 p.play_fight = director.playing(p.save.id);
             }
+            grant_wishes(director, play, pets, &mut ctx, settings);
+            for p in pets.iter_mut() {
+                p.in_skit = director.involves(p.save.id);
+            }
             hug_holds(pets, now);
             // Every step of a skit in the log (招喚術 could not be judged
             // from Roger's: who was called, and when it ended).
@@ -6276,6 +6447,28 @@ impl ApplicationHandler<UserEvent> for App {
             } else if self.stage_test == "quit" {
                 diag!("CHONKGENE_STAGE=settings-quit: 結束肉肉賴桌");
                 self.act(el, pet, Action::Quit);
+            } else if self.stage_test.starts_with("wish") {
+                // Roger's forty-third pass, item 2: asked from her menu while
+                // she cannot. 招喚術, and 祝福術 asked 1.5 s into it (kept,
+                // cast once it is over); then her 狐火, and 重力術 asked 3 s
+                // into it (put away, cast).
+                let fox = self.pets.iter().find(|p| p.species == Species::Fox);
+                if let Some(fox) = fox.map(|p| p.save.id) {
+                    let (ask, next, after) = match self.stage_test.as_str() {
+                        "wish" => (Action::Magic(Magic::Spell(Spell::Call)), "wish-bless", 1.5),
+                        "wish-bless" => {
+                            (Action::Magic(Magic::Spell(Spell::Bless)), "wish-fire", 14.0)
+                        }
+                        "wish-fire" => (Action::Magic(Magic::Foxfire), "wish-gravity", 3.0),
+                        _ => (Action::Magic(Magic::Spell(Spell::Gravity)), "", 0.0),
+                    };
+                    diag!("CHONKGENE_STAGE={}: asks {ask:?}", self.stage_test);
+                    self.act(el, fox, ask);
+                    if !next.is_empty() {
+                        self.stage_test = next.into();
+                        self.stage_at = Some(t + after);
+                    }
+                }
             } else if self.stage_test.starts_with("foxfire") {
                 // Her 狐火 (Roger's forty-second pass, item 3): the cats
                 // near bat at it till singed; 3 s on, another pet walks
@@ -6593,6 +6786,7 @@ mod tests {
             catnip: false,
             stage: false,
             scenes,
+            wish: None,
         }
     }
 
@@ -6743,6 +6937,54 @@ mod tests {
             ..facts(false, true, free())
         };
         assert_eq!(morph(&human).unwrap().1.as_deref(), Some(tr("變回原型")));
+    }
+
+    /// Asked from its menu while it cannot (Roger's forty-third pass,
+    /// item 2): kept until done; given up asleep or in your hands at once,
+    /// saying nothing, and after half a minute saying so.
+    #[test]
+    fn a_wish_is_kept_till_it_can_or_given_up() {
+        assert_eq!(wish_given_up(0.0, false, false), None);
+        assert_eq!(wish_given_up(WISH_SECS - 0.1, false, false), None);
+        assert_eq!(wish_given_up(WISH_SECS + 0.1, false, false), Some(true));
+        assert_eq!(wish_given_up(1.0, true, false), Some(false), "asleep");
+        assert_eq!(wish_given_up(1.0, false, true), Some(false), "held");
+        assert_eq!(
+            wished_scene(Action::Magic(Magic::Foxfire)),
+            Some(Scene::Foxfire)
+        );
+        assert_eq!(wished_scene(Action::Dance), Some(Scene::Dance));
+        assert_eq!(wished_scene(Action::Magic(Magic::Spell(Spell::Zap))), None);
+        assert_eq!(wished_scene(Action::HugWith(2)), None);
+    }
+
+    /// What it waits to do says so on its row: her spell under 叫牠…, the
+    /// one to go and hug on its page; nothing else does.
+    #[test]
+    fn a_wish_waiting_says_so_on_its_row() {
+        let waiting = |f: &MenuFacts, page| {
+            let (items, actions) = menu_page(page, f);
+            items
+                .iter()
+                .zip(actions)
+                .filter(|(i, _)| i.hint.as_deref() == Some(tr("等一下就做")))
+                .map(|(_, a)| a)
+                .collect::<Vec<_>>()
+        };
+        let bless = Action::Magic(Magic::Spell(Spell::Bless));
+        let fox = MenuFacts {
+            wish: Some(bless),
+            ..facts(false, true, free())
+        };
+        assert_eq!(waiting(&fox, Page::Commands), vec![bless]);
+        assert!(waiting(&fox, Page::Main).is_empty());
+        assert!(waiting(&facts(false, true, free()), Page::Commands).is_empty());
+        let hug = MenuFacts {
+            wish: Some(Action::HugWith(2)),
+            ..facts(false, false, free())
+        };
+        assert_eq!(waiting(&hug, Page::HugWho), vec![Action::HugWith(2)]);
+        assert!(waiting(&hug, Page::Commands).is_empty());
     }
 
     /// The fox's spells are a captioned section of 叫牠…, not a page.

@@ -858,6 +858,12 @@ impl Fun {
     }
 
     /// Its leisure ends: your hand comes first.
+    /// Its own lying about over: something asked of it waits for it to be
+    /// free (Roger's forty-third pass, item 2).
+    pub fn stop_lounging(&mut self) {
+        self.lounge_until = 0.0;
+    }
+
     pub fn end_leisure(&mut self) {
         self.goto = None;
         self.hold_until = 0.0;

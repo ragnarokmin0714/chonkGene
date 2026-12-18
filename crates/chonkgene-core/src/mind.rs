@@ -170,6 +170,12 @@ pub enum Line {
     Singed,
     /// The fox, to one singed by her 狐火: 「誰叫你自己湊過來的。」.
     TooClose,
+    /// Asked from its menu for something it cannot do yet (Roger's
+    /// forty-third pass, item 2): kept, 「等我一下喔～」; the fox's
+    /// 「急什麼，等姊姊忙完。」.
+    Wait,
+    /// What it was asked from its menu, waited for too long: given up.
+    NeverMind,
     /// The fox's swig from her gourd (Roger's twenty-ninth pass).
     Drink,
     /// The fox's bite of a 醉仙桃.
@@ -183,7 +189,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 80] = [
+    pub const ALL: [Line; 82] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -259,6 +265,8 @@ impl Line {
         Line::Pressed,
         Line::Singed,
         Line::TooClose,
+        Line::Wait,
+        Line::NeverMind,
         Line::Drink,
         Line::EatPeach,
         Line::DrinkTomorrow,
@@ -349,6 +357,8 @@ impl Line {
             Line::Pressed => "pressed",
             Line::Singed => "singed",
             Line::TooClose => "too_close",
+            Line::Wait => "wait",
+            Line::NeverMind => "never_mind",
         }
     }
 

@@ -579,3 +579,4 @@
 九尾狐的法術會略過牠們；沒有對象時，重力和天雷會落到牠自己身上。 → The fox's spells pass them by; with no one to cast on, her gravity and thunderbolt land on herself.
 被定身、被天雷劈、被重力壓住要多久。 → How long a freeze, a thunderbolt or gravity holds them.
 被狐火燒到 → Singed by fox-fire
+等一下就做 → In a moment
