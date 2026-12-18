@@ -104,6 +104,9 @@ struct Out {
     @location(5) shade: vec2<f32>,
     // How far up a tuft of fur on end this is, 0 … 1 (`tuft_at`).
     @location(6) tuft: f32,
+    // Its colour lit plainly, worked out a vertex at a time (`plain_lit`):
+    // what the four-sample pass smooths the edges with (`vs_cover`).
+    @location(7) plain: vec3<f32>,
 }
 
 fn bone_point(b: u32, p: vec3<f32>) -> vec3<f32> {
@@ -166,8 +169,55 @@ fn frazzle_shows(eye: vec4<f32>, mouth: vec4<f32>) -> f32 {
     return k;
 }
 
+// The light the pet is lit by (`shade`), and its colour lit by it
+// plainly: the albedo in the light's two tones and the occlusion, without
+// the grain, the paint, the rim or the gloss. Shading once a pixel
+// (mesh_gpu.rs `Draw::once`), the four-sample pass draws this alone, so
+// edges inside the pet (a tail over its back) are smoothed by what its
+// two sides are, as `fs_compose` (compose.wgsl) works out.
+fn light() -> vec3<f32> {
+    return normalize(vec3<f32>(-0.55, 0.85, 0.65));
+}
+
+fn light_tone(n: vec3<f32>) -> vec3<f32> {
+    let wrap = clamp01((dot(n, light()) + 0.35) / 1.35);
+    let band = ss(0.28, 0.66, wrap);
+    return mix(vec3<f32>(0.76, 0.64, 0.66), vec3<f32>(1.04, 1.0, 0.97), band);
+}
+
+fn plain_lit(albedo: vec3<f32>, n: vec3<f32>, ao: f32) -> vec3<f32> {
+    return clamp(albedo * light_tone(n) * (0.70 + 0.30 * ao), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 @vertex
 fn vs_pet(v: In) -> Out {
+    return posed(v);
+}
+
+// Only where it lands and its plain colour: the four samples a pixel of
+// shading once a pixel (mesh_gpu.rs `Draw::once`).
+struct CoverOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) plain: vec3<f32>,
+}
+
+@vertex
+fn vs_cover(v: In) -> CoverOut {
+    let o = posed(v);
+    var c: CoverOut;
+    c.clip = o.clip;
+    c.plain = o.plain;
+    return c;
+}
+
+@fragment
+fn fs_cover(i: CoverOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(i.plain, 1.0);
+}
+
+// A vertex skinned, pressed in and its fur put on end: where it lands and
+// what its fragments are shaded with.
+fn posed(v: In) -> Out {
     // Fur on end: the tufts' slope at rest, to tilt the normal as it is
     // skinned (so a tuft shades as one); none, no work.
     let fz = u.aura.z * v.color.w;
@@ -236,11 +286,34 @@ fn vs_pet(v: In) -> Out {
     o.mouth = v.mouth;
     o.shade = vec2<f32>(v.pos.w, v.normal.w);
     o.tuft = tuft;
+    o.plain = plain_lit(v.color.rgb, normalize(n), v.pos.w);
     return o;
 }
 
 @fragment
 fn fs_pet(i: Out) -> @location(0) vec4<f32> {
+    return vec4<f32>(shade(i), 1.0);
+}
+
+// Shading once a pixel (mesh_gpu.rs `Draw::once`): the pet's colour, and
+// its plain colour here for `fs_compose` (compose.wgsl).
+struct Once {
+    @location(0) color: vec4<f32>,
+    @location(1) plain: vec4<f32>,
+}
+
+@fragment
+fn fs_once(i: Out) -> Once {
+    var o: Once;
+    o.color = vec4<f32>(shade(i), 1.0);
+    o.plain = vec4<f32>(i.plain, 1.0);
+    return o;
+}
+
+// The pet's colour at a fragment: its coat with the face painted on, the
+// grain, lit (the light's two tones, occlusion, the rim, the gloss), and
+// what glows on it.
+fn shade(i: Out) -> vec3<f32> {
     let ppu = u.cam.z;
     let px = 1.0 / ppu;
     var color = i.color.rgb;
@@ -279,13 +352,10 @@ fn fs_pet(i: Out) -> @location(0) vec4<f32> {
     }
     // A tuft's tip catches the light a little.
     alb *= 1.0 + 0.08 * i.tuft;
-    let l = normalize(vec3<f32>(-0.55, 0.85, 0.65));
+    let l = light();
     let v = -u.fwd.xyz;
-    let wrap = clamp01((dot(n, l) + 0.35) / 1.35);
-    let band = ss(0.28, 0.66, wrap);
     let ao = i.shade.x;
-    let tone = mix(vec3<f32>(0.76, 0.64, 0.66), vec3<f32>(1.04, 1.0, 0.97), band);
-    var col = alb * tone * (0.70 + 0.30 * ao);
+    var col = alb * light_tone(n) * (0.70 + 0.30 * ao);
     col += alb * vec3<f32>(1.0, 0.85, 0.75) * (0.10 * clamp01(-n.y));
     let fres = pow(clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0), 2.5);
     col += mix(vec3<f32>(1.0, 0.96, 0.92), alb, 0.3) * (fres * 0.28 * (0.5 + 0.5 * ao));
@@ -297,7 +367,7 @@ fn fs_pet(i: Out) -> @location(0) vec4<f32> {
     }
     col = aura_lit(col, n, fres, pp.y);
     col = flame_tails(i.mouth.w, pp, ao, col);
-    return vec4<f32>(col, 1.0);
+    return col;
 }
 
 // A woven border on a figure made in Blender (mesh.rs `import`, its `w`

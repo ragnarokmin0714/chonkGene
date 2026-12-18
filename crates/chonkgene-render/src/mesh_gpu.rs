@@ -141,6 +141,328 @@ pub(crate) fn fur_grain(
     (texture.create_view(&Default::default()), sampler)
 }
 
+/// What a canvas's pipelines depend on (see [`Draw`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PipeKey {
+    samples: u32,
+    fur_noise: bool,
+    shade: bool,
+    once: bool,
+}
+
+impl PipeKey {
+    pub(crate) fn of(how: Draw) -> Self {
+        let samples = how.samples.max(1);
+        Self {
+            samples,
+            fur_noise: how.fur_noise,
+            shade: how.shade,
+            // The flat colour is timed the GPU's own way (what covering
+            // the samples costs).
+            once: how.once && samples > 1 && how.shade,
+        }
+    }
+}
+
+/// The pipelines a mesh canvas draws with, made once a GPU for each
+/// [`PipeKey`] and shared by every pet drawn so ([`Gpu::mesh_pipes`]).
+/// Roger's forty-third pass: each pet compiled the same shaders again,
+/// 15–35 MB of memory a pet here (742 MB with 18 on his Windows) and the
+/// main loop held up while it did.
+pub(crate) struct Pipes {
+    layout: wgpu::BindGroupLayout,
+    /// The pet shaded: at every sample, or (shading once a pixel) at one,
+    /// into the colour and the plain colour.
+    pet: wgpu::RenderPipeline,
+    /// The same, its back faces culled: for the closed part of the mesh.
+    pet_culled: wgpu::RenderPipeline,
+    shadow: wgpu::RenderPipeline,
+    /// Shading once a pixel ([`Draw::once`]): its other two passes.
+    once: Option<OncePipes>,
+}
+
+/// Shading once a pixel: the four-sample pass (where the pet lands, its
+/// plain colour) and the pass putting it together (compose.wgsl).
+struct OncePipes {
+    cover: wgpu::RenderPipeline,
+    cover_culled: wgpu::RenderPipeline,
+    compose: wgpu::RenderPipeline,
+    compose_layout: wgpu::BindGroupLayout,
+}
+
+/// Compile the [`Pipes`] for `key` on `device`.
+pub(crate) fn pipes(device: &wgpu::Device, key: PipeKey) -> Pipes {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("mesh"),
+        source: wgpu::ShaderSource::Wgsl(
+            concat!(include_str!("mesh.wgsl"), include_str!("paint.wgsl")).into(),
+        ),
+    });
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: None,
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D3,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let attributes = wgpu::vertex_attr_array![
+        0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4,
+        4 => Float32x4, 5 => Uint32x4, 6 => Float32x4,
+    ];
+    let buffers = [Some(wgpu::VertexBufferLayout {
+        array_stride: size_of::<Vertex>() as u64,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes: &attributes,
+    })];
+    let fur = [
+        ("FUR_NOISE", if key.fur_noise { 1.0 } else { 0.0 }),
+        ("FUR_TILE", f64::from(FUR_TILE)),
+    ];
+    let target = |blend| {
+        Some(wgpu::ColorTargetState {
+            format: COLOR,
+            blend,
+            write_mask: wgpu::ColorWrites::ALL,
+        })
+    };
+    let blended = target(Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING));
+    let pipeline = |p: Pipe| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(p.fs),
+            layout: Some(p.layout),
+            vertex: wgpu::VertexState {
+                module: p.module,
+                entry_point: Some(p.vs),
+                compilation_options: Default::default(),
+                buffers: p.buffers,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: p.module,
+                entry_point: Some(p.fs),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: if std::ptr::eq(p.module, &shader) {
+                        &fur
+                    } else {
+                        &[]
+                    },
+                    ..Default::default()
+                },
+                targets: p.targets,
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: if p.strip {
+                    wgpu::PrimitiveTopology::TriangleStrip
+                } else {
+                    wgpu::PrimitiveTopology::TriangleList
+                },
+                cull_mode: p.cull,
+                ..Default::default()
+            },
+            depth_stencil: p.depth.map(|write| wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(write),
+                depth_compare: Some(if write {
+                    wgpu::CompareFunction::Less
+                } else {
+                    wgpu::CompareFunction::Always
+                }),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: p.samples,
+                ..Default::default()
+            },
+            multiview_mask: None,
+            cache: None,
+        })
+    };
+    let mesh = |vs, fs, targets, samples, cull| {
+        pipeline(Pipe {
+            module: &shader,
+            layout: &pipeline_layout,
+            vs,
+            fs,
+            buffers: &buffers,
+            strip: false,
+            targets,
+            depth: Some(true),
+            cull,
+            samples,
+        })
+    };
+    let back = Some(wgpu::Face::Back);
+    if !key.once {
+        let fs = if key.shade { "fs_pet" } else { "fs_flat" };
+        let one = [target(None)];
+        return Pipes {
+            pet: mesh("vs_pet", fs, &one, key.samples, None),
+            pet_culled: mesh("vs_pet", fs, &one, key.samples, back),
+            shadow: pipeline(Pipe {
+                module: &shader,
+                layout: &pipeline_layout,
+                vs: "vs_shadow",
+                fs: "fs_shadow",
+                buffers: &[],
+                strip: true,
+                targets: &[blended],
+                depth: Some(false),
+                cull: None,
+                samples: key.samples,
+            }),
+            layout,
+            once: None,
+        };
+    }
+    // Shading once a pixel: the four samples find where the pet is (its
+    // plain colour); the pet is shaded at one, into its colour and its
+    // plain colour; the shadow and the pet put together over it, at one.
+    let two = [target(None), target(None)];
+    let plain = [target(None)];
+    let compose_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("compose"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("compose.wgsl").into()),
+    });
+    let texture = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
+    let compose_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("compose"),
+        entries: &[texture(0), texture(1), texture(2)],
+    });
+    let compose_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("compose"),
+        bind_group_layouts: &[Some(&compose_layout)],
+        immediate_size: 0,
+    });
+    Pipes {
+        pet: mesh("vs_pet", "fs_once", &two, 1, None),
+        pet_culled: mesh("vs_pet", "fs_once", &two, 1, back),
+        shadow: pipeline(Pipe {
+            module: &shader,
+            layout: &pipeline_layout,
+            vs: "vs_shadow",
+            fs: "fs_shadow",
+            buffers: &[],
+            strip: true,
+            targets: std::slice::from_ref(&blended),
+            depth: None,
+            cull: None,
+            samples: 1,
+        }),
+        once: Some(OncePipes {
+            cover: mesh("vs_cover", "fs_cover", &plain, key.samples, None),
+            cover_culled: mesh("vs_cover", "fs_cover", &plain, key.samples, back),
+            compose: pipeline(Pipe {
+                module: &compose_shader,
+                layout: &compose_pipeline_layout,
+                vs: "vs_full",
+                fs: "fs_compose",
+                buffers: &[],
+                strip: false,
+                targets: &[blended],
+                depth: None,
+                cull: None,
+                samples: 1,
+            }),
+            compose_layout,
+        }),
+        layout,
+    }
+}
+
+/// One pipeline to make (see [`pipes`]).
+struct Pipe<'a> {
+    module: &'a wgpu::ShaderModule,
+    layout: &'a wgpu::PipelineLayout,
+    vs: &'a str,
+    fs: &'a str,
+    buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
+    strip: bool,
+    targets: &'a [Option<wgpu::ColorTargetState>],
+    /// Depth tested, written or not; none, no depth.
+    depth: Option<bool>,
+    cull: Option<wgpu::Face>,
+    samples: u32,
+}
+
+/// Frames drawn each way by [`time_both`], every other: the first few not
+/// timed (the GPU clocking up), then the median of the rest.
+const UNTIMED: usize = 2;
+const TIMED: usize = 9;
+
+/// Seconds a frame of `mesh` (posed by `bones`, its face from `scene`) on
+/// a `w` × `h` canvas at `scale`, shading once a pixel and every sample:
+/// GPU time where the GPU can time its passes, else the wall's. None if a
+/// frame failed.
+pub(crate) fn time_both(
+    gpu: &Gpu,
+    mesh: &Mesh,
+    scene: &Scene,
+    bones: &[Affine],
+    (w, h, scale): (u32, u32, f32),
+) -> Option<(f32, f32)> {
+    let mut canvases = [true, false].map(|once| {
+        let how = Draw {
+            once,
+            ..Draw::default()
+        };
+        MeshCanvas::with(gpu, mesh, w, h, scale, how)
+    });
+    let mut out = Pixmap::new(w, h)?;
+    let mut times = [Vec::new(), Vec::new()];
+    for i in 0..UNTIMED + TIMED {
+        for (canvas, times) in canvases.iter_mut().zip(&mut times) {
+            let started = Instant::now();
+            let secs = canvas.draw(gpu, scene, bones, 0.0, &mut out).ok()?;
+            if i >= UNTIMED {
+                times.push(secs.unwrap_or_else(|| started.elapsed().as_secs_f32()));
+            }
+        }
+    }
+    let [once, every] = times.map(|mut t| {
+        t.sort_by(f32::total_cmp);
+        t[t.len() / 2]
+    });
+    Some((once, every))
+}
+
 /// How a canvas draws a frame. The default is what pets use; the rest is
 /// for `--gpu-check`'s breakdown, which times a frame with one part taken
 /// out at a time (PLAN, Roger's thirty-third pass, item 1).
@@ -159,6 +481,11 @@ pub struct Draw {
     /// Shade the pet; without it, one flat colour (mesh.wgsl `fs_flat`):
     /// what covering the samples costs by itself.
     pub shade: bool,
+    /// Shade each pixel once, the samples only finding the edges (Roger's
+    /// forty-third pass; compose.wgsl); without it, as the GPU does on its
+    /// own, every triangle touching a pixel shaded (several a pixel on a
+    /// mesh this fine).
+    pub once: bool,
 }
 
 impl Default for Draw {
@@ -169,6 +496,7 @@ impl Default for Draw {
             pet: true,
             cull: true,
             shade: true,
+            once: true,
         }
     }
 }
@@ -179,10 +507,7 @@ pub struct MeshCanvas {
     /// The camera's floor line over the bottom edge with nothing lifted
     /// (see [`MeshCanvas::lift`]), pixels.
     floor_px: f32,
-    pet: wgpu::RenderPipeline,
-    /// The same, its back faces culled: for the closed part of the mesh.
-    pet_culled: wgpu::RenderPipeline,
-    shadow: wgpu::RenderPipeline,
+    pipes: Arc<Pipes>,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     count: u32,
@@ -191,10 +516,13 @@ pub struct MeshCanvas {
     closed: u32,
     uniforms: wgpu::Buffer,
     bind: wgpu::BindGroup,
-    /// Where the samples go before they are resolved into `output`; none
-    /// at one sample a pixel (drawn straight into `output`).
+    /// Where the samples go before they are resolved into `output` (or,
+    /// shading once a pixel, into its `cover`); none at one sample a pixel
+    /// (drawn straight into `output`).
     msaa: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
+    /// Shading once a pixel ([`Draw::once`]): its targets.
+    once: Option<Once>,
     draw_pet: bool,
     output: wgpu::Texture,
     output_view: wgpu::TextureView,
@@ -250,6 +578,17 @@ pub struct MeshCanvas {
     pub aura: [[u8; 3]; 2],
 }
 
+/// A canvas's targets shading once a pixel: the four samples resolved
+/// (`cover`), the pet shaded at one (`shaded`, `plain`, `depth`), and what
+/// puts them together reads them (`bind`).
+struct Once {
+    cover: wgpu::TextureView,
+    shaded: wgpu::TextureView,
+    plain: wgpu::TextureView,
+    depth: wgpu::TextureView,
+    bind: wgpu::BindGroup,
+}
+
 /// `rgb` as one float the shaders unpack (paint.wgsl `magic`): its 24 bits
 /// plus one, exact in an f32's mantissa; 0 stands for none.
 pub fn pack_rgb(rgb: [u8; 3]) -> f32 {
@@ -260,7 +599,11 @@ pub fn pack_rgb(rgb: [u8; 3]) -> f32 {
 impl MeshCanvas {
     /// A `w` × `h` canvas at `scale` (1.0 = 100%) for `mesh`.
     pub fn new(gpu: &Gpu, mesh: &Mesh, w: u32, h: u32, scale: f32) -> Self {
-        Self::with(gpu, mesh, w, h, scale, Draw::default())
+        let how = Draw {
+            once: gpu.shade_once(),
+            ..Draw::default()
+        };
+        Self::with(gpu, mesh, w, h, scale, how)
     }
 
     /// [`MeshCanvas::new`] drawing as `how` says.
@@ -269,138 +612,7 @@ impl MeshCanvas {
         let device = gpu.device();
         let mut cam = Camera::new(scale);
         (cam.w, cam.h) = (w, h);
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("mesh"),
-            source: wgpu::ShaderSource::Wgsl(
-                concat!(include_str!("mesh.wgsl"), include_str!("paint.wgsl")).into(),
-            ),
-        });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: None,
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D3,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: None,
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-        let attributes = wgpu::vertex_attr_array![
-            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4,
-            4 => Float32x4, 5 => Uint32x4, 6 => Float32x4,
-        ];
-        let buffers = [Some(wgpu::VertexBufferLayout {
-            array_stride: size_of::<Vertex>() as u64,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &attributes,
-        })];
-        let fur = [
-            ("FUR_NOISE", if how.fur_noise { 1.0 } else { 0.0 }),
-            ("FUR_TILE", f64::from(FUR_TILE)),
-        ];
-        let pipeline = |vs: &str,
-                        fs: &str,
-                        buffers: &[Option<wgpu::VertexBufferLayout>],
-                        strip: bool,
-                        blend: Option<wgpu::BlendState>,
-                        depth_write: bool,
-                        cull: Option<wgpu::Face>| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(vs),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(vs),
-                    compilation_options: Default::default(),
-                    buffers,
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fs),
-                    compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: &fur,
-                        ..Default::default()
-                    },
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: COLOR,
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: if strip {
-                        wgpu::PrimitiveTopology::TriangleStrip
-                    } else {
-                        wgpu::PrimitiveTopology::TriangleList
-                    },
-                    cull_mode: cull,
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH,
-                    depth_write_enabled: Some(depth_write),
-                    depth_compare: Some(if depth_write {
-                        wgpu::CompareFunction::Less
-                    } else {
-                        wgpu::CompareFunction::Always
-                    }),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: wgpu::MultisampleState {
-                    count: samples,
-                    ..Default::default()
-                },
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let fs = if how.shade { "fs_pet" } else { "fs_flat" };
-        let pet = pipeline("vs_pet", fs, &buffers, false, None, true, None);
-        let pet_culled = pipeline(
-            "vs_pet",
-            fs,
-            &buffers,
-            false,
-            None,
-            true,
-            Some(wgpu::Face::Back),
-        );
-        let shadow = pipeline(
-            "vs_shadow",
-            "fs_shadow",
-            &[],
-            true,
-            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-            false,
-            None,
-        );
+        let pipes = gpu.mesh_pipes(PipeKey::of(how));
         let buffer = |size: u64, usage: wgpu::BufferUsages| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: None,
@@ -428,7 +640,7 @@ impl MeshCanvas {
         let (grain, grain_sampler) = gpu.fur_grain();
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
-            layout: &layout,
+            layout: &pipes.layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -466,6 +678,29 @@ impl MeshCanvas {
         let depth = texture(DEPTH, samples, target).create_view(&Default::default());
         let output = texture(COLOR, 1, target | wgpu::TextureUsages::COPY_SRC);
         let output_view = output.create_view(&Default::default());
+        let once = pipes.once.as_ref().map(|o| {
+            let read = |format| {
+                texture(format, 1, target | wgpu::TextureUsages::TEXTURE_BINDING)
+                    .create_view(&Default::default())
+            };
+            let (cover, shaded, plain) = (read(COLOR), read(COLOR), read(COLOR));
+            let entry = |binding, view| wgpu::BindGroupEntry {
+                binding,
+                resource: wgpu::BindingResource::TextureView(view),
+            };
+            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("compose"),
+                layout: &o.compose_layout,
+                entries: &[entry(0, &cover), entry(1, &shaded), entry(2, &plain)],
+            });
+            Once {
+                depth: texture(DEPTH, 1, target).create_view(&Default::default()),
+                cover,
+                shaded,
+                plain,
+                bind,
+            }
+        });
         let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let timer = gpu.tick_ns().map(|_| {
             let set = device.create_query_set(&wgpu::QuerySetDescriptor {
@@ -486,9 +721,7 @@ impl MeshCanvas {
         Self {
             floor_px: cam.floor_px,
             cam,
-            pet,
-            pet_culled,
-            shadow,
+            pipes,
             vertices,
             indices,
             count: mesh.indices.len() as u32,
@@ -497,6 +730,7 @@ impl MeshCanvas {
             bind,
             msaa,
             depth,
+            once,
             draw_pet: how.pet,
             output,
             output_view,
@@ -650,63 +884,9 @@ impl MeshCanvas {
         let queue = gpu.queue();
         queue.write_buffer(&self.uniforms, 0, bytemuck::cast_slice::<Vec4, u8>(&u));
         let mut enc = gpu.device().create_command_encoder(&Default::default());
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: None,
-                color_attachments: &[Some(match &self.msaa {
-                    Some(msaa) => wgpu::RenderPassColorAttachment {
-                        view: msaa,
-                        depth_slice: None,
-                        resolve_target: Some(&self.output_view),
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Discard,
-                        },
-                    },
-                    None => wgpu::RenderPassColorAttachment {
-                        view: &self.output_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: self.timer.as_ref().map(|(set, _)| {
-                    wgpu::RenderPassTimestampWrites {
-                        query_set: set,
-                        beginning_of_pass_write_index: Some(0),
-                        end_of_pass_write_index: Some(1),
-                    }
-                }),
-                ..Default::default()
-            });
-            pass.set_bind_group(0, &self.bind, &[]);
-            if self.floor_shadow {
-                pass.set_pipeline(&self.shadow);
-                pass.draw(0..4, 0..1);
-            }
-            if self.draw_pet {
-                pass.set_vertex_buffer(0, self.vertices.slice(..));
-                pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-                if self.closed > 0 {
-                    pass.set_pipeline(&self.pet_culled);
-                    pass.draw_indexed(0..self.closed, 0, 0..1);
-                }
-                if self.closed < self.count {
-                    pass.set_pipeline(&self.pet);
-                    pass.draw_indexed(self.closed..self.count, 0, 0..1);
-                }
-            }
+        match (&self.once, &self.pipes.once, &self.msaa) {
+            (Some(once), Some(pipes), Some(msaa)) => self.encode_once(&mut enc, once, pipes, msaa),
+            _ => self.encode(&mut enc),
         }
         enc.copy_texture_to_buffer(
             self.output.as_image_copy(),
@@ -743,6 +923,162 @@ impl MeshCanvas {
             });
         self.pending = Some(arrived);
         Ok(())
+    }
+
+    /// The frame in one pass, every sample shaded (or at one sample).
+    fn encode(&self, enc: &mut wgpu::CommandEncoder) {
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(match &self.msaa {
+                Some(msaa) => wgpu::RenderPassColorAttachment {
+                    view: msaa,
+                    depth_slice: None,
+                    resolve_target: Some(&self.output_view),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Discard,
+                    },
+                },
+                None => wgpu::RenderPassColorAttachment {
+                    view: &self.output_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &self.depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: self
+                .timer
+                .as_ref()
+                .map(|(set, _)| wgpu::RenderPassTimestampWrites {
+                    query_set: set,
+                    beginning_of_pass_write_index: Some(0),
+                    end_of_pass_write_index: Some(1),
+                }),
+            ..Default::default()
+        });
+        pass.set_bind_group(0, &self.bind, &[]);
+        if self.floor_shadow {
+            pass.set_pipeline(&self.pipes.shadow);
+            pass.draw(0..4, 0..1);
+        }
+        if self.draw_pet {
+            pass.set_vertex_buffer(0, self.vertices.slice(..));
+            pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+            if self.closed > 0 {
+                pass.set_pipeline(&self.pipes.pet_culled);
+                pass.draw_indexed(0..self.closed, 0, 0..1);
+            }
+            if self.closed < self.count {
+                pass.set_pipeline(&self.pipes.pet);
+                pass.draw_indexed(self.closed..self.count, 0, 0..1);
+            }
+        }
+    }
+
+    /// The frame shading once a pixel ([`Draw::once`]), in three passes:
+    /// the four samples (where the pet is, its plain colour), the pet
+    /// shaded at one, then the shadow and the two put together.
+    fn encode_once(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        once: &Once,
+        pipes: &OncePipes,
+        msaa: &wgpu::TextureView,
+    ) {
+        let clear = |view, resolve_target, store| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store,
+                },
+            })
+        };
+        let depth = |view| {
+            Some(wgpu::RenderPassDepthStencilAttachment {
+                view,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            })
+        };
+        let stamp = |begin, end| {
+            self.timer
+                .as_ref()
+                .map(|(set, _)| wgpu::RenderPassTimestampWrites {
+                    query_set: set,
+                    beginning_of_pass_write_index: begin,
+                    end_of_pass_write_index: end,
+                })
+        };
+        let draw_pet = |pass: &mut wgpu::RenderPass, culled, open| {
+            pass.set_bind_group(0, &self.bind, &[]);
+            pass.set_vertex_buffer(0, self.vertices.slice(..));
+            pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+            if self.closed > 0 {
+                pass.set_pipeline(culled);
+                pass.draw_indexed(0..self.closed, 0, 0..1);
+            }
+            if self.closed < self.count {
+                pass.set_pipeline(open);
+                pass.draw_indexed(self.closed..self.count, 0, 0..1);
+            }
+        };
+        {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("cover"),
+                color_attachments: &[clear(msaa, Some(&once.cover), wgpu::StoreOp::Discard)],
+                depth_stencil_attachment: depth(&self.depth),
+                timestamp_writes: stamp(Some(0), None),
+                ..Default::default()
+            });
+            if self.draw_pet {
+                draw_pet(&mut pass, &pipes.cover_culled, &pipes.cover);
+            }
+        }
+        {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("shade"),
+                color_attachments: &[
+                    clear(&once.shaded, None, wgpu::StoreOp::Store),
+                    clear(&once.plain, None, wgpu::StoreOp::Store),
+                ],
+                depth_stencil_attachment: depth(&once.depth),
+                ..Default::default()
+            });
+            if self.draw_pet {
+                draw_pet(&mut pass, &self.pipes.pet_culled, &self.pipes.pet);
+            }
+        }
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("compose"),
+            color_attachments: &[clear(&self.output_view, None, wgpu::StoreOp::Store)],
+            timestamp_writes: stamp(None, Some(1)),
+            ..Default::default()
+        });
+        if self.floor_shadow {
+            pass.set_bind_group(0, &self.bind, &[]);
+            pass.set_pipeline(&self.pipes.shadow);
+            pass.draw(0..4, 0..1);
+        }
+        pass.set_bind_group(0, &once.bind, &[]);
+        pass.set_pipeline(&pipes.compose);
+        pass.draw(0..3, 0..1);
     }
 
     /// Copy the frame on its way into `out` if it has arrived, waiting for

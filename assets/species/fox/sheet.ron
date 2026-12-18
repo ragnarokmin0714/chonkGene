@@ -33,6 +33,9 @@
     species: "fox",
     // Nine tails make a lot of surface: bake it coarser than the Shiba.
     bake_cell: 0.03,
+    // A cell 2.4 pixels across on screen, not 2: a third fewer vertices,
+    // the look the same (Roger's forty-third pass, step 6).
+    bake_px: 2.4,
     // Her great plumes reach out further than her chubby form's.
     canvas: Some((7.0, 4.8)),
     // Sitting, her plumes draw in from the wide fan she stands in, back

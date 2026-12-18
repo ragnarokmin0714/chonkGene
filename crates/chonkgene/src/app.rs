@@ -684,6 +684,8 @@ struct App {
     wake: Option<Instant>,
     /// When the log next sums up how the frames went.
     perf_at: Instant,
+    /// The GPU's way of shading mesh pets is in the log.
+    shading_said: bool,
     /// When 隨機輪班 next changes a pet out for one resting (seconds, as
     /// `secs`); none while it is off.
     shift_at: Option<f64>,
@@ -787,6 +789,7 @@ impl App {
             presenting: Duration::ZERO,
             wake: None,
             perf_at: now + PERF_EVERY,
+            shading_said: false,
             shift_at: None,
             called: Vec::new(),
             handover: Vec::new(),
@@ -2409,6 +2412,21 @@ impl App {
                 100.0 * gpu / secs,
                 100.0 * g.budget()
             );
+            // How mesh pets are shaded here, once (picked as the first one
+            // came out: `Gpu::warm_mesh`).
+            if let Some(s) = g.shading().filter(|_| !self.shading_said) {
+                self.shading_said = true;
+                diag!(
+                    "GPU: shading {} (a frame {:.2} ms once a pixel, {:.2} ms every sample)",
+                    if s.once {
+                        "once a pixel"
+                    } else {
+                        "every sample"
+                    },
+                    1000.0 * s.once_secs,
+                    1000.0 * s.every_secs
+                );
+            }
         }
     }
 

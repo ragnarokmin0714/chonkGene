@@ -340,7 +340,13 @@ impl MeshRenderer {
         let skin_step = ((SKIN_STEP as f32) * (model.bake_cell / cell).powi(2))
             .round()
             .max(1.0) as usize;
-        let baking = Some(spawn_bake(&model, &sk, coat, chonk, cell));
+        let baking = Some(spawn_bake(
+            gpu,
+            &model,
+            &sk,
+            (coat, chonk, cell),
+            (w, h, scale),
+        ));
         Some(Self {
             gpu,
             model,
@@ -465,11 +471,11 @@ impl MeshRenderer {
         };
         if std::mem::take(&mut self.rebake) {
             self.baking = Some(spawn_bake(
+                self.gpu,
                 &self.model,
                 &self.sk,
-                self.coat,
-                self.chonk,
-                self.cell,
+                (self.coat, self.chonk, self.cell),
+                (self.base.width(), self.base.height(), self.scale),
             ));
         }
         landed
@@ -482,11 +488,11 @@ impl MeshRenderer {
             self.rebake = true;
         } else {
             self.baking = Some(spawn_bake(
+                self.gpu,
                 &self.model,
                 &self.sk,
-                self.coat,
-                self.chonk,
-                self.cell,
+                (self.coat, self.chonk, self.cell),
+                (self.base.width(), self.base.height(), self.scale),
             ));
         }
     }
@@ -2355,18 +2361,34 @@ fn touched_look(touch: &Touch, dog: bool, gaze: Gaze) -> Option<Look> {
 }
 
 /// Bake on a thread of its own: the fox takes most of a second.
+/// Bake on a thread of its own; `frame` (its canvas, `w` × `h` at
+/// `scale`) for getting the GPU ready there ([`Gpu::warm_mesh`]).
 fn spawn_bake(
+    gpu: &'static Gpu,
     model: &Arc<Model>,
     sk: &Skeleton,
-    coat: usize,
-    chonk: f32,
-    cell: f32,
+    (coat, chonk, cell): (usize, f32, f32),
+    frame: (u32, u32, f32),
 ) -> Receiver<Result<Mesh, String>> {
     let (tx, rx) = channel();
     let (model, sk) = (Arc::clone(model), sk.clone());
     std::thread::spawn(move || {
+        let baked = bake(&model, &sk, coat, chonk, cell);
+        // What it is drawn with made here, not where it lands (the main
+        // loop), the first time.
+        if let Ok(mesh) = &baked {
+            let scene = Scene::posed(
+                &model,
+                coat,
+                chonk,
+                &Pose::default(),
+                Look::Open,
+                Layer::All,
+            );
+            gpu.warm_mesh(mesh, &scene, &sk.pose(&[]), frame);
+        }
         // The receiver is gone if the pet was; nobody to tell then.
-        let _ = tx.send(bake(&model, &sk, coat, chonk, cell));
+        let _ = tx.send(baked);
     });
     rx
 }

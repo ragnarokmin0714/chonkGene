@@ -199,6 +199,10 @@ struct ModelFile {
     /// Grid cell baking the skinned mesh, world units (see [`Model::bake_cell`]).
     #[serde(default = "default_cell")]
     bake_cell: f32,
+    /// Pixels a grid cell of the bake comes to on screen (see
+    /// [`Model::bake_px`]).
+    #[serde(default = "default_bake_px")]
+    bake_px: f32,
     /// The skinned mesh's picture, world units (see [`Model::canvas`]).
     #[serde(default)]
     canvas: Option<(f32, f32)>,
@@ -331,6 +335,10 @@ fn one() -> f32 {
 
 fn default_cell() -> f32 {
     0.025
+}
+
+fn default_bake_px() -> f32 {
+    2.0
 }
 
 fn root() -> String {
@@ -784,6 +792,11 @@ pub struct Model {
     /// means fewer vertices to draw and a quicker bake. A species with
     /// many parts (the fox's nine tails) takes a coarser one.
     pub bake_cell: f32,
+    /// About how many pixels a grid cell of the bake comes to on screen
+    /// (the renderer's `cell_for`): 2, or more for a pet with a lot of
+    /// surface (the fox's nine tails: 2.4, a third fewer vertices to draw,
+    /// Roger's forty-third pass, step 6).
+    pub bake_px: f32,
     /// How big the skinned mesh's picture is, world units (width, height
     /// above the floor line), for a pet that reaches further than most
     /// (the fox's fan of tails); none for the usual size.
@@ -1378,6 +1391,7 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
         poses,
         jiggles,
         bake_cell: file.bake_cell.clamp(0.015, 0.06),
+        bake_px: file.bake_px.clamp(1.0, 4.0),
         canvas: file
             .canvas
             .map(|(w, h)| (w.clamp(2.0, 12.0), h.clamp(2.0, 12.0))),

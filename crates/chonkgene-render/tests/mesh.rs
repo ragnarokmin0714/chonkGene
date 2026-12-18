@@ -3,7 +3,7 @@
 
 use chonkgene_core::species::Form;
 use chonkgene_render::gpu::Gpu;
-use chonkgene_render::mesh::bake;
+use chonkgene_render::mesh::{bake, cell_for};
 use chonkgene_render::mesh_gpu::{Draw, MAX_BONES, MeshCanvas};
 use chonkgene_render::raymarch;
 use chonkgene_render::skin::{self, BIPED_SPECIES, Skeleton, Walk, human, human_model};
@@ -4647,6 +4647,89 @@ fn a_canvas_draws_the_pet_at_one_sample_a_pixel() {
     );
 }
 
+/// Shading once a pixel (Roger's forty-third pass, step 6: the four
+/// samples only find the edges): the pet as every sample shaded draws it,
+/// over its shadow, its outline smoothed alike and its colours within a
+/// hair (edges inside it by the plain colours' blend, compose.wgsl).
+#[test]
+fn shading_once_a_pixel_draws_the_pet_as_every_sample() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    let every = drawn_as(
+        &gpu,
+        Draw {
+            once: false,
+            ..Draw::default()
+        },
+        true,
+    );
+    let once = drawn_as(&gpu, Draw::default(), true);
+    let (a, b) = (opaque(&every), opaque(&once));
+    assert!(a.abs_diff(b) * 100 < a, "solid: {a} every sample, {b} once");
+    let (a, b) = (partly(&every), partly(&once));
+    assert!(
+        a.abs_diff(b) * 20 < a,
+        "part covered: {a} every sample, {b} once"
+    );
+    let (mut seen, mut off, mut sum, mut most) = (0usize, 0usize, 0u64, 0u8);
+    for (p, q) in every
+        .data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(once.data().as_chunks::<4>().0)
+    {
+        if p[3] > 0 || q[3] > 0 {
+            seen += 1;
+            let d = (0..4).map(|i| p[i].abs_diff(q[i])).max().unwrap_or(0);
+            sum += u64::from(d);
+            most = most.max(d);
+            if d > 8 {
+                off += 1;
+            }
+        }
+    }
+    let mean = sum as f32 / seen as f32;
+    eprintln!(
+        "once a pixel: {off} of {seen} pixels off by more than 8, mean {mean:.2}, most {most}"
+    );
+    assert!(mean < 1.0, "mean difference {mean:.2}");
+    assert!(off * 50 < seen, "{off} of {seen} pixels off by more than 8");
+}
+
+/// Getting the GPU ready on a bake's thread picks how mesh pets are shaded
+/// there by timing a few frames both ways (`Gpu::warm_mesh`), once.
+#[test]
+fn the_gpu_picks_its_shading_by_timing_both() {
+    let gpu = match Gpu::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    assert_eq!(gpu.shading(), None);
+    let (model, sk) = shiba();
+    let mesh = bake(&model, &sk, 0, 0.33, cell_for(&model, 0.7)).unwrap();
+    let scene = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
+    let (w, h) = chonkgene_render::mesh_pixel_size(&model, 0.7);
+    gpu.warm_mesh(&mesh, &scene, &sk.pose(&[]), (w, h, 0.7));
+    let picked = gpu.shading().expect("picked");
+    eprintln!("{picked:?}");
+    if std::env::var_os("CHONKGENE_SHADING").is_none() {
+        assert!(picked.once_secs > 0.0 && picked.every_secs > 0.0);
+        assert_eq!(picked.once, picked.once_secs < picked.every_secs * 0.95);
+    }
+    // Picked once: a second pet does not time it again.
+    gpu.warm_mesh(&mesh, &scene, &sk.pose(&[]), (w, h, 0.7));
+    assert_eq!(gpu.shading(), Some(picked));
+}
+
 /// `--gpu-check`'s breakdown (Roger's thirty-third pass, item 1) times a
 /// frame with one part taken out: without the grain, the fur's light and
 /// shade change a little all over the pet and its outline not at all.
@@ -4736,11 +4819,11 @@ fn the_pass_alone_draws_the_shadow_and_no_pet() {
     assert!(shaded > 800, "no shadow: {shaded} pixels");
 }
 
-/// `--gpu-check`'s breakdown times ten ways, each changed as it says:
+/// `--gpu-check`'s breakdown times twelve ways, each changed as it says:
 /// the halved mesh has about half the vertices, the small picture half the
 /// pixels, and every way a time (the GPU's own where it can tell).
 #[test]
-fn the_breakdown_times_a_frame_ten_ways() {
+fn the_breakdown_times_a_frame_twelve_ways() {
     let gpu = match Gpu::new() {
         Ok(g) => g,
         Err(e) => {
@@ -4749,7 +4832,7 @@ fn the_breakdown_times_a_frame_ten_ways() {
         }
     };
     let ways = chonkgene_render::gpu_check::breakdown(&gpu, "shiba", 1.0, 3).unwrap();
-    assert_eq!(ways.len(), 10);
+    assert_eq!(ways.len(), 12);
     for w in &ways {
         eprintln!(
             "{}: {}×{}, {} vertices, wall {:?}, GPU {:?}",
@@ -4760,15 +4843,15 @@ fn the_breakdown_times_a_frame_ten_ways() {
     }
     let first = &ways[0];
     let px = |w: &chonkgene_render::gpu_check::Way| (w.size.0 * w.size.1) as f32;
-    let halved = ways[7].vertices as f32 / first.vertices as f32;
+    let halved = ways[9].vertices as f32 / first.vertices as f32;
     assert!((0.4..0.65).contains(&halved), "halved mesh: {halved:.2}");
-    let small = px(&ways[8]) / px(first);
+    let small = px(&ways[10]) / px(first);
     assert!((0.45..0.55).contains(&small), "half the pixels: {small:.2}");
     for (i, w) in ways.iter().enumerate() {
-        if i != 7 {
+        if i != 9 {
             assert_eq!(w.vertices, first.vertices, "{}", w.label);
         }
-        if i != 8 {
+        if i != 10 {
             assert_eq!(w.size, first.size, "{}", w.label);
         }
     }

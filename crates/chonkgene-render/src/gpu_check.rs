@@ -332,21 +332,25 @@ impl Way {
 /// Where a frame of pet `id` (a mesh pet) at `scale` spends its GPU time
 /// (Roger's thirty-third pass, item 1: his pets' frames took 2.7 ms each,
 /// about three times what seven pets can afford): the same walk, `frames`
-/// new poses, timed ten ways, each with one thing changed from the first:
+/// new poses, timed twelve ways, each with one thing changed from the
+/// first:
 ///
-/// 0. as pets draw it now (four samples a pixel, back faces culled);
+/// 0. shaded once a pixel, four samples for the edges (`Draw::once`),
+///    back faces culled;
 /// 1. the same, one frame every 1/30 s as the app sends them (a GPU at rest
 ///    between frames slows its clock, and every frame looks dearer);
 /// 2. back faces drawn too, as pets drew until 2026-12-04;
 /// 3. the same, one frame every 1/30 s;
-/// 4. one sample a pixel (the edges jagged);
-/// 5. four samples, the pet in one flat colour (covering the samples
-///    without shading them: with 4, what an outline of four samples and
-///    colours shaded once a pixel would cost);
-/// 6. without the fur's grain (mesh.wgsl `FUR_NOISE`);
-/// 7. the mesh halved (baked on a grid √2 coarser: half the vertices);
-/// 8. at half the pixels (the picture √2 smaller each way);
-/// 9. the pass alone: cleared, the shadow, no pet (what any frame costs).
+/// 4. every sample shaded, as pets drew until 2026-12-18 (the app picks
+///    the quicker of 0 and 4 on its GPU: `Gpu::warm_mesh`);
+/// 5. the same, one frame every 1/30 s;
+/// 6. one sample a pixel (the edges jagged);
+/// 7. four samples, the pet in one flat colour (covering the samples
+///    without shading them);
+/// 8. without the fur's grain (mesh.wgsl `FUR_NOISE`);
+/// 9. the mesh halved (baked on a grid √2 coarser: half the vertices);
+/// 10. at half the pixels (the picture √2 smaller each way);
+/// 11. the pass alone: cleared, the shadow, no pet (what any frame costs).
 ///
 /// The ways drawn frame after frame take turns, a few frames each, round
 /// after round, so a change in the GPU's clock falls on all of them alike
@@ -376,7 +380,7 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
     };
     let ways = [
         way(
-            "as pets draw it now (4 samples, back faces culled)",
+            "shaded once a pixel, 4 samples for the edges (back faces culled)",
             &mesh,
             size,
             scale,
@@ -405,6 +409,28 @@ pub fn breakdown(gpu: &Gpu, id: &str, scale: f32, frames: usize) -> Result<Vec<W
             size,
             scale,
             uncull,
+            true,
+        ),
+        way(
+            "every sample shaded (as until 2026-12-18)",
+            &mesh,
+            size,
+            scale,
+            Draw {
+                once: false,
+                ..plain
+            },
+            false,
+        ),
+        way(
+            "  the same, a frame every 1/30 s",
+            &mesh,
+            size,
+            scale,
+            Draw {
+                once: false,
+                ..plain
+            },
             true,
         ),
         way(

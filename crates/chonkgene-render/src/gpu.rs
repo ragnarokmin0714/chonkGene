@@ -19,6 +19,7 @@ use chonkgene_rig::sdf::Shape;
 use chonkgene_rig::{Look, Scene};
 use tiny_skia::Pixmap;
 
+use crate::mesh_gpu::{Draw, PipeKey, Pipes};
 use crate::raymarch::Camera;
 
 /// Parts and marks a canvas holds before its buffers grow.
@@ -329,10 +330,15 @@ impl Budget {
 pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
-    /// Pass 1: one ray through every pixel centre, with where it hit.
-    centre: wgpu::RenderPipeline,
-    /// Pass 2: more rays only where the silhouette or the depth jumps.
-    edges: wgpu::RenderPipeline,
+    /// The ray-marched pets' two passes, made the first time one is drawn
+    /// so (a pet with a mesh never is): see [`RayPipes`].
+    ray: std::sync::OnceLock<RayPipes>,
+    /// The mesh pets' pipelines, one set for each way of drawing asked
+    /// for, shared by every pet (see [`crate::mesh_gpu::Pipes`]).
+    mesh: Mutex<Vec<(PipeKey, Arc<Pipes>)>>,
+    /// How mesh pets are shaded here, picked by timing both ways the first
+    /// time one is put on the GPU (see [`Gpu::warm_mesh`]).
+    shading: std::sync::OnceLock<Shading>,
     name: String,
     software: bool,
     /// Nanoseconds a GPU timestamp tick, if the GPU can time its passes.
@@ -341,6 +347,30 @@ pub struct Gpu {
     /// The fur's grain for mesh pets, made the first time one needs it
     /// (see [`crate::mesh_gpu::fur_grain`]).
     fur: std::sync::OnceLock<(wgpu::TextureView, wgpu::Sampler)>,
+}
+
+/// How mesh pets are shaded on this GPU ([`crate::mesh_gpu::Draw::once`]),
+/// and what a frame took each way when it was picked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shading {
+    /// Each pixel once (the samples only finding the edges); else every
+    /// sample, as the GPU does on its own.
+    pub once: bool,
+    /// Seconds a frame (the median), once a pixel and every sample.
+    pub once_secs: f32,
+    pub every_secs: f32,
+}
+
+/// Shading once a pixel changes how edges inside a pet are smoothed a
+/// little: it is picked only this much quicker.
+const ONCE_QUICKER: f32 = 0.95;
+
+/// The ray-marched pets' pipelines.
+struct RayPipes {
+    /// Pass 1: one ray through every pixel centre, with where it hit.
+    centre: wgpu::RenderPipeline,
+    /// Pass 2: more rays only where the silhouette or the depth jumps.
+    edges: wgpu::RenderPipeline,
 }
 
 /// One pet's render targets and buffers.
@@ -404,48 +434,127 @@ impl Gpu {
             .ok()
             .and_then(|v| v.parse::<f32>().ok())
             .map_or(DEFAULT_BUDGET, |pct| (pct / 100.0).clamp(0.01, 1.0));
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("pet"),
-            source: wgpu::ShaderSource::Wgsl(
-                concat!(include_str!("pet.wgsl"), include_str!("paint.wgsl")).into(),
-            ),
-        });
-        let pipeline = |entry: &str, targets: &[Option<wgpu::ColorTargetState>]| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(entry),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(entry),
-                    compilation_options: Default::default(),
-                    targets,
-                }),
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let centre = pipeline("fs_centre", &[Some(COLOR.into()), Some(DEPTH.into())]);
-        let edges = pipeline("fs_edges", &[Some(COLOR.into())]);
         Ok(Self {
             device,
             queue,
-            centre,
-            edges,
+            ray: std::sync::OnceLock::new(),
+            mesh: Mutex::new(Vec::new()),
+            shading: std::sync::OnceLock::new(),
             name,
             software,
             tick_ns,
             budget: Mutex::new(Budget::new(share, Instant::now())),
             fur: std::sync::OnceLock::new(),
         })
+    }
+
+    /// The ray-marched pets' pipelines, compiled the first time.
+    fn ray(&self) -> &RayPipes {
+        self.ray.get_or_init(|| {
+            let device = &self.device;
+            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("pet"),
+                source: wgpu::ShaderSource::Wgsl(
+                    concat!(include_str!("pet.wgsl"), include_str!("paint.wgsl")).into(),
+                ),
+            });
+            let pipeline = |entry: &str, targets: &[Option<wgpu::ColorTargetState>]| {
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(entry),
+                    layout: None,
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some("vs"),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(entry),
+                        compilation_options: Default::default(),
+                        targets,
+                    }),
+                    primitive: Default::default(),
+                    depth_stencil: None,
+                    multisample: Default::default(),
+                    multiview_mask: None,
+                    cache: None,
+                })
+            };
+            let centre = pipeline("fs_centre", &[Some(COLOR.into()), Some(DEPTH.into())]);
+            let edges = pipeline("fs_edges", &[Some(COLOR.into())]);
+            RayPipes { centre, edges }
+        })
+    }
+
+    /// The mesh pets' pipelines for `key`, compiled the first time any pet
+    /// asks for them (on the thread asking: [`Gpu::warm_mesh`] does it on a
+    /// bake's, off the main loop), shared after.
+    pub(crate) fn mesh_pipes(&self, key: PipeKey) -> Arc<Pipes> {
+        let mut made = self.mesh.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, p)) = made.iter().find(|(k, _)| *k == key) {
+            return Arc::clone(p);
+        }
+        let p = Arc::new(crate::mesh_gpu::pipes(&self.device, key));
+        made.push((key, Arc::clone(&p)));
+        p
+    }
+
+    /// Get mesh pets' drawing ready, if it is not yet: called on a bake's
+    /// thread, with the pet just baked (`mesh`, `scene` and `bones` at
+    /// rest) and its canvas (`w` × `h` at `scale`), so the first pets out
+    /// do not hold up the main loop (his launch: 1.13 s). The first time,
+    /// a few frames of it are drawn both ways ([`Shading`]): the quicker
+    /// is kept (the other's pipelines let go), as GPUs differ (on his
+    /// UHD 770 a frame at one sample a pixel took 40–60% less; on this
+    /// box's software GPU shading once a pixel is no quicker).
+    pub fn warm_mesh(
+        &self,
+        mesh: &crate::mesh::Mesh,
+        scene: &Scene,
+        bones: &[crate::skin::Affine],
+        (w, h, scale): (u32, u32, f32),
+    ) {
+        self.fur_grain();
+        self.shading.get_or_init(|| {
+            // `CHONKGENE_SHADING=once` or `every`: that way, not timed.
+            let asked = std::env::var("CHONKGENE_SHADING").ok();
+            let (once_secs, every_secs) = match asked.as_deref() {
+                Some("once") => (0.0, 1.0),
+                Some("every") => (1.0, 0.0),
+                _ => crate::mesh_gpu::time_both(self, mesh, scene, bones, (w, h, scale))
+                    .unwrap_or((0.0, 0.0)),
+            };
+            let once = once_secs < every_secs * ONCE_QUICKER;
+            let unused = PipeKey::of(Draw {
+                once: !once,
+                ..Draw::default()
+            });
+            self.mesh
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .retain(|(k, _)| *k != unused);
+            Shading {
+                once,
+                once_secs,
+                every_secs,
+            }
+        });
+        self.mesh_pipes(PipeKey::of(Draw {
+            once: self.shade_once(),
+            ..Draw::default()
+        }));
+    }
+
+    /// How mesh pets are shaded here, once it has been picked.
+    pub fn shading(&self) -> Option<Shading> {
+        self.shading.get().copied()
+    }
+
+    /// Do mesh pets shade once a pixel here? Before it is picked (a canvas
+    /// made without [`Gpu::warm_mesh`]: tests, `--gpu-check`), yes.
+    pub(crate) fn shade_once(&self) -> bool {
+        self.shading.get().is_none_or(|s| s.once)
     }
 
     /// The fur's grain texture and its sampler (mesh pets).
@@ -626,7 +735,7 @@ impl Gpu {
         ];
         let centre = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
-            layout: &self.centre.get_bind_group_layout(0),
+            layout: &self.ray().centre.get_bind_group_layout(0),
             entries: &buffers,
         });
         let mut all = buffers.to_vec();
@@ -640,7 +749,7 @@ impl Gpu {
         });
         let edges = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
-            layout: &self.edges.get_bind_group_layout(0),
+            layout: &self.ray().edges.get_bind_group_layout(0),
             entries: &all,
         });
         (centre, edges)
@@ -768,13 +877,13 @@ impl Gpu {
         };
         for (pipeline, bind, targets, timestamp_writes) in [
             (
-                &self.centre,
+                &self.ray().centre,
                 &canvas.bind_centre,
                 vec![attach(&canvas.centre_color), attach(&canvas.centre_depth)],
                 stamp(Some(0), None),
             ),
             (
-                &self.edges,
+                &self.ray().edges,
                 &canvas.bind_edges,
                 vec![attach(&canvas.output_view)],
                 stamp(None, Some(1)),

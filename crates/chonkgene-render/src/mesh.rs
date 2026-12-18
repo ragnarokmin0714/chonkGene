@@ -56,21 +56,18 @@ pub struct Mesh {
     pub closed: usize,
 }
 
-/// How many pixels across a grid cell of the bake comes to on screen.
-/// Roger's fortieth pass, item 1 (his `--gpu-check` on a UHD 770): baked
-/// on the model's own cell, a pet at 100% had a cell every 1.45 pixels,
-/// about four triangles to a pixel, and shading every one of them was
-/// most of a frame.
-const BAKE_PX: f32 = 2.0;
-
 /// The grid cell to bake `model` on for a pet drawn at `scale` (pixels
-/// a world unit over [`crate::raymarch::PPU`]): about [`BAKE_PX`] pixels
-/// a cell, never finer than the model's own [`Model::bake_cell`] (a big
-/// pet keeps the detail it was made with) nor coarser than twice it
-/// (ears, paws and tails' tips keep their shape).
+/// a world unit over [`crate::raymarch::PPU`]): about its
+/// [`Model::bake_px`] pixels a cell (Roger's fortieth pass, item 1, his
+/// `--gpu-check` on a UHD 770: baked on the model's own cell, a pet at
+/// 100% had a cell every 1.45 pixels, about four triangles to a pixel,
+/// and shading every one of them was most of a frame), never finer than
+/// the model's own [`Model::bake_cell`] (a big pet keeps the detail it was
+/// made with) nor coarser than twice it (ears, paws and tails' tips keep
+/// their shape).
 pub fn cell_for(model: &Model, scale: f32) -> f32 {
     let px = crate::raymarch::PPU * scale.max(0.05);
-    (BAKE_PX / px).clamp(model.bake_cell, 2.0 * model.bake_cell)
+    (model.bake_px / px).clamp(model.bake_cell, 2.0 * model.bake_cell)
 }
 
 /// Bake `model` at rest (coat `coat`, body value `chonk`) with grid cells
@@ -742,7 +739,7 @@ mod tests {
     fn a_pet_is_baked_as_fine_as_its_picture_needs() {
         let (shiba, sk) = mesh_model("shiba").unwrap();
         let px = |scale: f32| cell_for(&shiba, scale) * PPU * scale;
-        assert!((px(1.0) - BAKE_PX).abs() < 1e-4, "{}", px(1.0));
+        assert!((px(1.0) - 2.0).abs() < 1e-4, "{}", px(1.0));
         assert_eq!(cell_for(&shiba, 0.6), 2.0 * shiba.bake_cell);
         assert_eq!(cell_for(&shiba, 2.0), shiba.bake_cell);
         let count = |cell| bake(&shiba, &sk, 0, 0.33, cell).unwrap().vertices.len();
@@ -751,5 +748,27 @@ mod tests {
             small * 3 < own,
             "{small} vertices at 70%, {own} on its own cell"
         );
+    }
+
+    /// Roger's forty-third pass, step 6: her nine tails make a lot of
+    /// surface, so the fox is baked 2.4 pixels a cell, in both forms with
+    /// them: a third fewer vertices than at 2.
+    #[test]
+    fn the_fox_is_baked_coarser_for_her_tails() {
+        for model in [
+            mesh_model("fox").unwrap(),
+            crate::skin::mesh_form("fox", chonkgene_core::species::Form::Sheet).unwrap(),
+        ] {
+            let (fox, sk) = model;
+            assert_eq!(fox.bake_px, 2.4);
+            let px = cell_for(&fox, 1.0) * PPU;
+            assert!((px - 2.4).abs() < 1e-4, "{px}");
+            let count = |cell| bake(&fox, &sk, 0, 0.33, cell).unwrap().vertices.len();
+            let (now, before) = (count(cell_for(&fox, 1.0)), count(2.0 / PPU));
+            assert!(
+                now * 10 < before * 8,
+                "{now} vertices, {before} at two pixels a cell"
+            );
+        }
     }
 }
