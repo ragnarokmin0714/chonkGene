@@ -1280,6 +1280,7 @@ export component SettingsWindow inherits Window {
     // The fox's colour rows (PLAN §8, Roger's twenty-eighth pass, item 5),
     // the one whose picker is open (-1: none), and the picker's state.
     in property <[PaintRow]> paint-rows;
+    in property <string> paint-hint;
     in property <int> paint-open: -1;
     // The colour row opened to its dots (-1: all folded).
     in property <int> paint-unfolded: -1;
@@ -1862,7 +1863,8 @@ export component SettingsWindow inherits Window {
                             }
 
                             // Her colours: hair (her human form), tails,
-                            // seal, magic and her light while casting.
+                            // seal, magic and her light while casting; and
+                            // the colours of what a pet wears.
                             for r[i] in root.paint-rows: PaintRowView {
                                 paint: r;
                                 unfolded: root.paint-unfolded == i;
@@ -1881,8 +1883,8 @@ export component SettingsWindow inherits Window {
                                 swatch(k) => { root.paint-swatch(i, k); }
                                 strip(h, l, done) => { root.paint-strip(i, h, l, done); }
                             }
-                            if root.paint-rows.length > 0: Hint {
-                                text: @tr("法術是牠施在大家身上的魔法；護體魔力是牠施法時身上的光。");
+                            if root.paint-hint != "": Hint {
+                                text: root.paint-hint;
                             }
 
                             Label { text: @tr("體型"); }

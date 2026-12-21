@@ -237,6 +237,13 @@ struct WearFile {
     /// Drawn after the model's own parts.
     #[serde(default)]
     parts: Vec<PartFile>,
+    /// Bones of its own, by name, where they turn (a tassel hanging from
+    /// the corner it swings on), and what they hang from; none may be the
+    /// model's.
+    #[serde(default)]
+    pivots: HashMap<String, [f32; 3]>,
+    #[serde(default)]
+    parents: HashMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -324,6 +331,11 @@ enum ShapeFile {
         r1: f32,
         r2: f32,
         h: f32,
+        #[serde(default)]
+        round: f32,
+    },
+    Box {
+        half: [f32; 3],
         #[serde(default)]
         round: f32,
     },
@@ -826,8 +838,9 @@ pub struct MeshRef {
 
 /// Colours someone picked over a pet's coat (the fox's, PLAN §8, Roger's
 /// twenty-eighth pass, item 5: her hair, tails, seal, magic and light,
-/// each a preset or one of their own), laid over every coat so they stay
-/// when the coat changes; `None` keeps the coat's.
+/// each a preset or one of their own; what a pet wears, the owl's monocle
+/// and 學者版, the forty-second), laid over every coat so they stay when
+/// the coat changes; `None` keeps the coat's.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Paint {
     /// The hair and its tips (slots `hair`, `hairtip`).
@@ -841,6 +854,9 @@ pub struct Paint {
     pub spell: Option<[u8; 4]>,
     /// Its light while casting, 護體魔力 (see [`Coat::aura`]).
     pub aura: Option<[[u8; 4]; 2]>,
+    /// Colours of other slots by name (what it wears: the owl's monocle,
+    /// mortarboard, tassel and bow tie); a slot the model lacks is left.
+    pub slots: Vec<(String, [u8; 4])>,
 }
 
 impl Paint {
@@ -891,6 +907,26 @@ impl Model {
                 }
                 file.slots.push(slot);
             }
+            let bones = |f: &ModelFile| -> Vec<String> {
+                f.parts
+                    .iter()
+                    .map(|p| p.bone.clone())
+                    .chain(f.pivots.keys().cloned())
+                    .collect()
+            };
+            let own = bones(&file);
+            if let Some(b) = worn
+                .pivots
+                .keys()
+                .chain(worn.parents.keys())
+                .find(|b| own.contains(b))
+            {
+                return Err(invalid(format!(
+                    "wearable's bone {b:?} is the model's already"
+                )));
+            }
+            file.pivots.extend(worn.pivots);
+            file.parents.extend(worn.parents);
             file.parts.extend(worn.parts);
         }
         let shared: HashMap<String, PoseFile> =
@@ -1001,6 +1037,11 @@ impl Model {
         pair(["tailmid", "tailtip"], paint.tails);
         if let (Some(c), Some(i)) = (paint.seal, slot("mark")) {
             sets.push((i, c));
+        }
+        for (name, c) in &paint.slots {
+            if let Some(i) = slot(name) {
+                sets.push((i, *c));
+            }
         }
         for coat in &mut out.coats {
             for &(i, c) in &sets {
@@ -1167,6 +1208,10 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
             ShapeFile::Torus { major, minor } => Shape::Torus { major, minor },
             ShapeFile::Cone { r1, r2, h, flat } => Shape::Cone { r1, r2, h, flat },
             ShapeFile::Frustum { r1, r2, h, round } => Shape::Frustum { r1, r2, h, round },
+            ShapeFile::Box { half, round } => Shape::Box {
+                half: V3::from_array(half),
+                round,
+            },
         };
         let positive = match shape {
             Shape::Ellipsoid(r) => r.min_elem() > 0.0,
@@ -1174,6 +1219,7 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
             Shape::Torus { major, minor } => major > 0.0 && minor > 0.0,
             Shape::Cone { r1, r2, h, flat } => r1 > 0.0 && r2 > 0.0 && h > 0.0 && flat >= 1.0,
             Shape::Frustum { r1, r2, h, round } => r1 > 0.0 && r2 > 0.0 && h > 0.0 && round >= 0.0,
+            Shape::Box { half, round } => half.min_elem() > 0.0 && round >= 0.0,
         };
         if !positive || p.blend < 0.0 {
             return Err(ctx(format!("part {:?} has a degenerate shape", p.name)));

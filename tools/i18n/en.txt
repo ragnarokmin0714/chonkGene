@@ -586,3 +586,19 @@
 帶牠們回家（{}） → Take them home ({})
 挑幾隻帶回你的桌面吧：點一下選牠、再點一下放回去，選了還能挑毛色。 → Pick a few for your desktop: click to pick, click again to put back; picked ones can choose a coat.
 桌面上最多 {} 隻：先選的會出來，其他的先在寵物窩休息。 → Up to {} on the desktop: the first ones picked come out, the rest wait in the den.
+# The owl's monocle and 學者版 (2026-12-21).
+戴單片眼鏡 → Monocle
+學者版 → Scholar
+戴單片眼鏡是右眼戴上金框單片眼鏡，學者版再加學士帽和領結；動作、毛色和眼神都一樣，配件的顏色可以自己挑。 → Monocle wears a gold monocle over its right eye; Scholar adds a mortarboard and a bow tie. Moves, coat and eyes stay the same; you can pick the colours of what it wears.
+鏡框 → Frame
+學士帽 → Mortarboard
+流蘇 → Tassel
+領結 → Bow tie
+預設 → Default
+銀色 → Silver
+玫瑰金 → Rose gold
+深藍 → Navy
+酒紅 → Wine
+墨綠 → Forest
+綠色 → Green
+粉紅 → Pink

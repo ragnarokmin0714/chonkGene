@@ -1,0 +1,49 @@
+// The owl's 學者版 (「造型」, Roger's forty-second pass, item 5:
+// 「單片眼鏡學者版」), worn with its monocle (`monocle.ron`): a square black
+// mortarboard on its crown, turned corner-on and its front corner dipped
+// (the cap as drawn: a diamond from the front), its ear tufts peeking out
+// under it, a gold tassel hanging from its side corner beside the head
+// (not over the face); a small burgundy bow tie under its beak. The cap
+// is on the head bone (it turns with the head); the tassel hangs on a bone
+// of its own from the board's corner, swinging as the head turns and the
+// owl waddles (waddle.rs `dangle`); the bow tie is on the body's, as a
+// collar would be.
+(
+    slots: [
+        ("cap", "#2B2730"),
+        ("tassel", "#E6B54A"),
+        ("tie", "#A8323E"),
+        ("tie_knot", "#8E2833"),
+    ],
+    pivots: {"tassel": (0.86, 1.46, -0.012)},
+    parents: {"tassel": "head"},
+    parts: [
+        // The skull cap, round over the crown, and the square board on it:
+        // turned 45° and tipped 9° forward (Rx(9)·Ry(45) as `rot`'s
+        // Ry·Rx·Rz), its corners at (±0.877, 1.44) and its front one down
+        // at (0, 1.303, 0.846).
+        (name: "cap", bone: "head", shape: Ellipsoid((0.56, 0.2, 0.56)), at: (0, 1.24, -0.02),
+            color: "cap", gloss: 0.15, fuzz: 0.0, zone: "head"),
+        (name: "cap_board", bone: "head", shape: Box(half: (0.62, 0.03, 0.62), round: 0.02), at: (0, 1.44, -0.02),
+            rot: (6.35, 45.35, 6.39), color: "cap", gloss: 0.15, fuzz: 0.0, zone: "head"),
+        // The tassel: a button in the middle, a cord over the board to its
+        // corner on the owl's left; from there, on the tassel's bone, down
+        // to a knot and the fringe.
+        (name: "tassel_button", bone: "head", shape: Ellipsoid((0.05, 0.03, 0.05)), at: (0, 1.487, -0.012),
+            color: "tassel", gloss: 0.6, fuzz: 0.0, zone: "head"),
+        (name: "tassel_cord", bone: "head", shape: Capsule(to: (0.8, 0.0, 0.0), r: 0.026), at: (0, 1.487, -0.012),
+            color: "tassel", gloss: 0.6, fuzz: 0.0, zone: "head"),
+        (name: "tassel_hang", bone: "tassel", shape: Capsule(to: (0.01, -0.25, 0.0), r: 0.026), at: (0.86, 1.46, -0.012),
+            color: "tassel", gloss: 0.6, fuzz: 0.0, zone: "head"),
+        (name: "tassel_knot", bone: "tassel", shape: Ellipsoid((0.045, 0.045, 0.045)), at: (0.87, 1.2, -0.012),
+            color: "tassel", gloss: 0.6, fuzz: 0.0, zone: "head"),
+        (name: "tassel_fringe", bone: "tassel", shape: Frustum(r1: 0.075, r2: 0.04, h: 0.19, round: 0.025), at: (0.87, 1.0, -0.012),
+            color: "tassel", gloss: 0.3, fuzz: 0.3, zone: "head"),
+        // The bow tie: two wings drooping a little to the sides, narrow at
+        // the knot, on the curve of the chest.
+        (name: "tie_wing", bone: "body", shape: Cone(r1: 0.095, r2: 0.04, h: 0.15, flat: 1.6), at: (0.2, 0.1, 0.91),
+            rot: (0, 10, 80), color: "tie", gloss: 0.35, fuzz: 0.0, mirror: true, zone: "bottom"),
+        (name: "tie_knot", bone: "body", shape: Ellipsoid((0.055, 0.05, 0.04)), at: (0, 0.11, 0.94),
+            color: "tie_knot", gloss: 0.35, fuzz: 0.0, zone: "bottom"),
+    ],
+)

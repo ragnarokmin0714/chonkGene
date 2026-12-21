@@ -22,6 +22,9 @@ pub enum Shape {
         h: f32,
         round: f32,
     },
+    /// A box `half` its size each way, its edges and corners rounded by
+    /// `round` (the owl's mortarboard).
+    Box { half: V3, round: f32 },
 }
 
 impl Shape {
@@ -42,6 +45,7 @@ impl Shape {
                 round_cone(v3(p.x, p.y, p.z * flat), r1, r2, h) / flat
             }
             Shape::Frustum { r1, r2, h, round } => frustum(p, r1, r2, h, round),
+            Shape::Box { half, round } => rounded_box(p, half, round),
         }
     }
 
@@ -53,6 +57,7 @@ impl Shape {
             Shape::Torus { major, minor } => major + minor,
             Shape::Cone { r1, r2, h, .. } => r1.max(h + r2),
             Shape::Frustum { r1, r2, h, .. } => (r1.max(r2).powi(2) + h * h).sqrt(),
+            Shape::Box { half, .. } => half.length(),
         }
     }
 
@@ -78,6 +83,10 @@ impl Shape {
                 r1: r1 * f,
                 r2: r2 * f,
                 h,
+                round,
+            },
+            Shape::Box { half, round } => Shape::Box {
+                half: v3(half.x * f, half.y, half.z * f),
                 round,
             },
         }
@@ -127,6 +136,15 @@ fn frustum(p: V3, r1: f32, r2: f32, h: f32, round: f32) -> f32 {
     s * d2.sqrt() - rd
 }
 
+/// A box `half` its size each way, rounded by `round` (no more than its
+/// thinnest half).
+fn rounded_box(p: V3, half: V3, round: f32) -> f32 {
+    let rd = round.min(half.min_elem());
+    let q = v3(p.x.abs(), p.y.abs(), p.z.abs()) - (half - V3::ONE * rd);
+    let out = v3(q.x.max(0.0), q.y.max(0.0), q.z.max(0.0)).length();
+    out + q.x.max(q.y).max(q.z).min(0.0) - rd
+}
+
 /// Blend weight of a smooth union: 1.0 keeps `a`, 0.0 takes `b`.
 pub fn blend_weight(a: f32, b: f32, k: f32) -> f32 {
     if k <= 0.0 {
@@ -162,6 +180,22 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_box_has_flat_sides_and_rounded_edges() {
+        let b = Shape::Box {
+            half: v3(0.6, 0.04, 0.5),
+            round: 0.02,
+        };
+        // Inside, off each flat side, off a rounded edge.
+        assert!(b.distance(V3::ZERO) < -0.03);
+        assert!((b.distance(v3(0.0, 0.1, 0.0)) - 0.06).abs() < 1e-5);
+        assert!((b.distance(v3(0.7, 0.0, 0.0)) - 0.1).abs() < 1e-5);
+        assert!((b.distance(v3(0.0, 0.0, -0.55)) - 0.05).abs() < 1e-5);
+        let corner = v3(0.58, 0.02, 0.48) + v3(1.0, 1.0, 1.0).normalize() * 0.05;
+        assert!((b.distance(corner) - 0.03).abs() < 1e-4);
+        assert!(b.bound() >= v3(0.6, 0.04, 0.5).length());
+    }
 
     #[test]
     fn distances_are_zero_on_the_surface() {

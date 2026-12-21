@@ -1095,6 +1095,7 @@ fn pack(scene: &Scene) -> (Vec<Vec4>, Vec<Vec4>) {
             Shape::Torus { major, minor } => (2.0, [major, minor, 0.0, 0.0]),
             Shape::Cone { r1, r2, h, flat } => (3.0, [r1, r2, h, flat]),
             Shape::Frustum { r1, r2, h, round } => (4.0, [r1, r2, h, round]),
+            Shape::Box { half, round } => (5.0, v4(half, round)),
         };
         let part = pv.part;
         let first = marks.len() / MARK_VECS;

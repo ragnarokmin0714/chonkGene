@@ -71,15 +71,25 @@ pub enum Form {
     /// (Roger's thirty-eighth pass, the capybara's yuzu: 「做一個沒有橘子的
     /// 版子」; `assets/species/<id>/bare.ron`, worn over `quad.ron`).
     Bare,
+    /// 戴單片眼鏡: its usual look with a gold monocle over its right eye on
+    /// a chain (Roger's forty-second pass, item 5, the owl's: 「貓頭鷹出一
+    /// 個單片眼鏡」; `assets/species/<id>/monocle.ron`).
+    Monocle,
+    /// 學者版: the monocle, a mortarboard with a swinging tassel and a bow
+    /// tie (the same item: 「單片眼鏡學者版」;
+    /// `assets/species/<id>/scholar.ron` over `monocle.ron`).
+    Scholar,
 }
 
 impl Form {
-    pub const ALL: [Form; 5] = [
+    pub const ALL: [Form; 7] = [
         Form::Sheet,
         Form::Chubby,
         Form::Cute,
         Form::Hood,
         Form::Bare,
+        Form::Monocle,
+        Form::Scholar,
     ];
 
     /// As saved (`PetSave.form`).
@@ -90,6 +100,8 @@ impl Form {
             Form::Cute => "cute",
             Form::Hood => "hood",
             Form::Bare => "bare",
+            Form::Monocle => "monocle",
+            Form::Scholar => "scholar",
         }
     }
 
@@ -476,7 +488,8 @@ impl Species {
     /// with the second one, the fox's beast form with his pictures 平常 and
     /// 施法狀態 (Roger, 2026-12-05), their chubby ones kept beside; the
     /// rabbit its 萌版 and that in its hood after its usual one (Roger's
-    /// thirty-seventh pass);
+    /// thirty-seventh pass); the owl dressed up after its usual one, in
+    /// its monocle and as a scholar (the forty-second);
     /// every other pet has its one look.
     pub fn forms(self) -> &'static [Form] {
         match self {
@@ -489,6 +502,7 @@ impl Species {
             | Species::Fox => &[Form::Sheet, Form::Chubby],
             Species::Rabbit => &[Form::Chubby, Form::Cute, Form::Hood],
             Species::Capybara => &[Form::Chubby, Form::Bare],
+            Species::Owl => &[Form::Chubby, Form::Monocle, Form::Scholar],
             _ => &[Form::Chubby],
         }
     }
@@ -1317,6 +1331,10 @@ mod tests {
         assert_eq!(Species::Rabbit.form("cute"), Form::Cute);
         assert_eq!(Species::Rabbit.form("hood"), Form::Hood);
         assert_eq!(Species::Capybara.form("bare"), Form::Bare);
+        assert_eq!(Species::Owl.form("monocle"), Form::Monocle);
+        assert_eq!(Species::Owl.form("scholar"), Form::Scholar);
+        assert_eq!(Species::Owl.form(""), Form::Chubby);
+        assert_eq!(Species::Shiba.form("scholar"), Form::Chubby);
         assert_eq!(Species::Capybara.form(""), Form::Chubby);
         assert_eq!(Species::Rabbit.form("sheet"), Form::Chubby);
         for s in Species::ALL {

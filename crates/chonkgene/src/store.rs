@@ -359,6 +359,19 @@ pub struct PetSave {
     pub spell: String,
     #[serde(default)]
     pub aura: String,
+    /// The colours of what it wears, as `tails` (Roger's forty-second
+    /// pass, item 5, the owl's monocle and 學者版): its monocle's rim, its
+    /// mortarboard, the tassel, its bow tie; each `""` as made (「原色」),
+    /// a preset's id (`crate::colors::Row::presets`), or `"custom"`. Kept
+    /// whatever form it is in. Missing from saves before 2026-12-21.
+    #[serde(default)]
+    pub monocle: String,
+    #[serde(default)]
+    pub mortarboard: String,
+    #[serde(default)]
+    pub tassel: String,
+    #[serde(default)]
+    pub bow_tie: String,
     #[serde(default)]
     pub custom: Custom,
     #[serde(default)]
@@ -437,6 +450,10 @@ impl PetSave {
             seal: String::new(),
             spell: String::new(),
             aura: String::new(),
+            monocle: String::new(),
+            mortarboard: String::new(),
+            tassel: String::new(),
+            bow_tie: String::new(),
             custom: Custom::default(),
             form_lock: FormLock::Free,
             gaze: String::new(),
@@ -655,8 +672,8 @@ pub fn species_gaze(species: Species) -> Gaze {
     Gaze::from_name(species.gaze()).unwrap_or_default()
 }
 
-/// The 「自訂」 colour of each of the fox's colour rows (`"#rrggbb"`),
-/// kept while a preset is picked, to go back to; empty until one is made.
+/// The 「自訂」 colour of each colour row (`"#rrggbb"`), kept while a
+/// preset is picked, to go back to; empty until one is made.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Custom {
@@ -665,6 +682,10 @@ pub struct Custom {
     pub seal: String,
     pub spell: String,
     pub aura: String,
+    pub monocle: String,
+    pub mortarboard: String,
+    pub tassel: String,
+    pub bow_tie: String,
 }
 
 /// `text` is the default `key` (as the code writes it) in some language.

@@ -1,0 +1,45 @@
+// The owl's 戴單片眼鏡 (「造型」, Roger's forty-second pass, item 5:
+// 「貓頭鷹出一個單片眼鏡」): a round gold-rimmed monocle over its right
+// eye (-x), a glint on its glass, and a thin gold chain of beads from the
+// rim down its cheek to a clip on its chest. A wearable (see
+// `rabbit/hood.ron`): all on the head bone, so it turns, nods and sleeps
+// with the face it sits on. The beads lie a little off the feathers along
+// the surface (measured at rest), each about a mesh cell across or more, so
+// the bake keeps every one.
+(
+    slots: [
+        ("monocle_gold", "#D9A23A"),
+        ("monocle_glint", "#FFFFFF"),
+    ],
+    parts: [
+        // The rim, tilted to face out of the head where its eye is.
+        (name: "monocle_rim", bone: "head", shape: Torus(major: 0.21, minor: 0.04), at: (-0.349, 0.508, 0.877),
+            rot: (82.5, -18.3, 0), color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        // A glint on the glass, high on the outer side.
+        (name: "monocle_glint", bone: "head", shape: Ellipsoid((0.055, 0.03, 0.022)), at: (-0.415, 0.593, 0.858),
+            rot: (0, -18, 40), color: "monocle_glint", gloss: 1.0, fuzz: 0.0, zone: "head"),
+        // The chain: a loop on the rim, beads down the cheek, the clip.
+        (name: "monocle_loop", bone: "head", shape: Ellipsoid((0.038, 0.038, 0.038)), at: (-0.521, 0.383, 0.84),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_chain_0", bone: "head", shape: Ellipsoid((0.034, 0.034, 0.034)), at: (-0.548, 0.34, 0.814),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_chain_1", bone: "head", shape: Ellipsoid((0.034, 0.034, 0.034)), at: (-0.571, 0.27, 0.792),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_chain_2", bone: "head", shape: Ellipsoid((0.034, 0.034, 0.034)), at: (-0.584, 0.197, 0.788),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_chain_3", bone: "head", shape: Ellipsoid((0.034, 0.034, 0.034)), at: (-0.579, 0.124, 0.797),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_chain_4", bone: "head", shape: Ellipsoid((0.034, 0.034, 0.034)), at: (-0.556, 0.054, 0.818),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_chain_5", bone: "head", shape: Ellipsoid((0.034, 0.034, 0.034)), at: (-0.515, -0.006, 0.846),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_chain_6", bone: "head", shape: Ellipsoid((0.034, 0.034, 0.034)), at: (-0.462, -0.053, 0.876),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_chain_7", bone: "head", shape: Ellipsoid((0.034, 0.034, 0.034)), at: (-0.399, -0.088, 0.903),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_chain_8", bone: "head", shape: Ellipsoid((0.034, 0.034, 0.034)), at: (-0.332, -0.104, 0.925),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+        (name: "monocle_clip", bone: "head", shape: Ellipsoid((0.05, 0.045, 0.03)), at: (-0.262, -0.106, 0.942),
+            color: "monocle_gold", gloss: 0.9, fuzz: 0.0, zone: "head"),
+    ],
+)

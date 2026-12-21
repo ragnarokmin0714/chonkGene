@@ -62,6 +62,10 @@ impl Placed {
             Shape::Cone { r1, r2, h, .. } | Shape::Frustum { r1, r2, h, .. } => {
                 (c.y - r1 * self.smax).min(c.y + l.r[1].y * h - r2 * self.smax)
             }
+            Shape::Box { half, .. } => {
+                let row = l.r[1];
+                c.y - (row.x.abs() * half.x + row.y.abs() * half.y + row.z.abs() * half.z)
+            }
         }
     }
 

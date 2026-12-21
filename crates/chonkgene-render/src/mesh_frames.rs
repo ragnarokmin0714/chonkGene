@@ -585,8 +585,13 @@ impl MeshRenderer {
     /// tails sway, bellies settle and fidgets go on all the time, slowly at
     /// rest; turning, sitting down, getting up, gestures and the quick
     /// fidgets (an ear flick, a sniff) move fast and need smooth frames;
-    /// anything moving faster still, up to 60 (see [`SMOOTH_PX`]).
+    /// anything moving faster still, up to 60 (see [`SMOOTH_PX`]); a bird
+    /// pecking, 60 all along (its pecks start too suddenly to follow).
     pub fn min_fps(&self) -> u32 {
+        // A bird's pecks dart too quickly to wait for their steps.
+        if self.walk.pecking() {
+            return 60;
+        }
         let base = if self.walk.busy()
             || self.dent.x.abs() > 0.002
             || (self.hand_press.iter().any(Option::is_some)

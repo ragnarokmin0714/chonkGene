@@ -5,7 +5,8 @@
 //! ray-marches the model from a few angles, to check its shape.
 //!
 //! `QUAD_RON=<file>` reads a four-legged model from that file instead of
-//! the species' own (a form being built). `FORM=<id>` (`cute`, `hood`…)
+//! the species' own (a form being built), wearing `WEAR=<file>[,<file>…]`
+//! (wearables being made). `FORM=<id>` (`cute`, `hood`…)
 //! draws the species in that 「造型」, as the app has it. `GAZE=<name>`
 //! draws that 眼神 instead of the species' own.
 //!
@@ -445,12 +446,24 @@ fn main() {
             }
         }
         // `QUAD_RON=<file>`: a four-legged model read from that file (a
-        // form being built, before the app knows it).
+        // form being built, before the app knows it), wearing the
+        // wearables in `WEAR=<file>[,<file>…]` (one being made).
         None => match std::env::var("QUAD_RON") {
             Ok(file) => std::fs::read_to_string(&file)
                 .map_err(|e| format!("{file}: {e}"))
                 .and_then(|src| {
-                    Model::parse(&src, chonkgene_rig::builtin::POSES)
+                    let wear: Vec<String> = std::env::var("WEAR")
+                        .map(|w| {
+                            w.split(',')
+                                .map(|f| {
+                                    std::fs::read_to_string(f)
+                                        .unwrap_or_else(|e| panic!("{f}: {e}"))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let wear: Vec<&str> = wear.iter().map(String::as_str).collect();
+                    Model::parse_wearing(&src, &wear, chonkgene_rig::builtin::POSES)
                         .map_err(|e| format!("{file}: {e}"))
                 })
                 .map(|m| {

@@ -86,16 +86,18 @@ pub mod builtin {
     /// `chonkgene_core::species::Form` id) other than its usual one:
     /// `"sheet"` its [`sheet`] model, `"cute"` its [`cute`] one, `"hood"`
     /// the same wearing its hood, `"bare"` its usual one with what it has
-    /// on its head taken off ([`wears`]; the skinned-mesh pets', whose
-    /// [`source`] is their `quad.ron`); none for any other form or a
-    /// species without that one.
+    /// on its head taken off, `"monocle"` and `"scholar"` its usual one
+    /// dressed up ([`wears`]; the skinned-mesh pets', whose [`source`] is
+    /// their `quad.ron`; a bird's mesh, its `biped.ron`, wears the same
+    /// over it, see `chonkgene_render::skin::mesh_form`); none for any
+    /// other form or a species without that one.
     pub fn form_source(id: &str, form: &str) -> Option<&'static str> {
         let worn = || !wears(id, form).is_empty();
         match form {
             "sheet" => sheet(id),
             "cute" => cute(id),
             "hood" => cute(id).filter(|_| worn()),
-            "bare" => source(id).filter(|_| worn()),
+            "bare" | "monocle" | "scholar" => source(id).filter(|_| worn()),
             _ => None,
         }
     }
@@ -103,11 +105,17 @@ pub mod builtin {
     /// What species `id` wears in form `form` (wearables' files, see
     /// [`Model::parse_wearing`]): the rabbit's pink bunny-ear hood in its
     /// 戴帽子 (Roger's thirty-seventh pass); in the capybara's 不頂柚子
-    /// one that takes the yuzu off its head (the thirty-eighth).
+    /// one that takes the yuzu off its head (the thirty-eighth); the owl's
+    /// gold monocle in its 戴單片眼鏡, and that with a mortarboard and a
+    /// bow tie in its 學者版 (the forty-second, item 5).
     pub fn wears(id: &str, form: &str) -> &'static [&'static str] {
+        const MONOCLE: &str = include_str!("../../../assets/species/owl/monocle.ron");
+        const SCHOLAR: &str = include_str!("../../../assets/species/owl/scholar.ron");
         match (id, form) {
             ("rabbit", "hood") => &[include_str!("../../../assets/species/rabbit/hood.ron")],
             ("capybara", "bare") => &[include_str!("../../../assets/species/capybara/bare.ron")],
+            ("owl", "monocle") => &[MONOCLE],
+            ("owl", "scholar") => &[MONOCLE, SCHOLAR],
             _ => &[],
         }
     }
@@ -225,6 +233,58 @@ mod tests {
         assert_eq!(bare.canvas, usual.canvas);
     }
 
+    /// The owl's 戴單片眼鏡 and 學者版 (Roger's forty-second pass, item 5):
+    /// its usual model with the monocle on its head, and as a scholar the
+    /// monocle too, the mortarboard on its head, the tassel on a bone of
+    /// its own hung from the head, the bow tie on its body; nothing of
+    /// the owl taken off, every colour within the shaders' 16.
+    #[test]
+    fn the_owl_dresses_up_as_a_scholar() {
+        let usual = builtin::load("owl").unwrap();
+        let monocle = builtin::load_form("owl", "monocle").unwrap();
+        let scholar = builtin::load_form("owl", "scholar").unwrap();
+        let names = |m: &Model| m.parts.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        let on = |m: &Model, part: &str| {
+            let p = m.parts.iter().find(|p| p.name == part).unwrap();
+            m.bones[p.bone].clone()
+        };
+        for dressed in [&monocle, &scholar] {
+            assert_eq!(names(dressed)[..usual.parts.len()], names(&usual)[..]);
+            assert_eq!(on(dressed, "monocle_rim"), "head");
+            assert_eq!(on(dressed, "monocle_clip"), "head");
+            assert!(dressed.slots.len() <= 16, "{} colours", dressed.slots.len());
+        }
+        assert!(!names(&monocle).contains(&"cap_board".to_string()));
+        assert_eq!(on(&scholar, "cap_board"), "head");
+        assert_eq!(on(&scholar, "tassel_fringe"), "tassel");
+        assert_eq!(on(&scholar, "tie_knot"), "body");
+        let tassel = scholar.bone("tassel").unwrap();
+        assert_eq!(scholar.parents[tassel], scholar.bone("head"));
+        assert_eq!(scholar.bones[..usual.bones.len()], usual.bones[..]);
+        // The board is square, corner-on.
+        let board = scholar
+            .parts
+            .iter()
+            .find(|p| p.name == "cap_board")
+            .unwrap();
+        assert!(matches!(board.shape, sdf::Shape::Box { .. }));
+        // Every coat, the same gold rim.
+        let gold = scholar
+            .slots
+            .iter()
+            .position(|s| s == "monocle_gold")
+            .unwrap();
+        assert!(
+            scholar
+                .coats
+                .iter()
+                .all(|c| c.colors[gold] == [0xD9, 0xA2, 0x3A, 0xFF])
+        );
+        // Only the owl has them.
+        assert!(builtin::form_source("shiba", "scholar").is_none());
+        assert!(builtin::wears("owl", "chubby").is_empty());
+    }
+
     #[test]
     fn a_wearable_must_fit_what_it_is_worn_over() {
         let wear = |w: &str| Model::parse_wearing(TINY, &[w], TINY_POSES).map(|_| ());
@@ -240,6 +300,18 @@ mod tests {
         let missing = wear(&hat(r##"("felt", "#880000")"##, r#""ear""#));
         assert!(missing.unwrap_err().to_string().contains("\"ear\""));
         assert!(wear(&hat("", "")).is_err(), "its own colour missing");
+        // A bone of its own, never one of the model's.
+        let bell = |bone: &str| {
+            format!(
+                r##"(slots: [("felt", "#880000")], pivots: {{"{bone}": (0, 0.8, 0.4)}},
+                    parents: {{"{bone}": "body"}}, parts: [(name: "bell", bone: "{bone}",
+                    shape: Ellipsoid((0.1, 0.1, 0.1)), at: (0, 0.7, 0.4), color: "felt", zone: "head")])"##
+            )
+        };
+        let worn = Model::parse_wearing(TINY, &[&bell("bell")], TINY_POSES).unwrap();
+        assert_eq!(worn.parents[worn.bone("bell").unwrap()], worn.bone("body"));
+        let clash = wear(&bell("head"));
+        assert!(clash.unwrap_err().to_string().contains("\"head\""));
     }
 
     const TINY: &str = r##"(

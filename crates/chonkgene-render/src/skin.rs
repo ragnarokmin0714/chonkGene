@@ -99,23 +99,39 @@ pub fn mesh_model(id: &str) -> Result<(Model, Skeleton), String> {
 }
 
 /// [`mesh_model`] in form `form` (PLAN §8, 「造型」): four-legged
-/// ([`quad_form`]) or a bird ([`biped`], one look only).
+/// ([`quad_form`]) or a bird ([`biped_form`]).
 pub fn mesh_form(id: &str, form: Form) -> Result<(Model, Skeleton), String> {
-    quad_form(id, form).or_else(|_| biped(id))
+    if biped_source(id).is_some() {
+        biped_form(id, form)
+    } else {
+        quad_form(id, form)
+    }
 }
 
-/// A bird's model (`chick`, `duck`, `owl`, `penguin`, `longtail`) and its
-/// skeleton.
-pub fn biped(id: &str) -> Result<(Model, Skeleton), String> {
-    let src = match id {
+/// A bird's mesh model's source (`chick`, `duck`, `owl`, `penguin`,
+/// `longtail`).
+fn biped_source(id: &str) -> Option<&'static str> {
+    Some(match id {
         "chick" => include_str!("../../../assets/species/chick/biped.ron"),
         "duck" => include_str!("../../../assets/species/duck/biped.ron"),
         "owl" => include_str!("../../../assets/species/owl/biped.ron"),
         "penguin" => include_str!("../../../assets/species/penguin/biped.ron"),
         "longtail" => include_str!("../../../assets/species/longtail/biped.ron"),
-        _ => return Err(format!("no two-legged model {id:?}")),
-    };
-    let model = Model::parse(src, builtin::POSES).map_err(|e| e.to_string())?;
+        _ => return None,
+    })
+}
+
+/// A bird's model and its skeleton.
+pub fn biped(id: &str) -> Result<(Model, Skeleton), String> {
+    biped_form(id, Form::Chubby)
+}
+
+/// A bird's model in form `form`: its one look wearing what that form
+/// wears ([`builtin::wears`]: the owl's monocle, its 學者版).
+pub fn biped_form(id: &str, form: Form) -> Result<(Model, Skeleton), String> {
+    let src = biped_source(id).ok_or_else(|| format!("no two-legged model {id:?}"))?;
+    let model = Model::parse_wearing(src, builtin::wears(id, form.id()), builtin::POSES)
+        .map_err(|e| e.to_string())?;
     let sk = Skeleton::new(&model);
     Ok((model, sk))
 }

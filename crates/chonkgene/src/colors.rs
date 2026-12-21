@@ -2,8 +2,12 @@
 //! his thirtieth, item 5): five rows in her settings card, 髮色, 尾巴, 咒印,
 //! 法術 and 護體魔力, each 「跟毛色」 (her coat's own, the default), a preset
 //! (each coat's, or each hair colour), or one of her owner's own (「自訂」),
-//! one colour a row with the rest worked out from it; and how a save's
-//! picks become the colours she is drawn in ([`Paint`]).
+//! one colour a row with the rest worked out from it; the same for what a
+//! pet wears (his forty-second pass, item 5, the owl's 戴單片眼鏡 and
+//! 學者版: 「一樣可以調整顏色」), 鏡框, 學士帽, 流蘇 and 領結, each 「預設」
+//! (as made), a few presets of its own, or 「自訂」, offered where its form
+//! wears it; and how a save's picks become the colours it is drawn in
+//! ([`Paint`]).
 
 use chonkgene_rig::{Coat, Model, Paint, parse_hex};
 
@@ -13,6 +17,7 @@ use crate::store::PetSave;
 pub const CUSTOM: &str = "custom";
 
 const WHITE: [u8; 4] = [255; 4];
+const BLACK: [u8; 4] = [0, 0, 0, 255];
 
 /// One of her colour rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,10 +34,90 @@ pub enum Row {
     /// Her light round her while casting, 護體魔力: the glow on her face,
     /// the light on her, the ring, the column and the fox-fire.
     Aura,
+    /// A monocle's rim and chain (the owl's, 鏡框).
+    Monocle,
+    /// A mortarboard, its cap and its board (學士帽).
+    Mortarboard,
+    /// The tassel on it, its button and its cord (流蘇).
+    Tassel,
+    /// A bow tie, its knot a shade darker (領結).
+    BowTie,
 }
 
 impl Row {
-    pub const ALL: [Row; 5] = [Row::Hair, Row::Tails, Row::Seal, Row::Spell, Row::Aura];
+    pub const ALL: [Row; 9] = [
+        Row::Hair,
+        Row::Tails,
+        Row::Seal,
+        Row::Spell,
+        Row::Aura,
+        Row::Monocle,
+        Row::Mortarboard,
+        Row::Tassel,
+        Row::BowTie,
+    ];
+    /// The fox's own rows.
+    pub const FOX: [Row; 5] = [Row::Hair, Row::Tails, Row::Seal, Row::Spell, Row::Aura];
+    /// What a pet may wear, each offered where its form wears it
+    /// ([`Row::on`]).
+    pub const WORN: [Row; 4] = [Row::Monocle, Row::Mortarboard, Row::Tassel, Row::BowTie];
+
+    /// Whether it is something worn (its slots its own, the same in every
+    /// coat), not part of the fox.
+    pub fn worn(self) -> bool {
+        self.worn_slots().is_some()
+    }
+
+    /// The slots a worn row colours: its main one, and the one in its dot's
+    /// band (the bow tie's knot; the same slot for the rest).
+    fn worn_slots(self) -> Option<[&'static str; 2]> {
+        match self {
+            Row::Monocle => Some(["monocle_gold", "monocle_gold"]),
+            Row::Mortarboard => Some(["cap", "cap"]),
+            Row::Tassel => Some(["tassel", "tassel"]),
+            Row::BowTie => Some(["tie", "tie_knot"]),
+            _ => None,
+        }
+    }
+
+    /// Whether `model` has what this row colours: for a worn row, whether
+    /// its form wears it.
+    pub fn on(self, model: &Model) -> bool {
+        match self.worn_slots() {
+            Some([main, _]) => model.slots.iter().any(|s| s == main),
+            None => true,
+        }
+    }
+
+    /// A worn row's presets beside its own colour, by id (none for the
+    /// fox's: hers are her coats' and hair colours).
+    pub fn presets(self) -> &'static [(&'static str, [u8; 4])] {
+        match self {
+            Row::Monocle => &[
+                ("silver", [0xC3, 0xC9, 0xD2, 255]),
+                ("rose", [0xE2, 0xA3, 0x8C, 255]),
+                ("black", [0x3A, 0x35, 0x3F, 255]),
+            ],
+            Row::Mortarboard => &[
+                ("navy", [0x2C, 0x3D, 0x69, 255]),
+                ("wine", [0x74, 0x26, 0x3A, 255]),
+                ("forest", [0x2C, 0x4F, 0x40, 255]),
+            ],
+            Row::Tassel => &[
+                ("red", [0xD9, 0x45, 0x4F, 255]),
+                ("blue", [0x4A, 0x7F, 0xD0, 255]),
+                ("white", [0xF4, 0xF1, 0xEA, 255]),
+                ("black", [0x3A, 0x35, 0x3F, 255]),
+            ],
+            Row::BowTie => &[
+                ("navy", [0x34, 0x50, 0x8F, 255]),
+                ("green", [0x3E, 0x8A, 0x5C, 255]),
+                ("black", [0x2B, 0x27, 0x30, 255]),
+                ("pink", [0xF0, 0x8A, 0xA0, 255]),
+            ],
+            _ => &[],
+        }
+    }
 
     /// What is picked on `save` (`""`, a preset's name, or [`CUSTOM`]).
     pub fn picked(self, save: &PetSave) -> &str {
@@ -42,6 +127,10 @@ impl Row {
             Row::Seal => &save.seal,
             Row::Spell => &save.spell,
             Row::Aura => &save.aura,
+            Row::Monocle => &save.monocle,
+            Row::Mortarboard => &save.mortarboard,
+            Row::Tassel => &save.tassel,
+            Row::BowTie => &save.bow_tie,
         }
     }
 
@@ -52,6 +141,10 @@ impl Row {
             Row::Seal => &mut save.seal,
             Row::Spell => &mut save.spell,
             Row::Aura => &mut save.aura,
+            Row::Monocle => &mut save.monocle,
+            Row::Mortarboard => &mut save.mortarboard,
+            Row::Tassel => &mut save.tassel,
+            Row::BowTie => &mut save.bow_tie,
         }
     }
 
@@ -68,6 +161,10 @@ impl Row {
             Row::Seal => &c.seal,
             Row::Spell => &c.spell,
             Row::Aura => &c.aura,
+            Row::Monocle => &c.monocle,
+            Row::Mortarboard => &c.mortarboard,
+            Row::Tassel => &c.tassel,
+            Row::BowTie => &c.bow_tie,
         }
     }
 
@@ -79,6 +176,10 @@ impl Row {
             Row::Seal => &mut c.seal,
             Row::Spell => &mut c.spell,
             Row::Aura => &mut c.aura,
+            Row::Monocle => &mut c.monocle,
+            Row::Mortarboard => &mut c.mortarboard,
+            Row::Tassel => &mut c.tassel,
+            Row::BowTie => &mut c.bow_tie,
         }
     }
 
@@ -105,6 +206,10 @@ impl Row {
             Row::Seal => pair("mark", "mark"),
             Row::Spell => Some([coat.magic, coat.magic]),
             Row::Aura => Some(coat.aura),
+            worn => {
+                let [a, b] = worn.worn_slots()?;
+                pair(a, b)
+            }
         }
     }
 
@@ -118,6 +223,8 @@ impl Row {
             Row::Tails => [mix(c, WHITE, 0.55), c],
             Row::Seal | Row::Spell => [c, c],
             Row::Aura => [c, WHITE],
+            Row::Monocle | Row::Mortarboard | Row::Tassel => [c, c],
+            Row::BowTie => [c, mix(c, BLACK, 0.18)],
         }
     }
 }
@@ -132,7 +239,8 @@ pub struct Dot {
 /// The dots of `row` for a pet on coat `coat`, read off `model` (her human
 /// form's for her hair; either form's for the rest, their coats having
 /// the same names): 「跟毛色」 first (id `""`), in that coat's colours, then
-/// each preset: each hair colour, or each coat's.
+/// each preset: each hair colour, or each coat's; a worn row's own colour
+/// first (「預設」), then its presets ([`Row::presets`]).
 pub fn dots(row: Row, model: &Model, coat: &str) -> Vec<Dot> {
     let own = model
         .coat(coat)
@@ -143,7 +251,15 @@ pub fn dots(row: Row, model: &Model, coat: &str) -> Vec<Dot> {
             id: String::new(),
             colors,
         });
-    let presets: Vec<Dot> = if row == Row::Hair {
+    let presets: Vec<Dot> = if row.worn() {
+        row.presets()
+            .iter()
+            .map(|&(id, c)| Dot {
+                id: id.to_string(),
+                colors: row.worked_out(c),
+            })
+            .collect()
+    } else if row == Row::Hair {
         let slot = |n: &str| model.slots.iter().position(|s| s == n);
         let (hair, tip) = (slot("hair"), slot("hairtip"));
         model
@@ -202,18 +318,34 @@ pub fn paint(save: &PetSave, model: &Model) -> Paint {
             "" => None,
             CUSTOM => row.own(save).map(|c| row.worked_out(c)),
             _ if row == Row::Hair => None,
+            name if row.worn() => row
+                .presets()
+                .iter()
+                .find(|p| p.0 == name)
+                .map(|p| row.worked_out(p.1)),
             name => {
                 let coat = model.coats.iter().find(|c| c.name == name)?;
                 row.of_coat(model, coat)
             }
         }
     };
+    let mut slots = Vec::new();
+    for row in Row::WORN {
+        if let (Some(names), Some(c)) = (row.worn_slots(), picked(row)) {
+            // The bow tie's knot is its own slot; the rest colour one.
+            let pairs = if names[0] == names[1] { 1 } else { 2 };
+            for (name, c) in names.into_iter().zip(c).take(pairs) {
+                slots.push((name.to_string(), c));
+            }
+        }
+    }
     Paint {
         hair: picked(Row::Hair),
         tails: picked(Row::Tails),
         seal: picked(Row::Seal).map(|c| c[0]),
         spell: picked(Row::Spell).map(|c| c[0]),
         aura: picked(Row::Aura),
+        slots,
     }
 }
 
@@ -227,7 +359,7 @@ pub fn painted(save: &PetSave, model: &std::sync::Arc<Model>) -> std::sync::Arc<
     }
 }
 
-/// Whether two saves draw the fox in different colours in row `row`.
+/// Whether two saves draw a pet in different colours in row `row`.
 pub fn differs(row: Row, a: &PetSave, b: &PetSave) -> bool {
     let (pa, pb) = (row.picked(a), row.picked(b));
     pa != pb || (pa == CUSTOM && row.own_hex(a) != row.own_hex(b))
@@ -363,7 +495,7 @@ mod tests {
         let model = human();
         let slot = |n: &str| model.slots.iter().position(|s| s == n).unwrap();
         let white = model.coat("white").unwrap();
-        for row in Row::ALL {
+        for row in Row::FOX {
             let dots = dots(row, &model, "white");
             assert_eq!(dots[0].id, "", "{row:?}: 跟毛色 first");
             let presets = if row == Row::Hair {
@@ -405,6 +537,82 @@ mod tests {
         Row::Spell.pick(&mut save, CUSTOM);
         assert_eq!(paint(&save, &model).spell, Some(pink));
         assert_eq!(shown(Row::Spell, &save, &model), [pink, pink]);
+    }
+
+    /// The owl in its 學者版 (Roger's forty-second pass, item 5: 「一樣可以
+    /// 調整顏色」): a row for each thing it wears, where its form wears it;
+    /// 「預設」 first in the colours it was made in, then the row's presets;
+    /// a preset or its own colour painted over every coat (the bow tie's
+    /// knot a shade darker), the rest of the owl as it was.
+    #[test]
+    fn what_the_owl_wears_takes_a_preset_or_its_own_colour() {
+        use chonkgene_core::species::Form;
+        let form = |f: Form| chonkgene_render::skin::mesh_form("owl", f).unwrap().0;
+        let (usual, monocle, scholar) =
+            (form(Form::Chubby), form(Form::Monocle), form(Form::Scholar));
+        let on = |m: &Model| {
+            Row::WORN
+                .into_iter()
+                .filter(|r| r.on(m))
+                .collect::<Vec<_>>()
+        };
+        assert!(on(&usual).is_empty());
+        assert_eq!(on(&monocle), [Row::Monocle]);
+        assert_eq!(on(&scholar), Row::WORN);
+        assert!(Row::FOX.iter().all(|r| !r.worn()) && Row::WORN.iter().all(|r| r.worn()));
+        let slot = |n: &str| scholar.slots.iter().position(|s| s == n).unwrap();
+        for row in Row::WORN {
+            let dots = dots(row, &scholar, "snowy");
+            assert_eq!(dots[0].id, "", "{row:?}: 預設 first");
+            assert_eq!(dots.len(), 1 + row.presets().len(), "{row:?}");
+        }
+        let tie = dots(Row::BowTie, &scholar, "brown")[0].colors;
+        assert_eq!(
+            tie,
+            [
+                scholar.coats[0].colors[slot("tie")],
+                scholar.coats[0].colors[slot("tie_knot")]
+            ]
+        );
+
+        let mut rng = fastrand::Rng::with_seed(3);
+        let mut save = PetSave::adopt(1, chonkgene_core::species::Species::Owl, "grey", &mut rng);
+        assert!(paint(&save, &scholar).is_empty());
+        Row::BowTie.pick(&mut save, "navy");
+        Row::Mortarboard.pick(&mut save, "wine");
+        let violet = [0xA4, 0x7B, 0xFF, 255];
+        Row::Monocle.set_own(&mut save, violet);
+        let p = paint(&save, &scholar);
+        let navy = [0x34, 0x50, 0x8F, 255];
+        assert!(p.slots.contains(&("tie".to_string(), navy)));
+        assert!(p.slots.contains(&("monocle_gold".to_string(), violet)));
+        assert_eq!(
+            p.slots.len(),
+            4,
+            "tie, its knot, the cap, the rim: {:?}",
+            p.slots
+        );
+        let painted = scholar.painted(&p);
+        for (coat, was) in painted.coats.iter().zip(&scholar.coats) {
+            assert_eq!(coat.colors[slot("tie")], navy);
+            assert!(lum(coat.colors[slot("tie_knot")]) < lum(navy));
+            assert_eq!(coat.colors[slot("cap")], [0x74, 0x26, 0x3A, 255]);
+            assert_eq!(coat.colors[slot("monocle_gold")], violet);
+            assert_eq!(coat.colors[slot("tassel")], was.colors[slot("tassel")]);
+            assert_eq!(coat.colors[slot("feather")], was.colors[slot("feather")]);
+        }
+        assert_eq!(shown(Row::BowTie, &save, &scholar)[0], navy);
+        // Worn over a form without it: nothing to paint, nothing breaks.
+        assert_eq!(usual.painted(&p).coats[0].colors, usual.coats[0].colors);
+        // Kept in the save, and cleaned like the fox's.
+        save.tassel = "../x".into();
+        save.custom.bow_tie = "#zz".into();
+        sanitise(&mut save);
+        assert_eq!(
+            (save.tassel.as_str(), save.custom.bow_tie.as_str()),
+            ("", "")
+        );
+        assert_eq!(save.bow_tie, "navy");
     }
 
     /// One colour a row, the rest worked out: her hair's tips paler (a pale

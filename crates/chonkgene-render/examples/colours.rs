@@ -91,6 +91,7 @@ fn main() {
             seal: Some(hex(seal)),
             spell: Some(hex(spell)),
             aura: Some([hex(aura), [255; 4]]),
+            slots: Vec::new(),
         }
     };
     let mine = [

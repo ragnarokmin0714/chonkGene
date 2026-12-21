@@ -143,23 +143,59 @@ fn row_label(row: Row) -> &'static str {
         Row::Seal => tr("咒印"),
         Row::Spell => tr("法術"),
         Row::Aura => tr("護體魔力"),
+        Row::Monocle => tr("鏡框"),
+        Row::Mortarboard => tr("學士帽"),
+        Row::Tassel => tr("流蘇"),
+        Row::BowTie => tr("領結"),
     }
 }
 
-/// The fox's colour rows for `p` (PLAN §8, Roger's twenty-eighth pass, item
-/// 5): her hair where she has a human form here, then her tails, seal,
-/// magic and light while casting; none for the other pets.
+/// A worn colour row's preset's name (see `colors::Row::presets`).
+fn worn_label(id: &str) -> &'static str {
+    match id {
+        "silver" => tr("銀色"),
+        "rose" => tr("玫瑰金"),
+        "black" => tr("黑色"),
+        "navy" => tr("深藍"),
+        "wine" => tr("酒紅"),
+        "forest" => tr("墨綠"),
+        "red" => tr("紅色"),
+        "blue" => tr("藍色"),
+        "white" => tr("白色"),
+        "green" => tr("綠色"),
+        "pink" => tr("粉紅"),
+        _ => tr("其他"),
+    }
+}
+
+/// The colour rows for `p`: the fox's (PLAN §8, Roger's twenty-eighth
+/// pass, item 5: her hair where she has a human form here, then her tails,
+/// seal, magic and light while casting), then those of what its form
+/// wears (the forty-second, item 5: the owl's monocle, and its
+/// mortarboard, tassel and bow tie as a scholar); none for a pet wearing
+/// nothing.
 fn paint_rows(st: &State, p: &PetSave) -> Vec<Row> {
-    match p.species() {
-        Some(s) if s == Species::Fox => Row::ALL
+    let fox = match p.species() {
+        Some(s) if s == Species::Fox => Row::FOX
             .into_iter()
             .filter(|&r| r != Row::Hair || has_human(s))
             .collect(),
         _ => Vec::new(),
+    };
+    fox.into_iter()
+        .chain(Row::WORN)
+        .filter(|&r| paint_model(st, p, r).is_some_and(|m| r.on(&m)))
+        .collect()
+}
+
+/// What the colour rows' hint says: what the fox's magic rows are; none
+/// under worn ones.
+fn paint_hint(rows: &[Row]) -> &'static str {
+    if rows.contains(&Row::Spell) {
+        tr("法術是牠施在大家身上的魔法；護體魔力是牠施法時身上的光。")
+    } else {
+        ""
     }
-    .into_iter()
-    .filter(|&r| paint_model(st, p, r).is_some())
-    .collect()
 }
 
 /// The model a colour row's dots are read off: her human form's for her
@@ -180,6 +216,7 @@ fn show_paint(ui: &SettingsWindow, st: &mut State) {
     let Some(p) = st.pet().cloned() else {
         st.paint = Vec::new();
         ui.set_paint_rows(ModelRc::default());
+        ui.set_paint_hint("".into());
         return;
     };
     let rows = paint_rows(st, &p);
@@ -198,8 +235,10 @@ fn show_paint(ui: &SettingsWindow, st: &mut State) {
                 .into_iter()
                 .map(|d| CoatRow {
                     label: match (d.id.as_str(), row) {
+                        ("", r) if r.worn() => tr("預設"),
                         ("", _) => tr("跟毛色"),
                         (id, Row::Hair) => hair_label(id),
+                        (id, r) if r.worn() => worn_label(id),
                         (id, _) => p.species().map_or(tr("其他"), |s| coat_label(s, id)),
                     }
                     .into(),
@@ -236,6 +275,7 @@ fn show_paint(ui: &SettingsWindow, st: &mut State) {
         })
         .collect();
     ui.set_paint_rows(ModelRc::new(VecModel::from(shown)));
+    ui.set_paint_hint(paint_hint(&rows).into());
     let index = |r: Option<Row>| {
         r.and_then(|r| rows.iter().position(|&x| x == r))
             .map_or(-1, |i| i as i32)
@@ -1258,6 +1298,8 @@ fn form_label(form: Form) -> &'static str {
         Form::Cute => tr("萌版"),
         Form::Hood => tr("戴帽子"),
         Form::Bare => tr("不頂柚子"),
+        Form::Monocle => tr("戴單片眼鏡"),
+        Form::Scholar => tr("學者版"),
     }
 }
 
@@ -1269,6 +1311,10 @@ fn forms_hint(forms: &[Form]) -> &'static str {
         )
     } else if forms.contains(&Form::Bare) {
         tr("肉肉頭上頂著一顆柚子，不頂柚子就是拿掉它；動作、毛色和眼神都一樣。")
+    } else if forms.contains(&Form::Scholar) {
+        tr(
+            "戴單片眼鏡是右眼戴上金框單片眼鏡，學者版再加學士帽和領結；動作、毛色和眼神都一樣，配件的顏色可以自己挑。",
+        )
     } else {
         tr("原畫是照原始畫稿的比例，肉肉是圓滾滾的大頭版；動作、毛色和眼神都一樣。")
     }
@@ -4427,6 +4473,56 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The owl's colour rows follow its 「造型」 (Roger's forty-second
+    /// pass, item 5: 「一樣可以調整顏色」): none in its usual look, the
+    /// monocle's frame in 戴單片眼鏡, the frame, mortarboard, tassel and bow
+    /// tie as a scholar, with no hint under them (the fox's is about her
+    /// magic); a preset picked shows on its row and is saved, and stays
+    /// when the owl changes back.
+    #[test]
+    fn the_owls_colour_rows_follow_what_it_wears() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-owl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut pets = Pets::default();
+        let mut rng = fastrand::Rng::with_seed(9);
+        pets.pets
+            .push(PetSave::adopt(1, Species::Owl, "snowy", &mut rng));
+        pets.next_id = 2;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let rows = |ui: &SettingsWindow| slint::Model::row_count(&ui.get_paint_rows());
+        assert_eq!(rows(&ui), 0, "its usual look wears nothing");
+        ui.invoke_form_picked("monocle".into());
+        assert_eq!(st.borrow().paint, [Row::Monocle]);
+        ui.invoke_form_picked("scholar".into());
+        assert_eq!(st.borrow().paint, Row::WORN);
+        assert_eq!(rows(&ui), 4);
+        assert!(ui.get_paint_hint().is_empty());
+        let row = |ui: &SettingsWindow, i: usize| {
+            slint::Model::row_data(&ui.get_paint_rows(), i).unwrap()
+        };
+        let tie = row(&ui, 3);
+        let first = slint::Model::row_data(&tie.dots, 0).unwrap();
+        assert_eq!(first.id, "");
+        assert_eq!(tie.now_main, first.main, "預設 at first");
+        let navy = (0..slint::Model::row_count(&tie.dots))
+            .map(|k| slint::Model::row_data(&tie.dots, k).unwrap())
+            .find(|d| d.id == "navy")
+            .unwrap();
+        ui.invoke_paint_toggle(3);
+        ui.invoke_paint_picked(3, "navy".into());
+        assert_eq!(row(&ui, 3).now_main, navy.main);
+        assert_eq!(st.borrow().pet().unwrap().bow_tie, "navy");
+        ui.invoke_form_picked("chubby".into());
+        assert_eq!(rows(&ui), 0);
+        assert_eq!(st.borrow().pet().unwrap().bow_tie, "navy", "kept");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The fox's colour rows open folded; a tap opens one (the one open
     /// before folds, its picker closed), a second tap folds it; folded, a
     /// row shows what is picked (its dot's colour and name; checked by the
@@ -4980,6 +5076,9 @@ mod tests {
             ("pets-form", 0, false),
             // The rabbit's, its 戴帽子 picked (all three of its forms).
             ("pets-hood", 0, false),
+            // The owl's, its 學者版 picked (Roger's forty-second pass, item
+            // 5): the colour rows of what it wears, the bow tie's opened.
+            ("pets-scholar", 0, false),
             // The fox's colour rows, one opened with its picker (her own
             // colour being made); the rest folded.
             ("pets-fox-open", 0, false),
@@ -5017,7 +5116,7 @@ mod tests {
             let tall = name == "pets-fox" || name == "pets-gaze" || name == "play-scenes";
             let (w, h) = if name == "pets-form" || name == "pets-hood" {
                 (w, 1320)
-            } else if name == "pets-fox-open" {
+            } else if name == "pets-fox-open" || name == "pets-scholar" {
                 (w, 1700)
             } else if name == "play-switches" {
                 (w, 1500)
@@ -5038,6 +5137,7 @@ mod tests {
                 "pets-gaze" => "3",
                 "pets-form" => "9",
                 "pets-hood" => "10",
+                "pets-scholar" => "5",
                 "pets-fox-open" | "pets-switches" => "7",
                 "playroom" | "playroom-sounds" | "playroom-narrow" | "playroom-hug" => "7",
                 "playroom-squeeze" => "2",
@@ -5058,6 +5158,10 @@ mod tests {
             }
             if name == "pets-hood" {
                 ui.invoke_form_picked("hood".into());
+            }
+            if name == "pets-scholar" {
+                ui.invoke_form_picked("scholar".into());
+                ui.invoke_paint_toggle(3);
             }
             if name == "pets-fox-open" {
                 ui.invoke_paint_toggle(1);

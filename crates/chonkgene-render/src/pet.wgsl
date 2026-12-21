@@ -144,6 +144,13 @@ fn frustum(p: vec3<f32>, r1o: f32, r2o: f32, h: f32, round: f32) -> f32 {
     return s * sqrt(min(dot(ca, ca), dot(cb, cb))) - rd;
 }
 
+// As sdf.rs `rounded_box`: `half` its size each way, rounded by `round`.
+fn rounded_box(p: vec3<f32>, half: vec3<f32>, round: f32) -> f32 {
+    let rd = min(round, min(half.x, min(half.y, half.z)));
+    let q = abs(p) - (half - vec3<f32>(rd));
+    return length(max(q, vec3<f32>(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0) - rd;
+}
+
 fn shape_distance(kind: f32, s: vec4<f32>, p: vec3<f32>) -> f32 {
     if kind < 0.5 {
         return ellipsoid(p, s.xyz);
@@ -155,6 +162,9 @@ fn shape_distance(kind: f32, s: vec4<f32>, p: vec3<f32>) -> f32 {
     if kind < 2.5 {
         let qx = length(p.xz) - s.x;
         return length(vec2<f32>(qx, p.y)) - s.y;
+    }
+    if kind > 4.5 {
+        return rounded_box(p, s.xyz, s.w);
     }
     if kind > 3.5 {
         return frustum(p, s.x, s.y, s.z, s.w);

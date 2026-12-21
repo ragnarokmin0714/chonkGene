@@ -147,6 +147,23 @@ const HAIR_HANG: f32 = 0.7;
 const HAIR_BOB: f32 = 70.0;
 const HAIR_PACE: f32 = 500.0;
 const HAIR_TURN: f32 = 0.35;
+/// What hangs on a bone of its own and swings (see `Waddle::dangle`), by
+/// bone name: the owl's tassel off its mortarboard (Roger's forty-second
+/// pass, item 5: its tassel swinging as it turns its head). How far it
+/// streams back at full pace (degrees), how hard speeding up, the steps'
+/// bounce, turning, and nodding or tipping aside (the pet's or its
+/// head's, degrees a second squared, up to `DANGLE_ACC_MOST`) swing it;
+/// the most it turns on the head, and the most toward the head (no
+/// further in, or it would go into it).
+const DANGLES: [&str; 1] = ["tassel"];
+const DANGLE_TRAIL: f32 = 6.0;
+const DANGLE_PACE: f32 = 300.0;
+const DANGLE_BOB: f32 = 40.0;
+const DANGLE_TURN: f32 = 0.5;
+const DANGLE_NOD: f32 = 0.15;
+const DANGLE_ACC_MOST: f32 = 4000.0;
+const DANGLE_MOST: f32 = 50.0;
+const DANGLE_IN: f32 = 15.0;
 /// Casting, her power blows her side locks up and out this far, degrees,
 /// fluttering this much more (Roger, 2026-11-30: more 中二).
 const HAIR_BLOW: f32 = 34.0;
@@ -482,6 +499,19 @@ impl Mover {
         }
     }
 
+    /// Pecking: a bird eating or pecking about, its head darting down a
+    /// few times a second. Its frames want the full rate, or between two
+    /// the head (and a cap on it, the owl's 學者版) jumps further than the
+    /// frames' own pace notices in time (`MeshRenderer::min_fps`).
+    pub fn pecking(&self) -> bool {
+        match self {
+            Self::Quad(_) => false,
+            Self::Biped(w) => w
+                .gesture
+                .is_some_and(|g| matches!(g.act, Act::Eat | Act::Peck) && g.e > 0.0),
+        }
+    }
+
     /// Still on its way somewhere (see [`Walk::busy`]).
     pub fn busy(&self) -> bool {
         match self {
@@ -614,6 +644,13 @@ pub struct Waddle {
     ear: Spring,
     bell: Option<usize>,
     bell_swing: (Spring, Spring),
+    /// What hangs on a bone of its own ([`DANGLES`]): its bone, its swing
+    /// off plumb about x (to and fro) and about z (side to side), and its
+    /// side of the head (+1 the pet's left); how the head is tipped
+    /// forward, turned and tipped aside, the whole pet's with it, the last
+    /// two frames (degrees; none before the first).
+    dangles: Vec<(usize, Spring, Spring, f32)>,
+    tipped: Option<[V3; 2]>,
     /// The bone her skirt hangs from (laid over her lap sitting), and how
     /// far to drop her to sit on the floor.
     hips: Option<usize>,
@@ -721,6 +758,15 @@ impl Waddle {
             ear: Spring::default(),
             bell: sk.bone("bell"),
             bell_swing: Default::default(),
+            dangles: DANGLES
+                .iter()
+                .filter_map(|n| sk.bone(n))
+                .map(|b| {
+                    let side = if sk.pivots[b].x < 0.0 { -1.0 } else { 1.0 };
+                    (b, Spring::default(), Spring::default(), side)
+                })
+                .collect(),
+            tipped: None,
             hips: sk.bone("hips"),
             seat_drop: leg_len * SEAT_LOW,
             sleep_pose: SleepPose::default(),
@@ -1463,6 +1509,7 @@ impl Waddle {
             j[self.head].rot.x += self.tipsy * lx;
             j[self.head].rot.z += self.tipsy * lz;
         }
+        self.dangle(&mut j, &shake, dt);
         self.busy = s > 0.0
             || self.tipsy > 0.0
             || self.gesture.is_some()
@@ -1472,8 +1519,59 @@ impl Waddle {
             || self.lie.v.abs() > 0.02
             || fly > 0.0
             || swim > 0.0
-            || lv.attend > 0.01;
+            || lv.attend > 0.01
+            || self
+                .dangles
+                .iter()
+                .any(|(_, x, z, _)| x.v.abs() > 1.0 || z.v.abs() > 1.0);
         j
+    }
+
+    /// What hangs on a bone of its own ([`DANGLES`]) swings on springs,
+    /// off plumb: however the pet and its head tip, it goes on hanging
+    /// down (turned back on the head as much); it streams back a little at
+    /// pace, swings as the pet speeds up, with the steps' bounce and as the
+    /// head nods, and is flung round as the pet or its head turns (most as
+    /// the turn starts and stops), swinging on after.
+    fn dangle(&mut self, j: &mut [Joint], k: &Shake, dt: f32) {
+        if self.dangles.is_empty() || dt <= 0.0 {
+            return;
+        }
+        let tip = j[0].rot + j[self.body].rot + j[self.head].rot;
+        let [was, before] = self.tipped.unwrap_or([tip; 2]);
+        self.tipped = Some([tip, was]);
+        let acc = |now: f32, was: f32, before: f32| {
+            ((now - 2.0 * was + before) / (dt * dt)).clamp(-DANGLE_ACC_MOST, DANGLE_ACC_MOST)
+        };
+        let nod_acc = acc(tip.x, was.x, before.x);
+        let turn_acc = acc(tip.y, was.y, before.y);
+        let aside_acc = acc(tip.z, was.z, before.z);
+        for (bone, x, z, side) in &mut self.dangles {
+            // Swinging back (+x) is its bottom going behind: nodding down
+            // (+x) throws the corner it hangs from forward, leaving it
+            // behind; a turn toward +y carries the pet's left (+x) back,
+            // leaving what hangs there ahead (and the right's behind).
+            // Swinging out to the pet's left (+z) likewise as the head tips
+            // over to its right (+z: its top going toward -x), the
+            // waddle's rocking among it.
+            let wx = x.step(
+                DANGLE_TRAIL * k.s,
+                DANGLE_PACE * k.pace_acc + DANGLE_BOB * k.acc + DANGLE_NOD * nod_acc
+                    - DANGLE_TURN * *side * turn_acc,
+                1.6,
+                0.12,
+                dt,
+            );
+            let wz = z.step(0.0, DANGLE_NOD * aside_acc, 1.6, 0.12, dt);
+            // +z swings its bottom out to the pet's left: never far in.
+            let (lo, hi) = if *side > 0.0 {
+                (-DANGLE_IN, DANGLE_MOST)
+            } else {
+                (-DANGLE_MOST, DANGLE_IN)
+            };
+            j[*bone].rot.x += (wx - tip.x).clamp(-DANGLE_MOST, DANGLE_MOST);
+            j[*bone].rot.z += (wz - tip.z).clamp(lo, hi);
+        }
     }
 
     /// A bird's little movements on top of the pose (see
