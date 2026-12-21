@@ -186,10 +186,16 @@ pub enum Line {
     Hic,
     /// Tipsy: 微醺 murmurs, 傲嬌 still.
     Tipsy,
+    /// The owl opening its book (its pastime, 「像人一樣」: see
+    /// [`crate::pastime`]).
+    Read,
+    /// The owl starting awake as its book snaps shut, nodded off over it:
+    /// it was not asleep.
+    ReadWoke,
 }
 
 impl Line {
-    pub const ALL: [Line; 82] = [
+    pub const ALL: [Line; 84] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -272,6 +278,8 @@ impl Line {
         Line::DrinkTomorrow,
         Line::Hic,
         Line::Tipsy,
+        Line::Read,
+        Line::ReadWoke,
     ];
 
     /// Key in the line tables.
@@ -359,6 +367,8 @@ impl Line {
             Line::TooClose => "too_close",
             Line::Wait => "wait",
             Line::NeverMind => "never_mind",
+            Line::Read => "read",
+            Line::ReadWoke => "read_woke",
         }
     }
 
@@ -380,6 +390,8 @@ impl Line {
             | Line::DrinkTomorrow
             | Line::Hic
             | Line::Tipsy => Some(Species::Fox),
+            // Its book (see [`crate::pastime::Pastime::Read`]).
+            Line::Read | Line::ReadWoke => Some(Species::Owl),
             _ => None,
         }
     }

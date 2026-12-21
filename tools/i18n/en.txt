@@ -602,3 +602,10 @@
 墨綠 → Forest
 綠色 → Green
 粉紅 → Pink
+# 「像人一樣」: the owl reads its book (2026-12-21).
+像人一樣 → Like people
+每種寵物會有一件像人一樣的事，每隻隔兩到五分鐘做一次，同時最多三隻。關掉的就不會做。 → Each kind of pet has something it does the way people do, every two to five minutes, up to three at once. Ones turned off never happen.
+貓頭鷹看書 → Owl reads
+牠像人一樣會做的事 → What it does like people
+看書 → Read a book
+看書看到睡著 → Doze off reading

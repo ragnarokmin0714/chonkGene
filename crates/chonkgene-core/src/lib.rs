@@ -10,6 +10,7 @@ pub mod i18n;
 pub mod joy;
 pub mod mind;
 pub mod motion;
+pub mod pastime;
 pub mod play;
 pub mod shake;
 pub mod skit;

@@ -147,6 +147,10 @@ const HAIR_HANG: f32 = 0.7;
 const HAIR_BOB: f32 = 70.0;
 const HAIR_PACE: f32 = 500.0;
 const HAIR_TURN: f32 = 0.35;
+/// Turning a page of its book (see `Act::Read`), how far its right wing
+/// swings in (negative: out) and its tip forward at most, degrees.
+const READ_WING: (f32, f32) = (-18.0, 55.0);
+
 /// What hangs on a bone of its own and swings (see `Waddle::dangle`), by
 /// bone name: the owl's tassel off its mortarboard (Roger's forty-second
 /// pass, item 5: its tassel swinging as it turns its head). How far it
@@ -1119,6 +1123,37 @@ impl Waddle {
                     let k = if side > 0.0 { 0 } else { 1 };
                     if let Some(w) = self.wings[k] {
                         j[w].rot.z += side * 22.0 * e;
+                    }
+                }
+                // Reading its book (the owl's pastime, 「像人一樣」;
+                // `anim::reading`): sitting, bent over the book at its
+                // feet, its head going along the lines (its left to its
+                // right) and down the page; its right wing reaching down
+                // to turn a page over to its left; shutting it, a pleased
+                // nod. Nodding off, its head sinks and lolls aside, a jerk
+                // half awake; the book snapping shut, it starts up, wings
+                // flung out, and looks round.
+                Act::Read | Act::NodOff => {
+                    let r = chonkgene_core::anim::reading(g.t, g.act == Act::NodOff);
+                    let over = r.shown;
+                    j[self.body].rot.x += e * (5.0 * over + 7.0 * r.doze - 5.0 * r.start);
+                    j[self.head].rot.x += e
+                        * (over * (15.0 + 8.0 * r.down) + 18.0 * r.doze - 14.0 * r.start
+                            + 12.0 * r.nod);
+                    j[self.head].rot.y += e * (-11.0 * r.along + 38.0 * r.glance);
+                    j[self.head].rot.z += e * 9.0 * r.doze;
+                    if let Some(u) = r.turn
+                        && let Some(w) = self.wings[1]
+                    {
+                        let reach = (PI * u).sin();
+                        j[w].rot.z -= e * READ_WING.0 * reach;
+                        j[w].rot.x -= e * READ_WING.1 * reach;
+                    }
+                    for (side, wing) in self.wings.iter().enumerate() {
+                        if let Some(w) = *wing {
+                            let sign = if side == 0 { 1.0 } else { -1.0 };
+                            j[w].rot.z += sign * e * 48.0 * r.start;
+                        }
                     }
                 }
                 // A hug (PLAN §8, Roger's sixteenth pass): wings out and

@@ -629,6 +629,9 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // Sprites have no eating pose: a happy sit (meshes bite and chew,
         // and the fox tips her gourd up to her mouth).
         Act::Eat | Act::Drink => (PoseId::Sit, Look::Happy),
+        // Sitting over its book (the owl), its eyes drooping as it nods
+        // off (the book is drawn by the app at its feet).
+        Act::Read | Act::NodOff => (PoseId::Sit, eyes),
         // Nor poses for the little things done at rest: the nearest one
         // (the meshes do them properly).
         Act::Dig | Act::Peck => (PoseId::Stretch, Look::Happy),

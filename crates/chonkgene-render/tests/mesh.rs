@@ -1399,6 +1399,114 @@ fn the_scholars_tassel_swings_as_the_owl_turns_its_head() {
     );
 }
 
+/// 「像人一樣」 (Roger's forty-second pass, item 6): the owl reading
+/// bends its head over the book at its feet, lower still nodding off over
+/// it; its right wing swings forward to turn a page; as the book snaps
+/// shut it starts up, wings flung out. The book, drawn at its feet, stays
+/// inside its picture whichever way it faces and at any size, its dust
+/// puff too.
+#[test]
+fn the_owl_bends_over_its_book_and_starts_up_when_it_snaps_shut() {
+    use chonkgene_core::anim::{Act, SNAP_AT, reading};
+    use chonkgene_render::props;
+    use chonkgene_render::skin::Gesture;
+    let (model, sk) = mesh_model("owl").unwrap();
+    let mut owl = Mover::new(&sk, 1.0, &model).unwrap();
+    owl.still();
+    owl.sit(true);
+    let mut settle = |g: Option<(Act, f32)>| {
+        owl.gesture(g.map(|(act, t)| Gesture { act, e: 1.0, t }));
+        let mut j = Vec::new();
+        for _ in 0..120 {
+            j = owl.step(1.0 / 60.0, false, 1.0);
+        }
+        j
+    };
+    let at = |j: &[skin::Joint], part: &str| {
+        let pose = sk.pose(j);
+        let p = &model.parts[model.part(part).unwrap()];
+        pose[p.bone].apply(p.at)
+    };
+    let page = (0..2000)
+        .map(|k| k as f32 * 0.01)
+        .find(|&t| reading(t, false).turn.is_some_and(|u| u > 0.5))
+        .unwrap();
+    let rest = settle(None);
+    let reads = settle(Some((Act::Read, 3.0)));
+    let turns = settle(Some((Act::Read, page)));
+    let dozes = settle(Some((Act::NodOff, SNAP_AT - 0.2)));
+    let starts = settle(Some((Act::NodOff, SNAP_AT + 0.15)));
+    let beak = |j: &[skin::Joint]| at(j, "beak");
+    eprintln!(
+        "beak y: rest {:.3}, reading {:.3}, dozing {:.3}, starting {:.3}",
+        beak(&rest).y,
+        beak(&reads).y,
+        beak(&dozes).y,
+        beak(&starts).y
+    );
+    assert!(beak(&reads).y < beak(&rest).y - 0.04, "bent over it");
+    assert!(
+        beak(&dozes).y < beak(&reads).y - 0.04,
+        "sinking, nodding off"
+    );
+    assert!(beak(&starts).y > beak(&dozes).y + 0.1, "up with a start");
+    let forward = at(&turns, "wing_r").z - at(&reads, "wing_r").z;
+    assert!(
+        forward > 0.03,
+        "its right wing forward to turn the page: {forward:.3}"
+    );
+    let spread = |j: &[skin::Joint]| (at(j, "wing_l").x - at(j, "wing_r").x).abs();
+    assert!(
+        spread(&starts) > spread(&reads) + 0.1,
+        "wings flung out: {:.2} against {:.2}",
+        spread(&starts),
+        spread(&reads)
+    );
+
+    for scale in [0.5, 1.0, 2.0] {
+        let (w, h) = chonkgene_render::mesh_pixel_size(&model, scale);
+        let floor = h as f32 - raymarch::FLOOR_PX * scale;
+        for facing in [-1.0, 1.0] {
+            for (t, nod_off) in [
+                (0.2, false),
+                (3.0, false),
+                (page, false),
+                (16.9, false),
+                (SNAP_AT + 0.2, true),
+            ] {
+                let mut pm = Pixmap::new(w, h).unwrap();
+                let r = reading(t, nod_off);
+                props::book(
+                    &mut pm,
+                    props::book_at((w as f32, h as f32), floor, facing, scale),
+                    &r,
+                    scale,
+                );
+                let a = |x: u32, y: u32| pm.pixel(x, y).unwrap().alpha();
+                let drawn = (0..w)
+                    .flat_map(|x| (0..h).map(move |y| (x, y)))
+                    .filter(|&(x, y)| a(x, y) > 0)
+                    .count();
+                assert!(drawn > 0, "{scale} {facing} {t}: nothing drawn");
+                for x in 0..w {
+                    assert_eq!(
+                        a(x, h - 1),
+                        0,
+                        "{scale} {facing} {t}: off its bottom at {x}"
+                    );
+                }
+                for y in 0..h {
+                    assert_eq!(
+                        a(0, y) | a(w - 1, y),
+                        0,
+                        "{scale} {facing} {t}: off its side at {y}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn a_planted_bird_foot_stays_put_while_the_body_waddles_over_it() {
     // The birds, and the fox's human form on her two feet.

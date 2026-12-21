@@ -10,7 +10,7 @@
 
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{
-    Act, Animator, DRINK_SECS, EAT_SECS, Expression, PoseParams, Posture, swig,
+    Act, Animator, DRINK_SECS, EAT_SECS, Expression, PoseParams, Posture, gesture_secs, swig,
 };
 use chonkgene_core::i18n::{mark, tr};
 use chonkgene_core::joy::{JoyStage, PEAK_SECS};
@@ -57,6 +57,9 @@ pub enum Try {
     /// The move of one of its scenes, without the rest of the scene: the
     /// Shiba's bone, lying in the sun, the sea otter's shell, her 狐火.
     Scene(Scene),
+    /// One of its pastimes' ways (「像人一樣」: the owl reading, or
+    /// nodding off over its book), played through with its prop.
+    Pastime(Act),
 }
 
 /// How the list is cut up under the preview, a caption over each part.
@@ -69,6 +72,7 @@ pub enum Group {
     Magic,
     Struck,
     Scenes,
+    Human,
 }
 
 impl Group {
@@ -85,6 +89,7 @@ impl Group {
             Group::Magic => mark("施法"),
             Group::Struck => mark("被法術打到"),
             Group::Scenes => mark("場景"),
+            Group::Human => mark("像人一樣"),
         }
     }
 }
@@ -141,6 +146,11 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
             out.push((Group::Scenes, Try::Scene(scene)));
         }
     }
+    for &k in species.pastimes() {
+        for &(act, _) in k.acts() {
+            out.push((Group::Human, Try::Pastime(act)));
+        }
+    }
     out
 }
 
@@ -151,6 +161,7 @@ pub fn id(t: Try) -> String {
         Try::Sleep(p) => format!("sleep-{p:?}"),
         Try::Struck(s) => format!("struck-{s:?}"),
         Try::Scene(s) => format!("scene-{}", s.id()),
+        Try::Pastime(a) => format!("pastime-{a:?}"),
         other => format!("{other:?}"),
     }
     .to_lowercase()
@@ -222,6 +233,9 @@ fn zh(t: Try) -> &'static str {
         Try::Scene(Scene::Pond) => mark("敲貝殼"),
         Try::Scene(Scene::Foxfire) => mark("狐火"),
         Try::Scene(_) => "？",
+        Try::Pastime(Act::Read) => mark("看書"),
+        Try::Pastime(Act::NodOff) => mark("看書看到睡著"),
+        Try::Pastime(_) => "？",
     }
 }
 
@@ -300,6 +314,10 @@ impl Playing {
             Try::Drink => {
                 anim.drink();
                 DRINK_SECS + TIPSY_SECS
+            }
+            Try::Pastime(act) => {
+                anim.pastime(act);
+                gesture_secs(act).unwrap_or(ACT_MOST) + 0.3
             }
             Try::Sleep(pose) => {
                 renderer.sleep_in(Some(pose));
@@ -649,6 +667,10 @@ impl Playing {
                     props::otter_stone(canvas, paws, s, 0.3 * facing);
                 }
             }
+            Try::Pastime(act @ (Act::Read | Act::NodOff)) => {
+                let r = chonkgene_core::anim::reading(t, act == Act::NodOff);
+                props::book(canvas, props::book_at((w, h), floor, facing, s), &r, s);
+            }
             _ => {}
         }
         let mouth = renderer.mouth(facing);
@@ -776,6 +798,20 @@ mod tests {
         assert!(list(Species::Penguin).contains(&(Group::Moves, Try::Act(Act::Topple))));
         assert!(list(Species::SeaOtter).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
         assert!(!list(Species::Duck).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
+        // Its pastimes (「像人一樣」): the owl's book, both ways; none yet
+        // for those still to come.
+        let human = |s: Species| -> Vec<Try> {
+            list(s)
+                .into_iter()
+                .filter(|&(g, _)| g == Group::Human)
+                .map(|(_, t)| t)
+                .collect()
+        };
+        assert_eq!(
+            human(Species::Owl),
+            [Try::Pastime(Act::Read), Try::Pastime(Act::NodOff)]
+        );
+        assert!(human(Species::Shiba).is_empty());
     }
 
     /// The words on the buttons and captions are there in Japanese and
@@ -848,13 +884,18 @@ mod tests {
                         anim.burst(act);
                         ACT_MOST
                     }
+                    Try::Pastime(act) => {
+                        anim.pastime(act);
+                        gesture_secs(act).unwrap_or(ACT_MOST) + 0.3
+                    }
                     _ => 3.0,
                 };
                 let mut steps = 0;
                 while p.step(0.05, &mut anim) {
                     anim.step(0.05);
                     steps += 1;
-                    assert!(steps < 400, "{s:?} {what:?} never ended");
+                    // Half a minute at most (a pastime is the longest).
+                    assert!(steps < 600, "{s:?} {what:?} never ended");
                 }
             }
         }

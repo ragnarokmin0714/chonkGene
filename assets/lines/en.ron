@@ -278,6 +278,8 @@
         "singed": ["Hoo-cough?! (smoking)"],
         "wait": ["Hoo hoo, one moment."],
         "never_mind": ["Hoo… too late now."],
+        "read": ["Hoo. A little reading.", "Hoo… now, where was I…", "Hoo. Most interesting."],
+        "read_woke": ["Hoo?! I wasn't asleep!", "Hoo! I was reading!"],
         "dance": ["Hoo hoo, on the beat."],
         "dance_end": ["Ta-da! Hoo!"],
         "splash": ["Hoo! Splash attack!"],

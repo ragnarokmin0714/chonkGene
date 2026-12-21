@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{Animator, Expression};
 use chonkgene_core::mind::XP_PER_LEVEL;
+use chonkgene_core::pastime::Pastime;
 use chonkgene_core::play::Scene;
 use chonkgene_core::skit::Spell;
 use chonkgene_core::skit::SpellTime;
@@ -1562,6 +1563,21 @@ impl Chipped for Reach {
     }
 }
 
+impl Chipped for Pastime {
+    const GROUP: &'static str = "pastime";
+    fn label(self) -> &'static str {
+        match self {
+            Pastime::Read => tr("貓頭鷹看書"),
+        }
+    }
+    fn off(s: &mut Settings) -> &mut Off {
+        &mut s.pastimes_off
+    }
+    fn pet_off(p: &mut PetSave) -> &mut Off {
+        &mut p.pastimes_off
+    }
+}
+
 impl Chipped for Scene {
     const GROUP: &'static str = "scene";
     fn label(self) -> &'static str {
@@ -1640,6 +1656,7 @@ fn show_switches(ui: &SettingsWindow, st: &State) {
     ui.set_together_chips(chips(Together::ALL, &s.together_off, None));
     ui.set_spell_chips(spell_chips(Spell::ALL, &s.spells_off, None));
     ui.set_scene_chips(chips(Scene::ALL, &s.scenes_off, None));
+    ui.set_pastime_chips(chips(&Pastime::ALL, &s.pastimes_off, None));
     ui.set_spells_reach(s.reach_off.is_on(Reach::Spells));
     ui.set_spell_time(spell_time_index(s.spell_time()));
     if let Some(p) = st.pet() {
@@ -1691,6 +1708,11 @@ fn show_pet_switches(ui: &SettingsWindow, s: &Settings, p: &PetSave) {
         Some(&spells),
     ));
     ui.set_pet_reach_chips(chips(Reach::ALL, &p.reach_off, Some(&s.reach_off)));
+    ui.set_pet_pastime_chips(chips(
+        species.pastimes(),
+        &p.pastimes_off,
+        Some(&s.pastimes_off),
+    ));
     // 0 「跟大家一樣」, then 短・普通・長.
     ui.set_pet_spell_time(p.spell_time().map_or(0, |t| spell_time_index(t) + 1));
 }
@@ -1738,6 +1760,8 @@ fn flip_everyone(s: &mut Settings, group: &str, id: &str) -> bool {
         flip::<Scene>(Scene::off(s), id)
     } else if group == Reach::GROUP {
         flip::<Reach>(Reach::off(s), id)
+    } else if group == Pastime::GROUP {
+        flip::<Pastime>(Pastime::off(s), id)
     } else {
         false
     }
@@ -1755,6 +1779,8 @@ fn flip_pet(p: &mut PetSave, group: &str, id: &str) -> bool {
         flip::<Scene>(Scene::pet_off(p), id)
     } else if group == Reach::GROUP {
         flip::<Reach>(Reach::pet_off(p), id)
+    } else if group == Pastime::GROUP {
+        flip::<Pastime>(Pastime::pet_off(p), id)
     } else {
         false
     }
@@ -3834,6 +3860,51 @@ mod tests {
         assert!(!flip_everyone(&mut s, "spell", "no-such-spell"));
     }
 
+    /// 「像人一樣」 (Roger's forty-second pass, item 6): the owl's book
+    /// switched off and on by its chip, for everyone and for it; greyed on
+    /// its page when off for everyone; and every word of it in Japanese and
+    /// English.
+    #[test]
+    fn the_owls_book_is_switched_by_its_chip() {
+        use chonkgene_core::switch::On;
+        use slint::Model as _;
+        let mut s = Settings::default();
+        let mut rng = fastrand::Rng::with_seed(1);
+        let mut owl = PetSave::adopt(1, Species::Owl, "", &mut rng);
+        let on = |s: &Settings, p: &PetSave| -> On<Pastime> {
+            s.pastimes_off.on().and(p.pastimes_off.on())
+        };
+        assert!(on(&s, &owl).has(Pastime::Read));
+        assert!(flip_pet(&mut owl, "pastime", "read"));
+        assert!(!on(&s, &owl).has(Pastime::Read));
+        assert!(flip_pet(&mut owl, "pastime", "read"));
+        assert!(flip_everyone(&mut s, "pastime", "read"));
+        assert!(!on(&s, &owl).has(Pastime::Read));
+        let chip = chips(
+            Species::Owl.pastimes(),
+            &owl.pastimes_off,
+            Some(&s.pastimes_off),
+        )
+        .row_data(0)
+        .unwrap();
+        assert!(chip.on && chip.locked, "its own on, greyed");
+        assert!(flip_everyone(&mut s, "pastime", "read"));
+        assert!(s.pastimes_off.0.is_empty() && owl.pastimes_off.0.is_empty());
+        assert!(!flip_everyone(&mut s, "pastime", "no-such-thing"));
+        // The Shiba has none yet: no group on its page.
+        assert!(Species::Shiba.pastimes().is_empty());
+        for zh in [
+            "像人一樣",
+            "貓頭鷹看書",
+            "牠像人一樣會做的事",
+            "每種寵物會有一件像人一樣的事，每隻隔兩到五分鐘做一次，同時最多三隻。關掉的就不會做。",
+        ] {
+            for lang in [Lang::En, Lang::Ja] {
+                assert_ne!(i18n::tr_in(lang, zh), zh, "{zh} in {lang:?}");
+            }
+        }
+    }
+
     /// 「會被法術影響」 by its switch (everyone's) and chip (a pet's, greyed
     /// with everyone's off), and 法術時間's choices (Roger's forty-second
     /// pass, item 3), each its own setting.
@@ -5085,8 +5156,8 @@ mod tests {
             // 互動與聲音 down to 「場景」, 玩水池 and 狐火 turned off.
             ("play-scenes", 1, false),
             // Roger's forty-first pass: 互動與聲音 with some switches off
-            // for everyone (抓起來, 吵架, 天雷), and the fox's page down
-            // to her own (戳戳 off for her; those off for everyone
+            // for everyone (抓起來, 吵架, 天雷), down to 「像人一樣」 (the
+            // forty-second, item 6), and the fox's page down to her own (戳戳 off for her; those off for everyone
             // outlined), her preview zoomed in on.
             ("play-switches", 1, false),
             ("pets-switches", 0, false),
@@ -5105,6 +5176,9 @@ mod tests {
             ("playroom-squeeze", 0, false),
             ("playroom-rub", 0, false),
             ("playroom-singed", 0, false),
+            // Roger's forty-second pass, item 6: the owl reading its book
+            // (「像人一樣」), its pages open, a few seconds in.
+            ("playroom-owl", 0, false),
         ];
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
@@ -5119,7 +5193,7 @@ mod tests {
             } else if name == "pets-fox-open" || name == "pets-scholar" {
                 (w, 1700)
             } else if name == "play-switches" {
-                (w, 1500)
+                (w, 1640)
             } else if name == "playroom-narrow" {
                 (760, 560)
             } else if name == "pets-switches" {
@@ -5141,6 +5215,7 @@ mod tests {
                 "pets-fox-open" | "pets-switches" => "7",
                 "playroom" | "playroom-sounds" | "playroom-narrow" | "playroom-hug" => "7",
                 "playroom-squeeze" => "2",
+                "playroom-owl" => "5",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
@@ -5297,6 +5372,7 @@ mod tests {
                 "playroom" | "playroom-narrow" => Some(("cast", 1.0)),
                 "playroom-shiba" => Some(("scene-bone", 3.0)),
                 "playroom-singed" => Some(("singed", 1.7)),
+                "playroom-owl" => Some(("pastime-read", 3.0)),
                 _ => None,
             };
             if let Some((id, at)) = trying {

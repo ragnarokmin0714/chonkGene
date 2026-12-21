@@ -187,6 +187,8 @@ thread_local! {
     /// How high the `life` script's animator has the pet hopping, world
     /// units.
     static HOP: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    /// Reading (the owl): which way and how far in, for its book.
+    static BOOK: std::cell::Cell<Option<(Act, f32)>> = const { std::cell::Cell::new(None) };
 }
 
 /// Left alone 20 s, as the app leaves a pet: its animator picks the
@@ -363,11 +365,17 @@ fn gesture(act: Act) -> (f32, Script) {
             let at = t - 1.0;
             let on = (0.0..secs).contains(&at);
             w.sit(if on { act.seated() } else { true });
-            w.gesture(on.then(|| Gesture {
-                act,
-                e: (std::f32::consts::PI * at / secs).sin().sqrt(),
-                t: at,
-            }));
+            // A pastime (half a minute or so) eases in and out as the app
+            // has it; the rest over all their length.
+            let e = if matches!(act, Act::Read | Act::NodOff) {
+                (at / 0.4).min((secs - at) / 0.4).clamp(0.0, 1.0)
+            } else {
+                (std::f32::consts::PI * at / secs).sin().sqrt()
+            };
+            w.gesture(on.then_some(Gesture { act, e, t: at }));
+            BOOK.with(|b| {
+                b.set((matches!(act, Act::Read | Act::NodOff) && on).then_some((act, at)))
+            });
             // A binky's leap, as the animator throws it.
             if act == Act::Binky {
                 use chonkgene_core::anim::{BINKY_JUMP, HOP_GRAVITY};
@@ -384,7 +392,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 28] = [
+const GESTURES: [(&str, Act); 30] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -413,6 +421,8 @@ const GESTURES: [(&str, Act); 28] = [
     ("swat", Act::Swat),
     ("nudge", Act::Nudge),
     ("dance", Act::Dance),
+    ("read", Act::Read),
+    ("nodoff", Act::NodOff),
 ];
 
 fn main() {
@@ -740,6 +750,18 @@ fn run(
                 }
                 props::otter_stone(&mut frame, paws, scale, 0.3);
             }
+        }
+        // The owl's book at its feet, as the app draws it.
+        if let Some((act, at)) = BOOK.with(|b| b.get()) {
+            use chonkgene_render::props;
+            let floor = h as f32 - raymarch::FLOOR_PX * scale;
+            let r = chonkgene_core::anim::reading(at, act == Act::NodOff);
+            props::book(
+                &mut frame,
+                props::book_at((w as f32, h as f32), floor, facing, scale),
+                &r,
+                scale,
+            );
         }
         let wide = w * 2;
         let mut page = Pixmap::new(wide, h).expect("page");

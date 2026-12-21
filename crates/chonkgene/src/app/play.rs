@@ -13,11 +13,13 @@ use chonkgene_core::anim::{
 };
 use chonkgene_core::mind::Line;
 use chonkgene_core::motion::{Heading, Motion};
+use chonkgene_core::pastime::{self, Pastime};
 use chonkgene_core::play::{
     Chase, Command, Fetch, Order, Prop, SCENE_GAP, Scene, Thing, dune_height, obey_delay, stay_secs,
 };
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::Species;
+use chonkgene_core::switch::On;
 use chonkgene_core::terrain::Terrain;
 use chonkgene_platform::{Presenter, Shared};
 use chonkgene_render::props::{self, Fx};
@@ -710,6 +712,12 @@ pub(super) struct Fun {
     hold_until: f64,
     pub scene: Option<Run>,
     next_scene: f64,
+    /// When its next pastime comes (「像人一樣」; 0: not yet picked since
+    /// it came out); held where it is for the one under way until then;
+    /// the owl's start as its book snaps shut said.
+    next_pastime: f64,
+    pastime_until: f64,
+    snapped: bool,
     /// In a pond (swimming, or wading): the pond's front is drawn over the
     /// pet.
     pub pond: Wade,
@@ -1412,9 +1420,9 @@ impl Pet {
             || vanished
             || hide.is_some()
             || self.fun.bury.is_some_and(|b| b.heap(t).0 > 0.0)
-            // The fox's gourd or 醉仙桃 in her paws.
+            // The fox's gourd or 醉仙桃 in her paws; the owl's book.
             || match self.anim.doing() {
-                Some(Act::Drink) => true,
+                Some(Act::Drink | Act::Read | Act::NodOff) => true,
                 Some(Act::Eat) => t < self.peach_until,
                 _ => false,
             };
@@ -1523,6 +1531,11 @@ impl Pet {
             Some((Act::Eat, at)) if t < self.peach_until => {
                 let left = 1.0 - at / chonkgene_core::anim::EAT_SECS;
                 props::peach(canvas, self.renderer.mouth(facing), facing, left, s);
+            }
+            // The owl's book at its feet (「像人一樣」).
+            Some((act @ (Act::Read | Act::NodOff), at)) => {
+                let r = chonkgene_core::anim::reading(at, act == Act::NodOff);
+                props::book(canvas, props::book_at((w, h), floor, facing, s), &r, s);
             }
             _ => {}
         }
@@ -1795,6 +1808,8 @@ pub(super) fn tick(
     water_fight(ground, pets, ctx);
     let mut start_scene = !scene_on;
     let mut singed = 0;
+    // At most a few at a pastime at once (「像人一樣」).
+    let mut at_pastimes = pets.iter().filter(|p| at_pastime(p)).count();
     for i in 0..pets.len() {
         chase(ground, pets, i, ctx);
         let p = &mut pets[i];
@@ -1824,6 +1839,10 @@ pub(super) fn tick(
         if start_scene && maybe_scene(ground, p, ctx) {
             start_scene = false;
         }
+        if at_pastimes < pastime::AT_ONCE && maybe_pastime(ground, p, ctx) {
+            at_pastimes += 1;
+        }
+        pastime_step(p, ctx);
         scene(ground, p, ctx);
         // A pick-up outlives neither the fetch nor the scene it was for.
         if p.fun.chase.is_none() && p.fun.scene.is_none() && p.fun.pickup.take().is_some() {
@@ -2843,6 +2862,102 @@ fn maybe_scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
     start_scene(ground, p, ctx, pick)
 }
 
+/// At one of its pastimes (「像人一樣」).
+fn at_pastime(p: &Pet) -> bool {
+    p.anim.doing().is_some_and(|a| Pastime::of(a).is_some())
+}
+
+/// Now and then (two to five minutes apart, the first a minute or two
+/// after it comes out), a pet with nothing on takes up one of its
+/// pastimes (Roger's forty-second pass, item 6), those switched on for
+/// everyone and for it; true if it did. One due while it is busy waits
+/// until it is free.
+fn maybe_pastime(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
+    let now = ctx.world.now;
+    let mine = p.species.pastimes();
+    if mine.is_empty() {
+        return false;
+    }
+    // Tried out (`CHONKGENE_STAGE=pastime`): within seconds, and again
+    // soon after one ends.
+    let soon = pastime_test().then(|| now + 3.0 + 4.0 * f64::from(ground.roll()));
+    if p.fun.next_pastime == 0.0 {
+        p.fun.next_pastime = soon.unwrap_or_else(|| pastime::first_at(now, ground.roll()));
+        return false;
+    }
+    if now < p.fun.next_pastime
+        || !p.free_to_play(now)
+        || p.fun.busy(now)
+        || p.playing
+        || p.press.is_some()
+        || p.anim.expression != Expression::Neutral
+        || p.anim.doing().is_some()
+        || p.body.motion != Motion::Idle
+        || p.body.on_window()
+        || p.fun.pond.now.is_some()
+    {
+        return false;
+    }
+    p.fun.next_pastime = match soon {
+        Some(at) => at + 25.0,
+        None => pastime::next_at(now, ground.roll()),
+    };
+    let on = ctx.pastimes.and(p.save.pastimes_off.on());
+    let Some(pick) = pick_pastime(mine, on, ground.roll()) else {
+        return false;
+    };
+    take_up(p, ctx, pick.pick(ground.roll()));
+    true
+}
+
+/// One of `mine` switched `on`, for `roll` (0 … 1); none if all are off.
+fn pick_pastime(mine: &[Pastime], on: On<Pastime>, roll: f32) -> Option<Pastime> {
+    let free: Vec<Pastime> = mine.iter().copied().filter(|&k| on.has(k)).collect();
+    let n = free.len();
+    (n > 0).then(|| free[(roll.clamp(0.0, 0.999) * n as f32) as usize % n])
+}
+
+/// `p` takes up pastime `act` now (one of a [`Pastime`]'s ways): it stops
+/// where it is, held there for it, and says so.
+pub(super) fn take_up(p: &mut Pet, ctx: &mut Ctx, act: Act) {
+    let now = ctx.world.now;
+    p.stop();
+    p.anim.pastime(act);
+    let secs = f64::from(chonkgene_core::anim::gesture_secs(act).unwrap_or(0.0));
+    p.fun.pastime_until = now + secs;
+    p.fun.hold_until = p.fun.hold_until.max(p.fun.pastime_until);
+    p.fun.snapped = false;
+    if let Some(k) = Pastime::of(act) {
+        p.say(ctx, k.line());
+    }
+}
+
+/// A pastime under way: the owl, nodded off over its book, starts awake as
+/// it snaps shut (and says it was not asleep); cut short (a finger on it,
+/// a hop), it is no longer held there.
+fn pastime_step(p: &mut Pet, ctx: &mut Ctx) {
+    let now = ctx.world.now;
+    if p.fun.pastime_until == 0.0 {
+        return;
+    }
+    match p.anim.doing_for() {
+        Some((Act::NodOff, at)) if at >= chonkgene_core::anim::SNAP_AT && !p.fun.snapped => {
+            p.fun.snapped = true;
+            p.say(ctx, Line::ReadWoke);
+        }
+        Some((act, _)) if Pastime::of(act).is_some() => {}
+        _ => {
+            if p.fun.hold_until == p.fun.pastime_until {
+                p.fun.hold_until = 0.0;
+            }
+            p.fun.pastime_until = 0.0;
+        }
+    }
+    if now >= p.fun.pastime_until {
+        p.fun.pastime_until = 0.0;
+    }
+}
+
 /// Start `scene` for `p` now (its thing put out beside it).
 pub(super) fn start_scene(
     ground: &mut Playground,
@@ -3451,6 +3566,13 @@ impl Bury {
             .map_or(0.0, |b| ((now - b) / BURY_BURST).clamp(0.0, 1.0) as f32);
         (rise, burst)
     }
+}
+
+/// `CHONKGENE_STAGE=pastime`: pets take up their pastimes (「像人一樣」)
+/// within seconds of coming out and every half minute or so.
+fn pastime_test() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "pastime"))
 }
 
 /// `CHONKGENE_STAGE=beach`: the Shiba buries itself as soon as it is on
@@ -4425,6 +4547,19 @@ mod tests {
         assert!(say, "a new fire");
         assert_eq!(t.singed, 1);
         assert_eq!(t.of(40.0).singe(0), (t, false), "nothing singed");
+    }
+
+    #[test]
+    fn a_pastime_is_taken_up_only_where_switched_on_for_everyone_and_for_it() {
+        let mine = Species::Owl.pastimes();
+        let all: On<Pastime> = On::ALL;
+        assert_eq!(pick_pastime(mine, all, 0.5), Some(Pastime::Read));
+        // Off for everyone, or for the owl: never.
+        let everyone = all.without(Pastime::Read);
+        assert_eq!(pick_pastime(mine, everyone.and(all), 0.5), None);
+        assert_eq!(pick_pastime(mine, all.and(everyone), 0.0), None);
+        // A species with none yet.
+        assert_eq!(pick_pastime(Species::Shiba.pastimes(), all, 0.5), None);
     }
 
     #[test]

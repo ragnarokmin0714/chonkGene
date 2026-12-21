@@ -143,6 +143,12 @@ pub struct Settings {
     /// files before 2026-12-17.
     pub reach_off: Off,
     pub spell_time: String,
+    /// The pastimes (「像人一樣」,
+    /// [`chonkgene_core::pastime::Pastime`]) turned off for everyone
+    /// (Roger's forty-second pass, item 6); each pet has its own too
+    /// ([`PetSave::pastimes_off`]), on only where both are. Missing from
+    /// files before 2026-12-21.
+    pub pastimes_off: Off,
 }
 
 /// The ids of what is switched off, everyone's or one pet's (see
@@ -199,6 +205,7 @@ impl Default for Settings {
             spells_off: Off::default(),
             reach_off: Off::default(),
             spell_time: SpellTime::Normal.id().to_string(),
+            pastimes_off: Off::default(),
         }
     }
 }
@@ -418,6 +425,10 @@ pub struct PetSave {
     pub reach_off: Off,
     #[serde(default)]
     pub spell_time: String,
+    /// Its own pastimes' switches (「像人一樣」); see
+    /// [`Settings::pastimes_off`]. Missing from saves before 2026-12-21.
+    #[serde(default)]
+    pub pastimes_off: Off,
     pub level: u32,
     pub xp: u32,
     pub xp_day: i64,
@@ -466,6 +477,7 @@ impl PetSave {
             spells_off: Off::default(),
             reach_off: Off::default(),
             spell_time: String::new(),
+            pastimes_off: Off::default(),
             level: 1,
             xp: 0,
             xp_day: 0,
@@ -1781,6 +1793,7 @@ mod tests {
             "together_off",
             "spells_off",
             "reach_off",
+            "pastimes_off",
         ]
         .iter()
         .fold(text, |t, f| t.replace(&format!("{f}:[],"), ""))
@@ -1792,6 +1805,14 @@ mod tests {
         assert_eq!(pet.scenes_off.on::<Scene>(), Scenes::ALL);
         assert_eq!(old.together(&pet), On::ALL);
         assert_eq!(old.spells(&pet), On::ALL);
+        assert_eq!(
+            old.pastimes_off.on::<chonkgene_core::pastime::Pastime>(),
+            On::ALL
+        );
+        assert_eq!(
+            pet.pastimes_off.on::<chonkgene_core::pastime::Pastime>(),
+            On::ALL
+        );
         assert!(old.spelled(&pet));
         assert_eq!(pet.spell_time(), None);
 

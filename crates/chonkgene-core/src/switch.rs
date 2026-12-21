@@ -14,7 +14,7 @@ pub trait Switch: Copy + 'static {
     const ALL: &'static [Self];
     /// Its name in the settings file; never changed once shipped.
     fn id(self) -> &'static str;
-    /// Its bit in [`On`] (below 16).
+    /// Its bit in [`On`] (below 32).
     fn bit(self) -> u16;
 
     fn from_id(id: &str) -> Option<Self> {
@@ -22,8 +22,9 @@ pub trait Switch: Copy + 'static {
     }
 }
 
-/// Which of the things of kind `T` are on.
-pub struct On<T>(u16, PhantomData<T>);
+/// Which of the things of kind `T` are on (32 at most: the pastimes,
+/// one a species and two the fox's, went past 16).
+pub struct On<T>(u32, PhantomData<T>);
 
 impl<T> Clone for On<T> {
     fn clone(&self) -> Self {
@@ -55,7 +56,7 @@ impl<T: Switch> Default for On<T> {
 }
 
 impl<T: Switch> On<T> {
-    pub const ALL: Self = Self(u16::MAX, PhantomData);
+    pub const ALL: Self = Self(u32::MAX, PhantomData);
     pub const NONE: Self = Self(0, PhantomData);
 
     /// All of them but those `off` names.
@@ -197,6 +198,18 @@ impl Switch for Reach {
     }
 }
 
+impl Switch for crate::pastime::Pastime {
+    const ALL: &'static [Self] = &crate::pastime::Pastime::ALL;
+
+    fn id(self) -> &'static str {
+        crate::pastime::Pastime::id(self)
+    }
+
+    fn bit(self) -> u16 {
+        self as u16
+    }
+}
+
 impl Switch for crate::play::Scene {
     const ALL: &'static [Self] = &crate::play::Scene::OWN;
 
@@ -243,7 +256,7 @@ mod tests {
             assert_eq!(ids.len(), T::ALL.len());
             let bits: std::collections::HashSet<_> = T::ALL.iter().map(|t| t.bit()).collect();
             assert_eq!(bits.len(), T::ALL.len());
-            assert!(bits.iter().all(|&b| b < 16));
+            assert!(bits.iter().all(|&b| b < 32));
             for &t in T::ALL {
                 assert!(T::from_id(t.id()).is_some());
             }
@@ -252,5 +265,6 @@ mod tests {
         check::<Together>();
         check::<crate::skit::Spell>();
         check::<crate::play::Scene>();
+        check::<crate::pastime::Pastime>();
     }
 }

@@ -14,6 +14,7 @@ use chonkgene_core::anim::{
 use chonkgene_core::joy::JoyStage;
 use chonkgene_core::mind::{Line, Mind, Out, World, XP_PER_LEVEL};
 use chonkgene_core::motion::{Area, Body, Heading, Motion};
+use chonkgene_core::pastime::Pastime;
 use chonkgene_core::play::{Command as Ask, Scene, Scenes, Thing};
 use chonkgene_core::shake::ShakeDetector;
 use chonkgene_core::skit::{
@@ -568,6 +569,9 @@ struct Ctx<'a> {
     everyone_you: &'a str,
     /// The scenes pets may start on their own ([`Settings::own_scenes`]).
     own_scenes: Scenes,
+    /// The pastimes on for everyone (「像人一樣」,
+    /// [`Settings::pastimes_off`]; each pet has its own too).
+    pastimes: On<Pastime>,
     /// Whether her spells reach them, and how long they hold them, for
     /// everyone (each pet has its own too: [`Pet::spelled`],
     /// [`Pet::spell_time`]).
@@ -1572,6 +1576,7 @@ impl App {
             sound_on: settings.sound,
             everyone_you: &settings.you,
             own_scenes: settings.own_scenes(),
+            pastimes: settings.pastimes_off.on(),
             reach: settings.reach_off.on(),
             spell_time: settings.spell_time(),
             touches: settings.touch_off.on(),
@@ -1667,6 +1672,7 @@ impl App {
             sound_on: settings.sound,
             everyone_you: &settings.you,
             own_scenes: settings.own_scenes(),
+            pastimes: settings.pastimes_off.on(),
             reach: settings.reach_off.on(),
             spell_time: settings.spell_time(),
             touches: settings.touch_off.on(),
@@ -2269,6 +2275,7 @@ impl App {
                     sound_on: settings.sound,
                     everyone_you: &settings.you,
                     own_scenes: settings.own_scenes(),
+                    pastimes: settings.pastimes_off.on(),
                     reach: settings.reach_off.on(),
                     spell_time: settings.spell_time(),
                     touches: settings.touch_off.on(),
@@ -2333,6 +2340,7 @@ impl App {
             sound_on: settings.sound,
             everyone_you: &settings.you,
             own_scenes: settings.own_scenes(),
+            pastimes: settings.pastimes_off.on(),
             reach: settings.reach_off.on(),
             spell_time: settings.spell_time(),
             touches: settings.touch_off.on(),
@@ -5445,7 +5453,10 @@ impl Pet {
         if crate::diag::dumping()
             && (self.fun.pond.lately(t)
                 || self.fun.on_sand
-                || matches!(self.anim.doing(), Some(Act::Hug | Act::Topple | Act::Drink))
+                || matches!(
+                    self.anim.doing(),
+                    Some(Act::Hug | Act::Topple | Act::Drink | Act::Read | Act::NodOff)
+                )
                 || self.anim.tipsy > 0.0
                 || self.fun.pat_by_you.is_some()
                 || self.fun.chin_by_you.is_some()
@@ -5931,6 +5942,7 @@ impl ApplicationHandler<UserEvent> for App {
                                 sound_on: settings.sound,
                                 everyone_you: &settings.you,
                                 own_scenes: settings.own_scenes(),
+                                pastimes: settings.pastimes_off.on(),
                                 reach: settings.reach_off.on(),
                                 spell_time: settings.spell_time(),
                                 touches: settings.touch_off.on(),
@@ -6031,6 +6043,7 @@ impl ApplicationHandler<UserEvent> for App {
                                 sound_on: settings.sound,
                                 everyone_you: &settings.you,
                                 own_scenes: settings.own_scenes(),
+                                pastimes: settings.pastimes_off.on(),
                                 reach: settings.reach_off.on(),
                                 spell_time: settings.spell_time(),
                                 touches: settings.touch_off.on(),
@@ -6086,6 +6099,7 @@ impl ApplicationHandler<UserEvent> for App {
                                 sound_on: settings.sound,
                                 everyone_you: &settings.you,
                                 own_scenes: settings.own_scenes(),
+                                pastimes: settings.pastimes_off.on(),
                                 reach: settings.reach_off.on(),
                                 spell_time: settings.spell_time(),
                                 touches: settings.touch_off.on(),
@@ -6312,6 +6326,7 @@ impl ApplicationHandler<UserEvent> for App {
             sound_on: settings.sound,
             everyone_you: &settings.you,
             own_scenes: settings.own_scenes(),
+            pastimes: settings.pastimes_off.on(),
             reach: settings.reach_off.on(),
             spell_time: settings.spell_time(),
             touches: settings.touch_off.on(),
