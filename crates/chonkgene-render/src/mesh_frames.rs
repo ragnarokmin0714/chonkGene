@@ -883,8 +883,11 @@ impl MeshRenderer {
             })
         }));
         self.walk.set_pace(params.pace);
-        self.walk
-            .set_hug(params.hug, params.hug_reach / (PPU * self.scale));
+        self.walk.set_hug(
+            params.hug,
+            params.hug_reach / (PPU * self.scale),
+            params.hug_down / (PPU * self.scale),
+        );
         self.walk.set_tipsy(params.tipsy);
         self.walk.breathe(params.breath);
         // A bird held on a spot it loves fluffs up, pleased.

@@ -4791,6 +4791,7 @@ fn bottom_row(pm: &Pixmap) -> u32 {
 /// on its feet before; in the hug and the moments after, its pose coming
 /// back; and settled again (sitting pleased, or lying asleep); and how near
 /// it came to the left, top and right edges all the while.
+#[derive(Debug)]
 struct HugEdges {
     standing: u32,
     during: u32,
@@ -4807,12 +4808,15 @@ impl HugEdges {
 }
 
 /// One hug of `role`, `chonk` chubby, from standing until settled again,
-/// rendered by `r` (asleep: curled up first, and asleep all through).
+/// rendered by `r` (asleep: curled up first, and asleep all through), a paw
+/// reaching `reach` pixels further out and `down` lower (as the app has it
+/// go to the other).
 fn hug_edges(
     r: &mut chonkgene_render::MeshRenderer,
     chonk: f32,
     role: chonkgene_core::anim::Hug,
     asleep: bool,
+    (reach, down): (f32, f32),
 ) -> HugEdges {
     use chonkgene_core::anim::{Animator, Expression};
     use chonkgene_render::skin::SleepPose;
@@ -4827,6 +4831,7 @@ fn hug_edges(
     }
     r.sleep_in(asleep.then_some(SleepPose::Curl));
     a.hug(role);
+    (a.hug_reach, a.hug_down) = (reach, down);
     let e = if asleep {
         Expression::Asleep
     } else {
@@ -4877,7 +4882,7 @@ fn a_pet_held_in_your_arms_is_never_cut_off() {
                 (HugHold::Cradle, false),
                 (HugHold::Cradle, true),
             ] {
-                let h = hug_edges(&mut r, chonk, Hug::ByYou(hold), asleep);
+                let h = hug_edges(&mut r, chonk, Hug::ByYou(hold), asleep, (0.0, 0.0));
                 if !h.whole() {
                     short.push(format!(
                         "{id} {chonk} {hold:?}{}: {} px along the bottom (standing {}, \
@@ -4954,7 +4959,7 @@ fn a_pet_hugging_another_is_never_cut_off() {
                 roles.push(Hug::Bear);
             }
             for role in roles {
-                let h = hug_edges(&mut r, chonk, role, false);
+                let h = hug_edges(&mut r, chonk, role, false, (0.0, 0.0));
                 if !h.whole() {
                     short.push(format!(
                         "{id} {chonk} {role:?}: {} px along the bottom (standing {}, \
@@ -4963,6 +4968,68 @@ fn a_pet_hugging_another_is_never_cut_off() {
                     ));
                 }
             }
+        }
+    }
+    assert!(short.is_empty(), "{}", short.join("\n"));
+}
+
+/// Its cheeks squeezed by the fox on her 酒瘋 (Roger's twenty-ninth pass,
+/// step 2), slim or chubby, no pet is cut off, as in a hug.
+#[test]
+fn a_pet_squeezed_by_the_fox_is_never_cut_off() {
+    use chonkgene_core::anim::Hug;
+    let mut short = Vec::new();
+    for id in quads().iter().chain(birds()) {
+        for chonk in [0.33, 1.0] {
+            let Some(mut r) = chubby_renderer(id, chonk) else {
+                eprintln!("skipped: no GPU");
+                return;
+            };
+            let h = hug_edges(&mut r, chonk, Hug::Pinched, false, (0.0, 0.0));
+            if !h.whole() {
+                short.push(format!("{id} {chonk}: {h:?}"));
+            }
+        }
+    }
+    assert!(short.is_empty(), "{}", short.join("\n"));
+}
+
+/// And she, squeezing them, in either form, slim or chubby, her paws as
+/// far out and as high or low as the app sends them: whole; and her paws
+/// do go lower for a small one.
+#[test]
+fn the_fox_squeezing_cheeks_is_never_cut_off() {
+    use chonkgene_core::anim::{Animator, Expression, Hug};
+    let mut short = Vec::new();
+    for (id, model) in [
+        ("fox", mesh_model("fox").unwrap().0),
+        ("fox-sheet", mesh_model("fox-sheet").unwrap().0),
+        ("fox-human", human("fox", "ponytail", "").unwrap().0),
+    ] {
+        for chonk in [0.33, 1.0] {
+            let Some(mut r) = model_renderer(model.clone(), chonk) else {
+                eprintln!("skipped: no GPU");
+                return;
+            };
+            for to in [(0.0, 0.0), (30.0, -10.0), (30.0, 45.0)] {
+                let h = hug_edges(&mut r, chonk, Hug::Pinch, false, to);
+                if !h.whole() {
+                    short.push(format!("{id} {chonk} {to:?}: {h:?}"));
+                }
+            }
+            let mut paws = |down: f32| {
+                let mut a = Animator::new(1, chonk, 0.0).with_pops(false);
+                a.hug(Hug::Pinch);
+                a.hug_down = down;
+                for _ in 0..24 {
+                    a.step(0.05);
+                    r.render(&a.params(), Expression::Happy);
+                    r.finish();
+                }
+                r.paw_reach(1.0).expect("her paws").1
+            };
+            let (at, low) = (paws(0.0), paws(45.0));
+            assert!(low > at + 12.0, "{id} {chonk}: {at} lower {low}");
         }
     }
     assert!(short.is_empty(), "{}", short.join("\n"));

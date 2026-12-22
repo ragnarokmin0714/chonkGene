@@ -536,14 +536,19 @@ impl Mover {
     /// Its part in a hug (see [`chonkgene_core::anim::Act::Hug`]).
     /// Its part in a hug, and how much further (world units) a paw it
     /// lays over the other reaches out (see `PoseParams::hug_reach`; a
-    /// bird's wings go round it as they are).
-    pub fn set_hug(&mut self, hug: Hug, reach: f32) {
+    /// bird's wings go round it as they are), and how much lower her paws
+    /// at its cheeks go (`PoseParams::hug_down`).
+    pub fn set_hug(&mut self, hug: Hug, reach: f32, down: f32) {
         match self {
             Self::Quad(w) => {
                 w.hug = hug;
                 w.hug_reach = reach;
+                w.hug_down = down;
             }
-            Self::Biped(w) => w.hug = hug,
+            Self::Biped(w) => {
+                w.hug = hug;
+                w.hug_down = down;
+            }
         }
     }
 
@@ -620,6 +625,8 @@ pub struct Waddle {
     gesture: Option<Gesture>,
     /// Its part in a hug, for [`Act::Hug`].
     pub(crate) hug: Hug,
+    /// How much lower her hands at another's cheeks go, world units.
+    pub(crate) hug_down: f32,
     /// Sliding or gliding (see [`Travel`]), and how far into it, eased.
     pub(crate) travel: Travel,
     travel_w: [Spring; 3],
@@ -760,6 +767,7 @@ impl Waddle {
             swim: Spring::default(),
             gesture: None,
             hug: Hug::default(),
+            hug_down: 0.0,
             travel: Travel::None,
             travel_w: Default::default(),
             tempo: 1.0,
@@ -1382,7 +1390,13 @@ impl Waddle {
                     let (lean, tilt, wings, lift) = match self.hug {
                         Hug::Cuddle { front } => (10.0, 14.0, if front { 55.0 } else { 30.0 }, 0.0),
                         Hug::Squeezed => (-6.0, 8.0, 20.0, 0.32),
-                        Hug::Bear => (2.0, 6.0, 35.0, 0.0),
+                        Hug::Bear | Hug::Pinch => (2.0, 6.0, 35.0, 0.0),
+                        // Its cheeks between the fox's paws: leaning back a
+                        // little, its wings going.
+                        Hug::Pinched => {
+                            let knead = crate::skin::pinch_knead(g.t);
+                            (-5.0, 4.0 * (2.0 * knead - 1.0), 12.0 + 16.0 * knead, 0.0)
+                        }
                         // In your hands its wings stay folded (holding a
                         // bird keeps its wings in), however you hold it.
                         Hug::ByYou(_) => (2.0, 6.0, 0.0, 0.0),

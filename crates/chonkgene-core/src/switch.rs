@@ -150,6 +150,12 @@ pub enum Together {
     Hug,
     /// 雞同鴨講: the chick and the duckling talking past each other.
     TalkPast,
+    /// 酒瘋 (Roger's twenty-ninth pass): the fox after her drink going
+    /// round the others, squeezing their cheeks and hugging them, and
+    /// having one by herself now and then of an evening. Off for her, her
+    /// drink only makes her tipsy; off for another, she passes it by. The
+    /// drink you give her sets her off whether 非理性模式 is on or not.
+    Tipsy,
 }
 
 impl Switch for Together {
@@ -158,6 +164,7 @@ impl Switch for Together {
         Together::Play,
         Together::Hug,
         Together::TalkPast,
+        Together::Tipsy,
     ];
 
     fn id(self) -> &'static str {
@@ -166,6 +173,7 @@ impl Switch for Together {
             Together::Play => "play",
             Together::Hug => "hug",
             Together::TalkPast => "talk_past",
+            Together::Tipsy => "tipsy",
         }
     }
 

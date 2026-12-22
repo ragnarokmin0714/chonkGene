@@ -2001,11 +2001,15 @@ pub(super) fn tick(
 
 /// Where a pet's window goes in the stack: on top whatever its depth (held
 /// in your hand or hugged by you, the one in front in a hug, or striking
-/// in a play-fight, its paw, beak or tails over the other), and how far
+/// in a play-fight, its paw, beak or tails over the other; the fox with
+/// her paws at another's cheeks), and how far
 /// back it stands (in a pond, see [`Fun::pond_depth`]).
 fn stack_key(p: &Pet) -> (bool, f32) {
     let front_in_hug = p.anim.doing() == Some(Act::Hug)
-        && matches!(p.anim.hug, Hug::Cuddle { front: true } | Hug::Squeezed);
+        && matches!(
+            p.anim.hug,
+            Hug::Cuddle { front: true } | Hug::Squeezed | Hug::Pinch
+        );
     let striking =
         p.play_fight && matches!(p.anim.doing(), Some(Act::Swat | Act::Peck | Act::Swish));
     let top =

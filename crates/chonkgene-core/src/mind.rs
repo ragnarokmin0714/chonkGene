@@ -186,6 +186,18 @@ pub enum Line {
     Hic,
     /// Tipsy: 微醺 murmurs, 傲嬌 still.
     Tipsy,
+    /// 酒瘋 coming on, 傲嬌 first: she is not drunk.
+    TipsyDeny,
+    /// On her 酒瘋, 裝可愛: 「人家要抱抱嘛～」.
+    TipsyCute,
+    /// Squeezing another pet's cheeks on it.
+    TipsyPinch,
+    /// Asleep where she was after it: 「……再一杯……」.
+    TipsyDoze,
+    /// Awake again, 傲嬌: 「昨天什麼都沒發生。」.
+    TipsyWoke,
+    /// Any pet, its cheeks squeezed by the fox on her 酒瘋.
+    TipsyPinched,
     /// The owl opening its book (its pastime, 「像人一樣」: see
     /// [`crate::pastime`]).
     Read,
@@ -254,7 +266,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 120] = [
+    pub const ALL: [Line; 126] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -337,6 +349,12 @@ impl Line {
         Line::DrinkTomorrow,
         Line::Hic,
         Line::Tipsy,
+        Line::TipsyDeny,
+        Line::TipsyCute,
+        Line::TipsyPinch,
+        Line::TipsyDoze,
+        Line::TipsyWoke,
+        Line::TipsyPinched,
         Line::Read,
         Line::ReadWoke,
         Line::Charm,
@@ -456,6 +474,12 @@ impl Line {
             Line::DrinkTomorrow => "drink_tomorrow",
             Line::Hic => "hic",
             Line::Tipsy => "tipsy",
+            Line::TipsyDeny => "tipsy_deny",
+            Line::TipsyCute => "tipsy_cute",
+            Line::TipsyPinch => "tipsy_pinch",
+            Line::TipsyDoze => "tipsy_doze",
+            Line::TipsyWoke => "tipsy_woke",
+            Line::TipsyPinched => "tipsy_pinched",
             Line::Zapped => "zapped",
             Line::Pressed => "pressed",
             Line::Singed => "singed",
@@ -520,7 +544,12 @@ impl Line {
             | Line::EatPeach
             | Line::DrinkTomorrow
             | Line::Hic
-            | Line::Tipsy => Some(Species::Fox),
+            | Line::Tipsy
+            | Line::TipsyDeny
+            | Line::TipsyCute
+            | Line::TipsyPinch
+            | Line::TipsyDoze
+            | Line::TipsyWoke => Some(Species::Fox),
             // Its book (see [`crate::pastime::Pastime::Read`]).
             Line::Read | Line::ReadWoke => Some(Species::Owl),
             // Her charm and her tea (see [`crate::pastime::Pastime::Charm`],
@@ -583,15 +612,44 @@ impl Out {
 }
 
 /// The fox tipsy (Roger's twenty-ninth pass): it comes on over this long
-/// after her drink, seconds, and (until the build's steps 2 and 3 carry it
-/// on) wears off over the last this long of this long; a hiccup (or now
-/// and then a murmur, this share of them) every so often, seconds: at
-/// least the first, at most both.
+/// after her drink, seconds, and (her 酒瘋 switched off) wears off over the
+/// last this long of this long; a hiccup (or now and then a murmur, this
+/// share of them) every so often, seconds: at least the first, at most
+/// both.
 const TIPSY_RISE: f32 = 6.0;
 const TIPSY_SECS: f32 = 50.0;
 const TIPSY_FADE: f32 = 8.0;
 const HIC_EVERY: (f32, f32) = (3.5, 4.0);
 const TIPSY_MURMUR: f32 = 0.3;
+/// Her 酒瘋 starts this long after her drink, seconds; with nobody (left)
+/// to go round to she drops off asleep this long after it, and at the
+/// latest this long after it, once she lets go of whoever she is with.
+const SPREE_AT: f64 = 12.0;
+/// Not drunk at all, she says first; then off she goes, this long after.
+const DENIES: f64 = 3.0;
+const SPREE_LEAST: f64 = 34.0;
+const SPREE_MOST: f64 = 110.0;
+/// She sleeps it off at least this long, seconds (at night, till morning
+/// as ever).
+const TIPSY_NAP: f64 = 45.0;
+/// By herself she has a drink only in the evening, these hours, and
+/// rarely: looked at every so often, seconds, with this chance each time
+/// (about one evening in two if she is out all of it).
+const TIPPLE_HOURS: (f32, f32) = (19.0, 23.0);
+const TIPPLE_EVERY: f64 = 60.0;
+const TIPPLE_CHANCE: f32 = 0.003;
+
+/// How the fox's rounds on her 酒瘋 stand (told by the app, which has the
+/// director; see [`Mind::set_rounds`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rounds {
+    /// With one of the others now.
+    With,
+    /// Someone left to go to.
+    Left,
+    /// Nobody (left).
+    Done,
+}
 
 /// Long-term fondness: only ever goes up (PLAN §0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -645,6 +703,8 @@ struct Sleep {
     next_talk: f64,
     /// Went back to sleep in a huff; mumbles less.
     huffy: bool,
+    /// The fox sleeping her drink off.
+    tipsy: bool,
 }
 
 /// What the app knows about the world this tick.
@@ -677,6 +737,12 @@ pub struct Mind {
     tipsy: Option<(f64, Drink)>,
     tipsy_day: i64,
     next_hic: f64,
+    /// Her 酒瘋, if it is switched on for her (see [`Mind::set_rounds`]),
+    /// and whether she has said she is not drunk; when she next thinks of
+    /// having a drink by herself (see [`Mind::tipple`]).
+    rounds: Option<Rounds>,
+    denied: bool,
+    next_tipple: f64,
     tickle: Tickle,
     /// Happiness that builds while you pet it (see [`Joy`]).
     joy: Joy,
@@ -703,6 +769,9 @@ impl Mind {
             tipsy: None,
             tipsy_day: i64::MIN,
             next_hic: 0.0,
+            rounds: None,
+            denied: false,
+            next_tipple: 0.0,
             tickle: Tickle::default(),
             joy: Joy::default(),
             shy_said: None,
@@ -744,6 +813,7 @@ impl Mind {
         self.tipsy = was.tipsy;
         self.tipsy_day = was.tipsy_day;
         self.next_hic = was.next_hic;
+        self.denied = was.denied;
     }
 
     pub fn snacks_left(&self, day: i64) -> u8 {
@@ -766,12 +836,19 @@ impl Mind {
             since: now,
             next_talk: now + 6.0 + f64::from(rng.f32()) * 6.0,
             huffy,
+            tipsy: self.tipsy.is_some(),
         });
     }
 
     fn wake_gently(&mut self, w: &World) -> Out {
-        self.sleep = None;
-        let mut out = Out::say(Line::Woke).with(Expression::Happy);
+        // Slept off her drink, she remembers nothing of it.
+        let slept_off = self.sleep.take().is_some_and(|s| s.tipsy);
+        let mut out = if slept_off {
+            self.tipsy = None;
+            Out::say(Line::TipsyWoke).with(Expression::Neutral)
+        } else {
+            Out::say(Line::Woke).with(Expression::Happy)
+        };
         self.gain(&mut out, 5, w.day);
         out
     }
@@ -1043,7 +1120,11 @@ impl Mind {
             return Out::say(Line::TurnOver);
         }
         if let Treat::Tipsy(drink) = treat {
-            return self.drink(w, drink);
+            let mut out = self.drink(w, drink);
+            if out.drink.is_some() {
+                self.gain(&mut out, 25, w.day);
+            }
+            return out;
         }
         if self.snacks_left(w.day) == 0 {
             return Out::say(Line::Full);
@@ -1093,6 +1174,7 @@ impl Mind {
         }
         self.tipsy_day = w.day;
         self.tipsy = Some((w.now, drink));
+        self.denied = false;
         self.next_hic = w.now + f64::from(TIPSY_RISE);
         let line = match drink {
             Drink::Wine => Line::Drink,
@@ -1100,22 +1182,121 @@ impl Mind {
         };
         let mut out = Out::say(line).with(Expression::Happy);
         out.drink = Some(drink);
-        self.gain(&mut out, 25, w.day);
         out
     }
 
+    /// The fox having a drink by herself (Roger's twenty-ninth pass, step
+    /// 3): rarely, in the evening, the one she has a day; no 親密度 for
+    /// it. Asked every go round while she is free and it is allowed
+    /// (非理性模式 on, her 酒瘋 switched on).
+    pub fn tipple(&mut self, w: &World, rng: &mut fastrand::Rng) -> Option<Out> {
+        if w.now < self.next_tipple {
+            return None;
+        }
+        self.next_tipple = w.now + TIPPLE_EVERY;
+        let free = self.sleep.is_none() && !self.acting() && !self.grumpy();
+        if !free
+            || self.species != Species::Fox
+            || !in_hours(w.hour, TIPPLE_HOURS)
+            || !self.tipsy_left(w.day)
+            || rng.f32() >= TIPPLE_CHANCE
+        {
+            return None;
+        }
+        let drink = if rng.bool() {
+            Drink::Wine
+        } else {
+            Drink::Peach
+        };
+        Some(self.drink(w, drink))
+    }
+
+    /// Her 酒瘋 as things stand: switched off (none), or how her rounds of
+    /// the others go. Told every go round by the app.
+    pub fn set_rounds(&mut self, rounds: Option<Rounds>) {
+        self.rounds = rounds;
+    }
+
+    /// On her 酒瘋 just now: tipsy long enough, awake, and it is switched
+    /// on for her. The director sends her round the others while it lasts.
+    pub fn on_spree(&self, now: f64) -> bool {
+        self.rounds.is_some()
+            && self.sleep.is_none()
+            && (self.tipsy).is_some_and(|(since, _)| now - since >= SPREE_AT + DENIES)
+    }
+
     /// How tipsy the fox is just now, 0 … 1: rising over [`TIPSY_RISE`]
-    /// after her drink, held, and wearing off at the end of
-    /// [`TIPSY_SECS`] (steps 2 and 3 of the build carry it on into 酒瘋
-    /// and sleep); 0 while she is not.
+    /// after her drink and held through her 酒瘋; asleep, or (that switched
+    /// off) at the end of [`TIPSY_SECS`], wearing off; 0 while she is not.
     pub fn tipsy(&self, now: f64) -> f32 {
         let Some((since, _)) = self.tipsy else {
             return 0.0;
         };
         let t = (now - since) as f32;
         let up = (t / TIPSY_RISE).clamp(0.0, 1.0);
-        let off = ((TIPSY_SECS - t) / TIPSY_FADE).clamp(0.0, 1.0);
-        up.min(off)
+        let left = match self.sleep {
+            Some(s) => TIPSY_FADE - (now - s.since) as f32,
+            None if self.rounds.is_none() => TIPSY_SECS - t,
+            None => TIPSY_FADE,
+        };
+        up.min((left / TIPSY_FADE).clamp(0.0, 1.0))
+    }
+
+    /// The fox tipsy, a go round: a hiccup now and then, or a murmur;
+    /// 酒瘋 said not to be, then 裝可愛; at the end of it asleep where she
+    /// is. Worn off, nothing more of it.
+    fn tipsy_tick(&mut self, now: f64, rng: &mut fastrand::Rng) -> Option<Out> {
+        let (since, _) = self.tipsy?;
+        let t = now - since;
+        if let Some(s) = self.sleep {
+            if now - s.since >= f64::from(TIPSY_FADE) {
+                self.tipsy = None;
+            }
+            return None;
+        }
+        let Some(rounds) = self.rounds else {
+            if t >= f64::from(TIPSY_SECS) {
+                self.tipsy = None;
+                return None;
+            }
+            return self.hiccup(now, Line::Tipsy, rng);
+        };
+        if t < SPREE_AT {
+            return self.hiccup(now, Line::Tipsy, rng);
+        }
+        // With one of the others she has other things to say.
+        if rounds == Rounds::With {
+            self.denied = true;
+            self.next_hic = self.next_hic.max(now + 1.5);
+            return None;
+        }
+        if !self.denied {
+            self.denied = true;
+            self.next_hic = now + f64::from(HIC_EVERY.0);
+            return Some(Out::say(Line::TipsyDeny));
+        }
+        let over = match rounds {
+            Rounds::Done => SPREE_LEAST,
+            _ => SPREE_MOST,
+        };
+        if t >= over && !self.acting() && !self.grumpy() {
+            self.fall_asleep(now, false, rng);
+            return Some(Out::say(Line::TipsyDoze).with(Expression::Neutral));
+        }
+        self.hiccup(now, Line::TipsyCute, rng)
+    }
+
+    /// A hiccup, if one is due, or now and then `murmur` instead.
+    fn hiccup(&mut self, now: f64, murmur: Line, rng: &mut fastrand::Rng) -> Option<Out> {
+        if now < self.next_hic {
+            return None;
+        }
+        self.next_hic = now + f64::from(HIC_EVERY.0 + rng.f32() * HIC_EVERY.1);
+        Some(Out::say(if rng.f32() < TIPSY_MURMUR {
+            murmur
+        } else {
+            Line::Hic
+        }))
     }
 
     pub fn put_to_sleep(&mut self, w: &World, rng: &mut fastrand::Rng) -> Out {
@@ -1178,32 +1359,36 @@ impl Mind {
             _ => {}
         }
 
-        // Tipsy: a hiccup now and then, or a murmur; worn off, gone.
-        if let Some((since, _)) = self.tipsy {
-            if w.now - since >= f64::from(TIPSY_SECS) {
-                self.tipsy = None;
-            } else if self.sleep.is_none() && w.now >= self.next_hic {
-                self.next_hic = w.now + f64::from(HIC_EVERY.0 + rng.f32() * HIC_EVERY.1);
-                return Out::say(if rng.f32() < TIPSY_MURMUR {
-                    Line::Tipsy
-                } else {
-                    Line::Hic
-                });
-            }
+        if let Some(out) = self.tipsy_tick(w.now, rng) {
+            return out;
         }
 
         let sleepy = in_hours(w.hour, self.sleep_hours);
         let left_alone = w.now - self.last_touch > QUIET_BEFORE_SLEEP;
         if let Some(sleep) = &mut self.sleep {
             let slept = w.now - sleep.since;
-            if !sleepy && w.user_idle < 60.0 && slept > MIN_SLEEP && rng.f32() < 0.002 {
+            // Slept off her drink: up again, and nothing happened.
+            if sleep.tipsy && !sleepy && w.user_idle < 60.0 && slept >= TIPSY_NAP {
+                self.sleep = None;
+                return Out::say(Line::TipsyWoke).with(Expression::Neutral);
+            }
+            if !sleep.tipsy
+                && !sleepy
+                && w.user_idle < 60.0
+                && slept > MIN_SLEEP
+                && rng.f32() < 0.002
+            {
                 self.sleep = None;
                 return Out::say(Line::Woke).with(Expression::Neutral);
             }
             if w.now >= sleep.next_talk {
                 sleep.next_talk =
                     w.now + if sleep.huffy { 30.0 } else { 9.0 } + f64::from(rng.f32()) * 8.0;
-                return Out::say(Line::SleepTalk);
+                return Out::say(if sleep.tipsy {
+                    Line::TipsyDoze
+                } else {
+                    Line::SleepTalk
+                });
             }
         } else if !self.acting()
             && !self.grumpy()
@@ -1671,6 +1856,103 @@ mod tests {
             m.feed_treat(&tomorrow, Treat::Favourite).line,
             Some(Line::EatFave)
         );
+    }
+
+    /// 酒瘋 (Roger's twenty-ninth pass, steps 2 and 3): 微醺 first, then
+    /// 「才沒醉」 and 裝可愛 while she has someone to go round to; with
+    /// nobody left, or in the end anyway, asleep where she is, 「再一杯」
+    /// in her sleep; up again, nothing happened. Never dropping off in
+    /// another's arms.
+    #[test]
+    fn the_fox_in_drink_goes_wild_sleeps_it_off_and_denies_it() {
+        for (rounds, over) in [(Rounds::Done, SPREE_LEAST), (Rounds::Left, SPREE_MOST)] {
+            let (mut m, mut r) = (of(Species::Fox), rng());
+            m.set_rounds(Some(rounds));
+            m.feed_treat(&world(10.0), Treat::Tipsy(Drink::Wine));
+            let (mut t, mut said) = (10.0, Vec::new());
+            let mut slept = None;
+            while t < 10.0 + over + 200.0 {
+                t += 1.0 / 30.0;
+                assert_eq!(m.on_spree(t), t - 10.0 >= SPREE_AT + DENIES && !m.asleep());
+                if let Some(l) = m.tick(&world(t), &mut r).line {
+                    said.push((t - 10.0, l));
+                }
+                if m.asleep() && slept.is_none() {
+                    slept = Some(t - 10.0);
+                }
+                if slept.is_some() && !m.asleep() {
+                    break;
+                }
+            }
+            let slept = slept.expect("she drops off");
+            assert!((over..over + 1.0).contains(&slept), "{slept}");
+            let at = |l| said.iter().find(|s| s.1 == l).map(|s| s.0);
+            let deny = at(Line::TipsyDeny).expect("not drunk");
+            assert!((SPREE_AT..SPREE_AT + 1.0).contains(&deny), "{deny}");
+            assert!(said.iter().all(|s| s.1 != Line::Tipsy || s.0 < SPREE_AT));
+            assert!(
+                said.iter()
+                    .all(|s| s.1 != Line::TipsyCute || s.0 > SPREE_AT)
+            );
+            assert_eq!(said.last().unwrap().1, Line::TipsyWoke);
+            assert!(said.last().unwrap().0 >= slept + TIPSY_NAP);
+            assert!(
+                said.iter().filter(|s| s.1 == Line::TipsyDoze).count() > 1,
+                "{said:?}"
+            );
+            assert_eq!(m.tipsy(t), 0.0, "sober");
+        }
+        // In another's arms she does not drop off.
+        let (mut m, mut r) = (of(Species::Fox), rng());
+        m.set_rounds(Some(Rounds::With));
+        m.feed_treat(&world(10.0), Treat::Tipsy(Drink::Peach));
+        for k in 0..6000 {
+            m.tick(&world(10.0 + f64::from(k) / 30.0), &mut r);
+        }
+        assert!(!m.asleep());
+        // Woken early by you, the same.
+        let mut m = of(Species::Fox);
+        m.set_rounds(Some(Rounds::Done));
+        m.feed_treat(&world(10.0), Treat::Tipsy(Drink::Wine));
+        m.put_to_sleep(&world(30.0), &mut r);
+        assert_eq!(m.wake(&world(33.0)).line, Some(Line::TipsyWoke));
+        assert_eq!(m.tipsy(33.0), 0.0);
+    }
+
+    /// By herself: only the fox, only in the evening, not every evening,
+    /// one a day (yours counted), and no 親密度 for it.
+    #[test]
+    fn the_fox_has_a_drink_by_herself_now_and_then_of_an_evening() {
+        let evening = |day: i64, s: f64| World {
+            now: day as f64 * 86_400.0 + s,
+            hour: 19.0 + (s / 3600.0) as f32,
+            day,
+            user_idle: 0.0,
+        };
+        let mut r = rng();
+        let mut nights = 0;
+        let mut m = of(Species::Fox);
+        let xp = m.affinity.total();
+        for day in 100..160 {
+            let mut had = 0;
+            for k in 0..(4 * 3600 / 5) {
+                if let Some(out) = m.tipple(&evening(day, f64::from(k) * 5.0), &mut r) {
+                    assert!(out.drink.is_some());
+                    had += 1;
+                }
+            }
+            assert!(had <= 1);
+            nights += had;
+        }
+        assert!((15..50).contains(&nights), "{nights} evenings in 60");
+        assert_eq!(m.affinity.total(), xp);
+        let mut shiba = of(Species::Shiba);
+        let mut noon = of(Species::Fox);
+        for k in 0..20_000 {
+            let s = f64::from(k) * 60.0;
+            assert_eq!(shiba.tipple(&evening(100, s % 14_000.0), &mut r), None);
+            assert_eq!(noon.tipple(&world(s), &mut r), None);
+        }
     }
 
     /// The fox's drink (twenty-ninth pass, step 1): either one a day, not

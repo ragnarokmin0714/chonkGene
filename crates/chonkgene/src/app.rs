@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use chonkgene_core::Zone;
 use chonkgene_core::anim::{
-    Act, Animator, Contact, Expression, HUG_SECS, Hug, HugHold, HugMood, Striker,
+    Act, Animator, Contact, Expression, HUG_SECS, Hug, HugHold, HugMood, PINCH_SECS, Striker,
 };
 use chonkgene_core::joy::JoyStage;
 use chonkgene_core::mind::{Line, Mind, Out, World, XP_PER_LEVEL};
@@ -22,7 +22,7 @@ use chonkgene_core::skit::{
 };
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Drink, Fondness, Grumpiness, Play, Snack, Species, Treat};
-use chonkgene_core::switch::{On, Reach, Touch};
+use chonkgene_core::switch::{On, Reach, Together, Touch};
 use chonkgene_core::terrain::{Support, Terrain, Win};
 use chonkgene_platform::tray::{Tray, TrayCommand};
 use chonkgene_platform::{Presenter, Shared, autostart, hotkey};
@@ -617,7 +617,7 @@ pub(crate) fn line_sound(line: Line, species: Species) -> Sound {
         | Line::SkitGlare
         | Line::SkitHuff => Sound::Grumpy,
         Line::Eat => Sound::Eat,
-        Line::SleepTalk => Sound::Snore,
+        Line::SleepTalk | Line::TipsyDoze => Sound::Snore,
         _ => Sound::Voice,
     }
 }
@@ -2861,6 +2861,7 @@ fn actors(pets: &[Pet], settings: &Settings, now: f64) -> Vec<Actor> {
                 together: settings.together(&p.save),
                 spelled: settings.spelled(&p.save),
                 spell_time: settings.spell_time_of(&p.save).factor(),
+                tipsy: p.mind.on_spree(now),
             }
         })
         .collect()
@@ -3149,6 +3150,25 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 p.happy_until = ctx.world.now + f64::from(HUG_SECS) + HAPPY_SECS;
                 p.fun.effect(Fx::Hearts, ctx.world.now);
                 diag!("{}: hugs as {role:?}", p.save.name);
+            }
+            Cmd::Pinch { with, by_her, .. } => {
+                // Turned face to face by the Face before it: her paws at
+                // the other's cheeks, those squeezed in its own window as
+                // between your hands, no hands drawn.
+                if p.body.motion == Motion::Walk {
+                    p.body.motion = Motion::Idle;
+                }
+                p.anim.walking = false;
+                if by_her {
+                    p.anim.hug(Hug::Pinch);
+                    p.hug_with = Some(with);
+                    p.anim.expression = Expression::Happy;
+                    p.happy_until = ctx.world.now + f64::from(PINCH_SECS);
+                } else {
+                    p.anim.hug(Hug::Pinched);
+                    p.anim.expression = Expression::Neutral;
+                }
+                diag!("{}: {cmd:?}", p.save.name);
             }
             Cmd::Bless { .. } => {
                 let now = ctx.world.now;
@@ -3444,6 +3464,47 @@ fn grant_wishes(
     }
 }
 
+/// The fox's 酒瘋 (Roger's twenty-ninth pass): how her rounds of the
+/// others stand, told to her mind (none with it switched off, for everyone
+/// or for her); and, in 非理性模式, a drink by herself now and then of an
+/// evening, when she has nothing on.
+fn spree(director: &Director, pets: &mut [Pet], ctx: &mut Ctx, settings: &Settings) {
+    let now = ctx.world.now;
+    if !pets.iter().any(|p| p.species == Species::Fox) {
+        return;
+    }
+    let cast = actors(pets, settings, now);
+    // One she would go to next, only lying about, gets up for her.
+    let next = cast.iter().find_map(|a| director.wants(a.id, &cast));
+    if let Some(p) = pets.iter_mut().find(|p| Some(p.save.id) == next) {
+        p.fun.stop_lounging();
+    }
+    for p in pets.iter_mut().filter(|p| p.species == Species::Fox) {
+        // No lying about for her meanwhile, either.
+        if p.mind.on_spree(now) {
+            p.fun.stop_lounging();
+        }
+        let on = settings.together(&p.save).has(Together::Tipsy);
+        p.mind
+            .set_rounds(on.then(|| director.rounds(p.save.id, &cast)));
+        let idle = settings.irrational
+            && on
+            && !p.in_skit
+            && p.press.is_none()
+            && p.struck.is_none()
+            && p.float.is_none()
+            && p.wish.is_none()
+            && !p.fun.busy(now)
+            && p.anim.expression == Expression::Neutral
+            && p.anim.doing().is_none()
+            && p.body.motion == Motion::Idle;
+        if idle && let Some(out) = p.mind.tipple(&ctx.world, &mut p.rng) {
+            diag!("{}: has a drink by herself", p.save.name);
+            p.apply(ctx, out);
+        }
+    }
+}
+
 /// Whether her 狐火 can singe a pet: her spells reach it (`reach`,
 /// everyone's 「會被法術影響」 and its own), it is on its feet (not held,
 /// flying or falling) and not struck, pressed or floated already (`busy`).
@@ -3696,7 +3757,10 @@ impl Pet {
     /// it (the fox's bear hug): see [`hug_holds`].
     fn reaching_round(&self) -> bool {
         self.hug_with.is_some()
-            && matches!(self.anim.hug, Hug::Cuddle { front: true } | Hug::Bear)
+            && matches!(
+                self.anim.hug,
+                Hug::Cuddle { front: true } | Hug::Bear | Hug::Pinch
+            )
             && matches!(self.anim.doing(), Some(Act::Hug))
     }
 
@@ -5380,8 +5444,9 @@ impl Pet {
             .fun
             .hug_by_you
             .map(|(since, hold)| (hold, (t - since) as f32, hold.secs()));
+        // (Not hers: the fox's paws are in her own window.)
         let squeeze = params.touch.squeeze;
-        self.fun.hands = if squeeze > 0.0 {
+        self.fun.hands = if squeeze > 0.0 && self.anim.pinched() == 0.0 {
             self.renderer.cheek_hands(squeeze, self.fun.scale)
         } else {
             self.renderer
@@ -5553,6 +5618,7 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
     let mut holds: Vec<Option<Contact>> = vec![None; pets.len()];
     let mut reach: Vec<Option<f32>> = vec![None; pets.len()];
     let mut lift: Vec<Option<f32>> = vec![None; pets.len()];
+    let mut down: Vec<Option<f32>> = vec![None; pets.len()];
     for p in pets.iter_mut() {
         if !matches!(p.anim.doing_for(), Some((Act::Hug, _))) {
             p.hug_with = None;
@@ -5563,7 +5629,7 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
             continue;
         };
         let bear = match p.anim.hug {
-            Hug::Cuddle { front: true } => false,
+            Hug::Cuddle { front: true } | Hug::Pinch => false,
             Hug::Bear => true,
             _ => continue,
         };
@@ -5595,10 +5661,32 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
             // Reaching out further while short of it, back while well on
             // it, never past what a leg can.
             let dt = (now - p.last).as_secs_f32().min(0.1);
-            let goal = (p.anim.hug_reach + into.map_or(0.0, |d| HUG_ONTO * s - d))
-                .clamp(0.0, HUG_REACH_MAX * s);
-            let most = HUG_REACH_RATE * s * dt;
-            reach[i] = Some(p.anim.hug_reach + (goal - p.anim.hug_reach).clamp(-most, most));
+            // At its cheeks, well onto it, and eased in: what is measured
+            // is the picture shown, a few frames behind the pose, and
+            // chasing it at full speed her paws swung past and back.
+            let at_now = p.anim.hug_reach;
+            reach[i] = Some(if p.anim.hug == Hug::Pinch {
+                let short = into.map_or(0.0, |d| PINCH_ONTO * s - d);
+                (at_now + short * pinch_ease(dt)).clamp(0.0, PINCH_REACH_MAX * s)
+            } else {
+                let goal =
+                    (at_now + into.map_or(0.0, |d| HUG_ONTO * s - d)).clamp(0.0, HUG_REACH_MAX * s);
+                let most = HUG_REACH_RATE * s * dt;
+                at_now + (goal - at_now).clamp(-most, most)
+            });
+        }
+        // Her paws at its cheeks, lower for a small one: how those give is
+        // the squeeze's own.
+        if p.anim.hug == Hug::Pinch {
+            if let Some((_, cheeks)) = q.renderer.cheeks() {
+                let dt = (now - p.last).as_secs_f32().min(0.1);
+                let low = cheeks + (q.placed.1 - p.placed.1) as f32 - y;
+                down[i] = Some(
+                    (p.anim.hug_down + low * pinch_ease(dt))
+                        .clamp(-PINCH_DOWN_MAX.0 * s, PINCH_DOWN_MAX.1 * s),
+                );
+            }
+            continue;
         }
         let Some(into) = into.filter(|&d| d > 0.0) else {
             continue;
@@ -5625,6 +5713,11 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
             across,
             ouch: false,
         });
+    }
+    for (p, down) in pets.iter_mut().zip(down) {
+        if let Some(d) = down {
+            p.anim.hug_down = d;
+        }
     }
     for (((p, hold), reach), lift) in pets.iter_mut().zip(holds).zip(reach).zip(lift) {
         p.anim.hold_by(hold);
@@ -5660,6 +5753,17 @@ const HUG_SQUEEZE_HZ: f32 = 1.1;
 /// against its side.
 const HUG_ONTO: f32 = 3.0;
 const HUG_REACH_MAX: f32 = 16.0;
+/// The fox's paws at another's cheeks (her 酒瘋), as [`HUG_ONTO`] and
+/// [`HUG_REACH_MAX`].
+const PINCH_ONTO: f32 = 22.0;
+const PINCH_REACH_MAX: f32 = 30.0;
+/// How much of the way there they go in `dt` seconds.
+fn pinch_ease(dt: f32) -> f32 {
+    1.0 - (-3.5 * dt).exp()
+}
+/// Her paws there go this much higher, or lower, than the pose's own at
+/// most, design pixels.
+const PINCH_DOWN_MAX: (f32, f32) = (10.0, 45.0);
 const HUG_REACH_RATE: f32 = 30.0;
 const HUG_OVER: f32 = 8.0;
 
@@ -6357,6 +6461,7 @@ impl ApplicationHandler<UserEvent> for App {
             for p in pets.iter_mut() {
                 p.in_skit = director.involves(p.save.id);
             }
+            spree(director, pets, &mut ctx, settings);
             hug_holds(pets, now);
             // Every step of a skit in the log (招喚術 could not be judged
             // from Roger's: who was called, and when it ended).

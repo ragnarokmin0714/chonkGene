@@ -608,6 +608,16 @@ impl Renderer {
         hands
     }
 
+    /// The middle of its cheeks in the picture shown, pixels; none for a
+    /// pet that is not a mesh, or before its bake has landed.
+    pub fn cheeks(&self) -> Option<(f32, f32)> {
+        let Self::Mesh(r) = self else {
+            return None;
+        };
+        let [a, b] = r.cheeks_at()?;
+        Some(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0))
+    }
+
     /// The top of the head, in pixmap pixels.
     pub fn anchor(&self) -> (f32, f32) {
         match self {

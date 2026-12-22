@@ -287,6 +287,12 @@ pub enum Hug {
     /// Held in the fox's bear hug: squeezed, a small one lifted off its
     /// feet, legs dangling.
     Squeezed,
+    /// The fox on her 酒瘋 (Roger's twenty-ninth pass), up on her hind
+    /// legs with her front paws at the other's cheeks, squeezing them.
+    Pinch,
+    /// Its cheeks squeezed by her: as between your hands (see
+    /// [`Touch::squeeze`]), a little softer, no hands drawn.
+    Pinched,
     /// Hugged by you, held one of three ways (your hands only, Roger's
     /// twentieth and twenty-first passes).
     ByYou(HugHold),
@@ -304,6 +310,7 @@ impl Hug {
     pub fn secs(self) -> f32 {
         match self {
             Self::ByYou(HugHold::Cradle) => CRADLE_SECS,
+            Self::Pinch | Self::Pinched => PINCH_SECS,
             _ => HUG_SECS,
         }
     }
@@ -387,6 +394,14 @@ impl HugHold {
 
 /// How long a hug lasts, seconds.
 pub const HUG_SECS: f32 = 3.2;
+/// How long the fox on her 酒瘋 squeezes another's cheeks; her paws at them
+/// from, to, seconds in; how hard (your hands squeeze 1), kneading this
+/// much softer and back this often, Hz.
+pub const PINCH_SECS: f32 = 2.8;
+const PINCH_HELD: (f32, f32) = (0.55, 2.4);
+const PINCH_FIRM: f32 = 0.85;
+const PINCH_KNEAD: f32 = 0.35;
+pub const PINCH_HZ: f32 = 1.3;
 /// How long you rock it in a 搖搖抱, seconds.
 pub const CRADLE_SECS: f32 = 9.0;
 
@@ -891,6 +906,9 @@ pub struct PoseParams {
     /// reaches out than the pose's own, picture pixels, to lie on it
     /// (see [`Animator::hug_reach`]).
     pub hug_reach: f32,
+    /// The fox squeezing another's cheeks ([`Hug::Pinch`]): how much lower
+    /// than the pose's own her paws go, picture pixels, to be at them.
+    pub hug_down: f32,
     /// Pressed flat by the fox's 重力, 0 … 1 (a little past 1 as it is
     /// slammed down); below 0 springing up past its height when let go,
     /// wobbling back (「ㄉㄨㄞ ㄉㄨㄞ」). See [`Animator::flatten`].
@@ -965,6 +983,7 @@ impl Default for PoseParams {
             glow: 0.0,
             hug: Hug::default(),
             hug_reach: 0.0,
+            hug_down: 0.0,
             flat: 0.0,
             dazed: 0.0,
             frazzle: 0.0,
@@ -1057,6 +1076,8 @@ pub struct Animator {
     /// See [`PoseParams::hug_reach`]: set by the app every frame of a hug
     /// (it sees how far the other is), back to none with each new hug.
     pub hug_reach: f32,
+    /// See [`PoseParams::hug_down`]: as [`Animator::hug_reach`].
+    pub hug_down: f32,
     /// Held in the fox's bear hug ([`Hug::Squeezed`]), how far off its
     /// feet she lifts it, design pixels (as [`PoseParams::bob`], up
     /// positive): set by the app every frame of
@@ -1146,6 +1167,7 @@ impl Animator {
             patted: false,
             hug: Hug::default(),
             hug_reach: 0.0,
+            hug_down: 0.0,
             hug_lift: 0.0,
             lift: 0.0,
             tipsy: 0.0,
@@ -1242,9 +1264,29 @@ impl Animator {
         self.squeezable = false;
     }
 
+    /// Squeezed on the cheeks by the fox just now ([`Hug::Pinched`]), 0 …
+    /// 1: kneaded in and out while her paws are at them.
+    pub fn pinched(&self) -> f32 {
+        let Some((Act::Hug, t)) = self.doing_for() else {
+            return 0.0;
+        };
+        if self.hug != Hug::Pinched {
+            return 0.0;
+        }
+        let (from, to) = PINCH_HELD;
+        let u = ((t - from) / 0.25).min((to - t) / 0.12).clamp(0.0, 1.0);
+        let knead = 0.5 - 0.5 * (std::f32::consts::TAU * PINCH_HZ * (t - from)).cos();
+        PINCH_FIRM * u * u * (3.0 - 2.0 * u) * (1.0 - PINCH_KNEAD * (1.0 - knead))
+    }
+
     /// Your hands squeezing its cheeks now (see [`Touch::squeeze`]): a
-    /// finger held still on a cheek long enough, unless it is asleep.
+    /// finger held still on a cheek long enough, unless it is asleep; or
+    /// the fox's paws ([`Animator::pinched`]).
     pub fn squeeze(&self) -> f32 {
+        self.pinched().max(self.squeezed_by_you())
+    }
+
+    fn squeezed_by_you(&self) -> f32 {
         match self.held {
             Some((Zone::Cheek, _, since))
                 if self.squeezable
@@ -1559,6 +1601,7 @@ impl Animator {
         self.walking = false;
         self.hug = role;
         self.hug_reach = 0.0;
+        self.hug_down = 0.0;
         self.hug_lift = 0.0;
         self.start(Act::Hug);
     }
@@ -1699,7 +1742,12 @@ impl Animator {
 
     pub fn step(&mut self, dt: f32) {
         let was = self.t;
+        let pinched = self.pinched() > 0.0;
         self.t += dt;
+        // The fox's paws off its cheeks: rosy, as after your hands.
+        if pinched && self.pinched() == 0.0 {
+            self.rosy_from = self.t;
+        }
         // Dancing: a little hop and a jolt of the belly on every beat while
         // it bounces, the belly on the beat all through (肉肉舞).
         if let Some((Act::Dance, since, _)) = self.gesture {
@@ -2092,6 +2140,7 @@ impl Animator {
             glow: pastime.map_or(0.0, |(act, t)| crate::pastime::glow(act, t)),
             hug: self.hug,
             hug_reach: self.hug_reach,
+            hug_down: self.hug_down,
             flat: self.flat.pos,
             // Fallen over at its 太極, the giant panda sees stars (the app's
             // spells over it).

@@ -4,10 +4,11 @@
 
 use std::collections::HashMap;
 
-use crate::anim::{Act, Expression, HUG_SECS, Hug, SWAT_HIT, SWAT_SECS, Striker};
-use crate::mind::Line;
+use crate::Zone;
+use crate::anim::{Act, Expression, HUG_SECS, Hug, PINCH_SECS, SWAT_HIT, SWAT_SECS, Striker};
+use crate::mind::{Line, Rounds};
 use crate::motion::STOPPING;
-use crate::species::Species;
+use crate::species::{Fondness, Species};
 use crate::switch::{On, Switch, Together};
 
 /// Pets this close (pixels between centres) are face to face, while their
@@ -239,6 +240,8 @@ pub struct Actor {
     /// the usual (「法術時間」, see [`SpellTime`]).
     pub spelled: bool,
     pub spell_time: f32,
+    /// The fox on her 酒瘋 (see [`crate::mind::Mind::on_spree`]).
+    pub tipsy: bool,
 }
 
 /// How long the fox's spells hold a pet (Roger's forty-second pass, item
@@ -395,6 +398,13 @@ pub enum Cmd {
         with: u64,
         role: Hug,
     },
+    /// The fox on her 酒瘋 squeezing `with`'s cheeks, or (`by_her` not)
+    /// its cheeks squeezed by her, for [`PINCH_SECS`].
+    Pinch {
+        id: u64,
+        with: u64,
+        by_her: bool,
+    },
     /// Near the fox as it casts, it sees the fire go up (at `from`) and
     /// shows how it takes it.
     Awe {
@@ -425,7 +435,8 @@ impl Cmd {
             | Cmd::Bless { id }
             | Cmd::Zap { id, .. }
             | Cmd::Press { id, .. }
-            | Cmd::Hug { id, .. } => id,
+            | Cmd::Hug { id, .. }
+            | Cmd::Pinch { id, .. } => id,
         }
     }
 }
@@ -575,6 +586,9 @@ enum Kind {
     /// A hug: face to face, cheek to cheek (the fox: a bear hug); also how
     /// a squabble ends.
     Hug,
+    /// The fox (`a`) on her 酒瘋 come to another: its cheeks squeezed, and
+    /// then her bear hug.
+    Tipsy,
 }
 
 impl Kind {
@@ -585,6 +599,7 @@ impl Kind {
             Kind::TalkPast => Some(Together::TalkPast),
             Kind::Play => Some(Together::Play),
             Kind::Hug => Some(Together::Hug),
+            Kind::Tipsy => Some(Together::Tipsy),
             Kind::Spell => None,
         }
     }
@@ -652,6 +667,8 @@ enum Phase {
     Zapped(u32),
     /// Pressed flat by 重力, then springing back.
     Pressed,
+    /// Its cheeks squeezed by the fox (0), then how it takes it (1).
+    Pinched(u32),
     /// Hugging.
     Hugging,
     /// Just let go of a hug, pushed off each other; then a step apart.
@@ -735,6 +752,14 @@ const HUG_RUN_PACE: f32 = 2.0;
 const HUG_INTO: f32 = 6.0;
 const HUG_BUMP: f32 = 7.0;
 const HUG_LET_GO: f32 = 10.0;
+/// The fox on her 酒瘋: how fast she lurches over (times her walk; at
+/// least this many pixels a second, for how long she is given to get
+/// there), how long the other takes her squeeze before she hugs it, and
+/// how long before she goes on to the next, seconds.
+const TIPSY_PACE: f32 = 1.4;
+const TIPSY_SPEED: f32 = 50.0;
+const PINCH_TAKEN: f64 = 2.3;
+const VISIT_GAP: f64 = 3.0;
 /// Let go, this long after it, seconds, a step apart to stand with this
 /// much space between them (a share of the narrower one's width, see
 /// [`touching`]), and as long again once all the way into their own poses.
@@ -758,6 +783,10 @@ pub struct Director {
     /// 非理性模式 on, as of the last tick: a pet zapped by the fox chases
     /// her instead of sulking.
     wild: bool,
+    /// The fox on her 酒瘋: whom she has been to (each once), and not
+    /// before when she goes on to the next.
+    visited: Vec<u64>,
+    next_visit: f64,
 }
 
 /// Mean seconds between skits for 偶爾 / 常常 / 超常 (Roger: they hardly
@@ -830,12 +859,99 @@ impl Director {
         self.involves(id) && self.skit.is_some_and(|s| s.kind == Kind::Play)
     }
 
+    /// The fox `fox` on her 酒瘋 has someone left to go to (busy just now,
+    /// she waits for it; asleep, she lets it be), or is with one now.
+    pub fn rounds(&self, fox: u64, actors: &[Actor]) -> Rounds {
+        if self.involves(fox) {
+            return Rounds::With;
+        }
+        match actors.iter().find(|p| p.id == fox) {
+            Some(f) if actors.iter().any(|p| !p.asleep && self.to_visit(f, p)) => Rounds::Left,
+            _ => Rounds::Done,
+        }
+    }
+
+    /// Whom the fox `fox` on her 酒瘋 would go to next, free or not: one
+    /// only lying about is got up for her.
+    pub fn wants(&self, fox: u64, actors: &[Actor]) -> Option<u64> {
+        let f = actors.iter().find(|p| p.id == fox && p.tipsy)?;
+        if self.skit.is_some() {
+            return None;
+        }
+        actors
+            .iter()
+            .filter(|p| !p.asleep && self.to_visit(f, p))
+            .min_by(|p, q| (p.x - f.x).abs().total_cmp(&(q.x - f.x).abs()))
+            .map(|p| p.id)
+    }
+
+    /// `p` is one the fox may still go to on her 酒瘋: she has not been to
+    /// it, and 酒瘋 is on for both.
+    fn to_visit(&self, fox: &Actor, p: &Actor) -> bool {
+        p.id != fox.id && !p.tipsy && Kind::Tipsy.allowed(fox, p) && !self.visited.contains(&p.id)
+    }
+
+    /// Whom the fox goes to next on her 酒瘋: the nearest one free.
+    fn next_to_visit(&self, fox: &Actor, actors: &[Actor]) -> Option<Actor> {
+        actors
+            .iter()
+            .filter(|p| p.available && self.to_visit(fox, p))
+            .min_by(|p, q| (p.x - fox.x).abs().total_cmp(&(q.x - fox.x).abs()))
+            .copied()
+    }
+
+    /// The fox on her 酒瘋 off to the next of the others, if it is time.
+    fn go_round(&mut self, now: f64, actors: &[Actor]) -> Vec<Cmd> {
+        let Some(fox) = actors.iter().find(|p| p.tipsy) else {
+            self.visited.clear();
+            return Vec::new();
+        };
+        if now < self.next_visit || !fox.available {
+            return Vec::new();
+        }
+        let Some(other) = self.next_to_visit(fox, actors) else {
+            return Vec::new();
+        };
+        self.visited.push(other.id);
+        self.skit = Some(Skit {
+            kind: Kind::Tipsy,
+            a: fox.id,
+            b: other.id,
+            phase: Phase::Approach,
+            // Right across the desktop if it takes that.
+            until: now + APPROACH_SECS + f64::from((other.x - fox.x).abs() / TIPSY_SPEED),
+            spell: Spell::Freeze,
+            coming: None,
+            off: None,
+            waited: 0.0,
+            snug: 0,
+            came: false,
+        });
+        vec![
+            Cmd::Say {
+                id: fox.id,
+                line: Line::TipsyCute,
+            },
+            Cmd::Walk {
+                id: fox.id,
+                x: other.x,
+                pace: TIPSY_PACE,
+            },
+            Cmd::Face {
+                id: other.id,
+                x: fox.x,
+            },
+        ]
+    }
+
     /// 勸架 (PLAN §1.4): clicking either pet ends the skit in making up (a
-    /// hug is left alone).
+    /// hug, or the fox on her 酒瘋, is left alone).
     pub fn interrupt(&mut self, id: u64, now: f64, actors: &[Actor]) -> Vec<Cmd> {
         match self.skit {
             Some(s)
-                if (s.a == id || s.b == id) && s.phase != Phase::MakeUp && s.kind != Kind::Hug =>
+                if (s.a == id || s.b == id)
+                    && s.phase != Phase::MakeUp
+                    && !matches!(s.kind, Kind::Hug | Kind::Tipsy) =>
             {
                 self.make_up(now, actors)
             }
@@ -884,6 +1000,12 @@ impl Director {
             .get_or_insert(now + gap * (0.5 + f64::from(rng.f32())));
         let Some(mut s) = self.skit else {
             self.later.clear();
+            // The fox on her 酒瘋 goes round the others, 非理性模式 or not
+            // (it was you who gave her the drink, or it is on).
+            let round = self.go_round(now, actors);
+            if !round.is_empty() {
+                return round;
+            }
             if !enabled || now < next_at {
                 return Vec::new();
             }
@@ -914,6 +1036,13 @@ impl Director {
             )
             && (!free(&a) || !free(&b))
         {
+            // On her way over or squeezing, one of them is not free after
+            // all (picked up, asleep): she thinks no more of it.
+            if s.kind == Kind::Tipsy {
+                self.next_visit = now + VISIT_GAP;
+                self.skit = None;
+                return Vec::new();
+            }
             return self.make_up(now, actors);
         }
 
@@ -922,7 +1051,7 @@ impl Director {
             Phase::Approach => {
                 let meet = apart(s.kind, a, b);
                 let too_far = meet
-                    * if s.kind == Kind::Hug {
+                    * if matches!(s.kind, Kind::Hug | Kind::Tipsy) {
                         HUG_TOO_FAR
                     } else {
                         TOO_FAR
@@ -931,6 +1060,7 @@ impl Director {
                     // Could not get to each other (a gap, an edge, other
                     // screens): nothing comes of it.
                     self.rested.insert(pair(s.a, s.b), now);
+                    self.next_visit = now + VISIT_GAP;
                     self.skit = None;
                     return Vec::new();
                 }
@@ -984,9 +1114,37 @@ impl Director {
                             }
                             out.extend(hug(a, b));
                         }
+                        Kind::Tipsy => {
+                            s.phase = Phase::Pinched(0);
+                            s.until = now + f64::from(PINCH_SECS);
+                            s.snug = 0;
+                            out.extend([
+                                Cmd::Pinch {
+                                    id: a.id,
+                                    with: b.id,
+                                    by_her: true,
+                                },
+                                Cmd::Pinch {
+                                    id: b.id,
+                                    with: a.id,
+                                    by_her: false,
+                                },
+                                Cmd::Say {
+                                    id: a.id,
+                                    line: Line::TipsyPinch,
+                                },
+                            ]);
+                        }
                         // A spell starts casting at once, never approaching.
                         Kind::Spell => {}
                     }
+                } else if s.kind == Kind::Tipsy {
+                    // The fox lurches over; the other stands and looks.
+                    out.push(Cmd::Walk {
+                        id: a.id,
+                        x: b.x,
+                        pace: TIPSY_PACE,
+                    });
                 } else {
                     // Each toward the other, stopped above as they touch
                     // (toward the middle, each stopped short of it at its
@@ -1597,6 +1755,41 @@ impl Director {
                     },
                 ]);
             }
+            Phase::Pinched(0) if now >= s.until => {
+                // Let go: leaning in for more, or pouting and rubbing its
+                // cheeks, as it takes your hands on them; she giggles.
+                s.phase = Phase::Pinched(1);
+                s.until = now + PINCH_TAKEN;
+                let loves = b.species.fondness(Zone::Cheek) == Fondness::Loves;
+                out.extend([
+                    Cmd::Act {
+                        id: b.id,
+                        act: if loves { Act::Nuzzle } else { Act::CheekRub },
+                    },
+                    Cmd::Say {
+                        id: b.id,
+                        line: Line::TipsyPinched,
+                    },
+                    Cmd::Express {
+                        id: a.id,
+                        expression: Expression::Giggle,
+                    },
+                ]);
+            }
+            Phase::Pinched(0)
+                if s.snug < SNUG_AT.len()
+                    && now >= s.until - f64::from(PINCH_SECS) + SNUG_AT[s.snug] =>
+            {
+                s.snug += 1;
+                out.extend(settle(Kind::Hug, a, b));
+            }
+            Phase::Pinched(_) if now >= s.until => {
+                // And into her arms, whether it wants to or not.
+                s.phase = Phase::Hugging;
+                s.until = now + f64::from(HUG_SECS) + 0.2;
+                s.snug = 0;
+                out.extend(hug_saying(a, b, Line::TipsyCute));
+            }
             Phase::Shrug if now >= s.until => {
                 self.skit = Some(s);
                 return self.make_up(now, actors);
@@ -1661,6 +1854,7 @@ impl Director {
                 out.extend(parted(a, b));
                 if s.snug >= LET_GO_AT.len() {
                     self.rested.insert(pair(s.a, s.b), now);
+                    self.next_visit = now + VISIT_GAP;
                     self.skit = None;
                     return out;
                 }
@@ -1755,7 +1949,10 @@ impl Director {
     }
 
     fn start(&mut self, now: f64, actors: &[Actor], rng: &mut fastrand::Rng) -> Vec<Cmd> {
-        let free: Vec<&Actor> = actors.iter().filter(|p| p.available).collect();
+        // The fox on her 酒瘋 is up to nothing else.
+        let free: Vec<&Actor> = (actors.iter())
+            .filter(|p| p.available && !p.tipsy)
+            .collect();
         let mut pairs = Vec::new();
         for (i, a) in free.iter().enumerate() {
             for b in &free[i + 1..] {
@@ -2019,7 +2216,7 @@ fn touching(a: Actor, b: Actor, sink: f32, fallback: f32) -> f32 {
 fn apart(kind: Kind, a: Actor, b: Actor) -> f32 {
     match kind {
         Kind::Play => touching(a, b, PLAY_SINK, CONTACT),
-        Kind::Hug => touching(a, b, HUG_SINK, HUG_CONTACT),
+        Kind::Hug | Kind::Tipsy => touching(a, b, HUG_SINK, HUG_CONTACT),
         _ => touching(a, b, GLARE_SINK, MEET),
     }
 }
@@ -2040,6 +2237,11 @@ fn bear_held(a: Actor, b: Actor) -> Option<Actor> {
 /// in its arms and in front; otherwise `a`, who came over, is in front with
 /// a paw over the other's shoulder.
 fn hug(a: Actor, b: Actor) -> Vec<Cmd> {
+    hug_saying(a, b, Line::Hug)
+}
+
+/// As [`hug`], with `line` said by the one who hugs.
+fn hug_saying(a: Actor, b: Actor, line: Line) -> Vec<Cmd> {
     let (front, back, front_role, back_role) = match bear_held(a, b) {
         Some(held) => {
             let fox = if held.id == a.id { b } else { a };
@@ -2068,7 +2270,7 @@ fn hug(a: Actor, b: Actor) -> Vec<Cmd> {
         },
         Cmd::Say {
             id: speaker.id,
-            line: Line::Hug,
+            line,
         },
     ]
 }
@@ -2410,6 +2612,7 @@ mod tests {
                 together: On::ALL,
                 spelled: true,
                 spell_time: 1.0,
+                tipsy: false,
             })
             .collect()
     }
@@ -3080,6 +3283,7 @@ mod tests {
             together: On::ALL,
             spelled: true,
             spell_time: 1.0,
+            tipsy: false,
         });
         let (mut dir, t, mut cmds) = started_with(Kind::Spell, &cast);
         cmds.extend(run(&mut dir, &mut cast, t));
@@ -3134,6 +3338,7 @@ mod tests {
             together: On::ALL,
             spelled: true,
             spell_time: 1.0,
+            tipsy: false,
         };
         let cast = vec![
             pet(1, Species::Fox, 500.0, 0.7),
@@ -3186,6 +3391,7 @@ mod tests {
             together: On::ALL,
             spelled: true,
             spell_time: 1.0,
+            tipsy: false,
         });
         let mut dir = Director::default();
         dir.cast(1, Spell::Freeze, 0.0, &cast);
@@ -3266,6 +3472,7 @@ mod tests {
                 together: On::ALL,
                 spelled: true,
                 spell_time: 1.0,
+                tipsy: false,
             });
             cast
         };
@@ -3358,6 +3565,7 @@ mod tests {
                 together: On::ALL,
                 spelled: true,
                 spell_time: 1.0,
+                tipsy: false,
             });
             cast
         };
@@ -3473,6 +3681,7 @@ mod tests {
                 together: On::ALL,
                 spelled: true,
                 spell_time: 1.0,
+                tipsy: false,
             });
         }
         let mut dir = Director::default();
@@ -3621,6 +3830,7 @@ mod tests {
             id: 3,
             x: 800.0,
             spell_time: SpellTime::Long.factor(),
+            tipsy: false,
             ..cast[1]
         });
         let mut rng = fastrand::Rng::with_seed(5);
@@ -3721,6 +3931,7 @@ mod tests {
                     together: On::ALL,
                     spelled: true,
                     spell_time: 1.0,
+                    tipsy: false,
                 });
             }
             let mut dir = Director::default();
@@ -4068,5 +4279,103 @@ mod tests {
             starts(&talk).iter().all(|&(k, _)| k != Kind::TalkPast),
             "talked past"
         );
+    }
+
+    /// The fox on her 酒瘋 (Roger's twenty-ninth pass, step 2): she goes
+    /// round the others one after another, the nearest first, each once:
+    /// its cheeks squeezed, taken its own way, then her bear hug; in
+    /// 非理性模式 or not. One asleep, sulking or with 酒瘋 off is passed by.
+    #[test]
+    fn the_fox_in_drink_goes_round_squeezing_cheeks_and_hugging() {
+        for enabled in [false, true] {
+            let mut cast = actors([Species::Fox, Species::Shiba], [300.0, 900.0]);
+            cast.extend(actors([Species::Owl, Species::Duck], [600.0, 1200.0]));
+            cast.extend(actors([Species::Chick, Species::Rabbit], [450.0, 1000.0]));
+            for (k, p) in cast.iter_mut().enumerate() {
+                p.id = k as u64 + 1;
+            }
+            cast[0].tipsy = true;
+            // The duckling is asleep; the chick has it off.
+            cast[3].available = false;
+            cast[3].asleep = true;
+            cast[4].together = On::but(["tipsy"]);
+            let mut dir = Director::default();
+            let mut rng = fastrand::Rng::with_seed(3);
+            let (mut t, mut seen) = (0.0, Vec::new());
+            assert_eq!(dir.rounds(1, &cast), Rounds::Left);
+            while t < 90.0 {
+                t += 1.0 / 30.0;
+                for c in dir.tick(t, enabled, 0, &cast, &mut rng) {
+                    match c {
+                        Cmd::Walk { id, x, pace } => {
+                            let p = cast.iter_mut().find(|p| p.id == id).unwrap();
+                            assert_eq!(id, 1, "only she walks");
+                            p.x += (x - p.x).signum() * 2.0 * pace;
+                        }
+                        Cmd::Shove { id, dx, .. } | Cmd::Bump { id, knock: dx, .. } => {
+                            let p = cast.iter_mut().find(|p| p.id == id).unwrap();
+                            if matches!(c, Cmd::Shove { .. }) {
+                                p.x += dx;
+                            }
+                        }
+                        Cmd::Pinch { .. } | Cmd::Hug { .. } => seen.push(c),
+                        Cmd::Act { id, act } => {
+                            seen.push(c);
+                            assert_eq!(dir.rounds(1, &cast), Rounds::With);
+                            let owl = id == 3;
+                            let loves = owl || id == 6;
+                            assert_eq!(act, if loves { Act::Nuzzle } else { Act::CheekRub });
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            let whom: Vec<u64> = seen
+                .iter()
+                .filter_map(|c| match *c {
+                    Cmd::Pinch {
+                        id, by_her: false, ..
+                    } => Some(id),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(whom, [3, 2, 6], "the nearest first, each once");
+            let hugs: Vec<(u64, Hug)> = roles(&seen);
+            assert_eq!(hugs.len(), 6, "{hugs:?}");
+            assert!(hugs.chunks(2).all(|h| h.contains(&(1, Hug::Bear))));
+            assert_eq!(dir.rounds(1, &cast), Rounds::Done);
+            // Sober again, and drunk another day: round them all again.
+            cast[0].tipsy = false;
+            dir.tick(t, false, 0, &cast, &mut rng);
+            cast[0].tipsy = true;
+            assert_eq!(dir.rounds(1, &cast), Rounds::Left);
+        }
+    }
+
+    /// Picked up on the way, or while she squeezes it, it is let be: no
+    /// 和好, and she goes on to the next.
+    #[test]
+    fn a_pet_picked_up_from_the_drunken_fox_is_let_be() {
+        let mut cast = actors([Species::Fox, Species::Shiba], [300.0, 400.0]);
+        cast[0].tipsy = true;
+        let mut dir = Director::default();
+        let mut rng = fastrand::Rng::with_seed(3);
+        let mut t = 0.0;
+        let mut pinched = false;
+        while t < 20.0 {
+            t += 1.0 / 30.0;
+            for c in dir.tick(t, false, 0, &cast, &mut rng) {
+                match c {
+                    Cmd::Pinch { .. } => {
+                        pinched = true;
+                        cast[1].available = false;
+                    }
+                    Cmd::Hug { .. } | Cmd::Act { .. } => panic!("{c:?}"),
+                    Cmd::Say { line, .. } => assert_ne!(line, Line::SkitMakeUp),
+                    _ => {}
+                }
+            }
+        }
+        assert!(pinched && !dir.involves(1) && !dir.involves(2));
     }
 }

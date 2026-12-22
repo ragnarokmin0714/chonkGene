@@ -202,6 +202,10 @@ const CHIN: Place = arm(-0.27, 0.2, 0.6).pole(0.8, -1.0, 0.0);
 const TYPE: Place = arm(-0.19, -0.49, 0.7).pole(0.8, -0.6, -0.3);
 /// Round someone in front of her.
 const HUG_ROUND: Place = arm(-0.05, -0.23, 0.89).pole(0.9, -0.3, 0.0);
+/// Out before her at another's cheeks (her 酒瘋).
+const PINCH: Place = arm(0.02, 0.05, 0.97).pole(0.9, -0.4, 0.0);
+/// Those a world unit lower, in arm lengths.
+const PINCH_DOWN: f32 = 1.6;
 /// Holding something to her chest (a thing she carries, your thumb).
 const HOLD: Place = arm(-0.24, -0.23, 0.62).pole(0.8, -0.7, -0.2);
 /// On her hips, elbows out.
@@ -1052,6 +1056,20 @@ impl Waddle {
                     Hug::Bear => {
                         both(&mut layer, HUG_ROUND.plus(v3(0.15, 0.05, 0.0)), e);
                         (2.0, 6.0, 0.0)
+                    }
+                    // On her 酒瘋, both hands out at the other's cheeks,
+                    // kneading them.
+                    Hug::Pinch => {
+                        let k = 0.06 * (2.0 * crate::skin::pinch_knead(t) - 1.0);
+                        let down = PINCH_DOWN * self.hug_down;
+                        set(&mut layer, n, PINCH.plus(v3(0.0, k - down, 0.0)), e);
+                        set(&mut layer, far, PINCH.plus(v3(0.0, -k - down, 0.0)), e);
+                        (9.0 + 14.0 * self.hug_down.max(0.0), 9.0, 0.0)
+                    }
+                    // Hers squeezed (by another fox): hands up at them.
+                    Hug::Pinched => {
+                        both(&mut layer, arm(0.1, -0.35, 0.6), e);
+                        (-5.0, 4.0, 0.0)
                     }
                     // Lifted off her feet in a bear hug: arms pinned, feet
                     // paddling.

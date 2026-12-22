@@ -1115,6 +1115,20 @@ pub(crate) fn tipsy_loll(t: f32) -> (f32, f32) {
 /// further out, so it stays a leg rather than a stick.
 const HUG_REACH_SWELL: f32 = 0.6;
 pub(crate) const HUG_ROCK_LAG: f32 = 0.7;
+/// The fox up on her hind legs squeezing another's cheeks: how far up,
+/// degrees; her front paws straight out at them (as [`HUG_PAW`]).
+const PINCH_UP: f32 = 20.0;
+const PINCH_PAWS: (f32, f32, f32) = (72.0, 0.16, 0.3);
+/// To have them a world unit lower she bends this much further down, and
+/// they point this much further down, degrees.
+const PINCH_DOWN: (f32, f32) = (25.0, 55.0);
+
+/// The fox's paws kneading another's cheeks `t` seconds in, 0 (eased off) …
+/// 1 (pressed in): in time with how they are squeezed (core,
+/// `Animator::pinched`).
+pub(crate) fn pinch_knead(t: f32) -> f32 {
+    0.5 - 0.5 * (std::f32::consts::TAU * chonkgene_core::anim::PINCH_HZ * (t - 0.55)).cos()
+}
 /// The hug's sway and squeeze, Hz (the app's `HUG_SQUEEZE_HZ` too).
 pub(crate) const HUG_SWAY_HZ: f32 = 0.55;
 pub(crate) const HUG_SQUEEZE_HZ: f32 = 1.1;
@@ -1963,6 +1977,8 @@ pub struct Walk {
     /// How much further its paw over the other reaches out in a hug,
     /// world units (see `Mover::set_hug`).
     pub(crate) hug_reach: f32,
+    /// How much lower her paws at another's cheeks go, world units.
+    pub(crate) hug_down: f32,
     /// How tipsy it is, 0 … 1 (see `PoseParams::tipsy`), and its own
     /// clock for the head's lolling.
     pub(crate) tipsy: f32,
@@ -2131,6 +2147,7 @@ impl Walk {
             gesture: None,
             hug: Hug::default(),
             hug_reach: 0.0,
+            hug_down: 0.0,
             tipsy: 0.0,
             tipsy_t: 0.0,
             travel: Travel::None,
@@ -3581,6 +3598,49 @@ impl Walk {
                                 if let Some(&root) = tail.bones.first() {
                                     j[root].rot.x -= e * BEAR_TAILS;
                                 }
+                            }
+                        }
+                        // On her 酒瘋, up on her hind legs, both front
+                        // paws out at the other's cheeks, kneading them,
+                        // her head to one side at what comes of it.
+                        Hug::Pinch => {
+                            let knead = pinch_knead(g.t);
+                            // Bent down to a small one's.
+                            let up = PINCH_UP - PINCH_DOWN.0 * self.hug_down;
+                            j[b.body].rot.x -= e * up;
+                            j[0].shift.y += e * 0.06 * self.leg_len;
+                            j[b.head].rot.x += e * (up + 4.0);
+                            j[b.head].rot.z += facing * e * (8.0 + 6.0 * sway);
+                            let mut side = 1.0;
+                            for &(leg, _, front) in &self.legs {
+                                if front {
+                                    let k = 0.5 + 0.5 * side * (2.0 * knead - 1.0);
+                                    j[leg].rot.x -=
+                                        e * (PINCH_PAWS.0 - PINCH_DOWN.1 * self.hug_down + 8.0 * k);
+                                    j[leg].shift.y += e * PINCH_PAWS.1;
+                                    j[leg].shift.z +=
+                                        e * (PINCH_PAWS.2 + 0.05 * k + self.hug_reach);
+                                    j[leg].swell += e * HUG_REACH_SWELL * self.hug_reach;
+                                    side = -1.0;
+                                }
+                            }
+                            for tail in &self.tails {
+                                if let Some(&root) = tail.bones.first() {
+                                    j[root].rot.x -= e * 0.8 * BEAR_TAILS;
+                                }
+                            }
+                        }
+                        // Its cheeks between her paws: leaning back a
+                        // little from her, its head going to and fro with
+                        // them, a front paw up against it.
+                        Hug::Pinched => {
+                            let knead = pinch_knead(g.t);
+                            j[b.body].rot.x -= e * 5.0;
+                            j[b.head].rot.z += e * 5.0 * (2.0 * knead - 1.0);
+                            j[b.head].rot.x -= e * 3.0 * knead;
+                            if let Some(leg) = near {
+                                j[leg].rot.x -= e * (22.0 + 10.0 * knead);
+                                j[leg].shift.y += e * 0.03;
                             }
                         }
                         // Squeezed in a bear hug: paws up, pushed back a
