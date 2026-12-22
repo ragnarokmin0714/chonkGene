@@ -252,6 +252,18 @@ pub enum Act {
     /// [`crate::pastime::way`]), and jumps up for its name (see
     /// [`crate::pastime::schooling`]).
     School,
+    /// The Shiba behind its newspaper (its pastime), sitting, the paper in
+    /// its paws: reading along, nodding, its head over to one side and the
+    /// other, then all ears (see [`crate::pastime::perusing`]).
+    Paper,
+    /// The duckling's dip (its pastime), on its feet: bending to each side
+    /// to warm up, hopping into its pool, bobbing about in it, shaking
+    /// itself dry (see [`crate::pastime::dipping`]).
+    Dip,
+    /// The long-tailed tit knitting (its pastime), sitting, a needle under
+    /// each wing; then turning round and round into its scarf (see
+    /// [`crate::pastime::knitting`]).
+    Knit,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -483,6 +495,8 @@ impl Act {
                 | Act::Dine
                 | Act::Phone
                 | Act::Shades
+                | Act::Paper
+                | Act::Knit
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub

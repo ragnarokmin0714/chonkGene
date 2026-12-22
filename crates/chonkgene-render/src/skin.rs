@@ -1308,6 +1308,20 @@ const SHADES_NOD: f32 = 11.0;
 const SHADES_BOW: f32 = 6.0;
 const SHADES_PUSH: (f32, f32, f32, f32) = (6.0, 0.14, 0.2, 16.0);
 
+/// The Shiba's newspaper (`Act::Paper`): its front paws forward and out
+/// round it this far (degrees), each short leg this much higher (world
+/// units), in as it turns a page this far; its head bowed to it, along the
+/// lines, nodding, over to one side and the other, up at what it finds;
+/// shaking the paper this far.
+const PAPER_PAWS: (f32, f32, f32) = (72.0, 24.0, 0.16);
+const PAPER_PAGE: f32 = 26.0;
+const PAPER_BOW: f32 = 3.0;
+const PAPER_ALONG: f32 = 7.0;
+const PAPER_NOD: f32 = 8.0;
+const PAPER_ODD: (f32, f32) = (18.0, 1.0);
+const PAPER_UP: f32 = 7.0;
+const PAPER_SHAKE: f32 = 5.0;
+
 /// The guinea pig's salad (`Act::Dine`): its head turned to the plate and
 /// down to it this far (degrees), forward this far (world units); munching
 /// bobs it this much (degrees) and its chin this much (world units);
@@ -2707,6 +2721,13 @@ impl Walk {
                 )
             })
             .map_or(0.0, |g| g.e);
+        // And at what the Shiba finds in its newspaper.
+        let found = self
+            .gesture
+            .filter(|g| g.act == chonkgene_core::anim::Act::Paper)
+            .map_or(0.0, |g| {
+                g.e * chonkgene_core::pastime::perusing(g.t).excited
+            });
         // Pleased or at play, a dog's tail (and the fox's) wags all the
         // while; a cat's sways a little quicker and curls (see `lively`).
         let keen = match self.tail_style {
@@ -2725,6 +2746,7 @@ impl Walk {
             .get(Kind::Wag)
             .map_or(0.0, |w| w.0)
             .max(joy)
+            .max(found)
             .max(keen)
             .max(chin_wag);
         // Dancing (肉肉舞): the Shiba's tail goes round like a helicopter,
@@ -4111,6 +4133,34 @@ impl Walk {
                             j[leg].rot.z -= side * e * SHADES_PUSH.0 * c.push;
                             j[leg].shift = j[leg].shift + (self.paw_to_mouth + to) * (e * c.push);
                         }
+                    }
+                }
+                // The Shiba at its newspaper: sat up behind it, a paw
+                // either side; along the lines and nodding; its head over
+                // to one side and the other at something odd; up, bouncing,
+                // the paper shaking, at what is in it (its tail goes too,
+                // see below).
+                Act::Paper => {
+                    let c = chonkgene_core::pastime::perusing(g.t);
+                    let read = c.shown * c.open * (1.0 - c.excited);
+                    let bounce = c.excited * (TAU * 2.4 * c.t).sin().abs();
+                    j[0].shift.y += e * 0.035 * bounce;
+                    j[b.body].rot.x -= e * 2.0 * c.excited;
+                    j[b.head].rot.x += e
+                        * (PAPER_BOW * read + PAPER_NOD * c.nod - PAPER_UP * c.excited
+                            + 3.0 * bounce
+                            + PAPER_ODD.1 * c.puzzled.abs());
+                    j[b.head].rot.y -= e * PAPER_ALONG * c.along;
+                    j[b.head].rot.z -= e * facing * PAPER_ODD.0 * c.puzzled;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if !front {
+                            continue;
+                        }
+                        let shake = c.excited * (TAU * 7.0 * c.t).sin();
+                        j[leg].rot.x -= e * (PAPER_PAWS.0 * c.shown + PAPER_SHAKE * shake);
+                        j[leg].rot.z +=
+                            side * e * (PAPER_PAWS.1 * c.shown * c.open - PAPER_PAGE * c.page);
+                        j[leg].shift.y += e * PAPER_PAWS.2 * c.shown;
                     }
                 }
                 _ => {}

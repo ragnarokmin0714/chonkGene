@@ -81,6 +81,8 @@
         "to_den": ["Your turn! Nap time~", "See you, {you}~"],
         "called_you": ["{you}! Got it!"],
         "joy_peak": ["Woof woof! I could fly!", "Arf~ I love you most!"],
+        "paper": ["Let's see the news, woof.", "Hmm… I see, I see."],
+        "paper_sale": ["Jerky on SALE?! Woof!", "…It was upside down!"],
     },
     "munchkin": {
         "laptop": ["Time to work hard!", "I-I'll write my report!"],
@@ -440,6 +442,8 @@
         "to_den": ["...Your turn. Quack."],
         "called_you": ["...{you}. Quack."],
         "joy_peak": ["...Spinning~ quack quack!", "...So happy... quack!"],
+        "dip": ["…Warm up first. Quack.", "Fully geared up. Quack."],
+        "dip_dry": ["…I can swim, actually. Quack.", "…The ring's for looks. Quack."],
     },
     "fox": {
         "charm": ["Hmph. Watch Sis work.", "A charm to keep you safe.", "Watch. That's real skill."],
@@ -812,6 +816,8 @@
         "to_den": ["Off for a nap~", "Off to huddle in the den."],
         "called_you": ["{you}, got it~"],
         "joy_peak": ["Chirrr! A fluffy ball!", "Chirr~ fluffed to bits~"],
+        "knit": ["Time to knit a scarf!", "One stitch, one more…"],
+        "knit_warm": ["Mmm, so warm~", "Too long… just right!"],
     },
     "guineapig": {
         "dine": ["Let's eat! Wheek!", "Napkin on~ salad!"],

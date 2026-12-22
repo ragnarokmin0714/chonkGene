@@ -236,10 +236,19 @@ pub enum Line {
     /// The chick setting off to school, and there, called.
     School,
     SchoolHere,
+    /// The Shiba opening its paper, and seeing what it says.
+    Paper,
+    PaperSale,
+    /// The duckling going for a dip, and dry again.
+    Dip,
+    DipDry,
+    /// The long-tailed tit starting to knit, and warm in its scarf.
+    Knit,
+    KnitWarm,
 }
 
 impl Line {
-    pub const ALL: [Line; 110] = [
+    pub const ALL: [Line; 116] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -350,6 +359,12 @@ impl Line {
         Line::ShadesCool,
         Line::School,
         Line::SchoolHere,
+        Line::Paper,
+        Line::PaperSale,
+        Line::Dip,
+        Line::DipDry,
+        Line::Knit,
+        Line::KnitWarm,
     ];
 
     /// Key in the line tables.
@@ -465,6 +480,12 @@ impl Line {
             Line::ShadesCool => "shades_cool",
             Line::School => "school",
             Line::SchoolHere => "school_here",
+            Line::Paper => "paper",
+            Line::PaperSale => "paper_sale",
+            Line::Dip => "dip",
+            Line::DipDry => "dip_dry",
+            Line::Knit => "knit",
+            Line::KnitWarm => "knit_warm",
         }
     }
 
@@ -506,6 +527,10 @@ impl Line {
             Line::Phone | Line::PhoneOops => Some(Species::SeaOtter),
             Line::Shades | Line::ShadesCool => Some(Species::SandCat),
             Line::School | Line::SchoolHere => Some(Species::Chick),
+            // Its paper, its dip, its scarf.
+            Line::Paper | Line::PaperSale => Some(Species::Shiba),
+            Line::Dip | Line::DipDry => Some(Species::Duck),
+            Line::Knit | Line::KnitWarm => Some(Species::LongTail),
             _ => None,
         }
     }

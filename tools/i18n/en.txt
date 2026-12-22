@@ -638,3 +638,9 @@
 滑手機 → Scroll a phone
 戴墨鏡 → Wear shades
 去上學 → Go to school
+柴犬看報紙 → Shiba's paper
+小鴨游泳 → Duckling's swim
+山雀織毛線 → Knitting bird
+看報紙 → Read the paper
+游泳 → Go for a swim
+織毛線 → Knit

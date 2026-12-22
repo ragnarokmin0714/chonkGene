@@ -2,20 +2,24 @@
 //! `chonkgene_core::pastime`), drawn into a pet's picture as it plays one:
 //! some behind it ([`behind`]: the Fold's TV, the 曼赤肯's laptop, the red
 //! panda's radio, the capybara's cushion, the giant panda's 太極圖, the
-//! sand cat's dune, the chick's satchel), their light over it ([`light`]:
+//! sand cat's dune, the chick's satchel, the duckling's pool), their light over it ([`light`]:
 //! the TV's flicker, the screens' glow), the rest over it ([`front`]: the
 //! owl's book, the fox's charm, her teapot and cup, the Fold's remote, the
 //! capybara's leaf, the penguin chick's tie, watch and briefcase, the giant
 //! panda's stars, the koala's mug, the guinea pig's napkin and salad, the
 //! sea otter's shell phone and stone, the sand cat's sunglasses, the
-//! chick's hat and straps). Each is placed from a [`Stage`]: the picture,
+//! chick's hat and straps, the Shiba's newspaper, the duckling's swim ring
+//! and goggles, the long-tailed tit's knitting). Each is placed from a [`Stage`]: the picture,
 //! the way the pet faces, and where its mouth and front paws (its flippers,
 //! its front, its head and body as they are turned) are.
 
 mod coffee;
 mod commute;
 mod dine;
+mod dip;
+mod knit;
 mod limber;
+mod paper;
 mod phone;
 mod school;
 mod shades;
@@ -109,6 +113,75 @@ impl Frame {
         (x * turn(self.y, self.z) + y * turn(self.z, self.x) + z * turn(self.x, self.y))
             / ppu2.max(1e-3)
     }
+
+    /// The half of a ring round the part that is before it (or behind it),
+    /// `y` up its own axis and `round` it out to its side and out its front
+    /// (world units): how far round each spot of it is (radians, 0 out to
+    /// its left, on toward its front) and where, pixels, from your left to
+    /// your right. The picture shows it edge on: it is tipped toward you by
+    /// `lean`, that much lower for each unit nearer you.
+    fn hoop(&self, y: f32, round: (f32, f32), lean: f32, front: bool) -> Vec<(f32, (f32, f32))> {
+        const SPOTS: usize = 72;
+        let ppu = self.y.0.hypot(self.y.1);
+        // Where on it is nearest you.
+        let mid = (round.1 * self.near(0.0, 0.0, 1.0)).atan2(round.0 * self.near(1.0, 0.0, 0.0));
+        let from = if front {
+            mid - 0.5 * PI
+        } else {
+            mid + 0.5 * PI
+        };
+        let mut spots: Vec<_> = (0..=SPOTS)
+            .map(|i| {
+                let b = from + PI * i as f32 / SPOTS as f32;
+                let (x, z) = (round.0 * b.cos(), round.1 * b.sin());
+                let p = self.p(x, y, z);
+                (b, (p.0, p.1 + lean * ppu * self.near(x, 0.0, z)))
+            })
+            .collect();
+        if spots[0].1.0 > spots[SPOTS].1.0 {
+            spots.reverse();
+        }
+        spots
+    }
+}
+
+/// A round tube `r` thick along `pts` (half a hoop, see [`Frame::hoop`]),
+/// `line` pixels of `edge` round it, coloured by how far round it is. Where
+/// it goes on round the back (`open`: at its start, at its end) its edge is
+/// drawn on its outer side only, so no end of it shows.
+fn tube(
+    pm: &mut Pixmap,
+    pts: &[(f32, (f32, f32))],
+    r: f32,
+    (line, edge): (f32, [u8; 4]),
+    open: (bool, bool),
+    colour: impl Fn(f32) -> [u8; 4],
+) {
+    let (Some(first), Some(last)) = (pts.first(), pts.last()) else {
+        return;
+    };
+    for &(_, (x, y)) in pts {
+        let by = |on: bool, end: (f32, f32)| on && (x - end.0).hypot(y - end.1) < r;
+        let out = if by(open.0, first.1) {
+            (first.1.0 - last.1.0).signum()
+        } else if by(open.1, last.1) {
+            (last.1.0 - first.1.0).signum()
+        } else {
+            circle(pm, x, y, r + line, edge);
+            continue;
+        };
+        circle(pm, x + 0.8 * line * out, y + 0.6 * line, r, edge);
+    }
+    for &(b, (x, y)) in pts {
+        circle(pm, x, y, r, colour(b));
+    }
+}
+
+/// The spot on a face of half sizes `half`, `x` out and `y` up from the
+/// middle of the head (in them), `off` it.
+fn on_face(half: V3, x: f32, y: f32, off: f32) -> V3 {
+    let k = 1.0 - x * x - y * y;
+    v3(half.x * x, half.y * y, half.z * k.max(0.02).sqrt() + off)
 }
 
 /// Where a pet at a pastime is in its picture, for its props.
@@ -164,7 +237,8 @@ impl Stage {
 /// What of `act`, `t` seconds in, is drawn behind the pet: the Fold's TV,
 /// the 曼赤肯's laptop (its paws on the keys, lying across them), the red
 /// panda's radio, the capybara's cushion and the light round it, the giant
-/// panda's 太極圖, the sand cat's dune, the chick's satchel.
+/// panda's 太極圖, the sand cat's dune, the chick's satchel, the far side of
+/// the duckling's pool and ring, of the tit's scarf.
 pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Telly => telly(pm, &pastime::watching(t), st),
@@ -174,6 +248,12 @@ pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
         Act::TaiChi => taichi::disc(pm, &pastime::shadowing(t), st),
         Act::Shades => shades::dune(pm, &pastime::shading(t), st),
         Act::School => school::satchel(pm, &pastime::schooling(t), st),
+        Act::Dip => {
+            let c = pastime::dipping(t);
+            dip::pool_behind(pm, &c, st);
+            dip::ring_behind(pm, &c, st);
+        }
+        Act::Knit => knit::bands_behind(pm, &pastime::knitting(t), st),
         _ => {}
     }
 }
@@ -239,7 +319,9 @@ pub fn light(pm: &mut Pixmap, act: Act, t: f32, st: &Stage, pet: &Pixmap) {
 /// capybara's leaf, the penguin chick's tie, watch and briefcase, the giant
 /// panda's stars and sweat, the koala's mug, the guinea pig's napkin and
 /// salad, the sea otter's phone and stone, the sand cat's sunglasses and
-/// the sand over its feet, the chick's straps and hat.
+/// the sand over its feet, the chick's straps and hat, the Shiba's
+/// newspaper, the duckling's ring, goggles and pool, the tit's needles,
+/// wool and scarf.
 pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Read | Act::NodOff => {
@@ -280,6 +362,27 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
             school::straps(pm, &c, st);
             school::hat(pm, &c, st);
             school::here(pm, &c, st);
+        }
+        Act::Paper => {
+            let c = pastime::perusing(t);
+            paper::paper(pm, &c, st);
+            paper::odd(pm, &c, st);
+        }
+        Act::Dip => {
+            let c = pastime::dipping(t);
+            dip::water_front(pm, &c, st);
+            dip::ring_front(pm, &c, st);
+            dip::toy(pm, &c, st);
+            dip::pool_front(pm, &c, st);
+            dip::goggles(pm, &c, st);
+            dip::drops(pm, &c, st);
+        }
+        Act::Knit => {
+            let c = pastime::knitting(t);
+            knit::ball(pm, &c, st);
+            knit::scarf(pm, &c, st);
+            knit::needles(pm, &c, st);
+            knit::bands_front(pm, &c, st);
         }
         _ => {}
     }
@@ -1863,6 +1966,23 @@ mod tests {
                 toward(d)
             );
         }
+        // A ring round it: one half before it, the other behind, from your
+        // left to your right, meeting where they turn; tipped toward you,
+        // the near half lies lower.
+        let (before, behind) = (
+            f.hoop(0.2, (0.8, 0.6), 0.2, true),
+            f.hoop(0.2, (0.8, 0.6), 0.2, false),
+        );
+        let near = |b: f32| f.near(0.8 * b.cos(), 0.0, 0.6 * b.sin());
+        assert!(before.iter().all(|&(b, _)| near(b) > -0.01));
+        assert!(behind.iter().all(|&(b, _)| near(b) < 0.01));
+        for half in [&before, &behind] {
+            assert!(half[0].1.0 < half[half.len() - 1].1.0, "left to right");
+        }
+        let gap = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).hypot(a.1 - b.1);
+        assert!(gap(before[0].1, behind[0].1) < 0.1, "they meet");
+        let mid = before.len() / 2;
+        assert!(before[mid].1.1 > behind[mid].1.1 + 5.0, "the near lower");
     }
 
     #[test]
@@ -1883,6 +2003,9 @@ mod tests {
             (Pastime::Phone, "seaotter", false),
             (Pastime::Shades, "sandcat", false),
             (Pastime::School, "chick", false),
+            (Pastime::Paper, "shiba", false),
+            (Pastime::Dip, "duck", false),
+            (Pastime::Knit, "longtail", false),
         ];
         for (game, id, human) in cases {
             let model = if human {
@@ -1898,7 +2021,10 @@ mod tests {
                 let (wf, hf) = (w as f32, h as f32);
                 let floor = hf - crate::raymarch::FLOOR_PX * scale;
                 for facing in [-1.0f32, 1.0] {
-                    for paws in [None, Some((0.5 + 0.12 * facing, 0.6))] {
+                    // (The Shiba's paws hold its paper low, where it turns
+                    // round between them.)
+                    let low = if game == Pastime::Paper { 0.82 } else { 0.6 };
+                    for paws in [None, Some((0.5 + 0.12 * facing, low))] {
                         // Turned most of the way it faces, as it walks.
                         let ppu = crate::raymarch::PPU * scale;
                         let (sin, cos) = (55.0 * facing).to_radians().sin_cos();

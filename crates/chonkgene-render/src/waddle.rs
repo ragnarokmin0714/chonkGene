@@ -177,6 +177,32 @@ const SCHOOL_SKIP: f32 = 0.13;
 const SCHOOL_JUMP: f32 = 0.3;
 const SCHOOL_SQUASH: f32 = 0.05;
 
+/// The duckling's dip (`Act::Dip`): its wings held out off its ring
+/// (degrees), and up for its warm-up (their tips' goal, as `SCHOOL_WING`,
+/// each shoulder this much higher), over to each side this far (its body,
+/// its head); how high it hops, how high it floats, bobbing (world units);
+/// looking after the toy duck this far; paddling; shaking itself dry (its
+/// body, its wings).
+const DIP_WINGS: f32 = 30.0;
+const DIP_UP: V3 = v3(1.18, 0.66, 0.1);
+const DIP_SHOULDER: f32 = 0.12;
+const DIP_BEND: (f32, f32) = (13.0, 9.0);
+const DIP_HOP: f32 = 0.42;
+const DIP_FLOAT: (f32, f32) = (0.09, 0.025);
+const DIP_LOOK: f32 = 50.0;
+const DIP_PADDLE: f32 = 16.0;
+const DIP_SHAKE: (f32, f32) = (15.0, 34.0);
+
+/// The long-tailed tit's knitting (`Act::Knit`): where its wing tips go,
+/// round the needles (as `SCHOOL_WING`), and how far each click moves them;
+/// bowed to it, its head over to one side at it; how much bigger, fluffed
+/// up in its scarf.
+const KNIT_WINGS: V3 = v3(0.3, -0.3, 0.75);
+const KNIT_CLICK: f32 = 0.12;
+const KNIT_BOW: f32 = 13.0;
+const KNIT_ADMIRE: f32 = 17.0;
+const KNIT_FLUFF: f32 = 0.055;
+
 /// What hangs on a bone of its own and swings (see `Waddle::dangle`), by
 /// bone name: the owl's tassel off its mortarboard (Roger's forty-second
 /// pass, item 5: its tassel swinging as it turns its head). How far it
@@ -950,6 +976,45 @@ impl Waddle {
         }
     }
 
+    /// The duckling's dip (`Act::Dip`, 「像人一樣」), over its standing: its
+    /// ring and its goggles landing on it; over to one side and the other,
+    /// its wings up; up into the pool, afloat there, paddling, looking
+    /// after the toy that drifts by; out again and shaking itself.
+    fn dip(&self, j: &mut [Joint], g: Gesture, facing: f32) {
+        let c = chonkgene_core::pastime::dipping(g.t);
+        let e = g.e;
+        j[0].shift.y += e * (DIP_HOP * c.hop + DIP_FLOAT.0 * c.afloat + DIP_FLOAT.1 * c.bob);
+        j[self.head].shift.y -= e * 0.05 * c.snap;
+        j[self.body].rot.z += e * (2.2 * c.bob - facing * DIP_BEND.0 * c.bend);
+        j[self.body].rot.y += e * DIP_SHAKE.0 * c.shake;
+        j[self.head].rot.z -= e * facing * DIP_BEND.1 * c.bend;
+        j[self.head].rot.y += e * (facing * DIP_LOOK * c.look - 1.4 * DIP_SHAKE.0 * c.shake);
+        j[self.head].rot.x += e * (5.0 * c.afloat - 7.0 * c.hop);
+        for (k, &leg) in self.legs.iter().enumerate() {
+            j[leg].rot.x += e * DIP_PADDLE * c.afloat * (TAU * 1.5 * g.t + PI * k as f32).sin();
+        }
+        for (k, side) in [(0, 1.0f32), (1, -1.0)] {
+            let Some(w) = self.wings[k] else {
+                continue;
+            };
+            let paddle = 7.0 * c.afloat * (TAU * 0.75 * g.t + PI * k as f32).sin();
+            j[w].rot.z += side
+                * e
+                * (DIP_WINGS * c.ring
+                    + paddle
+                    + 24.0 * c.hop
+                    + DIP_SHAKE.1 * c.wet
+                    + 12.0 * c.shake);
+            if let (Some(tips), true) = (self.flippers, c.warm > 0.0) {
+                let (pivot, tip) = tips[k];
+                let at = v3(side * DIP_UP.x, DIP_UP.y, DIP_UP.z);
+                let k = e * c.warm;
+                j[w].rot = j[w].rot * (1.0 - k) + aim(tip - pivot, at - pivot) * k;
+                j[w].shift.y += k * DIP_SHOULDER;
+            }
+        }
+    }
+
     /// Advance `dt` seconds, walking or standing, facing +1 (right) or −1
     /// (left); the joints for this frame.
     pub fn step(&mut self, dt: f32, walking: bool, facing: f32) -> Vec<Joint> {
@@ -1183,6 +1248,7 @@ impl Waddle {
         match self.gesture {
             Some(g) if g.act == Act::Commute => self.commute(&mut j, g, s, facing),
             Some(g) if g.act == Act::School => self.school(&mut j, g, facing),
+            Some(g) if g.act == Act::Dip => self.dip(&mut j, g, facing),
             _ => {}
         }
         // Some gestures are done sitting (see `Act::seated`); the rest
@@ -1274,6 +1340,37 @@ impl Waddle {
                         if let Some(w) = *wing {
                             let sign = if side == 0 { 1.0 } else { -1.0 };
                             j[w].rot.z += sign * e * 48.0 * r.start;
+                        }
+                    }
+                }
+                // The long-tailed tit at its knitting: a wing round each
+                // needle, clicking away, bent to it; its head over to one
+                // side at what it has so far; then round and round into
+                // it, and fluffed up, snug.
+                Act::Knit => {
+                    let c = chonkgene_core::pastime::knitting(g.t);
+                    j[0].rot.y += e * facing * 360.0 * c.turned.fract();
+                    let at_it = c.needles * (1.0 - c.admire);
+                    j[self.head].rot.x +=
+                        e * (KNIT_BOW * at_it + 2.5 * c.busy * (c.click - 0.5) + 4.0 * c.snug);
+                    j[self.head].rot.z -= e * facing * KNIT_ADMIRE * c.admire;
+                    j[self.head].rot.z += e * 3.0 * c.snug * (TAU * 0.45 * g.t).sin();
+                    j[self.body].swell += e * KNIT_FLUFF * c.fluffed;
+                    j[self.head].swell += e * 0.6 * KNIT_FLUFF * c.fluffed;
+                    if let Some(tips) = self.flippers {
+                        for (k, side) in [(0, 1.0f32), (1, -1.0)] {
+                            let Some(w) = self.wings[k] else {
+                                continue;
+                            };
+                            let (pivot, tip) = tips[k];
+                            let go = side * (c.click - 0.5) * c.busy.min(1.0);
+                            let at = v3(
+                                side * KNIT_WINGS.x,
+                                KNIT_WINGS.y + KNIT_CLICK * go,
+                                KNIT_WINGS.z,
+                            );
+                            let k = e * c.needles;
+                            j[w].rot = j[w].rot * (1.0 - k) + aim(tip - pivot, at - pivot) * k;
                         }
                     }
                 }

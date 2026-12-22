@@ -2004,6 +2004,101 @@ fn the_fifth_pastimes_pose_each_pet_its_own_way() {
     }
 }
 
+/// The sixth batch of 「像人一樣」 in their poses, either way each faces. The
+/// Shiba: both paws up before it, one either side of its newspaper, in
+/// together to turn a page; its head along the lines, over to one side and
+/// the other at something odd. The duckling: both wings up for its warm-up,
+/// over to one side and the other; up off the floor to hop in; its face
+/// after the toy duck. The long-tailed tit: its wing tips in before it at
+/// its needles; its back to you as it winds itself up, and facing you again
+/// after; bigger, snug.
+#[test]
+fn the_sixth_pastimes_pose_each_pet_its_own_way() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::pastime::{
+        DIP_SECS, KNIT_SECS, PAPER_SECS, WARM_AT, dipping, knitting, perusing,
+    };
+    use chonkgene_render::skin::flippers;
+    for facing in [1.0f32, -1.0] {
+        let mut p = Posed::new("shiba", facing);
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let j = p.at(Act::Paper, PAPER_SECS, ok);
+            let ears = ["ear_l", "ear_r"].map(|n| p.part(&j, n));
+            (p.paws(&j), p.part(&j, "nose"), ears)
+        };
+        let sits = at(&|t| t >= 0.0);
+        let reads = at(&|t| t > 2.5 && perusing(t).along.abs() < 0.05);
+        let starts = at(&|t| perusing(t).along < -0.95);
+        let ends = at(&|t| perusing(t).along > 0.95);
+        let page = at(&|t| perusing(t).page > 0.99);
+        let one = at(&|t| perusing(t).puzzled > 0.99);
+        let other = at(&|t| perusing(t).puzzled < -0.99);
+        eprintln!("shiba {facing}: {sits:?}\n{reads:?}\n{page:?}\n{one:?} {other:?}");
+        for k in 0..2 {
+            let up = reads.0[k].y - sits.0[k].y;
+            assert!(up > 0.3, "paw {k} {up:.2} up");
+        }
+        let apart = |p: &[V3; 2]| (p[0].x - p[1].x).abs();
+        assert!(apart(&reads.0) > 0.8, "either side of the paper");
+        assert!(apart(&page.0) < apart(&reads.0) - 0.3, "in, for a page");
+        // From its left (your right) to its right.
+        assert!(starts.1.x > ends.1.x + 0.1, "along the line");
+        let over = |e: &[V3; 2]| (e[0].y - e[1].y) * if e[0].x > e[1].x { 1.0 } else { -1.0 };
+        let (a, b) = (over(&one.2) * facing, over(&other.2) * facing);
+        assert!(a < -0.2 && b > 0.2, "its head over: {a:.2}, {b:.2}");
+
+        let mut p = Posed::new("duck", facing);
+        let tips = flippers(&p.model).unwrap();
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let j = p.at(Act::Dip, DIP_SECS, ok);
+            let pose = p.sk.pose(&j);
+            let wings = tips.map(|f| pose[f.bone].apply(f.tip));
+            (wings, p.part(&j, "bill"), p.part(&j, "head"))
+        };
+        let stands = at(&|t| t > 2.0);
+        let one = at(&|t| dipping(t).bend > 0.98);
+        let other = at(&|t| dipping(t).bend < -0.98);
+        let hops = at(&|t| dipping(t).hop > 0.99);
+        let from = at(&|t| t > 10.6 && dipping(t).look < -0.4);
+        let to = at(&|t| t < 13.5 && dipping(t).look > 0.4);
+        eprintln!("duck {facing}: {stands:?}\n{one:?}\n{other:?}\n{hops:?}\n{from:?} {to:?}");
+        for (what, m) in [("one way", &one), ("the other", &other)] {
+            for k in 0..2 {
+                let up = m.0[k].y - stands.0[k].y;
+                assert!(up > 0.5, "{what}: wing {k} {up:.2} up");
+            }
+        }
+        assert!((one.2.x - stands.2.x) * facing > 0.1, "over that way");
+        assert!((other.2.x - stands.2.x) * facing < -0.1, "and the other");
+        assert!(hops.2.y > stands.2.y + 0.3, "up into the pool");
+        assert!((to.1.x - from.1.x) * facing > 0.3, "after the toy");
+
+        let mut p = Posed::new("longtail", facing);
+        let tips = flippers(&p.model).unwrap();
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let j = p.at(Act::Knit, KNIT_SECS, ok);
+            let pose = p.sk.pose(&j);
+            let wings = tips.map(|f| pose[f.bone].apply(f.tip));
+            let head = p.part(&j, "head");
+            let swell = p.sk.bone("body").map_or(0.0, |b| j[b].swell);
+            (wings, p.part(&j, "beak") - head, swell)
+        };
+        let sits = at(&|t| t >= 0.0);
+        let knits = at(&|t| t > 2.0);
+        let round = at(&|t| (knitting(t).turned - 0.5).abs() < 0.02);
+        let after = at(&|t| t >= WARM_AT);
+        let snug = at(&|t| knitting(t).snug > 0.99);
+        eprintln!("tit {facing}: {sits:?}\n{knits:?}\n{round:?}\n{after:?}\n{snug:?}");
+        for k in 0..2 {
+            let fore = knits.0[k].z - sits.0[k].z;
+            assert!(fore > 0.15, "wing {k} {fore:.2} forward");
+        }
+        assert!(round.1.z < -0.2, "its back to you: {:?}", round.1);
+        assert!(after.1.z > 0.2, "facing you again: {:?}", after.1);
+        assert!(snug.2 > sits.2 + 0.02, "fluffed up: {}", snug.2);
+    }
+}
+
 #[test]
 fn a_planted_bird_foot_stays_put_while_the_body_waddles_over_it() {
     // The birds, and the fox's human form on her two feet.
@@ -5225,6 +5320,19 @@ fn at_the_fifth_pastimes_the_pets_stay_inside_their_pictures() {
         ("sandcat-sheet", Act::Shades),
         ("sandcat", Act::Shades),
         ("chick", Act::School),
+    ]);
+}
+
+/// The same of the sixth batch's: the Shiba bouncing behind its newspaper,
+/// the duckling bent over and hopping in and out of its pool, the tit
+/// winding itself up in its scarf, its tail going round.
+#[test]
+fn at_the_sixth_pastimes_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("shiba", Act::Paper),
+        ("duck", Act::Dip),
+        ("longtail", Act::Knit),
     ]);
 }
 

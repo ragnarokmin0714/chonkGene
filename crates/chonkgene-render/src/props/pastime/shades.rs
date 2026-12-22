@@ -208,13 +208,6 @@ pub(super) fn lip(pm: &mut Pixmap, c: &Shading, st: &Stage) {
     }
 }
 
-/// The spot on a face of half sizes `half`, `x` out and `y` up from the
-/// middle of the head (in them), `off` it.
-fn on_face(half: V3, x: f32, y: f32, off: f32) -> V3 {
-    let k = 1.0 - x * x - y * y;
-    v3(half.x * x, half.y * y, half.z * k.max(0.02).sqrt() + off)
-}
-
 /// A lens's outline on `side` (±1), its middle `up` over the middle of the
 /// head, as points round it, across and up in half sizes: straight across
 /// the top, rounded below.
