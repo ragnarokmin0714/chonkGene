@@ -2099,6 +2099,87 @@ fn the_sixth_pastimes_pose_each_pet_its_own_way() {
     }
 }
 
+/// The seventh batch's, the last two: the black bear at its barbell (bent
+/// down to it, up at its chest, up behind its head, an arm up and over to
+/// that side), the rabbit gardening (its head over its bed, a paw to
+/// it, up with a start, leaning back to pull, the carrot up in its paws).
+#[test]
+fn the_seventh_pastimes_pose_each_pet_its_own_way() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::pastime::{GARDEN_SECS, LIFT_SECS, gardening, lifting};
+    for facing in [1.0f32, -1.0] {
+        for id in ["blackbear", "blackbear-sheet"] {
+            let mut p = Posed::new(id, facing);
+            let of = |t: f32| lifting(t, facing > 0.0);
+            let mut at = |ok: &dyn Fn(f32) -> bool| {
+                let j = p.at(Act::Lift, LIFT_SECS, ok);
+                (p.paws(&j), p.part(&j, "head"), p.part(&j, "nose"))
+            };
+            let bent = at(&|t| t < 4.0 && of(t).strain > 0.99);
+            let chest = at(&|t| t > 6.95 && (of(t).raise - 1.0).abs() < 0.02);
+            let top = at(&|t| of(t).raise > 1.99);
+            let one = at(&|t| of(t).lean > 0.99);
+            let after = at(&|t| of(t).off > 0.95);
+            eprintln!("{id} {facing}: {bent:?}\n{chest:?}\n{top:?}\n{one:?}\n{after:?}");
+            for k in 0..2 {
+                assert!(bent.0[k].y < -0.55, "paw {k} down at the bar: {bent:?}");
+                assert!(chest.0[k].y > bent.0[k].y + 0.35, "paw {k} at its chest");
+                assert!(top.0[k].y > chest.0[k].y + 0.35, "paw {k} up");
+                // By its cheeks at the least, for the bar behind its head.
+                assert!(top.0[k].y > top.1.y - 0.15, "paw {k}: {top:?}");
+            }
+            assert!(bent.1.y < chest.1.y - 0.2, "bent down to it");
+            let apart = (top.0[0].x - top.0[1].x).abs();
+            assert!(apart > 1.2, "its paws {apart:.2} apart");
+            let up = |p: &[V3; 2]| {
+                let (l, r) = if p[0].x > p[1].x {
+                    (p[0], p[1])
+                } else {
+                    (p[1], p[0])
+                };
+                (l.y - r.y) * facing
+            };
+            assert!(up(&one.0) > 0.4, "that arm up: {:.2}", up(&one.0));
+            assert!((one.1.x - top.1.x) * facing > 0.05, "over that way");
+            assert!((after.2.x - top.2.x) * facing > 0.05, "after them");
+        }
+
+        let mut p = Posed::new("rabbit", facing);
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let j = p.at(Act::Garden, GARDEN_SECS, ok);
+            (p.paws(&j), p.part(&j, "head"), p.part(&j, "nose"))
+        };
+        let sits = at(&|t| t >= 0.0);
+        let pats = at(&|t| gardening(t).pat > 0.9);
+        let peers = at(&|t| gardening(t).peer > 0.99);
+        let starts = at(&|t| gardening(t).start > 0.95);
+        let bites = at(&|t| gardening(t).bite > 0.99 && gardening(t).pull < 0.01);
+        let pulls = at(&|t| gardening(t).bite > 0.99 && gardening(t).pull > 0.95);
+        let looks = at(&|t| gardening(t).look > 0.99);
+        eprintln!(
+            "rabbit {facing}: {sits:?}\n{pats:?}\n{peers:?}\n{starts:?}\n{bites:?}\n{pulls:?}\n{looks:?}"
+        );
+        let near = |p: &[V3; 2]| {
+            if (p[0].x - p[1].x) * facing > 0.0 {
+                p[0]
+            } else {
+                p[1]
+            }
+        };
+        assert!(
+            near(&pats.0).z > near(&sits.0).z + 0.1,
+            "a paw to the earth"
+        );
+        assert!((peers.2.x - sits.2.x) * facing > 0.3, "its nose over it");
+        assert!(peers.2.y < sits.2.y - 0.2, "and down to it");
+        assert!(starts.1.y > sits.1.y + 0.1, "up with a start");
+        assert!(pulls.2.z < bites.2.z - 0.1, "leaning back to pull");
+        for k in 0..2 {
+            assert!(looks.0[k].y > sits.0[k].y + 0.2, "paw {k} up with it");
+        }
+    }
+}
+
 #[test]
 fn a_planted_bird_foot_stays_put_while_the_body_waddles_over_it() {
     // The birds, and the fox's human form on her two feet.
@@ -5336,6 +5417,25 @@ fn at_the_sixth_pastimes_the_pets_stay_inside_their_pictures() {
     ]);
 }
 
+/// And at the seventh batch's, the last: the black bear in both of its
+/// shapes.
+#[test]
+fn at_the_seventh_pastimes_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("blackbear", Act::Lift),
+        ("blackbear-sheet", Act::Lift),
+        ("rabbit", Act::Garden),
+    ]);
+}
+
+/// And the rabbit's in its other two shapes.
+#[test]
+fn at_its_gardening_the_rabbits_other_forms_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[("rabbit-cute", Act::Garden), ("rabbit-hood", Act::Garden)]);
+}
+
 /// The same of the one-to-one forms those with one come in: the batches
 /// before the fifth were only looked at in their round ones.
 #[test]
@@ -5366,6 +5466,9 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     // need 5 of them, the sea otter, deepest, all of them (0.127, as its
     // act ends and it is back to sitting plainly).
     const MOST_LIFT: f32 = 0.13;
+    // The rabbit's cute shape needs 0.156 just sat there, all through its
+    // act: no more than that.
+    const CUTE_LIFT: f32 = 0.16;
     let mut cut = Vec::new();
     for &(id, act) in cases {
         for facing in [1.0, -1.0] {
@@ -5440,7 +5543,12 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
             // capybara and the guinea pig, low, are lifted to their floor
             // line sitting plainly too, wide as they are: see
             // `Walk::lift`.)
-            if lifted.0 > MOST_LIFT && !matches!(act, Act::Zen | Act::Dine) {
+            let most_lift = if matches!(id, "rabbit-cute" | "rabbit-hood") {
+                CUTE_LIFT
+            } else {
+                MOST_LIFT
+            };
+            if lifted.0 > most_lift && !matches!(act, Act::Zen | Act::Dine) {
                 cut.push(format!("{id} {act:?} {facing}: lifted {:.3}", lifted.0));
             }
             if at.0 > plain + 8 {

@@ -36,7 +36,7 @@ const NAVY_DARK: [u8; 4] = [0x20, 0x32, 0x66, 255];
 const BAND: [u8; 4] = [0xFF, 0xFF, 0xFF, 255];
 
 /// The outline round `pts`.
-fn hull(mut pts: Vec<(f32, f32)>) -> Vec<(f32, f32)> {
+pub(super) fn hull(mut pts: Vec<(f32, f32)>) -> Vec<(f32, f32)> {
     pts.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let turns = |o: (f32, f32), a: (f32, f32), b: (f32, f32)| {
         (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)

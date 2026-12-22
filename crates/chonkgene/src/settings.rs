@@ -1584,6 +1584,8 @@ impl Chipped for Pastime {
             Pastime::Paper => tr("柴犬看報紙"),
             Pastime::Dip => tr("小鴨游泳"),
             Pastime::Knit => tr("山雀織毛線"),
+            Pastime::Lift => tr("黑熊舉槓鈴"),
+            Pastime::Garden => tr("兔子種蘿蔔"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -3907,8 +3909,10 @@ mod tests {
         assert!(flip_everyone(&mut s, "pastime", "read"));
         assert!(s.pastimes_off.0.is_empty() && owl.pastimes_off.0.is_empty());
         assert!(!flip_everyone(&mut s, "pastime", "no-such-thing"));
-        // The rabbit has none yet: no group on its page.
-        assert!(Species::Rabbit.pastimes().is_empty());
+        // Every species has one: the group is on every pet's page.
+        for s in Species::ALL {
+            assert!(!s.pastimes().is_empty(), "{s:?}");
+        }
         for zh in [
             "像人一樣",
             "貓頭鷹看書",

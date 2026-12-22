@@ -1104,6 +1104,8 @@
         "to_den": ["Back to my den!", "My break! Nap time!"],
         "called_you": ["{you}! Got it!"],
         "joy_peak": ["Grr~! Happy wiggles!", "Haha! Love it!"],
+        "lift": ["Muscle time! Hup!", "Even stronger today!"],
+        "lift_gone": ["Huh?! That was HEAVY!", "…Strong butterfly."],
     },
     "koala": {
         "coffee": ["Coffee... to wake me up...", "No sleeping... today..."],
@@ -1246,6 +1248,8 @@
         "to_den": ["Back to my burrow!", "My break! Hop home!"],
         "called_you": ["{you}! Got it!"],
         "joy_peak": ["Boing! Jumping for joy!", "Teeth purring~ so happy!"],
+        "garden": ["Growing a carrot! Hop!", "Water, water… grow!"],
+        "garden_tiny": ["…That's IT?!", "So tiny… smells good!"],
     },
     "seaotter": {
         "hello": ["Morning, {you}!", "Morning! (rubs face)"],

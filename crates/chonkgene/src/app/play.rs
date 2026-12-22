@@ -4668,8 +4668,8 @@ mod tests {
         let everyone = all.without(Pastime::Read);
         assert_eq!(pick_pastime(mine, everyone.and(all), 0.5), None);
         assert_eq!(pick_pastime(mine, all.and(everyone), 0.0), None);
-        // A species with none yet.
-        assert_eq!(pick_pastime(Species::Rabbit.pastimes(), all, 0.5), None);
+        // A pet with none.
+        assert_eq!(pick_pastime(&[], all, 0.5), None);
     }
 
     /// Off to work, the penguin chick goes the way it faces if there is

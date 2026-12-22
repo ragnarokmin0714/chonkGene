@@ -515,6 +515,9 @@ impl Renderer {
             each_paw: self.mesh().and_then(MeshRenderer::each_paw),
             head: self.mesh().and_then(|r| r.turned("head")),
             body: self.mesh().and_then(|r| r.turned("body")),
+            cap: self
+                .mesh()
+                .and_then(|r| r.turned("hood").or_else(|| r.turned("head"))),
             human,
             magic: self.magic(),
         }
@@ -679,7 +682,8 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // Fold at its TV, the 曼赤肯 at its laptop, the capybara
         // meditating, the koala's coffee, the guinea pig's salad, the sea
         // otter's phone, the sand cat in its sunglasses, the Shiba's
-        // newspaper, the long-tailed tit's knitting), or on its feet (the
+        // newspaper, the long-tailed tit's knitting, the rabbit's
+        // gardening), or on its feet (the
         // penguin chick off to work, the chick to school, the duckling in
         // its pool): their props are drawn by the app.
         Act::Read
@@ -697,10 +701,11 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         | Act::School
         | Act::Paper
         | Act::Dip
-        | Act::Knit => (PoseId::Sit, eyes),
+        | Act::Knit
+        | Act::Garden => (PoseId::Sit, eyes),
         // Up on its hind legs, exercising (the red panda), its 太極 (the
-        // giant panda): a paw up.
-        Act::Limber | Act::TaiChi => (PoseId::Wave, eyes),
+        // giant panda), its barbell (the black bear): a paw up.
+        Act::Limber | Act::TaiChi | Act::Lift => (PoseId::Wave, eyes),
         // Nor poses for the little things done at rest: the nearest one
         // (the meshes do them properly).
         Act::Dig | Act::Peck => (PoseId::Stretch, Look::Happy),

@@ -7,8 +7,8 @@
 //! panda does its 太極, the koala has a coffee, the guinea pig a salad with
 //! its napkin on, the sea otter is on its shell phone, the sand cat puts
 //! its sunglasses on, the chick goes off to school, the Shiba reads the
-//! paper, the duckling has a dip, the long-tailed tit knits. Each species
-//! gets its own (Roger: 「全部都要，最好每個萌寵都有鮮明專屬動作」), a few seconds
+//! paper, the duckling has a dip, the long-tailed tit knits, the black bear
+//! lifts a barbell, the rabbit grows a carrot. Each species has its own (Roger: 「全部都要，最好每個萌寵都有鮮明專屬動作」), a few seconds
 //! to half a minute long. Each pet waits a random two to five minutes
 //! between them (his 「先用隨機數但不超過5分鐘」), its first a minute or two
 //! after it comes out; only awake and free, and at most [`AT_ONCE`] at once
@@ -19,13 +19,16 @@
 //! along it is (its timeline: [`reading`], [`charming`], [`brewing`],
 //! [`watching`], [`typing`], [`limbering`], [`meditating`],
 //! [`commuting`], [`shadowing`], [`sipping`], [`dining`], [`calling`],
-//! [`shading`], [`schooling`], [`perusing`], [`dipping`], [`knitting`])
+//! [`shading`], [`schooling`], [`perusing`], [`dipping`], [`knitting`],
+//! [`lifting`], [`gardening`])
 //! drives both the bones and the prop the app draws over the picture.
 
 mod coffee;
 mod dine;
 mod dip;
+mod garden;
 mod knit;
+mod lift;
 mod paper;
 mod phone;
 mod school;
@@ -35,7 +38,9 @@ mod taichi;
 pub use coffee::{AWAKE_AT, COFFEE_SECS, Sipping, sipping};
 pub use dine::{COURSES, DINE_SECS, DONE_AT, Dining, Food, MUNCH_HZ, dining};
 pub use dip::{DIP_SECS, DRY_AT, Dipping, dipping};
+pub use garden::{GARDEN_SECS, Gardening, TINY_AT, gardening};
 pub use knit::{BANDS, KNIT_SECS, Knitting, TURNS, WARM_AT, knitting};
+pub use lift::{GONE_AT, LIFT_SECS, Lifting, lifting};
 pub use paper::{PAPER_SECS, Perusing, SALE_AT, perusing};
 pub use phone::{Calling, KNOCKS, LIKE_SECS, OOPS_AT, PHONE_SECS, SMASH_AT, SWIPES, calling};
 pub use school::{HERE_AT, SCHOOL_PACE, SCHOOL_SECS, Schooling, TO_SCHOOL, schooling};
@@ -115,11 +120,18 @@ pub enum Pastime {
     /// The long-tailed tit knits a scarf, far too long, and turns itself
     /// up in it to the eyes (see [`Act::Knit`]).
     Knit,
+    /// The black bear lifts a barbell, at the second go, and shows its
+    /// muscles and its moon; then a butterfly is off with it (see
+    /// [`Act::Lift`]).
+    Lift,
+    /// The rabbit grows a carrot in its straw hat: sown, watered, tugged
+    /// up, and tiny (see [`Act::Garden`]).
+    Garden,
 }
 
 impl Pastime {
     /// Every one, in the order their chips are shown.
-    pub const ALL: [Pastime; 17] = [
+    pub const ALL: [Pastime; 19] = [
         Pastime::Read,
         Pastime::Charm,
         Pastime::Tea,
@@ -137,6 +149,8 @@ impl Pastime {
         Pastime::Paper,
         Pastime::Dip,
         Pastime::Knit,
+        Pastime::Lift,
+        Pastime::Garden,
     ];
 
     /// Its name in the settings file; never changed once shipped.
@@ -159,6 +173,8 @@ impl Pastime {
             Pastime::Paper => "paper",
             Pastime::Dip => "dip",
             Pastime::Knit => "knit",
+            Pastime::Lift => "lift",
+            Pastime::Garden => "garden",
         }
     }
 
@@ -181,6 +197,8 @@ impl Pastime {
             Pastime::Paper => Species::Shiba,
             Pastime::Dip => Species::Duck,
             Pastime::Knit => Species::LongTail,
+            Pastime::Lift => Species::BlackBear,
+            Pastime::Garden => Species::Rabbit,
         }
     }
 
@@ -205,6 +223,8 @@ impl Pastime {
             Pastime::Paper => &[(Act::Paper, 1)],
             Pastime::Dip => &[(Act::Dip, 1)],
             Pastime::Knit => &[(Act::Knit, 1)],
+            Pastime::Lift => &[(Act::Lift, 1)],
+            Pastime::Garden => &[(Act::Garden, 1)],
         }
     }
 
@@ -249,6 +269,8 @@ impl Pastime {
             Pastime::Paper => Line::Paper,
             Pastime::Dip => Line::Dip,
             Pastime::Knit => Line::Knit,
+            Pastime::Lift => Line::Lift,
+            Pastime::Garden => Line::Garden,
         }
     }
 
@@ -261,7 +283,8 @@ impl Pastime {
     /// wide awake, the guinea pig's plate empty, the sea otter seeing what
     /// it has done, the sand cat's sunglasses back up, the chick called,
     /// the Shiba seeing what the paper says, the duckling dry, the
-    /// long-tailed tit warm.
+    /// long-tailed tit warm, the black bear's barbell off with a butterfly,
+    /// the rabbit's carrot no bigger than that.
     pub fn beat(act: Act) -> Option<(f32, Line)> {
         match act {
             Act::NodOff => Some((SNAP_AT, Line::ReadWoke)),
@@ -281,13 +304,15 @@ impl Pastime {
             Act::Paper => Some((SALE_AT, Line::PaperSale)),
             Act::Dip => Some((DRY_AT, Line::DipDry)),
             Act::Knit => Some((WARM_AT, Line::KnitWarm)),
+            Act::Lift => Some((GONE_AT, Line::LiftGone)),
+            Act::Garden => Some((TINY_AT, Line::GardenTiny)),
             _ => None,
         }
     }
 }
 
 impl Species {
-    /// Its pastimes (none yet for those still to come).
+    /// Its pastimes: at least one, no other's.
     pub fn pastimes(self) -> &'static [Pastime] {
         match self {
             Species::Owl => &[Pastime::Read],
@@ -306,7 +331,8 @@ impl Species {
             Species::Shiba => &[Pastime::Paper],
             Species::Duck => &[Pastime::Dip],
             Species::LongTail => &[Pastime::Knit],
-            _ => &[],
+            Species::BlackBear => &[Pastime::Lift],
+            Species::Rabbit => &[Pastime::Garden],
         }
     }
 }
@@ -351,6 +377,8 @@ pub fn secs(act: Act) -> Option<f32> {
         Act::Paper => Some(PAPER_SECS),
         Act::Dip => Some(DIP_SECS),
         Act::Knit => Some(KNIT_SECS),
+        Act::Lift => Some(LIFT_SECS),
+        Act::Garden => Some(GARDEN_SECS),
         _ => None,
     }
 }
@@ -362,7 +390,8 @@ pub fn secs(act: Act) -> Option<f32> {
 /// the penguin chick wiping its brow, the giant panda worn out, the koala
 /// nodding off, the guinea pig pleased with its salad, the sea otter
 /// laughing on the phone, the chick pleased with itself, the Shiba with
-/// what it read, the long-tailed tit snug in its scarf; and wide open (see
+/// what it read, the long-tailed tit snug in its scarf, the black bear
+/// straining at its barbell, the rabbit over its carrot; and wide open (see
 /// [`wide`]) they do not blink.
 pub fn eyes(act: Act, t: f32) -> Option<f32> {
     if wide(act, t) > 0.5 {
@@ -383,6 +412,8 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
         Act::School => schooling(t).proud,
         Act::Paper => perusing(t).pleased,
         Act::Knit => knitting(t).snug,
+        Act::Lift => lifting(t, true).strain,
+        Act::Garden => gardening(t).bliss,
         _ => return None,
     };
     (shut > 0.0).then_some(1.0 - 0.85 * shut)
@@ -392,7 +423,8 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
 /// as ever, 1 wide, a little over at first: the koala, 睏睏 by nature, once
 /// its coffee works; the sea otter at what it has done to its phone; the
 /// sand cat over the top of its slipped sunglasses (its eyes are big as it
-/// is); the Shiba at what the paper says.
+/// is); the Shiba at what the paper says; the black bear after its
+/// barbell; the rabbit at the sprout, and at its carrot.
 pub fn wide(act: Act, t: f32) -> f32 {
     match act {
         Act::Coffee => {
@@ -402,6 +434,8 @@ pub fn wide(act: Act, t: f32) -> f32 {
         Act::Phone => calling(t).stare,
         Act::Shades => 0.55 * shading(t).bare,
         Act::Paper => perusing(t).stare,
+        Act::Lift => lifting(t, true).stare,
+        Act::Garden => gardening(t).stare,
         _ => 0.0,
     }
 }
@@ -1130,11 +1164,11 @@ mod tests {
                 assert_eq!(Pastime::of(act), Some(p));
                 let len = secs(act).expect("a length");
                 assert_eq!(crate::anim::gesture_secs(act), Some(len), "{act:?}");
-                // Done sitting, but for the exercises and the 太極 (up on
-                // its hind legs) and the ways to work and to school (on
-                // their feet), and the duckling's dip.
-                let stands =
-                    matches!(act, Act::Limber | Act::TaiChi | Act::Dip) || way(act).is_some();
+                // Done sitting, but for the exercises, the 太極 and the
+                // barbell (up on its hind legs), the ways to work and to
+                // school (on their feet), and the duckling's dip.
+                let stands = matches!(act, Act::Limber | Act::TaiChi | Act::Lift | Act::Dip)
+                    || way(act).is_some();
                 assert_eq!(act.seated(), !stands, "{act:?}");
                 if let Some((at, line)) = Pastime::beat(act) {
                     assert!(at > 1.0 && at < len - 1.0, "{act:?} {at}");
@@ -1143,6 +1177,7 @@ mod tests {
             }
         }
         for s in Species::ALL {
+            assert!(!s.pastimes().is_empty(), "{s:?} has one");
             for p in s.pastimes() {
                 assert_eq!(p.species(), s);
             }

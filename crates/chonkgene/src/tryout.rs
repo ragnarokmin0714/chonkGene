@@ -251,6 +251,8 @@ fn zh(t: Try) -> &'static str {
         Try::Pastime(Act::Paper) => mark("看報紙"),
         Try::Pastime(Act::Dip) => mark("游泳"),
         Try::Pastime(Act::Knit) => mark("織毛線"),
+        Try::Pastime(Act::Lift) => mark("舉槓鈴"),
+        Try::Pastime(Act::Garden) => mark("種胡蘿蔔"),
         Try::Pastime(_) => "？",
     }
 }
@@ -863,7 +865,11 @@ mod tests {
         assert_eq!(human(Species::Shiba), [Try::Pastime(Act::Paper)]);
         assert_eq!(human(Species::Duck), [Try::Pastime(Act::Dip)]);
         assert_eq!(human(Species::LongTail), [Try::Pastime(Act::Knit)]);
-        assert!(human(Species::Rabbit).is_empty());
+        assert_eq!(human(Species::BlackBear), [Try::Pastime(Act::Lift)]);
+        assert_eq!(human(Species::Rabbit), [Try::Pastime(Act::Garden)]);
+        for s in Species::ALL {
+            assert!(!human(s).is_empty(), "{s:?} has one");
+        }
     }
 
     /// The words on the buttons and captions are there in Japanese and

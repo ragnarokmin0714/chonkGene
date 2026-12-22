@@ -415,7 +415,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 46] = [
+const GESTURES: [(&str, Act); 48] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -462,6 +462,8 @@ const GESTURES: [(&str, Act); 46] = [
     ("paper", Act::Paper),
     ("dip", Act::Dip),
     ("knit", Act::Knit),
+    ("lift", Act::Lift),
+    ("garden", Act::Garden),
 ];
 
 fn main() {
@@ -865,6 +867,7 @@ fn run(
                     .map(|p| p.map(|(bone, at)| on(bone, at))),
                 head: turned("head"),
                 body: turned("body"),
+                cap: turned("hood").or_else(|| turned("head")),
                 size: (w as f32, h as f32),
                 floor,
                 facing,

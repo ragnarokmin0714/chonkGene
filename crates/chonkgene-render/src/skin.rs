@@ -1322,6 +1322,42 @@ const PAPER_ODD: (f32, f32) = (18.0, 1.0);
 const PAPER_UP: f32 = 7.0;
 const PAPER_SHAKE: f32 = 5.0;
 
+/// The black bear's barbell (`Act::Lift`): up as in the red panda's
+/// exercises, its arms going up from higher and wider still, to hold the
+/// bar behind its head; for the bar on the floor, bent forward this far and
+/// down on its knees this much (world units), its arms this far forward
+/// (degrees); shaking with the strain; over to a side to show an arm, its
+/// chin up for its moon; its head up after the butterfly.
+const LIFT_SHOULDER: (f32, f32) = (0.5, 0.22);
+const LIFT_BEND: f32 = 42.0;
+const LIFT_SINK: f32 = 0.08;
+const LIFT_FORWARD: (f32, f32) = (20.0, 6.0);
+const LIFT_SHAKE: f32 = 1.5;
+const LIFT_LEAN: f32 = 14.0;
+const LIFT_PROUD: f32 = 13.0;
+const LIFT_AFTER: (f32, f32) = (16.0, 22.0);
+
+/// The rabbit's gardening (`Act::Garden`): its head turned to its bed and
+/// down to it (degrees), forward (world units), its body over that way to
+/// look and to bite; the paw on that side out to it, forward and out, down
+/// with each pat; holding its can, that much further up and higher; jumping
+/// this high as it starts (world units), its body and its head back; its
+/// head back to pull (degrees, world units; its body would push its bottom
+/// under the floor); its paws up with the carrot, its head down to it;
+/// munching, and its head over, pleased.
+const GARDEN_TURN: f32 = 29.0;
+const GARDEN_BOW: f32 = 29.0;
+const GARDEN_REACH: f32 = 0.12;
+const GARDEN_LEAN: f32 = 7.0;
+const GARDEN_PAW: (f32, f32, f32) = (58.0, 26.0, 20.0);
+const GARDEN_CAN: (f32, f32, f32) = (66.0, 30.0, 0.08);
+const GARDEN_START: (f32, f32, f32) = (0.2, 5.0, 10.0);
+const GARDEN_PULL: (f32, f32) = (17.0, 0.2);
+const GARDEN_HOLD: (f32, f32, f32) = (66.0, 8.0, 0.16);
+const GARDEN_LOOK: f32 = 12.0;
+const GARDEN_MUNCH: (f32, f32) = (2.2, 0.03);
+const GARDEN_BLISS: (f32, f32) = (7.0, 7.0);
+
 /// The guinea pig's salad (`Act::Dine`): its head turned to the plate and
 /// down to it this far (degrees), forward this far (world units); munching
 /// bobs it this much (degrees) and its chin this much (world units);
@@ -2475,7 +2511,7 @@ impl Walk {
         // Rearing up, it does it at you; its exercises and 太極 too.
         let rearing = self.gesture.is_some_and(|g| {
             use chonkgene_core::anim::Act;
-            matches!(g.act, Act::Rear | Act::Limber | Act::TaiChi)
+            matches!(g.act, Act::Rear | Act::Limber | Act::TaiChi | Act::Lift)
         });
         // Swatting, it turns side-on to the other: sat facing you, its paw
         // came at you, not the other.
@@ -4132,6 +4168,109 @@ impl Walk {
                             j[leg].rot.x -= e * PAW_LIFT * c.push;
                             j[leg].rot.z -= side * e * SHADES_PUSH.0 * c.push;
                             j[leg].shift = j[leg].shift + (self.paw_to_mouth + to) * (e * c.push);
+                        }
+                    }
+                }
+                // The black bear at its barbell, up on its hind legs: bent
+                // down to it, straining, shaking; up with it at its chest,
+                // then behind its head; its arms up for its muscles, and
+                // over to a side with one; its head up after the butterfly.
+                Act::Lift => {
+                    let w = chonkgene_core::pastime::lifting(g.t, facing > 0.0);
+                    let k = e * w.up;
+                    let back = REAR_PITCH - LIFT_BEND * w.crouch;
+                    let pitch = -back * k;
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    let shake = w.strain * (TAU * 8.5 * g.t).sin();
+                    let pump = w.flex * (TAU * 1.1 * g.t).sin();
+                    let rise = 0.02 * pump - LIFT_SINK * w.crouch;
+                    j[0].shift = j[0].shift
+                        + M3::rot_y(yaw.to_radians()).apply(tipped)
+                        + v3(0.0, k * rise, 0.0);
+                    let toward = M3::rot_x(-pitch.to_radians()).apply(v3(0.0, 0.0, 1.0));
+                    let lean = |deg: f32| {
+                        let a = deg.to_radians();
+                        rodrigues(toward, a.sin(), a.cos())
+                    };
+                    let bend = -k * (facing * LIFT_LEAN * w.lean + LIFT_SHAKE * shake);
+                    j[b.body].rot = j[b.body].rot + lean(bend);
+                    j[b.hips].rot = j[b.hips].rot + lean(-bend);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            let up = w.arms[usize::from(side < 0.0)];
+                            let fwd = (LIFT_FORWARD.0 + LIFT_FORWARD.1 * w.crouch)
+                                * up.to_radians().cos();
+                            j[leg].rot.x += k * (back - fwd);
+                            j[leg].rot.z += side * k * up;
+                            let high = 0.5 - 0.5 * up.to_radians().cos();
+                            let (rise, out) = (
+                                REAR_SHOULDER.0 + LIFT_SHOULDER.0 * high,
+                                REAR_SHOULDER.1 + LIFT_SHOULDER.1 * high,
+                            );
+                            j[leg].shift = j[leg].shift + v3(side * out, 0.0, rise) * k;
+                        } else {
+                            j[leg].rot.x += back * k;
+                        }
+                    }
+                    j[b.head].rot.x += 0.8 * back * k
+                        + k * (6.0 * w.strain * (2.0 - w.raise).clamp(0.0, 1.0)
+                            - LIFT_PROUD * w.flex
+                            + LIFT_AFTER.0 * w.stare * (0.55 - w.off));
+                    j[b.head].rot.y += k * facing * LIFT_AFTER.1 * w.stare * w.off;
+                    j[b.head].rot.z -= 0.35 * bend;
+                    for tail in &self.tails {
+                        if let Some(&root) = tail.bones.first() {
+                            j[root].rot.x += REAR_TAIL * k;
+                        }
+                    }
+                }
+                // The rabbit gardening: sat by its bed, its head to it; the
+                // paw on that side patting the earth, then its can in it;
+                // its nose down to look, up with a start; its teeth in the
+                // leaves, leaning back to pull; the carrot up in both paws.
+                Act::Garden => {
+                    let c = chonkgene_core::pastime::gardening(g.t);
+                    let to = c.reach.max(c.can).max(c.peer).max(c.bite);
+                    let down = (0.45 * c.reach)
+                        .max(0.4 * c.pour)
+                        .max(c.peer)
+                        .max(0.8 * c.bite);
+                    j[0].shift.y += e * GARDEN_START.0 * c.start;
+                    // (Its bottom stays sat where it is.)
+                    let back = e * GARDEN_START.1 * c.start;
+                    let over = e * facing * GARDEN_LEAN * c.peer.max(c.bite);
+                    j[b.body].rot.x -= back;
+                    j[b.body].rot.z -= over;
+                    j[b.hips].rot.x += back;
+                    j[b.hips].rot.z += over;
+                    j[b.head].rot.x += e
+                        * (GARDEN_BOW * down - GARDEN_PULL.0 * c.pull - GARDEN_START.2 * c.start
+                            + GARDEN_LOOK * c.look
+                            + GARDEN_MUNCH.0 * c.munch
+                            - GARDEN_BLISS.0 * c.bliss);
+                    j[b.head].rot.y += e * facing * GARDEN_TURN * to;
+                    j[b.head].rot.z += e * facing * GARDEN_BLISS.1 * c.bliss;
+                    j[b.head].shift.z += e * (GARDEN_REACH * down - GARDEN_PULL.1 * c.pull);
+                    if let Some(i) = b.chin {
+                        j[i].shift.y += e * GARDEN_MUNCH.1 * c.munch;
+                    }
+                    let hold = c.out * (1.0 - c.bliss);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if !front {
+                            continue;
+                        }
+                        j[leg].rot.x -= e * GARDEN_HOLD.0 * hold;
+                        j[leg].rot.z -= side * e * GARDEN_HOLD.1 * hold;
+                        j[leg].shift.y += e * GARDEN_HOLD.2 * hold;
+                        if side * facing > 0.0 {
+                            j[leg].rot.x -= e
+                                * ((GARDEN_PAW.0 - GARDEN_PAW.2 * c.pat) * c.reach
+                                    + GARDEN_CAN.0 * c.can);
+                            j[leg].rot.z +=
+                                side * e * (GARDEN_PAW.1 * c.reach + GARDEN_CAN.1 * c.can);
+                            j[leg].shift.y += e * GARDEN_CAN.2 * c.can;
                         }
                     }
                 }

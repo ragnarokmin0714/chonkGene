@@ -245,10 +245,16 @@ pub enum Line {
     /// The long-tailed tit starting to knit, and warm in its scarf.
     Knit,
     KnitWarm,
+    /// The black bear going to its barbell, and seeing it carried off.
+    Lift,
+    LiftGone,
+    /// The rabbit sowing its carrot, and seeing how big it is.
+    Garden,
+    GardenTiny,
 }
 
 impl Line {
-    pub const ALL: [Line; 116] = [
+    pub const ALL: [Line; 120] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -365,6 +371,10 @@ impl Line {
         Line::DipDry,
         Line::Knit,
         Line::KnitWarm,
+        Line::Lift,
+        Line::LiftGone,
+        Line::Garden,
+        Line::GardenTiny,
     ];
 
     /// Key in the line tables.
@@ -486,6 +496,10 @@ impl Line {
             Line::DipDry => "dip_dry",
             Line::Knit => "knit",
             Line::KnitWarm => "knit_warm",
+            Line::Lift => "lift",
+            Line::LiftGone => "lift_gone",
+            Line::Garden => "garden",
+            Line::GardenTiny => "garden_tiny",
         }
     }
 
@@ -531,6 +545,9 @@ impl Line {
             Line::Paper | Line::PaperSale => Some(Species::Shiba),
             Line::Dip | Line::DipDry => Some(Species::Duck),
             Line::Knit | Line::KnitWarm => Some(Species::LongTail),
+            // Its barbell, its carrot.
+            Line::Lift | Line::LiftGone => Some(Species::BlackBear),
+            Line::Garden | Line::GardenTiny => Some(Species::Rabbit),
             _ => None,
         }
     }

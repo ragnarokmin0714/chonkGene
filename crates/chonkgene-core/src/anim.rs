@@ -264,6 +264,15 @@ pub enum Act {
     /// each wing; then turning round and round into its scarf (see
     /// [`crate::pastime::knitting`]).
     Knit,
+    /// The black bear at its barbell (its pastime), up on its hind legs:
+    /// bent to it, straining, up it goes; its arms up to show its muscles;
+    /// staring after it (see [`crate::pastime::lifting`]).
+    Lift,
+    /// The rabbit gardening (its pastime), sitting by its bed of earth: a
+    /// paw patting it, its can in that paw, its nose down to the sprout,
+    /// up with a start, its teeth in the leaves, pulling (see
+    /// [`crate::pastime::gardening`]).
+    Garden,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -497,6 +506,7 @@ impl Act {
                 | Act::Shades
                 | Act::Paper
                 | Act::Knit
+                | Act::Garden
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub

@@ -381,37 +381,37 @@ msgstr "シーン"
 
 #: crates/chonkgene-platform/src/tray.rs:50
 #: crates/chonkgene/src/app.rs:2714
-#: crates/chonkgene/src/settings.rs:1545
+#: crates/chonkgene/src/settings.rs:1547
 msgid "玩水池"
 msgstr "水あそび"
 
 #: crates/chonkgene-platform/src/tray.rs:51
 #: crates/chonkgene/src/app.rs:2715
-#: crates/chonkgene/src/settings.rs:1546
+#: crates/chonkgene/src/settings.rs:1548
 msgid "曬太陽"
 msgstr "ひなたぼっこ"
 
 #: crates/chonkgene-platform/src/tray.rs:52
 #: crates/chonkgene/src/app.rs:2716
-#: crates/chonkgene/src/settings.rs:1548
+#: crates/chonkgene/src/settings.rs:1550
 msgid "追蝴蝶"
 msgstr "ちょうちょを追う"
 
 #: crates/chonkgene-platform/src/tray.rs:53
 #: crates/chonkgene/src/app.rs:2717
-#: crates/chonkgene/src/settings.rs:1550
+#: crates/chonkgene/src/settings.rs:1552
 msgid "啃骨頭"
 msgstr "骨をかじる"
 
 #: crates/chonkgene-platform/src/tray.rs:54
 #: crates/chonkgene/src/app.rs:2718
-#: crates/chonkgene/src/settings.rs:1549
+#: crates/chonkgene/src/settings.rs:1551
 msgid "啄種子"
 msgstr "種をついばむ"
 
 #: crates/chonkgene-platform/src/tray.rs:55
 #: crates/chonkgene/src/app.rs:2719
-#: crates/chonkgene/src/settings.rs:1547
+#: crates/chonkgene/src/settings.rs:1549
 msgid "上樹枝"
 msgstr "枝にのぼる"
 
@@ -517,7 +517,7 @@ msgstr "おて"
 
 #: crates/chonkgene/src/app.rs:2547
 #: crates/chonkgene/src/app.rs:2721
-#: crates/chonkgene/src/settings.rs:1552
+#: crates/chonkgene/src/settings.rs:1554
 msgid "跳舞"
 msgstr "ダンス"
 
@@ -1575,31 +1575,39 @@ msgstr "こがもの水泳"
 msgid "山雀織毛線"
 msgstr "シマエナガ編物"
 
-#: crates/chonkgene/src/settings.rs:1804
+#: crates/chonkgene/src/settings.rs:1531
+msgid "黑熊舉槓鈴"
+msgstr "クマのバーベル"
+
+#: crates/chonkgene/src/settings.rs:1532
+msgid "兔子種蘿蔔"
+msgstr "うさぎの菜園"
+
+#: crates/chonkgene/src/settings.rs:1806
 msgid "親密度 Lv.{level}（{progress}%）"
 msgstr "なかよし度 Lv.{level}（{progress}%）"
 
-#: crates/chonkgene/src/settings.rs:2584
+#: crates/chonkgene/src/settings.rs:2586
 msgid "可攜模式：{path}"
 msgstr "ポータブル：{path}"
 
-#: crates/chonkgene/src/settings.rs:2714
+#: crates/chonkgene/src/settings.rs:2716
 msgid "你已經有{name}了，還要再帶一隻{species}回家嗎？"
 msgstr "もう{name}がいるよ。{species}をもう1匹お迎えする？"
 
-#: crates/chonkgene/src/settings.rs:2720
+#: crates/chonkgene/src/settings.rs:2722
 msgid "家裡已經有{species}了，還要再各帶一隻回家嗎？"
 msgstr "もう{species}がいるよ。それぞれもう1匹お迎えする？"
 
-#: crates/chonkgene/src/settings.rs:2722
+#: crates/chonkgene/src/settings.rs:2724
 msgid "、"
 msgstr "、"
 
-#: crates/chonkgene/src/settings.rs:3332
+#: crates/chonkgene/src/settings.rs:3334
 msgid "已移除開機自動啟動和應用程式選單的捷徑。要完全移除，請結束肉肉賴桌，再刪除這個資料夾：{path}"
 msgstr "自動起動とアプリメニューのショートカットを削除しました。完全に消すには、chonkGene を終了してこのフォルダを削除してください：{path}"
 
-#: crates/chonkgene/src/settings.rs:3377
+#: crates/chonkgene/src/settings.rs:3379
 msgid "肉肉賴桌目前沒有在執行。改動已經存起來，下次開啟時套用。"
 msgstr "chonkGene は起動していません。変更は保存され、次に起動したときに反映されます。"
 
@@ -1871,6 +1879,14 @@ msgstr "プールで泳ぐ"
 #: crates/chonkgene/src/tryout.rs:245
 msgid "織毛線"
 msgstr "編み物をする"
+
+#: crates/chonkgene/src/tryout.rs:246
+msgid "舉槓鈴"
+msgstr "バーベルを上げる"
+
+#: crates/chonkgene/src/tryout.rs:247
+msgid "種胡蘿蔔"
+msgstr "にんじんを育てる"
 
 #: crates/chonkgene/ui/settings.slint:248
 msgid "已儲存"

@@ -9,7 +9,8 @@
 //! panda's stars, the koala's mug, the guinea pig's napkin and salad, the
 //! sea otter's shell phone and stone, the sand cat's sunglasses, the
 //! chick's hat and straps, the Shiba's newspaper, the duckling's swim ring
-//! and goggles, the long-tailed tit's knitting). Each is placed from a [`Stage`]: the picture,
+//! and goggles, the long-tailed tit's knitting, the black bear's barbell,
+//! the rabbit's hat, bed and carrot). Each is placed from a [`Stage`]: the picture,
 //! the way the pet faces, and where its mouth and front paws (its flippers,
 //! its front, its head and body as they are turned) are.
 
@@ -17,7 +18,9 @@ mod coffee;
 mod commute;
 mod dine;
 mod dip;
+mod garden;
 mod knit;
+mod lift;
 mod limber;
 mod paper;
 mod phone;
@@ -210,6 +213,8 @@ pub struct Stage {
     pub each_paw: Option<[(f32, f32); 2]>,
     pub head: Option<Frame>,
     pub body: Option<Frame>,
+    /// What a hat sits on: its head, or the hood over it.
+    pub cap: Option<Frame>,
     /// The fox in her human form.
     pub human: bool,
     /// The fox's magic, for her fox-fire and what glows.
@@ -238,7 +243,8 @@ impl Stage {
 /// the 曼赤肯's laptop (its paws on the keys, lying across them), the red
 /// panda's radio, the capybara's cushion and the light round it, the giant
 /// panda's 太極圖, the sand cat's dune, the chick's satchel, the far side of
-/// the duckling's pool and ring, of the tit's scarf.
+/// the duckling's pool and ring, of the tit's scarf, the black bear's
+/// barbell up behind its head.
 pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Telly => telly(pm, &pastime::watching(t), st),
@@ -254,6 +260,7 @@ pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
             dip::ring_behind(pm, &c, st);
         }
         Act::Knit => knit::bands_behind(pm, &pastime::knitting(t), st),
+        Act::Lift => lift::behind(pm, &pastime::lifting(t, st.facing > 0.0), st),
         _ => {}
     }
 }
@@ -321,7 +328,8 @@ pub fn light(pm: &mut Pixmap, act: Act, t: f32, st: &Stage, pet: &Pixmap) {
 /// salad, the sea otter's phone and stone, the sand cat's sunglasses and
 /// the sand over its feet, the chick's straps and hat, the Shiba's
 /// newspaper, the duckling's ring, goggles and pool, the tit's needles,
-/// wool and scarf.
+/// wool and scarf, the black bear's barbell and butterfly, the rabbit's
+/// gardening.
 pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Read | Act::NodOff => {
@@ -383,6 +391,15 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
             knit::scarf(pm, &c, st);
             knit::needles(pm, &c, st);
             knit::bands_front(pm, &c, st);
+        }
+        Act::Lift => lift::front(pm, &pastime::lifting(t, st.facing > 0.0), st),
+        Act::Garden => {
+            let c = pastime::gardening(t);
+            garden::hat(pm, &c, st);
+            garden::leaves(pm, &c, st);
+            garden::bed(pm, &c, st);
+            garden::can(pm, &c, st);
+            garden::carrot(pm, &c, st);
         }
         _ => {}
     }
@@ -2006,6 +2023,8 @@ mod tests {
             (Pastime::Paper, "shiba", false),
             (Pastime::Dip, "duck", false),
             (Pastime::Knit, "longtail", false),
+            (Pastime::Lift, "blackbear", false),
+            (Pastime::Garden, "rabbit", false),
         ];
         for (game, id, human) in cases {
             let model = if human {
@@ -2062,6 +2081,7 @@ mod tests {
                                 .map(|(x, y)| [0.06, -0.06].map(|d| ((x + d) * wf, y * hf))),
                             head: turned(1.46),
                             body: turned(0.64),
+                            cap: turned(1.46),
                             human,
                             magic: Magic::default(),
                         };
