@@ -1175,6 +1175,13 @@ const SWAT_STRIKE: f32 = 0.1;
 const SWAT_BACK: f32 = 8.0;
 const SWAT_INTO: f32 = 10.0;
 
+/// Shoving head to head (`Act::Push`): the body tipped nose down this
+/// far, and that much more heaving; its head bowed; its front legs out
+/// ahead and its hind legs braced behind, degrees.
+const PUSH_LEAN: (f32, f32) = (7.0, 5.0);
+const PUSH_BOW: f32 = 20.0;
+const PUSH_LEGS: (f32, f32) = (16.0, 26.0);
+
 /// The fox writing her charm (`Act::Charm`): her near front paw raised
 /// this far (degrees) and out this far toward the slip, to lead the
 /// brush; her head turned this far toward the slip and bowed over it.
@@ -2535,6 +2542,10 @@ impl Walk {
         let swatting = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Swat);
+        // Shoving head to head too, and up on its feet for it.
+        let pushing = self
+            .gesture
+            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Push);
         let yaw = self.yaw.step(
             facing
                 * if going || self.travel != Travel::None || picking {
@@ -2543,7 +2554,7 @@ impl Walk {
                     HUG_YAW
                 } else if drinking {
                     DRINK_YAW
-                } else if swatting {
+                } else if swatting || pushing {
                     SWAT_YAW
                 } else if rearing {
                     REAR_YAW
@@ -2569,7 +2580,7 @@ impl Walk {
                 },
             0.0,
             // Quick round into a swat: side-on by the time it lands.
-            if going || swatting {
+            if going || swatting || pushing {
                 TURN_HZ.1
             } else if touched {
                 ATTEND_HZ
@@ -2584,7 +2595,7 @@ impl Walk {
         // need it too.
         let was_sat = self.sit.x;
         // Walking, it gets up quickly: the window is already moving.
-        let up_hz = if walking { 2.5 } else { 1.2 };
+        let up_hz = if walking || pushing { 2.5 } else { 1.2 };
         // Sulking it sits with its back to you; laughing, melted or rolled
         // over it does not sit.
         let lying_about = self.feel.mood == Mood::FedUp || rolled_over;
@@ -2606,6 +2617,7 @@ impl Walk {
                 && !walking
                 && !lifted
                 && !butt_up
+                && !pushing
             {
                 1.0
             } else {
@@ -3437,6 +3449,33 @@ impl Walk {
                     }
                     j[b.body].rot.x += e * lean;
                     j[b.head].rot.x += e * 0.4 * lean.max(0.0);
+                }
+                // Head to head with the other: head down, leaning into it,
+                // the front legs planted ahead and the hind legs braced
+                // out behind, shaking with it; heaving, further in;
+                // pushed, its feet scrabbling as it slides.
+                Act::Push => {
+                    let (heave, pushed) = chonkgene_core::anim::push_at(g.t, facing > 0.0);
+                    let shake = (TAU * 8.5 * g.t).sin();
+                    j[b.body].rot.x += e * (PUSH_LEAN.0 + PUSH_LEAN.1 * (heave - 0.5 * pushed));
+                    j[b.head].rot.x += e * (PUSH_BOW + 5.0 * heave - 4.0 * pushed);
+                    j[b.head].rot.z += e * (1.2 * shake + 3.0 * (heave - pushed));
+                    let mut most = 0.0f32;
+                    for (k, &(leg, _, front)) in self.legs.iter().enumerate() {
+                        let step = pushed * (TAU * 5.0 * g.t + PI * k as f32).sin();
+                        let out = if front {
+                            -PUSH_LEGS.0 + 6.0 * heave
+                        } else {
+                            PUSH_LEGS.1 + 7.0 * heave
+                        };
+                        j[leg].rot.x += e * (out + 9.0 * step);
+                        j[leg].shift.y += e * 0.03 * step.max(0.0);
+                        most = most.max(out.abs());
+                    }
+                    // Its legs out at a slant, it stands that much lower.
+                    j[0].shift.y -= e * 0.3 * self.leg_len * (1.0 - most.to_radians().cos());
+                    let into = M3::rot_y(yaw.to_radians()).apply(v3(0.0, 0.0, 0.05 * heave * e));
+                    j[0].shift = j[0].shift + into;
                 }
                 // Typing along: the front paws tap quickly in turn,
                 // lying (paws out in front) or sitting.

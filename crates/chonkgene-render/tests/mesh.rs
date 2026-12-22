@@ -4818,6 +4818,20 @@ fn hug_edges(
     asleep: bool,
     (reach, down): (f32, f32),
 ) -> HugEdges {
+    edges_in(r, chonk, asleep, role.secs(), |a| {
+        a.hug(role);
+        (a.hug_reach, a.hug_down) = (reach, down);
+    })
+}
+
+/// [`hug_edges`], of whatever `start` has it do for `secs`.
+fn edges_in(
+    r: &mut chonkgene_render::MeshRenderer,
+    chonk: f32,
+    asleep: bool,
+    secs: f32,
+    start: impl Fn(&mut chonkgene_core::anim::Animator),
+) -> HugEdges {
     use chonkgene_core::anim::{Animator, Expression};
     use chonkgene_render::skin::SleepPose;
     let mut a = Animator::new(1, chonk, 0.0).with_pops(false);
@@ -4830,14 +4844,12 @@ fn hug_edges(
         standing = standing.max(bottom_row(r.pixmap()));
     }
     r.sleep_in(asleep.then_some(SleepPose::Curl));
-    a.hug(role);
-    (a.hug_reach, a.hug_down) = (reach, down);
+    start(&mut a);
     let e = if asleep {
         Expression::Asleep
     } else {
         Expression::Happy
     };
-    let secs = role.secs();
     let (mut during, mut settled, mut edges) = (0, 0, [u32::MAX; 3]);
     for i in 1..=((secs + 1.5) / 0.05) as usize {
         a.step(0.05);
@@ -4967,6 +4979,36 @@ fn a_pet_hugging_another_is_never_cut_off() {
                         h.during, h.standing, h.settled, h.edges
                     ));
                 }
+            }
+        }
+    }
+    assert!(short.is_empty(), "{}", short.join("\n"));
+}
+
+/// Shoving head to head in a play-fight, in either place (the one on the
+/// left heaves first), slim or chubby, no pet is cut off.
+#[test]
+fn a_pet_shoving_head_to_head_is_never_cut_off() {
+    use chonkgene_core::anim::{Act, PUSH_SECS};
+    let mut short = Vec::new();
+    let mut models: Vec<_> = quads()
+        .iter()
+        .chain(birds())
+        .map(|&id| (id, mesh_model(id).unwrap().0))
+        .collect();
+    models.push(("fox-human", human("fox", "ponytail", "").unwrap().0));
+    for (id, model) in models {
+        for (chonk, facing) in [(0.33, 1.0), (1.0, -1.0)] {
+            let Some(mut r) = model_renderer(model.clone(), chonk) else {
+                eprintln!("skipped: no GPU");
+                return;
+            };
+            let h = edges_in(&mut r, chonk, false, PUSH_SECS, |a| {
+                a.facing = facing;
+                a.burst(Act::Push);
+            });
+            if !h.whole() {
+                short.push(format!("{id} {chonk} {facing}: {h:?}"));
             }
         }
     }

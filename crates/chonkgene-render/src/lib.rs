@@ -734,6 +734,9 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Paw => (PoseId::Wave, eyes),
         // A swat in a play-fight: a paw up (meshes draw back and strike).
         Act::Swat => (PoseId::Wave, eyes),
+        // Head to head, eyes squeezed > < with it, not shut as if asleep
+        // (meshes brace and heave).
+        Act::Push => (PoseId::Stretch, Look::Pout),
         Act::Tilt => (PoseId::LookLeft, eyes),
         Act::Sniff | Act::Rub | Act::Nudge | Act::Pick => (PoseId::Stretch, eyes),
         Act::Bliss => (PoseId::BellyUp, Look::Happy),

@@ -30,6 +30,11 @@ use crate::skin::{
 };
 pub use human::hands;
 
+/// Shoving at the other (`Act::Push`): leaning into it this far, and that
+/// much more heaving; its head bowed, degrees.
+const PUSH_LEAN: (f32, f32) = (13.0, 8.0);
+const PUSH_BOW: f32 = 8.0;
+
 /// Toppled over (the penguin chick's `Act::Topple`): how far over it is on
 /// its belly, degrees.
 const TOPPLE_TIP: f32 = 75.0;
@@ -1049,13 +1054,15 @@ impl Waddle {
         let hugging = self
             .gesture
             .is_some_and(|g| g.act == Act::Hug && !matches!(self.hug, Hug::ByYou(_)));
+        // Shoving head to head too, up on its feet.
+        let pushing = self.gesture.is_some_and(|g| g.act == Act::Push);
         // Picking a thing up it stays side-on, the beak over it.
         let picking = self.gesture.is_some_and(|g| g.act == Act::Pick);
         let yaw = self.yaw.step(
             facing
                 * if going || self.flying || self.travel != Travel::None || picking {
                     WALK_YAW
-                } else if hugging {
+                } else if hugging || pushing {
                     HUG_YAW
                 } else if self.feel.mood == Mood::Sulk {
                     SULK_YAW
@@ -1067,7 +1074,7 @@ impl Waddle {
                     REST_YAW
                 },
             0.0,
-            if going {
+            if going || pushing {
                 TURN_HZ.1
             } else if touched {
                 BIRD_ATTEND_HZ
@@ -1081,11 +1088,12 @@ impl Waddle {
         );
         let ph = self.phase;
         // Asleep, a bird settles down just as it sits, and tucks its head.
-        let up_hz = if walking { 2.5 } else { 1.2 };
+        let up_hz = if walking || pushing { 2.5 } else { 1.2 };
         // Laughing, melted or sulking, a bird sits down for it.
         let moody = matches!(self.feel.mood, Mood::Laugh | Mood::FedUp | Mood::Sulk);
         let sit_goal = if (self.sitting || self.lying || self.resting || moody)
             && !walking
+            && !pushing
             && !self.flying
             && !self.swimming
         {
@@ -1303,6 +1311,29 @@ impl Waddle {
                     j[self.body].rot.x += e * 16.0 * down;
                     j[self.head].rot.x += e * 30.0 * down;
                     j[self.body].rot.z += e * 4.0 * (TAU * 0.9 * g.t).sin();
+                }
+                // Shoving at the other in a play-fight: leaning into it,
+                // head down, wings out behind, shaking with it, its feet
+                // paddling away; heaving, further in; pushed, back.
+                Act::Push => {
+                    let (heave, pushed) = chonkgene_core::anim::push_at(g.t, facing > 0.0);
+                    let shake = (TAU * 8.5 * g.t).sin();
+                    j[self.body].rot.x += e * (PUSH_LEAN.0 + PUSH_LEAN.1 * (heave - 0.7 * pushed));
+                    j[self.body].rot.z += e * 1.5 * shake;
+                    j[self.head].rot.x += e * (PUSH_BOW - 5.0 * pushed);
+                    for (k, &leg) in self.legs.iter().enumerate() {
+                        let hard = 0.4 + 0.6 * heave.max(pushed);
+                        let step = hard * (TAU * 4.0 * g.t + PI * k as f32).sin();
+                        j[leg].rot.x += e * (14.0 + 16.0 * step);
+                        j[leg].shift.y += e * 0.04 * step.max(0.0);
+                    }
+                    for (side, wing) in self.wings.iter().enumerate() {
+                        if let Some(w) = *wing {
+                            let sign = if side == 0 { 1.0 } else { -1.0 };
+                            j[w].rot.z += sign * e * (30.0 + 14.0 * heave + 3.0 * shake);
+                            j[w].rot.x += e * 24.0;
+                        }
+                    }
                 }
                 // Preening: sitting, the head turns back over a wing and
                 // nibbles at it, the wing lifting out a little.

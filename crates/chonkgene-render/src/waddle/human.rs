@@ -204,7 +204,9 @@ const TYPE: Place = arm(-0.19, -0.49, 0.7).pole(0.8, -0.6, -0.3);
 const HUG_ROUND: Place = arm(-0.05, -0.23, 0.89).pole(0.9, -0.3, 0.0);
 /// Out before her at another's cheeks (her 酒瘋).
 const PINCH: Place = arm(0.02, 0.05, 0.97).pole(0.9, -0.4, 0.0);
-/// Those a world unit lower, in arm lengths.
+/// Flat against another she is shoving at in a play-fight.
+const SHOVE: Place = arm(-0.02, -0.12, 0.9).pole(0.9, -0.4, 0.0);
+/// Hers at a cheek (`PINCH`) a world unit lower, in arm lengths.
 const PINCH_DOWN: f32 = 1.6;
 /// Holding something to her chest (a thing she carries, your thumb).
 const HOLD: Place = arm(-0.24, -0.23, 0.62).pole(0.8, -0.7, -0.2);
@@ -990,6 +992,21 @@ impl Waddle {
                 let u = (t / gesture_secs(Act::Swish).unwrap_or(1.2)).clamp(0.0, 1.0);
                 j[self.body].rot.y -= facing * 35.0 * bump(u) * e;
                 both(&mut layer, OUT.plus(v3(0.0, -0.2, 0.0)), 0.6 * e);
+            }
+            // Both hands against the other, leaning into it, one foot
+            // braced behind her.
+            Act::Push => {
+                let (heave, pushed) = chonkgene_core::anim::push_at(t, facing > 0.0);
+                let shake = 0.015 * (TAU * 8.5 * t).sin();
+                let to = SHOVE.plus(v3(0.0, shake, 0.06 * heave - 0.1 * pushed));
+                both(&mut layer, to, e);
+                j[self.body].rot.x += e * (12.0 + 8.0 * (heave - 0.7 * pushed));
+                j[self.head].rot.x += e * (6.0 - 8.0 * pushed);
+                for (k, &leg) in self.legs.iter().enumerate() {
+                    let step = pushed * (TAU * 4.0 * t + PI * k as f32).sin();
+                    let out = if k == n { -10.0 } else { 26.0 + 6.0 * heave };
+                    j[leg].rot.x += e * (out + 10.0 * step);
+                }
             }
             Act::Nudge => {
                 let u = (t / gesture_secs(Act::Nudge).unwrap_or(0.8)).clamp(0.0, 1.0);

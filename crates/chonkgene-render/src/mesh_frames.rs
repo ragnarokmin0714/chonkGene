@@ -1545,7 +1545,10 @@ impl MeshRenderer {
         // keyboard went off the bottom of their pictures): only for its
         // picture's bottom edge, sitting as it sits (tails may well dip
         // under the floor behind it).
-        let pastime = chonkgene_core::pastime::Pastime::of(params.act).is_some();
+        // Shoving head to head as well: leaning into it, its front feet
+        // went under.
+        let pastime =
+            params.act == Act::Push || chonkgene_core::pastime::Pastime::of(params.act).is_some();
         // (Not on its way to work: it walks there as it walks anywhere,
         // its feet on the floor.)
         let hugging = params.act == Act::Hug || (pastime && !params.strides);

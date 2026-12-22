@@ -178,6 +178,10 @@ pub enum Act {
     /// then brought down and forward fast at the other, landing
     /// [`SWAT_HIT`] in, and back down ([`SWAT_SECS`]).
     Swat,
+    /// Head to head with the other in a play-fight, legs braced, each
+    /// heaving in turn (Roger, 2026-11-27: more physical; see
+    /// [`push_at`]).
+    Push,
     /// The fox's swigs from her gourd (Roger's twenty-ninth pass): sitting,
     /// it held up to her mouth in her paws (her hands), her head tipped
     /// back with each of [`SWIGS`] swigs (see [`swig`]).
@@ -526,6 +530,7 @@ impl Act {
                 | Act::Nuzzle
                 | Act::CheekRub
                 | Act::Swat
+                | Act::Push
         )
     }
 }
@@ -603,6 +608,30 @@ pub const REAR_SECS: f32 = 2.2;
 /// and back down by [`SWAT_SECS`].
 pub const SWAT_SECS: f32 = 0.9;
 pub const SWAT_HIT: f32 = 0.36;
+/// Shoving head to head ([`Act::Push`]): when each heave starts, seconds,
+/// the one on the left first and then in turn; how long a heave lasts;
+/// and how long the whole of it does.
+pub const PUSH_HEAVES: [f32; 4] = [0.55, 1.2, 1.85, 2.5];
+pub const PUSH_HEAVE_SECS: f32 = 0.55;
+pub const PUSH_SECS: f32 = 3.3;
+
+/// Head to head, `t` seconds in: how hard it is heaving, and how hard it
+/// is being pushed (0 … 1 each); `right`: facing right, so it stands on
+/// the left and heaves first.
+pub fn push_at(t: f32, right: bool) -> (f32, f32) {
+    let (mut heave, mut pushed) = (0.0f32, 0.0f32);
+    for (k, at) in PUSH_HEAVES.into_iter().enumerate() {
+        let u = ((t - at) / PUSH_HEAVE_SECS).clamp(0.0, 1.0);
+        let swell = (std::f32::consts::PI * u).sin();
+        if (k % 2 == 0) == right {
+            heave = heave.max(swell);
+        } else {
+            pushed = pushed.max(swell);
+        }
+    }
+    (heave, pushed)
+}
+
 /// A binky: the leap's speed off the floor, picture pixels a second (a
 /// pleased bounce's 170: about four times as high, a third of a second
 /// in the air), and how long the whole of it lasts, landing and settling.
@@ -685,6 +714,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Hug => Some(HUG_SECS),
         Act::Rear => Some(REAR_SECS),
         Act::Swat => Some(SWAT_SECS),
+        Act::Push => Some(PUSH_SECS),
         Act::Binky => Some(BINKY_SECS),
         Act::Crack => Some(CRACK_SECS),
         Act::Topple => Some(TOPPLE_SECS),
@@ -1871,12 +1901,15 @@ impl Animator {
         }
         self.was_happy = happy;
         if let Some((act, _, until)) = self.gesture {
-            // The 肉肉舞 hops on its own beat, and a hug outlasts the happy
-            // hops it starts with: only a press or a walk stops them. The
+            // The 肉肉舞 hops on its own beat, and a hug (and shoving head
+            // to head, two at it as well) outlasts the happy hops it starts
+            // with: only a press or a walk stops them. The
             // threat pose comes with a cross face (fed up, sulking): only a
             // walk stops it. Off to work, the penguin chick walks (its own
             // walk, see `on_its_way`).
-            let dancing = (matches!(act, Act::Dance | Act::Hug) && !self.walking && !self.pressed)
+            let dancing = (matches!(act, Act::Dance | Act::Hug | Act::Push)
+                && !self.walking
+                && !self.pressed)
                 || (act == Act::Rear && !self.walking)
                 || (self.walking && self.unhindered() && self.on_its_way());
             if !(self.free() || dancing) || self.t >= until {

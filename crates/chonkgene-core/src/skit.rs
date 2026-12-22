@@ -5,7 +5,10 @@
 use std::collections::HashMap;
 
 use crate::Zone;
-use crate::anim::{Act, Expression, HUG_SECS, Hug, PINCH_SECS, SWAT_HIT, SWAT_SECS, Striker};
+use crate::anim::{
+    Act, Expression, HUG_SECS, Hug, PINCH_SECS, PUSH_HEAVE_SECS, PUSH_HEAVES, PUSH_SECS, SWAT_HIT,
+    SWAT_SECS, Striker,
+};
 use crate::mind::{Line, Rounds};
 use crate::motion::STOPPING;
 use crate::species::{Fondness, Species};
@@ -43,6 +46,8 @@ const PAIR_COOLDOWN: f64 = 180.0;
 /// dust rolling about for this long.
 const TUSSLE_TURN: u32 = 3;
 const TUSSLE_SECS: f32 = 2.6;
+/// How often they shove head to head instead of the tussle.
+const PUSH_SHARE: f32 = 0.5;
 /// They run at each other for a tussle at most this long.
 const GATHER_SECS: f64 = 3.0;
 /// The fox's spell (定身術): casting, then the others held up in the air.
@@ -351,6 +356,18 @@ pub enum Cmd {
         with: u64,
         secs: f32,
     },
+    /// Head to head with the other in a play-fight, shoving for
+    /// [`PUSH_SECS`] ([`Act::Push`]), whatever it was at (still laughing on
+    /// its back from its own turn, or cross).
+    Push {
+        id: u64,
+    },
+    /// Shoving head to head, the other gave way: over it goes, sliding
+    /// `dx` pixels along the floor in a puff of dust, laughing.
+    Tumble {
+        id: u64,
+        dx: f32,
+    },
     /// The fox casts a spell: up on its hind legs, tails fanned, the bell
     /// ringing, a ring of fox-fire round its feet.
     Cast {
@@ -428,6 +445,8 @@ impl Cmd {
             | Cmd::Act { id, .. }
             | Cmd::Hop { id }
             | Cmd::Tussle { id, .. }
+            | Cmd::Push { id }
+            | Cmd::Tumble { id, .. }
             | Cmd::Cast { id }
             | Cmd::Freeze { id, .. }
             | Cmd::Scare { id, .. }
@@ -657,6 +676,10 @@ enum Phase {
     Gather(u32),
     /// Tussling, before turn `n` of a play-fight.
     Tussle(u32),
+    /// Shoving head to head instead, before turn `n` of a play-fight; and
+    /// then over they both go, laughing.
+    Push(u32),
+    Tumble(u32),
     /// The fox casting.
     Cast,
     /// Pets held up by the spell.
@@ -760,6 +783,15 @@ const TIPSY_PACE: f32 = 1.4;
 const TIPSY_SPEED: f32 = 50.0;
 const PINCH_TAKEN: f64 = 2.3;
 const VISIT_GAP: f64 = 3.0;
+/// Shoving head to head ([`Phase::Push`]): each heave pushes the two of
+/// them this much further than the last, pixels, one of a size pushing
+/// the other this far at first; this far into each other. Then one gives
+/// way and both go over, sliding this far, and lie laughing this long.
+const PUSH_PX: f32 = 14.0;
+const PUSH_MORE: f32 = 5.0;
+const PUSH_SINK: f32 = 0.15;
+const TUMBLE_PX: f32 = 46.0;
+const TUMBLE_SECS: f64 = 2.8;
 /// Let go, this long after it, seconds, a step apart to stand with this
 /// much space between them (a share of the narrower one's width, see
 /// [`touching`]), and as long again once all the way into their own poses.
@@ -777,6 +809,9 @@ pub struct Director {
     called: Vec<u64>,
     /// The spell a forced [`Kind::Spell`] casts (see [`Director::rush`]).
     forced_spell: Option<Spell>,
+    /// In a play-fight they shove head to head for sure (see
+    /// [`Director::rush`]).
+    pushing: bool,
     /// What the skit under way does a moment from now (a blow landing):
     /// when, and what.
     later: Vec<(f64, Later)>,
@@ -806,7 +841,8 @@ fn pair(a: u64, b: u64) -> (u64, u64) {
 impl Director {
     /// For trying skits out (`CHONKGENE_SKIT`): the next one starts within
     /// seconds, and is a `spell` (定身術, or `call` 招喚術, `bless` 祝福術,
-    /// `zap` 天雷, `gravity` 重力), a `play`-fight or a `squabble` as named
+    /// `zap` 天雷, `gravity` 重力), a `play`-fight (`push`: they shove head
+    /// to head in it, not left to chance) or a `squabble` as named
     /// (anything else: as it comes). True if the name was known.
     pub fn rush(&mut self, kind: &str) -> bool {
         self.next_at = Some(3.0);
@@ -820,11 +856,12 @@ impl Director {
         };
         self.forced = match kind {
             "spell" | "call" | "bless" | "zap" | "gravity" => Some(Kind::Spell),
-            "play" => Some(Kind::Play),
+            "play" | "push" => Some(Kind::Play),
             "hug" => Some(Kind::Hug),
             "squabble" => Some(Kind::GlareChase),
             _ => None,
         };
+        self.pushing = kind == "push";
         self.forced.is_some()
     }
 
@@ -1294,7 +1331,20 @@ impl Director {
                 s.until = now + GATHER_SECS;
             }
             Phase::Gather(turn) => {
-                if (a.x - b.x).abs() <= apart(Kind::Play, a, b) + 2.0 * STOPPING || now >= s.until {
+                let there = (a.x - b.x).abs() <= apart(Kind::Play, a, b) + 2.0 * STOPPING;
+                if there && (self.pushing || rng.f32() < PUSH_SHARE) {
+                    // Heads down, legs braced, shoving at each other.
+                    for (p, q) in [(a, b), (b, a)] {
+                        out.extend([Cmd::Face { id: p.id, x: q.x }, Cmd::Push { id: p.id }]);
+                    }
+                    out.push(Cmd::Say {
+                        id: b.id,
+                        line: Line::SkitPush,
+                    });
+                    s.phase = Phase::Push(turn);
+                    s.until = now + f64::from(PUSH_SECS);
+                    s.snug = 0;
+                } else if there || now >= s.until {
                     // Into a tussle, the two rolling about in one cloud.
                     out.push(Cmd::Tussle {
                         id: a.id,
@@ -1318,6 +1368,69 @@ impl Director {
                         },
                     ]);
                 }
+            }
+            Phase::Push(turn) if now >= s.until => {
+                // One gives way (the smaller more often), and over they
+                // both go.
+                let by_a = heavier(a, b);
+                let gives = if rng.f32() < by_a / (1.0 + by_a) {
+                    b
+                } else {
+                    a
+                };
+                let holds = if gives.id == a.id { b } else { a };
+                let way = if gives.x >= holds.x { 1.0 } else { -1.0 };
+                out.extend([
+                    Cmd::Tumble {
+                        id: gives.id,
+                        dx: way * TUMBLE_PX,
+                    },
+                    Cmd::Tumble {
+                        id: holds.id,
+                        dx: way * 0.9 * TUMBLE_PX,
+                    },
+                ]);
+                s.phase = Phase::Tumble(turn);
+                s.until = now + TUMBLE_SECS;
+            }
+            Phase::Push(_) => {
+                // Heave by heave, the one on the left first: the two of
+                // them pushed along together, the smaller further; and
+                // after each, straightening up a little, shuffled in close
+                // again (a gap showed between them).
+                let t = now - (s.until - f64::from(PUSH_SECS));
+                let (k, closing) = (s.snug / 2, s.snug % 2 == 1);
+                let Some(&at) = PUSH_HEAVES.get(k) else {
+                    self.skit = Some(s);
+                    return out;
+                };
+                let slide = 0.8 * PUSH_HEAVE_SECS;
+                if closing && t >= f64::from(at + slide) {
+                    out.extend(shuffle(a, b, touching(a, b, PUSH_SINK, CONTACT), false));
+                    s.snug += 1;
+                } else if !closing && t >= f64::from(at) {
+                    let (l, r) = if a.x <= b.x { (a, b) } else { (b, a) };
+                    let (by, on, way) = if k % 2 == 0 {
+                        (l, r, 1.0)
+                    } else {
+                        (r, l, -1.0)
+                    };
+                    let far = (PUSH_PX + PUSH_MORE * k as f32) * heavier(by, on);
+                    // Whoever heaves makes up what is between them.
+                    let gap = r.x - l.x - touching(a, b, PUSH_SINK, CONTACT);
+                    for (id, dx) in [(by.id, far + gap), (on.id, far)] {
+                        out.push(Cmd::Shove {
+                            id,
+                            dx: way * dx,
+                            secs: slide,
+                        });
+                    }
+                    s.snug += 1;
+                }
+            }
+            Phase::Tumble(turn) if now >= s.until => {
+                s.phase = Phase::Play(turn + 1);
+                s.until = now;
             }
             Phase::Tussle(turn) if now >= s.until => {
                 s.phase = Phase::Play(turn + 1);
@@ -2990,6 +3103,84 @@ mod tests {
         ];
         assert!(dir.due(2.0, &far).is_empty());
         assert!(dir.later.is_empty());
+    }
+
+    /// Roger, 2026-11-27 (more physical): instead of the tussle, they
+    /// shove head to head: both told to, heaving in turn, the one on the
+    /// left first, both of them pushed along that way and the smaller
+    /// further, never coming apart; then one gives way and both go over
+    /// the same way, laughing; and the play-fight goes on. Not every time.
+    #[test]
+    fn they_shove_head_to_head_and_both_go_over() {
+        let mut cast = actors([Species::Fold, Species::Shiba], [100.0, 900.0]);
+        cast[0].outline = block(70.0, 70.0, 130.0);
+        cast[1].outline = block(90.0, 90.0, 150.0);
+        let (mut dir, t) = started_as(Kind::Play, &cast);
+        dir.pushing = true;
+        let mut rng = fastrand::Rng::with_seed(3);
+        let (mut heaves, mut over, mut played, mut widest) = (Vec::new(), Vec::new(), 0, 0.0f32);
+        let mut now = t;
+        while dir.involves(1) && now < t + 60.0 {
+            let shoving = matches!(dir.skit.unwrap().phase, Phase::Push(_));
+            let mut moved = [0.0f32; 2];
+            for cmd in dir.tick(now, true, 2, &cast, &mut rng) {
+                let i = usize::from(cmd.id() == 2);
+                match cmd {
+                    Cmd::Walk { x, .. } => cast[i].x += (x - cast[i].x).clamp(-9.0, 9.0),
+                    Cmd::Shove { dx, .. } => {
+                        cast[i].x += dx;
+                        moved[i] = dx;
+                    }
+                    Cmd::Tumble { dx, .. } => over.push((i, dx, now)),
+                    Cmd::Push { .. } => played += 1,
+                    _ => {}
+                }
+            }
+            if shoving && moved[0] * moved[1] > 0.0 {
+                heaves.push(moved);
+            }
+            if shoving {
+                let apart = cast[1].x - cast[0].x - touching(cast[0], cast[1], 0.0, CONTACT);
+                widest = widest.max(apart);
+            }
+            now += 0.05;
+        }
+        assert_eq!(played, 2, "both of them");
+        assert_eq!(heaves.len(), PUSH_HEAVES.len(), "{heaves:?}");
+        for (k, h) in heaves.iter().enumerate() {
+            assert_eq!(h[0] > 0.0, k % 2 == 0, "heave {k}: {h:?}");
+        }
+        // The bigger Shiba pushes the cat further than the cat pushes it.
+        assert!(heaves[1][0].abs() > heaves[0][1].abs(), "{heaves:?}");
+        assert!(widest <= 0.0, "{widest} px between them");
+        assert_eq!(over.len(), 2, "both go over");
+        assert!(over[0].1 * over[1].1 > 0.0 && over[0].0 != over[1].0);
+        assert!(now > over[0].2 + TUMBLE_SECS + PLAY_TURN, "and play on");
+        assert!(!dir.involves(1), "to its end");
+
+        // Left to chance, some shove and some tussle.
+        let (mut shoved, mut tussled) = (0, 0);
+        for seed in 0..40 {
+            let mut cast = actors([Species::Fold, Species::Shiba], [100.0, 900.0]);
+            let (mut dir, t) = started_as(Kind::Play, &cast);
+            let mut rng = fastrand::Rng::with_seed(seed);
+            let mut now = t;
+            while dir.involves(1) && now < t + 60.0 {
+                for cmd in dir.tick(now, true, 2, &cast, &mut rng) {
+                    match cmd {
+                        Cmd::Walk { id, x, .. } => {
+                            let p = &mut cast[usize::from(id == 2)];
+                            p.x += (x - p.x).clamp(-9.0, 9.0);
+                        }
+                        Cmd::Push { id: 1 } => shoved += 1,
+                        Cmd::Tussle { .. } => tussled += 1,
+                        _ => {}
+                    }
+                }
+                now += 0.05;
+            }
+        }
+        assert!(shoved >= 10 && tussled >= 10, "{shoved} and {tussled}");
     }
 
     /// The outline of a block `high` pixels tall, `left` and `right` of

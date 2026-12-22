@@ -2913,6 +2913,8 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
         if matches!(
             cmd,
             Cmd::Tussle { .. }
+                | Cmd::Push { .. }
+                | Cmd::Tumble { .. }
                 | Cmd::Cast { .. }
                 | Cmd::Freeze { .. }
                 | Cmd::Scare { .. }
@@ -3006,6 +3008,25 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                     // Out of the cloud a little to the side it went in.
                     let side = if q.center_x() < x { -1.0 } else { 1.0 };
                     q.body.facing = -side;
+                }
+            }
+            Cmd::Push { .. } => {
+                // Done laughing or being cross: up and at it.
+                p.stop_here();
+                p.giggle_until = None;
+                p.anim.expression = Expression::Neutral;
+                p.anim.burst(Act::Push);
+            }
+            Cmd::Tumble { dx, .. } => {
+                // Over it goes, sliding, and lies there laughing.
+                p.stop_here();
+                p.body.shove(dx, TUMBLE_SLIDE);
+                p.fun.effect(Fx::Dust, ctx.world.now);
+                p.anim.wobble(TUMBLE_FIRM);
+                p.giggle(ctx.world.now);
+                if ctx.sound_on {
+                    ctx.sounds
+                        .play(id, p.species, Sound::Land, ctx.world.now, ctx.volume, 1.0);
                 }
             }
             Cmd::Cast { .. } => {
@@ -5788,6 +5809,10 @@ fn row_edge(pm: &Pixmap, y: f32, from_left: bool) -> Option<f32> {
 /// strength.
 const KNOCK_SECS: f32 = 0.25;
 const KNOCK_FIRM: f32 = 18.0;
+/// Going over after shoving head to head: sliding this long, seconds,
+/// wobbling this hard.
+const TUMBLE_SLIDE: f32 = 0.45;
+const TUMBLE_FIRM: f32 = 1.3;
 /// Bumped (see `Pet::bump`): pushed back over this long, seconds; pushed
 /// back this far, pixels, it wobbles at full strength (a smaller one
 /// pushed further, harder).

@@ -59,6 +59,8 @@ pub enum Line {
     LevelUp,
     SkitGlare,
     SkitHuff,
+    /// Shoving head to head in a play-fight.
+    SkitPush,
     SkitChase,
     SkitMakeUp,
     SkitTalk,
@@ -266,7 +268,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 126] = [
+    pub const ALL: [Line; 127] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -290,6 +292,7 @@ impl Line {
         Line::LevelUp,
         Line::SkitGlare,
         Line::SkitHuff,
+        Line::SkitPush,
         Line::SkitChase,
         Line::SkitMakeUp,
         Line::SkitTalk,
@@ -421,6 +424,7 @@ impl Line {
             Line::LevelUp => "level_up",
             Line::SkitGlare => "skit_glare",
             Line::SkitHuff => "skit_huff",
+            Line::SkitPush => "skit_push",
             Line::SkitChase => "skit_chase",
             Line::SkitMakeUp => "skit_make_up",
             Line::SkitTalk => "skit_talk",
