@@ -2166,7 +2166,14 @@ export component SettingsWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 8px;
                                     Label { text: @tr("牠們之間會做的事"); }
-                                    Hint { text: @tr("關掉的，牠們不會自己做；從牠的選單叫牠去抱抱，還是會去。關掉九尾酒瘋，她喝了只會微醺。"); }
+                                    // Two hints of a line each: in a part shown by an
+                                    // `if`, one that wrapped was given the height of a
+                                    // single line, and the card ended at its last chips.
+                                    VerticalLayout {
+                                        spacing: 2px;
+                                        Hint { text: @tr("關掉的，牠們不會自己做；從牠的選單叫牠去抱抱，還是會去。"); }
+                                        Hint { text: @tr("關掉九尾酒瘋，她喝了只會微醺。"); }
+                                    }
                                     ChipGrid {
                                         chips: root.together-chips;
                                         columns: 4;

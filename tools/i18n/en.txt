@@ -491,7 +491,8 @@
 可以對牠們做的事 → What you can do to them
 點一下關掉，再點一下打開；每隻也可以在「我的寵物」裡個別關。關掉的動作，點牠、拖牠都不會有反應，右鍵選單裡的還是可以用。 → Click one to turn it off, again to turn it back on; each pet can have its own turned off in My pets too. Turned off, clicking or dragging a pet does nothing for it; its right-click menu still works.
 牠們之間會做的事 → What they get up to together
-關掉的，牠們不會自己做；從牠的選單叫牠去抱抱，還是會去。關掉九尾酒瘋，她喝了只會微醺。 → Turned off, they won't do it by themselves; sent from a pet's menu to hug, it still goes. With the fox's spree off, a drink only makes her tipsy.
+關掉的，牠們不會自己做；從牠的選單叫牠去抱抱，還是會去。 → Turned off, they won't do it by themselves; sent from a pet's menu to hug, it still goes.
+關掉九尾酒瘋，她喝了只會微醺。 → With the fox's spree off, a drink only makes her tipsy.
 九尾狐自己施的法術 → Spells the fox casts by itself
 關掉的，牠不會自己施；從牠的選單施法，還是會施。 → Turned off, it won't cast them by itself; asked from its menu, it still does.
 可以對牠做的事 → What you can do to it

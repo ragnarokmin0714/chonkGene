@@ -1993,7 +1993,7 @@ Roger, 「chonkGene 20261127 使用回饋報告」: 「九尾喜歡喝酒、發�
   - **The switch**: 「九尾酒瘋」, 全員 and 個別, on by default, for the rounds and her own drinking both. Off for all or for her, a drink only leaves her 微醺, as in step 1; off for another pet, she passes it by.
   - **Lines**: 23 in each of zh-TW, en, ja, silly and 傲嬌, never flirting.
   - **Tests**: core `the_fox_in_drink_goes_wild_sleeps_it_off_and_denies_it`, `the_fox_has_a_drink_by_herself_now_and_then_of_an_evening`, `the_fox_in_drink_goes_round_squeezing_cheeks_and_hugging`, `a_pet_picked_up_from_the_drunken_fox_is_let_be`; render `the_fox_squeezing_cheeks_is_never_cut_off`, `a_pet_squeezed_by_the_fox_is_never_cut_off`.
-  - **Pictures**: `inbox/fox-spree.png` (the Shiba), `inbox/fox-spree-human.png` (the chick, the Shiba), `inbox/fox-spree-owl.png`.
+  - **Pictures**: `inbox/fox-spree.png` (the Shiba), `inbox/fox-spree-human.png` (the chick, the Shiba), `inbox/fox-spree-owl.png`, `inbox/settings-fox-spree.png` (the switch in zh, en, ja).
 
 ### Roger, 2026-11-27: hugs and fights, more physical (built)
 
@@ -2497,7 +2497,7 @@ His notes (`~/docs/開發記事本.md`, 「回饋報告」), with `inbox/testRep
 - **Found by the edge test**: leaning back to pull turned the rabbit's bottom under the floor, and the whole pet was lifted up to 17 px clear of it; its head pulls now, its body stays. The rabbit's cute shape needs 9 px of lifting just to sit there, so the test allows it that much and no more (`CUTE_LIFT`).
 - **Tests**: core `the_black_bear_lifts_what_a_butterfly_carries_off`, `the_rabbit_grows_a_carrot_and_eats_it`; render `the_seventh_pastimes_pose_each_pet_its_own_way` (the bear in both shapes), `at_the_seventh_pastimes_the_pets_stay_inside_their_pictures`, `at_its_gardening_the_rabbits_other_forms_stay_inside_their_pictures`, `the_props_stay_inside_the_picture` with the two; app: every species has one, on its page and in 試試看.
 - **Pictures**: `inbox/pastime7-moments.png` (every shape), `inbox/pastime7-desktop.png` (the app under Xvfb), `inbox/settings-pastime7.png` (the nineteen chips in zh, ja, en).
-- **Next**: this build plan is done, 1 to 8. Then what it puts after it: the twenty-ninth pass's steps 2 (酒瘋) and 3, the last of the hugs and fights item, the thirtieth pass's hot spring.
+- **Next**: this build plan is done, 1 to 8. Then what it puts after it: the twenty-ninth pass's steps 2 (酒瘋) and 3, the last of the hugs and fights item, the thirtieth pass's hot spring. (All built the same day but the hot spring, which is next.)
 
 ### Roger, 2026-12-22: the fox refined, both forms
 
