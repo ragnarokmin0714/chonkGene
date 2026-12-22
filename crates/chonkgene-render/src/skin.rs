@@ -251,6 +251,47 @@ pub fn front_paws(model: &Model) -> Option<[(usize, V3); 2]> {
     Some([at("paw_fl", "leg_fl")?, at("paw_fr", "leg_fr")?])
 }
 
+/// The front of a head part between its brows, from its middle: where a
+/// leaf comes to lie on it (the capybara's, meditating).
+pub fn brow(head: &chonkgene_rig::Part) -> Option<V3> {
+    let chonkgene_rig::sdf::Shape::Ellipsoid(r) = head.shape else {
+        return None;
+    };
+    let (s, c) = BROW_DOWN.to_radians().sin_cos();
+    Some(v3(0.0, c * r.y, s * r.z))
+}
+
+/// How far down its front from the top of the head its brow is, degrees.
+const BROW_DOWN: f32 = 42.0;
+
+/// A bird's flippers at rest (its `wing_l`, its `wing_r`), each with the
+/// bone that carries it: its tip, what it holds hanging from it (the
+/// penguin chick's briefcase), and a little up from it, where its watch
+/// goes; none without them.
+pub fn flippers(model: &Model) -> Option<[Flipper; 2]> {
+    let at = |name: &str| {
+        let p = &model.parts[model.part(name)?];
+        let chonkgene_rig::sdf::Shape::Ellipsoid(r) = p.shape else {
+            return None;
+        };
+        let along = |k: f32| p.at + M3::euler(p.rot).apply(v3(0.0, k * r.y, 0.0));
+        Some(Flipper {
+            bone: p.bone,
+            wrist: along(-0.45),
+            tip: along(-0.92),
+        })
+    };
+    Some([at("wing_l")?, at("wing_r")?])
+}
+
+/// See [`flippers`].
+#[derive(Clone, Copy, Debug)]
+pub struct Flipper {
+    pub bone: usize,
+    pub wrist: V3,
+    pub tip: V3,
+}
+
 /// Where the whole pet turns: the floor under the middle of its body.
 pub const ROOT_PIVOT: V3 = v3(0.0, FLOOR, -0.1);
 
@@ -1160,6 +1201,36 @@ const LAPTOP_LOOK: (f32, f32) = (10.0, 8.0);
 const FLOP_LEGS: f32 = 80.0;
 const FLOP_DROP: f32 = 0.5;
 
+/// The red panda's exercises (`Act::Limber`): up as in its threat pose,
+/// but its arms go up in the plane facing you, this far forward of it
+/// hanging (degrees; as far back straight up); bent over this far to a
+/// side, its hips staying under it, its head bending this share less; up
+/// on its toes and with each beat, this far up (world units); a deep
+/// breath fills its belly this much and tips its head back this far.
+const LIMBER_FORWARD: f32 = 16.0;
+/// Its short arms raised come out from higher and wider up its chest
+/// (world units in the body's frame, as [`REAR_SHOULDER`], more the higher
+/// they go), so its paws go up past its broad cheeks, not in front of its
+/// chin.
+const LIMBER_SHOULDER: (f32, f32) = (0.3, 0.2);
+const LIMBER_BEND: f32 = 26.0;
+const LIMBER_HEAD: f32 = 0.35;
+const LIMBER_TOES: f32 = 0.09;
+const LIMBER_BOUNCE: f32 = 0.025;
+/// A jumping jack: this high (world units), its feet this far apart
+/// (degrees each).
+const LIMBER_JACK: (f32, f32) = (0.13, 16.0);
+const LIMBER_BREATH: (f32, f32) = (0.1, 12.0);
+/// The capybara's meditation (`Act::Zen`): this far up on its cushion,
+/// this much further floating over it, bobbing this much there (world
+/// units); its head bowed this far, up again this much with each breath
+/// in, its belly filling this much.
+const ZEN_UP: f32 = 0.13;
+const ZEN_FLOAT: f32 = 0.3;
+const ZEN_BOB: f32 = 0.025;
+const ZEN_BOW: (f32, f32) = (7.0, 3.0);
+const ZEN_BELLY: f32 = 0.07;
+
 /// The threat pose (威嚇站立, `Act::Rear`, the red panda): the body tips
 /// back this far (degrees) about the hind legs' tops (the hips), to near
 /// upright, the hind legs kept straight down under them; the front
@@ -1837,6 +1908,10 @@ pub struct Walk {
     /// for what hangs over an edge (draped asleep), the window to be
     /// lowered as much.
     raised: f32,
+    /// Out: how far it is up off the floor this frame (world units), sat
+    /// on its cushion or floating over it (`Act::Zen`), on top of what
+    /// keeps it over its floor.
+    hover: f32,
     /// Curled up asleep, how far its single tail turns out at the root and
     /// then bends back in round toward the front (degrees, all along it):
     /// `CURL_TAIL_ROOT` and [`CURL_TAIL_WRAP`]; the red panda's long tail
@@ -1975,6 +2050,7 @@ impl Walk {
             shift: 0.0,
             tail_style: TailStyle::Wag,
             raised: 0.0,
+            hover: 0.0,
             curl_tail: (CURL_TAIL_ROOT, CURL_TAIL_WRAP),
             curl_yaw: CURL_YAW,
             ate: false,
@@ -2114,6 +2190,12 @@ impl Walk {
     /// the field): its window is to be lowered as much.
     pub fn raised(&self) -> f32 {
         self.raised
+    }
+
+    /// How far it is up off the floor this frame (world units, see the
+    /// field): for the caller to lift it by, once it stands on it.
+    pub fn hover(&self) -> f32 {
+        self.hover
     }
 
     /// How far to settle the pet onto the floor this frame (0 … 1), and
@@ -2289,10 +2371,11 @@ impl Walk {
         let picking = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Pick);
-        // Rearing up, it does it at you.
-        let rearing = self
-            .gesture
-            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Rear);
+        // Rearing up, it does it at you; its exercises too.
+        let rearing = self.gesture.is_some_and(|g| {
+            use chonkgene_core::anim::Act;
+            matches!(g.act, Act::Rear | Act::Limber)
+        });
         // Swatting, it turns side-on to the other: sat facing you, its paw
         // came at you, not the other.
         let swatting = self
@@ -2781,6 +2864,7 @@ impl Walk {
         // floor, the front legs reach forward along it, the hind legs fold
         // under, and the head drops onto the paws.
         self.raised = 0.0;
+        self.hover = 0.0;
         if lie > 0.0 {
             j[0].shift.y -= LIE_DROP * self.leg_len * lie;
             for &(leg, _, front) in &self.legs {
@@ -3703,6 +3787,73 @@ impl Walk {
                     j[b.head].rot.x += on * (LAPTOP_LOOK.1 - 4.0 * k.think)
                         + e * k.flop * (8.0 - 0.85 * SIT_PITCH);
                     j[b.head].rot.z += facing * 12.0 * on * k.think;
+                }
+                // The red panda's exercises: up on its hind legs as to
+                // threaten (see `Act::Rear`), its arms going out and up at
+                // its sides; up on its toes reaching up, bobbing to the
+                // beat; bent over to a side, its hips under it, its other
+                // arm over its head; jumping, arms and feet apart; a deep
+                // breath, its chest full, its head back.
+                Act::Limber => {
+                    let w = chonkgene_core::pastime::limbering(g.t);
+                    let k = e * w.up;
+                    let pitch = -REAR_PITCH * k;
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    let rise =
+                        LIMBER_TOES * w.toes + LIMBER_BOUNCE * w.bounce + LIMBER_JACK.0 * w.jack;
+                    j[0].shift = j[0].shift
+                        + M3::rot_y(yaw.to_radians()).apply(tipped)
+                        + v3(0.0, k * rise, 0.0);
+                    // Over to a side is about the line toward you, which
+                    // in its body, tipped back, runs up along it.
+                    let toward = M3::rot_x(-pitch.to_radians()).apply(v3(0.0, 0.0, 1.0));
+                    let lean = |deg: f32| {
+                        let a = deg.to_radians();
+                        rodrigues(toward, a.sin(), a.cos())
+                    };
+                    let bend = -LIMBER_BEND * k * w.bend;
+                    j[b.body].rot = j[b.body].rot + lean(bend);
+                    j[b.hips].rot = j[b.hips].rot + lean(-bend);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            let up = w.arms[usize::from(side < 0.0)];
+                            let fwd = LIMBER_FORWARD * up.to_radians().cos();
+                            j[leg].rot.x += k * (REAR_PITCH - fwd);
+                            j[leg].rot.z += side * k * up;
+                            let high = 0.5 - 0.5 * up.to_radians().cos();
+                            let (rise, out) = (
+                                REAR_SHOULDER.0 + LIMBER_SHOULDER.0 * high,
+                                REAR_SHOULDER.1 + LIMBER_SHOULDER.1 * high,
+                            );
+                            j[leg].shift = j[leg].shift + v3(side * out, 0.0, rise) * k;
+                        } else {
+                            j[leg].rot.x += REAR_PITCH * k;
+                            j[leg].rot.z += side * k * LIMBER_JACK.1 * w.jack;
+                        }
+                    }
+                    if let Some(i) = b.belly {
+                        j[i].swell += LIMBER_BREATH.0 * k * w.breath;
+                    }
+                    j[b.head].rot.x += 0.8 * REAR_PITCH * k - LIMBER_BREATH.1 * k * w.breath;
+                    j[b.head].rot.z -= LIMBER_HEAD * bend;
+                    for tail in &self.tails {
+                        if let Some(&root) = tail.bones.first() {
+                            j[root].rot.x += REAR_TAIL * k;
+                        }
+                    }
+                }
+                // The capybara meditating: sat as a loaf up on its cushion,
+                // its head a little bowed, breathing slowly; up off it,
+                // floating, bobbing there, and down again.
+                Act::Zen => {
+                    let z = chonkgene_core::pastime::meditating(g.t);
+                    self.hover = e * (ZEN_UP * z.shown + ZEN_FLOAT * z.float + ZEN_BOB * z.bob);
+                    j[b.head].rot.x += e * z.calm * (ZEN_BOW.0 - ZEN_BOW.1 * z.breath);
+                    if let Some(i) = b.belly {
+                        j[i].swell += e * ZEN_BELLY * z.calm * z.breath;
+                    }
                 }
                 _ => {}
             }

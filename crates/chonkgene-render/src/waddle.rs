@@ -151,6 +151,20 @@ const HAIR_TURN: f32 = 0.35;
 /// swings in (negative: out) and its tip forward at most, degrees.
 const READ_WING: (f32, f32) = (-18.0, 55.0);
 
+/// The penguin chick off to work (`Act::Commute`): where its near
+/// flipper's tip goes (its rest pose, world units; `x` out to its side):
+/// at its tie, up before its face with its watch, down by its side with
+/// its briefcase, over its brow. It bends this far for the case, leans
+/// this far into its hurry, starts back this far on seeing the time, its
+/// other flipper flung out this far (degrees).
+const WORK_TIE: V3 = v3(0.08, 0.4, 0.95);
+const WORK_WATCH: V3 = v3(0.42, 0.42, 1.25);
+const WORK_CASE: V3 = v3(1.22, -0.44, 0.22);
+const WORK_BROW: V3 = v3(0.3, 1.35, 0.85);
+const WORK_BEND: f32 = 24.0;
+const WORK_HURRY: f32 = 6.0;
+const WORK_LATE: (f32, f32) = (9.0, 46.0);
+
 /// What hangs on a bone of its own and swings (see `Waddle::dangle`), by
 /// bone name: the owl's tassel off its mortarboard (Roger's forty-second
 /// pass, item 5: its tassel swinging as it turns its head). How far it
@@ -349,6 +363,14 @@ impl Mover {
     pub fn raised(&self) -> f32 {
         match self {
             Self::Quad(w) => w.raised(),
+            Self::Biped(_) => 0.0,
+        }
+    }
+
+    /// How far it is up off the floor this frame (see [`Walk::hover`]).
+    pub fn hover(&self) -> f32 {
+        match self {
+            Self::Quad(w) => w.hover(),
             Self::Biped(_) => 0.0,
         }
     }
@@ -578,6 +600,8 @@ pub struct Waddle {
     swish: f32,
     legs: [usize; 2],
     wings: [Option<usize>; 2],
+    /// From each flipper's pivot to its tip, at rest (none without).
+    flippers: Option<[(V3, V3); 2]>,
     tail: Option<usize>,
     body: usize,
     head: usize,
@@ -714,6 +738,7 @@ impl Waddle {
             swish: 0.0,
             legs,
             wings: [sk.bone("wing_l"), sk.bone("wing_r")],
+            flippers: crate::skin::flippers(model).map(|f| f.map(|f| (sk.pivots[f.bone], f.tip))),
             tail: sk.bone("tail"),
             body: need("body")?,
             head: need("head")?,
@@ -834,6 +859,48 @@ impl Waddle {
     /// getting up, or in a gesture.
     pub fn busy(&self) -> bool {
         self.busy
+    }
+
+    /// The penguin chick off to work (`Act::Commute`, 「像人一樣」), over its
+    /// standing or its walk (`s` of its full pace): its near flipper at its
+    /// tie, its chin up for it; up before its face, its head bent to its
+    /// watch, starting back as it sees the time; down for its briefcase,
+    /// held by its side as it hurries along, its other flipper out for
+    /// balance; set down, its brow wiped, its head back.
+    fn commute(&self, j: &mut [Joint], g: Gesture, s: f32, facing: f32) {
+        let c = chonkgene_core::pastime::commuting(g.t);
+        let e = g.e;
+        // The flipper on your side of it.
+        let (near, side) = if facing > 0.0 { (1, -1.0) } else { (0, 1.0) };
+        let still = 1.0 - s;
+        j[self.body].rot.x += e
+            * (WORK_BEND * c.bend - WORK_LATE.0 * c.late - 4.0 * c.phew + WORK_HURRY * s * c.held);
+        j[self.head].rot.x += e
+            * (-9.0 * c.fix + 13.0 * c.watch * (1.0 - c.late) + 8.0 * c.bend - 12.0 * c.phew)
+            * still;
+        j[self.head].rot.y += e * side * 14.0 * c.watch;
+        j[self.head].rot.z += e * 3.0 * c.tug;
+        if let (Some(w), Some(tips)) = (self.wings[near], self.flippers) {
+            let (pivot, tip) = tips[near];
+            let mut to = |at: V3, k: f32| {
+                if k > 0.0 {
+                    let at = v3(side * at.x, at.y, at.z);
+                    let turn = aim(tip - pivot, at - pivot);
+                    j[w].rot = j[w].rot * (1.0 - k) + turn * k;
+                }
+            };
+            to(WORK_TIE + v3(0.07 * c.tug, 0.0, 0.0), e * c.fix);
+            to(WORK_WATCH, e * c.watch);
+            to(WORK_CASE, e * c.held.max(c.bend));
+            to(
+                WORK_BROW + v3(0.22 * (TAU * 1.1 * g.t).sin(), 0.0, 0.0),
+                e * c.phew,
+            );
+        }
+        if let Some(w) = self.wings[1 - near] {
+            // Flung out on seeing the time; out for balance on its way.
+            j[w].rot.z -= side * e * (WORK_LATE.1 * c.late + 16.0 * s * c.held);
+        }
     }
 
     /// Advance `dt` seconds, walking or standing, facing +1 (right) or −1
@@ -1063,6 +1130,10 @@ impl Waddle {
         if let Some(i) = self.soft[2] {
             let y = self.chin.step(0.0, -acc - 0.02 * nod_acc, 4.0, 0.18, dt);
             j[i].shift = v3(0.0, y.clamp(-0.09, 0.09), 0.0);
+        }
+        // Off to work it walks: the one gesture kept going through a walk.
+        if let Some(g) = self.gesture.filter(|g| g.act == Act::Commute) {
+            self.commute(&mut j, g, s, facing);
         }
         // Some gestures are done sitting (see `Act::seated`); the rest
         // standing. A hug is had either way: held in your hands sitting or

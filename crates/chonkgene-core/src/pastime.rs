@@ -2,7 +2,8 @@
 //! the forty-third's step 8): now and then a pet does something a person
 //! would, with a little prop of its own: the owl reads a book, the fox
 //! writes a charm or brews tea, the Fold watches TV in its 大叔坐, the
-//! 曼赤肯 types on a laptop. Each species gets its own (Roger: 「全部都要，
+//! 曼赤肯 types on a laptop, the red panda does its morning exercises, the
+//! capybara meditates, the penguin chick goes off to work. Each species gets its own (Roger: 「全部都要，
 //! 最好每個萌寵都有鮮明專屬動作」), a few seconds to half a minute long.
 //! Each pet waits a random two to five minutes between them (his 「先用隨機
 //! 數但不超過5分鐘」), its first a minute or two after it comes out; only
@@ -11,7 +12,8 @@
 //!
 //! Each way of one is an [`Act`] the animator plays as a gesture; how far
 //! along it is (its timeline: [`reading`], [`charming`], [`brewing`],
-//! [`watching`], [`typing`]) drives both the bones and the prop the app
+//! [`watching`], [`typing`], [`limbering`], [`meditating`],
+//! [`commuting`]) drives both the bones and the prop the app
 //! draws over the picture.
 
 use crate::anim::Act;
@@ -42,16 +44,31 @@ pub enum Pastime {
     /// The 曼赤肯 types on a tiny laptop in busy bursts, then lies down on
     /// the warm keyboard (see [`Act::Laptop`]).
     Laptop,
+    /// The red panda does its morning exercises to a little radio, up on
+    /// its hind legs: reaching up on its toes, bending to each side,
+    /// jumping jacks, a deep breath (see [`Act::Limber`]).
+    Limber,
+    /// The capybara meditates on a round cushion, eyes shut: a leaf drifts
+    /// down onto its head and stays there, and it comes up off the cushion
+    /// a little, floating (see [`Act::Zen`]).
+    Zen,
+    /// The penguin chick goes off to work: a little tie on, a look at its
+    /// watch (late!), and off it waddles with its briefcase, across the
+    /// desktop (see [`Act::Commute`]).
+    Commute,
 }
 
 impl Pastime {
     /// Every one, in the order their chips are shown.
-    pub const ALL: [Pastime; 5] = [
+    pub const ALL: [Pastime; 8] = [
         Pastime::Read,
         Pastime::Charm,
         Pastime::Tea,
         Pastime::Telly,
         Pastime::Laptop,
+        Pastime::Limber,
+        Pastime::Zen,
+        Pastime::Commute,
     ];
 
     /// Its name in the settings file; never changed once shipped.
@@ -62,6 +79,9 @@ impl Pastime {
             Pastime::Tea => "tea",
             Pastime::Telly => "telly",
             Pastime::Laptop => "laptop",
+            Pastime::Limber => "limber",
+            Pastime::Zen => "zen",
+            Pastime::Commute => "commute",
         }
     }
 
@@ -72,6 +92,9 @@ impl Pastime {
             Pastime::Charm | Pastime::Tea => Species::Fox,
             Pastime::Telly => Species::Fold,
             Pastime::Laptop => Species::Munchkin,
+            Pastime::Limber => Species::RedPanda,
+            Pastime::Zen => Species::Capybara,
+            Pastime::Commute => Species::Penguin,
         }
     }
 
@@ -84,6 +107,9 @@ impl Pastime {
             Pastime::Tea => &[(Act::Tea, 1)],
             Pastime::Telly => &[(Act::Telly, 1)],
             Pastime::Laptop => &[(Act::Laptop, 1)],
+            Pastime::Limber => &[(Act::Limber, 1)],
+            Pastime::Zen => &[(Act::Zen, 1)],
+            Pastime::Commute => &[(Act::Commute, 1)],
         }
     }
 
@@ -116,13 +142,18 @@ impl Pastime {
             Pastime::Tea => Line::Tea,
             Pastime::Telly => Line::Telly,
             Pastime::Laptop => Line::Laptop,
+            Pastime::Limber => Line::Limber,
+            Pastime::Zen => Line::Zen,
+            Pastime::Commute => Line::Commute,
         }
     }
 
     /// What it says partway through `act`, and how many seconds in: the
     /// owl starting awake as its book snaps shut, the fox as her seal
     /// comes out on her charm and after her first sip of tea, the Fold
-    /// laughing at its TV, the 曼赤肯 lying down on its keyboard.
+    /// laughing at its TV, the 曼赤肯 lying down on its keyboard, the red
+    /// panda breathing out, the capybara finding itself lighter, the
+    /// penguin chick seeing the time.
     pub fn beat(act: Act) -> Option<(f32, Line)> {
         match act {
             Act::NodOff => Some((SNAP_AT, Line::ReadWoke)),
@@ -130,6 +161,9 @@ impl Pastime {
             Act::Tea => Some((AH_AT, Line::TeaAh)),
             Act::Telly => Some((LAUGH_AT, Line::TellyLaugh)),
             Act::Laptop => Some((FLOP_AT + FLOP_SECS, Line::KeyNap)),
+            Act::Limber => Some((BREATH_OUT, Line::LimberAh)),
+            Act::Zen => Some((FLOATING_AT, Line::ZenFloat)),
+            Act::Commute => Some((LATE_AT, Line::CommuteLate)),
             _ => None,
         }
     }
@@ -143,6 +177,9 @@ impl Species {
             Species::Fox => &[Pastime::Charm, Pastime::Tea],
             Species::Fold => &[Pastime::Telly],
             Species::Munchkin => &[Pastime::Laptop],
+            Species::RedPanda => &[Pastime::Limber],
+            Species::Capybara => &[Pastime::Zen],
+            Species::Penguin => &[Pastime::Commute],
             _ => &[],
         }
     }
@@ -176,19 +213,27 @@ pub fn secs(act: Act) -> Option<f32> {
         Act::Tea => Some(TEA_SECS),
         Act::Telly => Some(TELLY_SECS),
         Act::Laptop => Some(LAPTOP_SECS),
+        Act::Limber => Some(LIMBER_SECS),
+        Act::Zen => Some(ZEN_SECS),
+        Act::Commute => Some(COMMUTE_SECS),
         _ => None,
     }
 }
 
 /// How far open its eyes are `t` seconds into `act`, where the pastime
 /// shuts them (whatever its face): nodding off over its book, the fox
-/// savouring a sip, the Fold laughing, the 曼赤肯 lying on its keyboard.
+/// savouring a sip, the Fold laughing, the 曼赤肯 lying on its keyboard,
+/// the red panda breathing deep, the capybara all through its meditation,
+/// the penguin chick wiping its brow.
 pub fn eyes(act: Act, t: f32) -> Option<f32> {
     let shut = match act {
         Act::NodOff => reading(t, true).doze,
         Act::Tea => brewing(t).bliss,
         Act::Telly => watching(t).laugh,
         Act::Laptop => typing(t).flop,
+        Act::Limber => limbering(t).breath,
+        Act::Zen => meditating(t).calm,
+        Act::Commute => commuting(t).phew,
         _ => return None,
     };
     (shut > 0.0).then_some(1.0 - 0.85 * shut)
@@ -201,6 +246,13 @@ pub fn glow(act: Act, t: f32) -> f32 {
         Act::Charm => charming(t).seal,
         _ => 0.0,
     }
+}
+
+/// Walking `t` seconds into `act`: the penguin chick on its way to work.
+/// The app walks its window along with it (see [`COMMUTE_PACE`]); in the
+/// settings' preview it walks on the spot.
+pub fn strides(act: Act, t: f32) -> bool {
+    act == Act::Commute && (STRIDE.0..STRIDE.1).contains(&t)
 }
 
 fn ease(x: f32) -> f32 {
@@ -626,6 +678,243 @@ pub fn typing(t: f32) -> Typing {
     }
 }
 
+/// The red panda's morning exercises ([`Act::Limber`]): how long, seconds.
+pub const LIMBER_SECS: f32 = 19.0;
+/// The music's beat, seconds: everything is done to it, from
+/// [`LIMBER_FROM`].
+pub const LIMBER_BEAT: f32 = 0.6;
+/// Up onto its hind legs from, to; down again from, to (seconds).
+const STAND: (f32, f32) = (0.5, 1.3);
+const UNSTAND: (f32, f32) = (17.4, 18.3);
+/// Each exercise in turn, in beats from here: reaching up on its toes
+/// twice (four beats each), bending to each side in turn four times (two
+/// beats each), four jumping jacks (a beat each), then a deep breath (up
+/// over two beats, held one, down over two).
+const LIMBER_FROM: f32 = 1.9;
+const REACHES: u32 = 2;
+const REACH_BEATS: f32 = 4.0;
+const BENDS: u32 = 4;
+const BEND_BEATS: f32 = 2.0;
+const JACKS: u32 = 4;
+const BREATH_BEATS: (f32, f32, f32) = (2.0, 1.0, 2.0);
+/// Where each of them starts, seconds.
+const BENDS_FROM: f32 = LIMBER_FROM + REACHES as f32 * REACH_BEATS * LIMBER_BEAT;
+const JACKS_FROM: f32 = BENDS_FROM + BENDS as f32 * BEND_BEATS * LIMBER_BEAT;
+const BREATH_FROM: f32 = JACKS_FROM + JACKS as f32 * LIMBER_BEAT + 0.4;
+/// It starts to breathe out here, and says how good that was.
+pub const BREATH_OUT: f32 = BREATH_FROM + (BREATH_BEATS.0 + BREATH_BEATS.1) * LIMBER_BEAT;
+const BREATH_TO: f32 = BREATH_OUT + BREATH_BEATS.2 * LIMBER_BEAT;
+/// Its arms at rest, a little out from its sides, degrees up from hanging.
+const ARMS_REST: f32 = 28.0;
+/// Reaching up, in a V past its cheeks.
+const ARMS_UP: f32 = 152.0;
+
+/// Where the red panda's exercises are (see [`limbering`]): for its bones
+/// and the radio.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Limbering {
+    /// The radio there, 0 … 1; its music playing, 0 … 1.
+    pub shown: f32,
+    pub music: f32,
+    /// Up on its hind legs, 0 … 1.
+    pub up: f32,
+    /// Its arms (its left, its right), degrees out and up from hanging at
+    /// its sides: 90 straight out, 180 straight up.
+    pub arms: [f32; 2],
+    /// Up on its toes, 0 … 1.
+    pub toes: f32,
+    /// Bent over to a side, −1 (its right) … 1 (its left).
+    pub bend: f32,
+    /// Up in a jumping jack, its feet apart, 0 … 1 … 0.
+    pub jack: f32,
+    /// A deep breath: its chest full, its eyes shut, 0 … 1 … 0.
+    pub breath: f32,
+    /// Bouncing to the beat, 0 … 1 … 0 each.
+    pub bounce: f32,
+    /// Seconds in, for the notes.
+    pub t: f32,
+}
+
+/// Where the red panda's exercises are `t` seconds in (see
+/// [`Act::Limber`]).
+pub fn limbering(t: f32) -> Limbering {
+    let up = ease((t - STAND.0) / (STAND.1 - STAND.0))
+        * (1.0 - ease((t - UNSTAND.0) / (UNSTAND.1 - UNSTAND.0)));
+    let mut r = Limbering {
+        shown: ease((t / 0.5).min((LIMBER_SECS - t) / 0.6)),
+        music: window(t, 0.6, UNSTAND.0 + 0.3, 0.4),
+        up,
+        arms: [ARMS_REST; 2],
+        t,
+        ..Limbering::default()
+    };
+    let beats = (t - LIMBER_FROM) / LIMBER_BEAT;
+    if (LIMBER_FROM..BREATH_FROM).contains(&t) {
+        r.bounce = (std::f32::consts::PI * beats.fract()).sin();
+    }
+    if (LIMBER_FROM..BENDS_FROM).contains(&t) {
+        // Up over a beat and a bit, held on its toes, and down.
+        let k = window(beats % REACH_BEATS, 0.0, REACH_BEATS, 1.3);
+        r.arms = [ARMS_REST + (ARMS_UP - ARMS_REST) * k; 2];
+        r.toes = k;
+        r.bounce *= 1.0 - k;
+    } else if (BENDS_FROM..JACKS_FROM).contains(&t) {
+        // To its left first, its other arm over its head, this one down
+        // on its hip.
+        let b = (t - BENDS_FROM) / LIMBER_BEAT;
+        let left = ((b / BEND_BEATS) as u32).is_multiple_of(2);
+        let k = window(b % BEND_BEATS, 0.0, BEND_BEATS, 0.8);
+        r.bend = if left { k } else { -k };
+        let (over, hip) = (ARMS_REST + (172.0 - ARMS_REST) * k, ARMS_REST + 14.0 * k);
+        r.arms = if left { [hip, over] } else { [over, hip] };
+    } else if (JACKS_FROM..BREATH_FROM).contains(&t) {
+        let b = (t - JACKS_FROM) / LIMBER_BEAT;
+        r.bounce = 0.0;
+        if b < JACKS as f32 {
+            r.jack = (std::f32::consts::PI * b.fract()).sin();
+            r.arms = [ARMS_REST + (ARMS_UP - ARMS_REST) * r.jack; 2];
+        }
+    } else if (BREATH_FROM..BREATH_TO).contains(&t) {
+        let rise = ease((t - BREATH_FROM) / (BREATH_BEATS.0 * LIMBER_BEAT));
+        let fall = ease((t - BREATH_OUT) / (BREATH_BEATS.2 * LIMBER_BEAT));
+        let k = rise * (1.0 - fall);
+        r.arms = [ARMS_REST + (ARMS_UP - ARMS_REST) * k; 2];
+        r.breath = k;
+        r.toes = 0.4 * k;
+    }
+    r
+}
+
+/// The capybara's meditation ([`Act::Zen`]): how long, seconds.
+pub const ZEN_SECS: f32 = 21.0;
+/// The cushion comes from, to; its eyes shut from, open again from
+/// (seconds, each over a moment).
+const CUSHION: (f32, f32) = (0.0, 0.7);
+const CALM: (f32, f32) = (1.2, 18.0);
+/// A breath in and out, seconds.
+const ZEN_BREATH: f32 = 4.2;
+/// A leaf drifts down from, onto its head at [`LEAF_AT`]; it slides off
+/// from, to.
+const LEAF_FROM: f32 = 2.6;
+pub const LEAF_AT: f32 = 6.4;
+const LEAF_OFF: (f32, f32) = (18.7, 20.0);
+/// It comes up off the cushion from, to; and down again from, to; it says
+/// it feels lighter at [`FLOATING_AT`].
+const RISE: (f32, f32) = (8.2, 10.8);
+const SINK: (f32, f32) = (15.2, 17.2);
+pub const FLOATING_AT: f32 = 10.6;
+
+/// Where the capybara's meditation is (see [`meditating`]): for its
+/// bones, the cushion and the leaf.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Meditating {
+    /// The cushion under it, 0 … 1.
+    pub shown: f32,
+    /// Its eyes shut, still, 0 … 1.
+    pub calm: f32,
+    /// Its breath, 0 out … 1 in.
+    pub breath: f32,
+    /// The leaf's way down, 0 … 1 (landed; none before it comes).
+    pub leaf: Option<f32>,
+    /// The leaf sliding off, 0 … 1.
+    pub off: f32,
+    /// Up off the cushion, 0 … 1, and bobbing there, −1 … 1.
+    pub float: f32,
+    pub bob: f32,
+    /// Seconds in, for the leaf's flutter and the rings round it.
+    pub t: f32,
+}
+
+/// Where the capybara's meditation is `t` seconds in (see [`Act::Zen`]).
+pub fn meditating(t: f32) -> Meditating {
+    let float =
+        ease((t - RISE.0) / (RISE.1 - RISE.0)) * (1.0 - ease((t - SINK.0) / (SINK.1 - SINK.0)));
+    let tau = std::f32::consts::TAU;
+    Meditating {
+        shown: ease(((t - CUSHION.0) / (CUSHION.1 - CUSHION.0)).min((ZEN_SECS - t) / 0.6)),
+        calm: window(t, CALM.0, CALM.1, 0.7),
+        breath: 0.5 - 0.5 * (tau * (t - CALM.0) / ZEN_BREATH).cos(),
+        leaf: (t >= LEAF_FROM).then(|| ((t - LEAF_FROM) / (LEAF_AT - LEAF_FROM)).min(1.0)),
+        off: ((t - LEAF_OFF.0) / (LEAF_OFF.1 - LEAF_OFF.0)).clamp(0.0, 1.0),
+        float,
+        bob: float * (tau * 0.4 * (t - RISE.0)).sin(),
+        t,
+    }
+}
+
+/// The penguin chick off to work ([`Act::Commute`]): how long, seconds.
+pub const COMMUTE_SECS: f32 = 18.0;
+/// Its tie drops on from, to; it straightens it from, to (seconds).
+const TIE_ON: (f32, f32) = (0.2, 0.7);
+const STRAIGHTEN: (f32, f32) = (1.0, 2.7);
+/// It looks at its watch from, to; sees the time at [`LATE_AT`].
+const WATCH: (f32, f32) = (3.0, 5.2);
+pub const LATE_AT: f32 = 4.0;
+/// It bends for its briefcase over this, taking it at [`GRAB_AT`].
+const GRAB: (f32, f32) = (5.3, 6.3);
+const GRAB_AT: f32 = 5.8;
+/// On its way from, to: the window walks along with it at this pace.
+pub const STRIDE: (f32, f32) = (6.4, 13.2);
+pub const COMMUTE_PACE: f32 = 1.2;
+/// There, it puts the case down over this, letting go at [`PUT_AT`], and
+/// wipes its brow from, to.
+const PUT: (f32, f32) = (13.9, 14.9);
+const PUT_AT: f32 = 14.4;
+const PHEW: (f32, f32) = (15.0, 16.9);
+/// The tie and the case go from, to.
+const OFF_WORK: (f32, f32) = (17.2, 17.8);
+
+/// Where the penguin chick's way to work is (see [`commuting`]): for its
+/// bones, its tie, watch and briefcase.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Commuting {
+    /// Its tie, dropping on, 0 … 1 (and gone again at the end).
+    pub tie: f32,
+    /// Straightening it, a flipper at its neck, 0 … 1; tugged side to
+    /// side, −1 … 1.
+    pub fix: f32,
+    pub tug: f32,
+    /// Its briefcase there, 0 … 1; in its flipper, 0 (on the floor) … 1.
+    pub case: f32,
+    pub held: f32,
+    /// Bent down for the case (taking it, putting it down), 0 … 1 … 0.
+    pub bend: f32,
+    /// Its flipper up to look at its watch, 0 … 1.
+    pub watch: f32,
+    /// Its start on seeing the time, 1 … 0 fading.
+    pub late: f32,
+    /// On its way (see [`strides`]).
+    pub stride: bool,
+    /// Wiping its brow, eyes shut, 0 … 1.
+    pub phew: f32,
+    /// Seconds in, for the hands of its watch and what swings.
+    pub t: f32,
+}
+
+/// Where the penguin chick's way to work is `t` seconds in (see
+/// [`Act::Commute`]).
+pub fn commuting(t: f32) -> Commuting {
+    let gone = 1.0 - ease((t - OFF_WORK.0) / (OFF_WORK.1 - OFF_WORK.0));
+    let fix = window(t, STRAIGHTEN.0, STRAIGHTEN.1, 0.4);
+    Commuting {
+        tie: ease((t - TIE_ON.0) / (TIE_ON.1 - TIE_ON.0)) * gone,
+        fix,
+        tug: fix * (std::f32::consts::TAU * 1.6 * (t - STRAIGHTEN.0)).sin(),
+        case: ease((t - 0.3) / 0.5) * gone,
+        held: ease((t - GRAB_AT) / 0.25) * (1.0 - ease((t - PUT_AT + 0.25) / 0.25)),
+        bend: bump(t, GRAB.0, GRAB.1 - GRAB.0).max(bump(t, PUT.0, PUT.1 - PUT.0)),
+        watch: window(t, WATCH.0, WATCH.1, 0.45),
+        late: if t >= LATE_AT {
+            (1.0 - (t - LATE_AT) / 1.0).max(0.0)
+        } else {
+            0.0
+        },
+        stride: (STRIDE.0..STRIDE.1).contains(&t),
+        phew: window(t, PHEW.0, PHEW.1, 0.4),
+        t,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -649,7 +938,10 @@ mod tests {
                 assert_eq!(Pastime::of(act), Some(p));
                 let len = secs(act).expect("a length");
                 assert_eq!(crate::anim::gesture_secs(act), Some(len), "{act:?}");
-                assert!(act.seated(), "{act:?}");
+                // Done sitting, but for the exercises (up on its hind
+                // legs) and the way to work (on its feet).
+                let stands = matches!(act, Act::Limber | Act::Commute);
+                assert_eq!(act.seated(), !stands, "{act:?}");
                 if let Some((at, line)) = Pastime::beat(act) {
                     assert!(at > 1.0 && at < len - 1.0, "{act:?} {at}");
                     assert_eq!(line.only_for(), Some(p.species()), "{act:?}");
@@ -867,5 +1159,103 @@ mod tests {
         assert!(eyes(Act::Laptop, 2.0).is_none());
         assert!(at(LAPTOP_SECS - 0.8).flop < 0.01 && at(LAPTOP_SECS - 0.8).open < 0.01);
         assert!(at(LAPTOP_SECS).shown < 0.01);
+    }
+
+    /// The red panda's exercises: up on its hind legs, reaching up on its
+    /// toes twice, bending to each side twice (its other arm over its
+    /// head), four jumping jacks, a deep breath with its eyes shut; all to
+    /// the beat, its arms never leaping from one to the next.
+    #[test]
+    fn the_red_panda_does_its_exercises_in_turn_to_the_beat() {
+        let at = limbering;
+        let l = over(LIMBER_SECS, limbering);
+        let peaks = |f: &dyn Fn(&Limbering) -> f32| {
+            l.windows(2)
+                .filter(|w| f(&w[0].1) < 0.9 && f(&w[1].1) >= 0.9)
+                .count()
+        };
+        assert_eq!(peaks(&|r| r.toes), 2, "up on its toes");
+        assert_eq!(peaks(&|r| r.bend), 2, "to its left");
+        assert_eq!(peaks(&|r| -r.bend), 2, "to its right");
+        assert_eq!(peaks(&|r| r.jack), 4, "jumping jacks");
+        assert_eq!(peaks(&|r| r.breath), 1);
+        for &(t, r) in &l {
+            // Everything done standing.
+            if r.toes > 0.0 || r.bend != 0.0 || r.jack > 0.0 || r.breath > 0.0 {
+                assert!(r.up > 0.99, "{t}: {r:?}");
+            }
+            if r.bend > 0.9 {
+                assert!(r.arms[1] > 150.0 && r.arms[0] < 60.0, "{t}: {:?}", r.arms);
+            }
+            if r.bend < -0.9 {
+                assert!(r.arms[0] > 150.0 && r.arms[1] < 60.0, "{t}: {:?}", r.arms);
+            }
+        }
+        for w in l.windows(2) {
+            for k in 0..2 {
+                let d = (w[1].1.arms[k] - w[0].1.arms[k]).abs();
+                assert!(d < 9.0, "{}: arm {k} leaps {d}", w[1].0);
+            }
+        }
+        assert!(at(BREATH_OUT).breath > 0.99);
+        assert!(eyes(Act::Limber, BREATH_OUT).unwrap() < 0.2);
+        assert!(eyes(Act::Limber, 5.0).is_none());
+        assert!(at(0.0).shown < 0.01 && at(LIMBER_SECS).shown < 0.01);
+        assert!(at(0.0).up < 0.01 && at(LIMBER_SECS).up < 0.01);
+        assert!(at(8.0).music > 0.99 && at(LIMBER_SECS - 0.5).music < 0.01);
+    }
+
+    /// The capybara's meditation: its eyes shut all through; the leaf
+    /// lands on its head before it comes up off its cushion, and slides
+    /// off once its eyes are open again, back down.
+    #[test]
+    fn the_capybara_meditates_with_a_leaf_on_its_head_until_it_floats() {
+        let at = meditating;
+        assert!(at(0.0).calm == 0.0 && at(0.0).leaf.is_none());
+        assert!(at(LEAF_AT + 0.1).leaf == Some(1.0) && at(LEAF_AT).float == 0.0);
+        for (t, r) in over(ZEN_SECS, meditating) {
+            if r.float > 0.0 {
+                assert!(r.calm > 0.99, "{t}: floating with its eyes open");
+                assert!(r.leaf == Some(1.0) && r.off == 0.0, "{t}");
+                assert!(r.shown > 0.99, "{t}");
+            }
+            if r.off > 0.0 {
+                assert!(r.calm < 0.01 && r.float == 0.0, "{t}");
+            }
+            assert!((0.0..=1.0).contains(&r.breath), "{t}");
+        }
+        assert!(at(FLOATING_AT).float > 0.9 && at(13.0).float > 0.99);
+        assert!(eyes(Act::Zen, 9.0).unwrap() < 0.2);
+        assert!(eyes(Act::Zen, 0.5).is_none() && eyes(Act::Zen, 19.0).is_none());
+        assert!(at(ZEN_SECS).shown < 0.01 && at(ZEN_SECS).off > 0.99);
+    }
+
+    /// The penguin chick off to work: its tie on and straightened, a look
+    /// at its watch (late), the case taken before it sets off and put down
+    /// once there; it walks only with it in its flipper.
+    #[test]
+    fn the_penguin_sees_it_is_late_takes_its_case_and_sets_off() {
+        let at = commuting;
+        assert!(at(0.0).tie < 0.01 && at(1.0).tie > 0.99);
+        assert!(at(1.8).fix > 0.99 && at(1.8).watch < 0.01);
+        assert!(at(LATE_AT - 0.1).watch > 0.99 && at(LATE_AT - 0.1).late == 0.0);
+        assert!(at(LATE_AT + 0.05).late > 0.9);
+        for (t, r) in over(COMMUTE_SECS, commuting) {
+            assert_eq!(r.stride, strides(Act::Commute, t), "{t}");
+            if r.stride {
+                assert!(r.held > 0.99 && r.case > 0.99 && r.tie > 0.99, "{t}");
+                assert!(r.watch < 0.01 && r.bend < 0.01 && r.phew < 0.01, "{t}");
+            }
+            if r.held > 0.0 {
+                assert!(r.case > 0.99, "{t}");
+            }
+        }
+        // A good few seconds on its way.
+        assert!(STRIDE.1 - STRIDE.0 > 5.0);
+        assert!(at(16.0).phew > 0.99 && at(16.0).held < 0.01);
+        assert!(eyes(Act::Commute, 16.0).unwrap() < 0.2);
+        assert!(eyes(Act::Commute, 9.0).is_none());
+        assert!(at(COMMUTE_SECS).tie < 0.01 && at(COMMUTE_SECS).case < 0.01);
+        assert!(!strides(Act::Telly, 8.0));
     }
 }

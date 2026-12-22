@@ -239,6 +239,9 @@ fn zh(t: Try) -> &'static str {
         Try::Pastime(Act::Tea) => mark("泡茶"),
         Try::Pastime(Act::Telly) => mark("看電視"),
         Try::Pastime(Act::Laptop) => mark("打電腦"),
+        Try::Pastime(Act::Limber) => mark("做早操"),
+        Try::Pastime(Act::Zen) => mark("打坐"),
+        Try::Pastime(Act::Commute) => mark("去上班"),
         Try::Pastime(_) => "？",
     }
 }
@@ -541,6 +544,16 @@ impl Playing {
             Try::Scene(Scene::Foxfire) if anim.doing().is_none() && (t % 2.4) < dt => {
                 anim.burst(Act::Swish);
             }
+            // Off to work it walks: on the spot here.
+            Try::Pastime(act) => {
+                let at = anim.doing_for().map_or(0.0, |(_, at)| at);
+                anim.walking = chonkgene_core::pastime::strides(act, at);
+                anim.pace = if anim.walking {
+                    chonkgene_core::pastime::COMMUTE_PACE
+                } else {
+                    1.0
+                };
+            }
             _ => {}
         }
         t < self.secs
@@ -810,8 +823,9 @@ mod tests {
         assert!(list(Species::SeaOtter).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
         assert!(!list(Species::Duck).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
         // Its pastimes (「像人一樣」): the owl's book, both ways; the fox's
-        // charm and tea; the Fold's TV, the 曼赤肯's laptop; none yet for
-        // those still to come.
+        // charm and tea; the Fold's TV, the 曼赤肯's laptop; the red
+        // panda's exercises, the capybara's meditation, the penguin
+        // chick's way to work; none yet for those still to come.
         let human = |s: Species| -> Vec<Try> {
             list(s)
                 .into_iter()
@@ -829,6 +843,9 @@ mod tests {
         );
         assert_eq!(human(Species::Fold), [Try::Pastime(Act::Telly)]);
         assert_eq!(human(Species::Munchkin), [Try::Pastime(Act::Laptop)]);
+        assert_eq!(human(Species::RedPanda), [Try::Pastime(Act::Limber)]);
+        assert_eq!(human(Species::Capybara), [Try::Pastime(Act::Zen)]);
+        assert_eq!(human(Species::Penguin), [Try::Pastime(Act::Commute)]);
         assert!(human(Species::Shiba).is_empty());
     }
 

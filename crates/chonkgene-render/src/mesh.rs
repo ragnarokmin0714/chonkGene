@@ -582,6 +582,28 @@ fn weigh(parts: &[chonkgene_rig::PartView], sk: &Skeleton, p: V3) -> ([u32; 4], 
     (bones, weights)
 }
 
+/// Points on the front of a baked pet: for each of `rows` (how far up,
+/// half how wide, world units at rest), its left edge, middle and right
+/// edge, each as a vertex near it, whose bones carry it, and the spot
+/// itself at rest. For what lies on its front and goes with it (the
+/// penguin chick's tie).
+pub fn front_of<const N: usize>(mesh: &Mesh, rows: [(f32, f32); N]) -> [[(usize, V3); 3]; N] {
+    rows.map(|(y, half)| {
+        [half, 0.0, -half].map(|x| {
+            let off = |v: &Vertex| (v.pos[0] - x).powi(2) + (v.pos[1] - y).powi(2);
+            // The skin facing forward there (not its back).
+            let near = (0..mesh.vertices.len())
+                .filter(|&i| {
+                    let v = &mesh.vertices[i];
+                    v.pos[2] > 0.0 && v.normal[2] > 0.15
+                })
+                .min_by(|&a, &b| off(&mesh.vertices[a]).total_cmp(&off(&mesh.vertices[b])))
+                .unwrap_or(0);
+            (near, v3(x, y, mesh.vertices[near].pos[2]))
+        })
+    })
+}
+
 /// Add a mesh made elsewhere (by a Blender script beside the model, e.g.
 /// `assets/species/fox/hair_blend.py`: hair strands, sharp edges and
 /// tapering tips that a blend of rounded shapes cannot make) to `mesh`,

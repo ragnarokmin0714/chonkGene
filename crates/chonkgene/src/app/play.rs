@@ -1933,6 +1933,10 @@ pub(super) fn tick(
             Posture::Swim
         } else if pond.is_some() && floats(p) {
             Posture::Float
+        } else if at_pastime(p) {
+            // Held there, but not lying down: each has its own way to sit
+            // or stand.
+            Posture::Free
         } else if now < p.fun.hold_until || now < p.fun.lounge_until || now < p.fun.cower_until {
             p.anim.posture.max_hold()
         } else {
@@ -2953,6 +2957,11 @@ pub(super) fn take_up(p: &mut Pet, ctx: &mut Ctx, act: Act) {
     if p.anim.posture == Posture::Lie {
         p.anim.posture = Posture::Free;
     }
+    if act == Act::Commute {
+        // Off to work the way there is more room to go.
+        let (x, _) = p.body.feet();
+        p.body.facing = way_to_work(x, p.body.facing, p.body.reach(ctx.terrain));
+    }
     p.anim.pastime(act);
     let secs = f64::from(chonkgene_core::anim::gesture_secs(act).unwrap_or(0.0));
     p.fun.pastime_until = now + secs;
@@ -2960,6 +2969,48 @@ pub(super) fn take_up(p: &mut Pet, ctx: &mut Ctx, act: Act) {
     p.fun.beat_said = false;
     if let Some(k) = Pastime::of(act) {
         p.say(ctx, k.line());
+    }
+}
+
+/// How far the penguin chick walks to work, pixels, with room to.
+const WAY_TO_WORK: f32 = chonkgene_core::motion::WALK_SPEED
+    * pastime::COMMUTE_PACE
+    * (pastime::STRIDE.1 - pastime::STRIDE.0);
+
+/// Which way a pet at `x` facing `facing` sets off to work, able to walk
+/// from `reach.0` to `reach.1`: the way it faces if there is room for all
+/// of the way that way, else the way there is more.
+fn way_to_work(x: f32, facing: f32, reach: (f32, f32)) -> f32 {
+    let (left, right) = (x - reach.0, reach.1 - x);
+    let (ahead, behind) = if facing < 0.0 {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    if ahead >= WAY_TO_WORK || ahead >= behind {
+        facing
+    } else {
+        -facing
+    }
+}
+
+/// `at` seconds into `act`, the part of it that is walked: off to work,
+/// the penguin chick's window goes along with it, as far as there is room
+/// to (there early, it stands and waits); then it stops.
+fn on_its_way(p: &mut Pet, ctx: &Ctx, act: Act, at: f32) {
+    if pastime::strides(act, at) {
+        let (x, _) = p.body.feet();
+        let ahead = x + p.body.facing.signum() * WAY_TO_WORK;
+        let (lo, hi) = p.body.reach(ctx.terrain);
+        // (At the end of its room it is not turned round to look past it.)
+        let room = if p.body.facing < 0.0 { x - lo } else { hi - x };
+        if room > 0.12 * p.body.size.0 {
+            p.walk_to(ahead.clamp(lo, hi), pastime::COMMUTE_PACE, ctx.terrain);
+        } else {
+            p.stop();
+        }
+    } else if act == Act::Commute && p.body.motion == Motion::Walk {
+        p.stop();
     }
 }
 
@@ -2983,6 +3034,7 @@ fn pastime_step(p: &mut Pet, ctx: &mut Ctx) {
         Some((act, at)) if Pastime::of(act).is_some() => {
             let left = chonkgene_core::anim::gesture_secs(act).unwrap_or(0.0) - at;
             p.fun.keep_at_pastime(now, left);
+            on_its_way(p, ctx, act, at);
             if let Some((when, line)) = Pastime::beat(act)
                 && at >= when
                 && !p.fun.beat_said
@@ -4613,6 +4665,21 @@ mod tests {
         assert_eq!(pick_pastime(mine, all.and(everyone), 0.0), None);
         // A species with none yet.
         assert_eq!(pick_pastime(Species::Shiba.pastimes(), all, 0.5), None);
+    }
+
+    /// Off to work, the penguin chick goes the way it faces if there is
+    /// room for it, else the way with more.
+    #[test]
+    fn it_sets_off_to_work_the_way_there_is_room() {
+        let reach = (100.0, 1800.0);
+        const { assert!(WAY_TO_WORK > 300.0 && WAY_TO_WORK < 700.0) };
+        assert_eq!(way_to_work(900.0, 1.0, reach), 1.0);
+        assert_eq!(way_to_work(900.0, -1.0, reach), -1.0);
+        assert_eq!(way_to_work(1700.0, 1.0, reach), -1.0);
+        assert_eq!(way_to_work(150.0, -1.0, reach), 1.0);
+        // Cramped either way: the longer.
+        assert_eq!(way_to_work(180.0, -1.0, (100.0, 400.0)), 1.0);
+        assert_eq!(way_to_work(180.0, 1.0, (100.0, 400.0)), 1.0);
     }
 
     /// Frames slow (a quarter second each, the animator stepped at most

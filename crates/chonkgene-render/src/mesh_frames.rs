@@ -33,6 +33,7 @@ use crate::gpu::{Ask, Gpu, Wait};
 use crate::mesh::{Mesh, bake};
 use crate::mesh_gpu::{MeshCanvas, Press};
 use crate::props::Grip;
+use crate::props::pastime::TIE;
 use crate::raymarch::PPU;
 use crate::skin::{
     Affine, Feel, Gesture, Mood, ROOT_PIVOT, Skeleton, SleepPose, Spring, Travel, bite,
@@ -184,6 +185,9 @@ pub fn pixel_size(model: &Model, scale: f32) -> (u32, u32) {
 struct Live {
     mesh: Mesh,
     canvas: MeshCanvas,
+    /// Where a tie lies on its front (the penguin chick's), found on the
+    /// mesh as it lands (see [`crate::mesh::front_of`]).
+    bib: Option<[[(usize, V3); 3]; TIE.len()]>,
 }
 
 pub struct MeshRenderer {
@@ -459,7 +463,9 @@ impl MeshRenderer {
                 }
                 self.gpu_seen = (0.0, 0);
                 let canvas = MeshCanvas::new(self.gpu, &mesh, w, h, self.scale);
-                self.live = Some(Live { mesh, canvas });
+                let ties = self.model.species == "penguin";
+                let bib = ties.then(|| crate::mesh::front_of(&mesh, TIE));
+                self.live = Some(Live { mesh, canvas, bib });
                 self.unsent = true;
                 self.changed = true;
                 true
@@ -782,7 +788,7 @@ impl MeshRenderer {
         // Afloat on its back it drifts without stepping (its hind feet
         // paddle on their own, see `Walk::float`).
         let walking =
-            matches!(params.act, Act::StepA | Act::StepB) && params.posture != Posture::Float;
+            matches!(params.legs(), Act::StepA | Act::StepB) && params.posture != Posture::Float;
         let facing = if params.facing < 0.0 { -1.0 } else { 1.0 };
         // Idle gestures: stretch, yawn, wave and eating, eased in and out
         // over their length.
@@ -1127,7 +1133,11 @@ impl MeshRenderer {
     /// Where vertex `i` of the mesh shown is now, in the world.
     fn skinned(&self, mesh: &Mesh, i: usize) -> V3 {
         let v = &mesh.vertices[i];
-        let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
+        self.carried(v, v3(v.pos[0], v.pos[1], v.pos[2]))
+    }
+
+    /// Where a spot at rest is now, in the world, carried as vertex `v` is.
+    fn carried(&self, v: &crate::mesh::Vertex, rest: V3) -> V3 {
         let mut p = V3::ZERO;
         for (b, w) in v.bones.iter().zip(v.weights) {
             if w > 0.0 {
@@ -1527,8 +1537,12 @@ impl MeshRenderer {
         // picture's bottom edge, sitting as it sits (tails may well dip
         // under the floor behind it).
         let pastime = chonkgene_core::pastime::Pastime::of(params.act).is_some();
-        let hugging = params.act == Act::Hug || pastime;
-        if hugging {
+        // (Not on its way to work: it walks there as it walks anywhere,
+        // its feet on the floor.)
+        let hugging = params.act == Act::Hug || (pastime && !params.strides);
+        if params.strides {
+            self.hug_floor = None;
+        } else if hugging {
             let held = matches!(params.hug, chonkgene_core::anim::Hug::ByYou(_)) && !pastime;
             let floor = if pastime {
                 f32::NEG_INFINITY
@@ -1638,6 +1652,9 @@ impl MeshRenderer {
             let need = under.max(FLOOR - low).max(0.0);
             world.t.y += need * lift;
         }
+        // Up on its cushion, or floating over it (the capybara
+        // meditating).
+        world.t.y += self.walk.hover();
         for b in &mut self.bones {
             *b = world.then(b);
         }
@@ -2144,6 +2161,34 @@ impl MeshRenderer {
         let [l, r] = crate::skin::front_paws(&self.model)?
             .map(|(bone, at)| Some(self.shown_bones.get(bone)?.apply(at)));
         Some(live.canvas.project((l? + r?) * 0.5))
+    }
+
+    /// The front of its head between its brows in the picture shown, pixels
+    /// (where a leaf comes to lie); none without a round head part.
+    pub fn brow(&self) -> Option<(f32, f32)> {
+        self.live.as_ref()?;
+        let part = self.model.part("head")?;
+        Some(self.project_on(Some(part), crate::skin::brow(&self.model.parts[part])?))
+    }
+
+    /// The flipper on your side of a bird facing `facing` (+1 right), in
+    /// the picture shown, pixels: its wrist and its tip.
+    pub fn near_flipper(&self, facing: f32) -> Option<[(f32, f32); 2]> {
+        let live = self.live.as_ref()?;
+        let f = crate::skin::flippers(&self.model)?[usize::from(facing >= 0.0)];
+        let bone = self.shown_bones.get(f.bone)?;
+        Some([f.wrist, f.tip].map(|at| live.canvas.project(bone.apply(at))))
+    }
+
+    /// Where a tie lies on its front in the picture shown, pixels (the
+    /// penguin chick's).
+    pub fn bib(&self) -> Option<crate::props::pastime::Bib> {
+        let live = self.live.as_ref()?;
+        let at = |(i, rest): (usize, V3)| {
+            let v = &live.mesh.vertices[i];
+            live.canvas.project(self.carried(v, rest))
+        };
+        Some(live.bib?.map(|row| row.map(at)))
     }
 
     /// It has hands (the fox's human form).

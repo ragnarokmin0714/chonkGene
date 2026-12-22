@@ -251,7 +251,7 @@ impl GpuRenderer {
 
     /// The pose the body is heading for, before turning round.
     fn target(&self, key: Key, params: &PoseParams) -> (Aim, Pose) {
-        let walking = matches!(params.act, Act::StepA | Act::StepB)
+        let walking = matches!(params.legs(), Act::StepA | Act::StepB)
             && matches!(key.pose, PoseId::WalkA | PoseId::WalkB);
         if walking {
             return (Aim::Walk, self.walk(params.stride));
@@ -390,7 +390,7 @@ impl GpuRenderer {
         let settled = self.from.is_none() && turned;
         let repeat = match (aim, params.beat) {
             (Aim::Walk, Some(beat)) if settled => {
-                Some(Repeat::Walk(params.act == Act::StepA, mirrored, beat))
+                Some(Repeat::Walk(params.legs() == Act::StepA, mirrored, beat))
             }
             (Aim::Pose(id), _)
                 if settled

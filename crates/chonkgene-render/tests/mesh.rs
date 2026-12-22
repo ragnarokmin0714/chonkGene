@@ -1672,6 +1672,128 @@ fn the_second_pastimes_pose_each_pet_its_own_way() {
     }
 }
 
+/// The third batch of 「像人一樣」 in their poses: the red panda up on its
+/// hind legs, its paws up past its cheeks reaching up and jumping (higher
+/// off the floor), its head going over to each side as it bends, its hind
+/// paws staying put; the capybara up on its cushion, and further up
+/// floating; the penguin chick's near flipper at its tie, up before its
+/// face with its watch, down by its side with its case all the way to
+/// work as its feet step, over its brow there.
+#[test]
+fn the_third_pastimes_pose_each_pet_its_own_way() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::pastime::{
+        COMMUTE_SECS, LIMBER_SECS, STRIDE, commuting, limbering, meditating, strides,
+    };
+    use chonkgene_render::skin::{Gesture, Joint, flippers, front_paws};
+    let first = |secs: f32, ok: &dyn Fn(f32) -> bool| {
+        (0..(secs * 100.0) as usize)
+            .map(|k| k as f32 * 0.01)
+            .find(|&t| ok(t))
+            .expect("a moment")
+    };
+    let hold = |w: &mut Mover, act: Act, t: f32, facing: f32| {
+        w.sit(act.seated());
+        w.gesture(Some(Gesture { act, e: 1.0, t }));
+        let mut j = Vec::new();
+        for _ in 0..180 {
+            j = w.step(1.0 / 60.0, strides(act, t), facing);
+        }
+        j
+    };
+
+    // The red panda.
+    let (model, sk) = mesh_model("redpanda").unwrap();
+    let mut panda = Mover::new(&sk, 1.0, &model).unwrap();
+    panda.still();
+    let part = |j: &[Joint], name: &str| {
+        let p = &model.parts[model.part(name).unwrap()];
+        sk.pose(j)[p.bone].apply(p.at)
+    };
+    let paws = |j: &[Joint]| {
+        let pose = sk.pose(j);
+        front_paws(&model)
+            .unwrap()
+            .map(|(bone, at)| pose[bone].apply(at))
+    };
+    let mut at = |ok: &dyn Fn(f32) -> bool| {
+        let t = first(LIMBER_SECS, ok);
+        hold(&mut panda, Act::Limber, t, 1.0)
+    };
+    let stands = at(&|t| t > 1.5);
+    let reaches = at(&|t| limbering(t).toes > 0.98);
+    let left = at(&|t| limbering(t).bend > 0.98);
+    let right = at(&|t| limbering(t).bend < -0.98);
+    let jumps = at(&|t| limbering(t).jack > 0.98);
+    for (k, side) in [(0, 1.0), (1, -1.0)] {
+        let (down, up) = (paws(&stands)[k], paws(&reaches)[k]);
+        eprintln!("red panda paw {k}: {down:?} -> {up:?}");
+        assert!(up.y > down.y + 0.5, "a paw only {:.2} up", up.y - down.y);
+        assert!(up.x * side > 0.55, "in front of its face: {up:?}");
+    }
+    let nose = |j: &[Joint]| part(j, "nose");
+    assert!(nose(&left).x > nose(&stands).x + 0.25, "bent to its left");
+    assert!(nose(&right).x < nose(&stands).x - 0.25, "bent to its right");
+    for name in ["paw_bl", "paw_br"] {
+        for (what, j) in [("left", &left), ("right", &right)] {
+            let d = part(j, name) - part(&stands, name);
+            assert!(d.length() < 0.22, "{name} moves {d:?} bending {what}");
+        }
+        assert!(part(&jumps, name).y > part(&stands, name).y + 0.08);
+    }
+
+    // The capybara: how far up it is to be lifted.
+    let (model, sk) = mesh_model("capybara").unwrap();
+    let mut capybara = Mover::new(&sk, 1.0, &model).unwrap();
+    capybara.still();
+    hold(&mut capybara, Act::Zen, 5.0, 1.0);
+    let sat = capybara.hover();
+    let t = first(21.0, &|t| meditating(t).float > 0.99);
+    hold(&mut capybara, Act::Zen, t, 1.0);
+    let floats = capybara.hover();
+    eprintln!("capybara: up {sat:.2} on its cushion, {floats:.2} floating");
+    assert!(sat > 0.08 && floats > sat + 0.2);
+    capybara.gesture(None);
+    capybara.step(1.0 / 60.0, false, 1.0);
+    assert_eq!(capybara.hover(), 0.0);
+
+    // The penguin chick, either way it faces.
+    let (model, sk) = mesh_model("penguin").unwrap();
+    for facing in [1.0f32, -1.0] {
+        let near = usize::from(facing > 0.0);
+        let mut penguin = Mover::new(&sk, facing, &model).unwrap();
+        penguin.still();
+        let f = flippers(&model).unwrap()[near];
+        let tip = |j: &[Joint]| sk.pose(j)[f.bone].apply(f.tip);
+        let head = |j: &[Joint]| {
+            let p = &model.parts[model.part("beak").unwrap()];
+            sk.pose(j)[p.bone].apply(p.at)
+        };
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let t = first(COMMUTE_SECS, ok);
+            hold(&mut penguin, Act::Commute, t, facing)
+        };
+        let plain = at(&|t| t > 0.5);
+        let ties = at(&|t| commuting(t).fix > 0.99);
+        let looks = at(&|t| commuting(t).watch > 0.99);
+        let walks = at(&|t| t > STRIDE.0 + 1.0);
+        let wipes = at(&|t| commuting(t).phew > 0.99);
+        eprintln!(
+            "penguin {facing}: flipper {:?}, tie {:?}, watch {:?}, case {:?}, brow {:?}",
+            tip(&plain),
+            tip(&ties),
+            tip(&looks),
+            tip(&walks),
+            tip(&wipes)
+        );
+        assert!(tip(&ties).y > tip(&plain).y + 0.6 && tip(&ties).z > 0.5);
+        assert!(tip(&looks).z > tip(&ties).z && tip(&looks).y > tip(&plain).y + 0.6);
+        assert!(tip(&walks).y < head(&walks).y - 0.7, "its case by its side");
+        assert!(tip(&wipes).y > tip(&ties).y + 0.3, "over its brow");
+        assert!(penguin.speed() < 0.01, "stopped");
+    }
+}
+
 #[test]
 fn a_planted_bird_foot_stays_put_while_the_body_waddles_over_it() {
     // The birds, and the fox's human form on her two feet.
@@ -4848,27 +4970,45 @@ fn sitting_on_her_heels_her_skirt_stays_over_the_floor_line() {
 /// along it: at a pastime it is lifted clear as in a hug.
 #[test]
 fn at_their_pastimes_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("munchkin", Act::Laptop),
+        ("fold", Act::Telly),
+        ("fox", Act::Tea),
+        ("fox", Act::Charm),
+    ]);
+}
+
+/// The same of the third batch's; nor off the top of it, the red panda
+/// reaching up and jumping, the capybara floating.
+#[test]
+fn at_the_third_pastimes_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("redpanda", Act::Limber),
+        ("capybara", Act::Zen),
+        ("penguin", Act::Commute),
+    ]);
+}
+
+fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     use chonkgene_core::anim::{Act, Expression, PoseParams, Posture};
     use chonkgene_core::pastime;
     // World units, about 7 px at 100%: the 曼赤肯 sitting plainly would
     // need 5 of them.
     const MOST_LIFT: f32 = 0.12;
     let mut cut = Vec::new();
-    for (id, act) in [
-        ("munchkin", Act::Laptop),
-        ("fold", Act::Telly),
-        ("fox", Act::Tea),
-        ("fox", Act::Charm),
-    ] {
+    for &(id, act) in cases {
         for facing in [1.0, -1.0] {
             // Opaque pixels along its bottom two rows, the most in any
-            // frame: sitting plainly, then at the act (a second sat first).
+            // frame: sitting plainly (none), walking plainly, or at the act
+            // (each after a second).
             let most = |act: Option<Act>| {
                 let model = mesh_model(id).unwrap().0;
                 let mut r = model_renderer(model, 0.33)?;
-                let secs = act.map_or(4.0, |a| pastime::secs(a).unwrap());
+                let secs = act.and_then(pastime::secs).unwrap_or(4.0);
                 let fps = 15.0;
-                let (mut most, mut lifted) = ((0, 0.0), 0.0f32);
+                let (mut most, mut lifted, mut top) = ((0, 0.0), (0.0f32, 0.0), 0);
                 for k in 0..((secs + 1.0) * fps) as usize {
                     let clock = k as f32 / fps;
                     let p = PoseParams {
@@ -4880,45 +5020,63 @@ fn at_their_pastimes_the_pets_stay_inside_their_pictures() {
                             Posture::Free
                         },
                         act: act.filter(|_| clock >= 1.0).unwrap_or(Act::Rest),
+                        strides: act.is_some_and(|a| pastime::strides(a, clock - 1.0)),
                         ..Default::default()
                     };
                     r.render(&p, Expression::Neutral);
                     r.finish();
-                    lifted = lifted.max(r.lifted());
+                    if r.lifted() > lifted.0 {
+                        lifted = (r.lifted(), clock - 1.0);
+                    }
                     if k % 3 != 0 || (act.is_some() && clock < 1.0) {
                         continue;
                     }
                     let pm = r.pixmap().clone();
                     let (w, h) = (pm.width(), pm.height());
-                    let n = (h - 2..h)
-                        .flat_map(|y| (0..w).map(move |x| (x, y)))
-                        .filter(|&(x, y)| pm.pixel(x, y).is_some_and(|c| c.alpha() > 200))
-                        .count();
+                    let along = |rows: std::ops::Range<u32>| {
+                        rows.flat_map(|y| (0..w).map(move |x| (x, y)))
+                            .filter(|&(x, y)| pm.pixel(x, y).is_some_and(|c| c.alpha() > 200))
+                            .count()
+                    };
+                    let n = along(h - 2..h);
+                    top = top.max(along(0..2));
                     if n > most.0 {
                         most = (n, clock - 1.0);
                     }
                 }
-                Some((most, lifted))
+                Some((most, lifted, top))
             };
-            let Some((sat, _)) = most(None) else {
+            let Some((sat, ..)) = most(None) else {
                 eprintln!("no GPU: skipped");
                 return;
             };
-            let (at, lifted) = most(Some(act)).unwrap();
+            // On its way to work it walks as it walks anywhere (the chick's
+            // toes, stepping out toward you, touch the bottom).
+            let walked = match act {
+                Act::Commute => most(Some(Act::StepA)).unwrap().0,
+                _ => (0, 0.0),
+            };
+            let plain = sat.0.max(walked.0);
+            let (at, lifted, top) = most(Some(act)).unwrap();
+            if top > 0 {
+                cut.push(format!("{id} {act:?} {facing}: {top} along the top"));
+            }
             eprintln!(
-                "{id} {act:?} {facing}: {} along the bottom ({:.1} s in), sitting {}; \
-                 lifted {lifted:.3}",
-                at.0, at.1, sat.0
+                "{id} {act:?} {facing}: {} along the bottom ({:.1} s in), plainly {plain}; \
+                 lifted {:.3} ({:.1} s in)",
+                at.0, at.1, lifted.0, lifted.1
             );
             // Lifted clear of the bottom no more than a few pixels: further,
-            // it would sit in the air over its floor (and its TV's).
-            if lifted > MOST_LIFT {
-                cut.push(format!("{id} {act:?} {facing}: lifted {lifted:.3}"));
+            // it would sit in the air over its floor (and its TV's). (The
+            // capybara, low, is lifted to its floor line sitting plainly
+            // too, wide as it is: see `Walk::lift`.)
+            if lifted.0 > MOST_LIFT && act != Act::Zen {
+                cut.push(format!("{id} {act:?} {facing}: lifted {:.3}", lifted.0));
             }
-            if at.0 > sat.0 + 8 {
+            if at.0 > plain + 8 {
                 cut.push(format!(
-                    "{id} {act:?} {facing}: {} at {:.1} s, sitting {}",
-                    at.0, at.1, sat.0
+                    "{id} {act:?} {facing}: {} at {:.1} s, plainly {plain}",
+                    at.0, at.1
                 ));
             }
         }

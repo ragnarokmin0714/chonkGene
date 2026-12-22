@@ -484,6 +484,15 @@ impl Renderer {
         }
     }
 
+    /// The mesh pets' own renderer (none where frames are pictures cut
+    /// beforehand).
+    fn mesh(&self) -> Option<&MeshRenderer> {
+        match self {
+            Self::Mesh(r) => Some(r),
+            _ => None,
+        }
+    }
+
     /// Where it is for a pastime's props (see [`props::pastime::Stage`]):
     /// its picture, its floor at `floor`, facing `facing`, at scale `s`
     /// (in her human form if it has hands).
@@ -497,6 +506,10 @@ impl Renderer {
             s,
             mouth: self.mouth(facing),
             paws: self.holding_at(),
+            crown: self.anchor(),
+            brow: self.mesh().and_then(MeshRenderer::brow),
+            flipper: self.mesh().and_then(|r| r.near_flipper(facing)),
+            bib: self.mesh().and_then(MeshRenderer::bib),
             human,
             magic: self.magic(),
         }
@@ -644,7 +657,7 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
     } else {
         Look::Shut
     };
-    let gesture = |eyes| match params.act {
+    let gesture = |eyes| match params.legs() {
         Act::Rest => (PoseId::Sit, eyes),
         Act::StepA => (PoseId::WalkA, eyes),
         Act::StepB => (PoseId::WalkB, eyes),
@@ -658,11 +671,19 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Eat | Act::Drink => (PoseId::Sit, Look::Happy),
         // Its pastimes are done sitting (the owl over its book, its eyes
         // drooping as it nods off; the fox at her charm or her tea; the
-        // Fold at its TV, the 曼赤肯 at its laptop): their props are drawn
-        // by the app.
-        Act::Read | Act::NodOff | Act::Charm | Act::Tea | Act::Telly | Act::Laptop => {
-            (PoseId::Sit, eyes)
-        }
+        // Fold at its TV, the 曼赤肯 at its laptop, the capybara
+        // meditating), or on its feet (the penguin chick off to work):
+        // their props are drawn by the app.
+        Act::Read
+        | Act::NodOff
+        | Act::Charm
+        | Act::Tea
+        | Act::Telly
+        | Act::Laptop
+        | Act::Zen
+        | Act::Commute => (PoseId::Sit, eyes),
+        // Up on its hind legs, exercising (the red panda): a paw up.
+        Act::Limber => (PoseId::Wave, eyes),
         // Nor poses for the little things done at rest: the nearest one
         // (the meshes do them properly).
         Act::Dig | Act::Peck => (PoseId::Stretch, Look::Happy),

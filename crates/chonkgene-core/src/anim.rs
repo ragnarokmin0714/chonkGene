@@ -212,6 +212,20 @@ pub enum Act {
     /// between them; then it lies down across the keyboard, eyes shut
     /// (see [`crate::pastime::typing`]).
     Laptop,
+    /// The red panda at its morning exercises (its pastime), up on its hind
+    /// legs facing you: arms up on its toes, bends to each side, jumping
+    /// jacks, a deep breath (see [`crate::pastime::limbering`]).
+    Limber,
+    /// The capybara meditating (its pastime): sat as a loaf on a cushion,
+    /// eyes shut, breathing slowly; it comes up off it, floating, and down
+    /// again (see [`crate::pastime::meditating`]).
+    Zen,
+    /// The penguin chick off to work (its pastime), on its feet: a flipper
+    /// at its tie, up to look at its watch, down for its briefcase; it
+    /// walks off with it ([`crate::pastime::strides`]: the one act with a
+    /// walk in it), puts it down and wipes its brow (see
+    /// [`crate::pastime::commuting`]).
+    Commute,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -438,6 +452,7 @@ impl Act {
                 | Act::Tea
                 | Act::Telly
                 | Act::Laptop
+                | Act::Zen
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -475,6 +490,10 @@ const RUN_PACE: f32 = 1.5;
 const PUFF_AFTER: f32 = 1.0;
 const PUFF_SECS: f32 = 3.0;
 const RUN_MOST: f32 = 6.0;
+
+/// A walk that is part of an act may go on this long after its part of it
+/// is over (seconds): the window is told to stop a frame later.
+const WAY_GRACE: f32 = 0.5;
 
 /// How long a snack takes, and each bite of it.
 pub const EAT_SECS: f32 = 3.6;
@@ -602,10 +621,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Topple => Some(TOPPLE_SECS),
         Act::Popcorn => Some(POPCORN_SECS),
         Act::Drink => Some(DRINK_SECS),
-        Act::Read | Act::NodOff | Act::Charm | Act::Tea | Act::Telly | Act::Laptop => {
-            crate::pastime::secs(act)
-        }
-        _ => None,
+        _ => crate::pastime::secs(act),
     }
 }
 
@@ -803,6 +819,9 @@ pub struct PoseParams {
     /// held up by a spell): the picture has to keep up with it every frame
     /// (Roger: the owl's flight up to its perch lagged). Set by the app.
     pub travelling: bool,
+    /// Walking as part of its act (the penguin chick off to work): `act`
+    /// is the act's, its legs step as on any walk.
+    pub strides: bool,
     /// Standing on a narrow edge (a window's top, the branch), not a
     /// floor: the red panda falls asleep draped over it. Set by the app.
     pub ledge: bool,
@@ -847,6 +866,18 @@ pub struct PoseParams {
     pub held_snack: bool,
 }
 
+impl PoseParams {
+    /// What its legs are at: a step while it walks as part of its act (see
+    /// [`PoseParams::strides`]), else its act.
+    pub fn legs(&self) -> Act {
+        match self.strides {
+            true if self.stride < 1.0 => Act::StepA,
+            true => Act::StepB,
+            false => self.act,
+        }
+    }
+}
+
 impl Default for PoseParams {
     fn default() -> Self {
         Self {
@@ -871,6 +902,7 @@ impl Default for PoseParams {
             grin: false,
             licks: 0,
             travelling: false,
+            strides: false,
             ledge: false,
             glow: 0.0,
             hug: Hug::default(),
@@ -931,6 +963,8 @@ pub struct Animator {
     hop: f32,
     hop_vel: f32,
     hops_left: u8,
+    /// The hop it is in is only the little one of turning round.
+    turn_hop: bool,
     pressed: bool,
     /// The finger down: zone, pixel and when it went down; the last touch
     /// let go: zone, pixel and when.
@@ -1047,6 +1081,7 @@ impl Animator {
             stride: 0.0,
             hop: 0.0,
             hop_vel: 0.0,
+            turn_hop: false,
             hops_left: 0,
             pressed: false,
             fond: None,
@@ -1388,6 +1423,7 @@ impl Animator {
         if !self.hopping() {
             self.hop_vel = -speed;
             self.hops_left = again;
+            self.turn_hop = false;
         }
     }
 
@@ -1485,12 +1521,26 @@ impl Animator {
 
     /// Free for an idle gesture: sitting about with nothing else going on.
     fn free(&self) -> bool {
-        !self.walking
-            && !self.pressed
+        !self.walking && self.unhindered()
+    }
+
+    /// As [`Self::free`], walking or not.
+    fn unhindered(&self) -> bool {
+        !self.pressed
             && !self.flattened()
             && self.flat.is_resting()
-            && !self.hopping()
+            && (!self.hopping() || self.turning_to_its_pastime())
             && matches!(self.expression, Expression::Neutral | Expression::Happy)
+    }
+
+    /// In the little hop of turning round, at a pastime: that does not
+    /// end it (the penguin chick turns round to set off to work the way
+    /// there is room).
+    fn turning_to_its_pastime(&self) -> bool {
+        self.turn_hop
+            && self
+                .doing()
+                .is_some_and(|a| crate::pastime::Pastime::of(a).is_some())
     }
 
     fn start(&mut self, act: Act) {
@@ -1648,8 +1698,9 @@ impl Animator {
         // Turning round: squeeze thin, flip, fill out, with a little hop.
         let goal = self.facing.signum();
         if self.turn != goal {
-            if self.turn.abs() == 1.0 {
+            if self.turn.abs() == 1.0 && !self.hopping() {
                 self.jump(110.0, 0);
+                self.turn_hop = true;
             }
             let reach = 2.0 * dt / TURN_SECS;
             self.turn = if (goal - self.turn).abs() <= reach {
@@ -1717,9 +1768,11 @@ impl Animator {
             // The 肉肉舞 hops on its own beat, and a hug outlasts the happy
             // hops it starts with: only a press or a walk stops them. The
             // threat pose comes with a cross face (fed up, sulking): only a
-            // walk stops it.
+            // walk stops it. Off to work, the penguin chick walks (its own
+            // walk, see `on_its_way`).
             let dancing = (matches!(act, Act::Dance | Act::Hug) && !self.walking && !self.pressed)
-                || (act == Act::Rear && !self.walking);
+                || (act == Act::Rear && !self.walking)
+                || (self.walking && self.unhindered() && self.on_its_way());
             if !(self.free() || dancing) || self.t >= until {
                 self.gesture = None;
                 self.body.target = if self.pressed { PRESS_SQUASH } else { 0.0 };
@@ -1757,6 +1810,15 @@ impl Animator {
             self.body.kick(-1.4);
             self.next_huff = self.t + 2.5 + self.rng.f32() * 2.0;
         }
+    }
+
+    /// Walking as part of what it is doing (the penguin chick off to work,
+    /// see [`crate::pastime::strides`]), and for a moment after, as its
+    /// window comes to a stop.
+    fn on_its_way(&self) -> bool {
+        self.doing_for().is_some_and(|(act, t)| {
+            crate::pastime::strides(act, t) || crate::pastime::strides(act, t - WAY_GRACE)
+        })
     }
 
     fn running(&self) -> bool {
@@ -1814,6 +1876,7 @@ impl Animator {
         };
 
         let (mut act, mut bob, mut roll, mut footfall) = (Act::Rest, 0.0, 0.0, 0.0);
+        let strides = self.walking && self.on_its_way();
         // A steady walk with nothing else going on repeats the same few
         // frames: snap it to them.
         let steady = self.walking
@@ -1838,6 +1901,10 @@ impl Animator {
             bob = -(pi * p).sin() * (7.0 + 5.0 * self.waddle);
             roll = side * (pi * p).sin() * (3.0 + 6.0 * self.waddle);
             footfall = (0.06 + 0.12 * self.waddle) * (1.0 - p / 0.22).max(0.0).powi(2);
+            // Off to work, still at it.
+            if let Some((g, ..)) = self.gesture.filter(|_| strides) {
+                act = g;
+            }
         } else if let Some((g, since, _)) = self.gesture {
             act = g;
             if g == Act::Wave {
@@ -1959,6 +2026,7 @@ impl Animator {
             grin: self.grin && self.expression != Expression::Asleep,
             licks: self.licks,
             travelling: false,
+            strides,
             ledge: false,
             // Sealing her charm, the fox's seal glows (the app's spells
             // over it).
@@ -2075,6 +2143,75 @@ mod tests {
         a.press(Zone::Head, (0.0, 0.0));
         run(&mut a, 0.05, |_| {});
         assert_ne!(a.doing(), Some(Act::Laptop));
+    }
+
+    /// Off to work, the penguin chick's walk is part of its pastime: it
+    /// goes on with it while its window walks along (its legs stepping),
+    /// and after; a walk at any other time ends it, as any gesture, and so
+    /// does a finger on it on the way.
+    #[test]
+    fn the_way_to_work_is_walked_without_ending_it() {
+        use crate::pastime::{COMMUTE_SECS, STRIDE};
+        let mut a = Animator::new(8, 0.33, 0.35);
+        a.pastime(Act::Commute);
+        run(&mut a, STRIDE.0 + 0.1, |_| {});
+        a.walking = true;
+        run(&mut a, STRIDE.1 - STRIDE.0 - 0.2, |a| {
+            assert_eq!(a.doing(), Some(Act::Commute));
+            let p = a.params();
+            assert_eq!(p.act, Act::Commute);
+            assert!(p.strides);
+        });
+        // Told to stop a few frames late.
+        run(&mut a, 0.3, |_| {});
+        assert_eq!(a.doing(), Some(Act::Commute));
+        a.walking = false;
+        run(&mut a, 1.0, |a| assert!(!a.params().strides));
+        assert_eq!(a.doing(), Some(Act::Commute));
+        run(&mut a, COMMUTE_SECS - STRIDE.1, |_| {});
+        assert_ne!(a.doing(), Some(Act::Commute));
+
+        // Walked off before it is its time to: over.
+        let mut a = Animator::new(8, 0.33, 0.35);
+        a.pastime(Act::Commute);
+        run(&mut a, 2.0, |_| {});
+        a.walking = true;
+        run(&mut a, 0.1, |_| {});
+        assert_eq!(a.doing(), None);
+        assert!(!a.params().strides);
+
+        // A finger on it on the way: over.
+        let mut a = Animator::new(8, 0.33, 0.35);
+        a.pastime(Act::Commute);
+        run(&mut a, STRIDE.0 + 0.1, |_| {});
+        a.walking = true;
+        run(&mut a, 1.0, |_| {});
+        assert_eq!(a.doing(), Some(Act::Commute));
+        a.press(Zone::Head, (0.0, 0.0));
+        run(&mut a, 0.1, |_| {});
+        assert_ne!(a.doing(), Some(Act::Commute));
+    }
+
+    /// Turning round as it takes one up (the penguin chick, to set off to
+    /// work the way there is room) does not end a pastime by the little hop
+    /// of the turn: under Xvfb it said it was off to work and did nothing.
+    /// Any other hop does.
+    #[test]
+    fn turning_round_does_not_end_a_pastime() {
+        let mut a = Animator::new(8, 0.33, 0.35);
+        a.facing = 1.0;
+        run(&mut a, 1.0, |_| {});
+        a.facing = -1.0;
+        a.pastime(Act::Commute);
+        let mut hopped = false;
+        run(&mut a, 1.5, |a| {
+            hopped |= a.hopping();
+            assert_eq!(a.doing(), Some(Act::Commute));
+        });
+        assert!(hopped && !a.hopping(), "turned with a hop, and landed");
+        a.pounce();
+        run(&mut a, 0.1, |_| {});
+        assert_eq!(a.doing(), None);
     }
 
     /// 重力 (PLAN §8, Roger's twenty-eighth pass, item 4): slammed flat at

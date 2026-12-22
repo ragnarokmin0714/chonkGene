@@ -594,6 +594,8 @@
         "joy_peak": ["Purr... n-not melting!", "Desert king... yields..."],
     },
     "redpanda": {
+        "limber": ["Exercise time! 1, 2, 3, 4~", "Mm... up and moving~"],
+        "limber_ah": ["Phew... that's nice~", "(deep breath) ...haah~"],
         "hello": ["Morning, {you}~", "I'm up… yawn~"],
         "welcome_back": ["Welcome, {you}~"],
         "poke_small": ["Mm?", "Who poked me…?", "Tickly~"],
@@ -666,6 +668,8 @@
         "fave_tomorrow": ["Grapes… tomorrow?", "Had one today… aww."],
     },
     "penguin": {
+        "commute": ["Peep! Off to work!", "Tie's on, here I go~"],
+        "commute_late": ["Peep?! I'm late!", "Oh n-no, look at the time!"],
         "hello": ["Morning, {you}!", "I'm up! Wobble, wobble~"],
         "welcome_back": ["Welcome, {you}!"],
         "poke_small": ["Peep?", "Squishy tummy, right?", "Hehe, tickles~"],
@@ -876,6 +880,8 @@
         "joy_peak": ["Wheek! Popcorn time!", "Wheek~ jumping for joy!"],
     },
     "capybara": {
+        "zen": ["Mm— just sitting...", "(in... and out...)"],
+        "zen_float": ["...I feel... lighter.", "Calm mind... light body."],
         "hello": ["Morning, {you}.", "Morning… slowly…"],
         "welcome_back": ["Mm— hi, {you}."],
         "poke_small": ["Mm?", "…a poke.", "Mm— tickly."],

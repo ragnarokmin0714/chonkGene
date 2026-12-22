@@ -37,12 +37,12 @@ use chonkgene_core::pastime::Pastime;
 use chonkgene_core::species::Form;
 use chonkgene_render::fidget::Tongue;
 use chonkgene_render::gpu::Gpu;
-use chonkgene_render::mesh::{Mesh, bake, cell_for, import};
+use chonkgene_render::mesh::{Mesh, bake, cell_for, front_of, import};
 use chonkgene_render::mesh_gpu::MeshCanvas;
 use chonkgene_render::raymarch;
 use chonkgene_render::skin::{Gesture, Joint, Skeleton, human, mesh_form, mesh_model};
 use chonkgene_render::waddle::Mover;
-use chonkgene_rig::math::v3;
+use chonkgene_rig::math::{V3, v3};
 use chonkgene_rig::{Gaze, Layer, Look, Model, Pose, PoseId, Scene};
 use tiny_skia::{Color, IntSize, Pixmap, PixmapPaint, Transform};
 
@@ -402,12 +402,19 @@ fn gesture(act: Act) -> (f32, Script) {
                 let px = chonkgene_core::anim::popcorn_hop(at).map_or(0.0, |(.., px)| px);
                 HOP.with(|h| h.set(if on { px / PPU } else { 0.0 }));
             }
-            (false, facing)
+            // On its way to work it walks (on the spot here).
+            let strides = on && chonkgene_core::pastime::strides(act, at);
+            w.set_pace(if strides {
+                chonkgene_core::pastime::COMMUTE_PACE
+            } else {
+                1.0
+            });
+            (strides, facing)
         }),
     )
 }
 
-const GESTURES: [(&str, Act); 34] = [
+const GESTURES: [(&str, Act); 37] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -442,6 +449,9 @@ const GESTURES: [(&str, Act); 34] = [
     ("tea", Act::Tea),
     ("telly", Act::Telly),
     ("laptop", Act::Laptop),
+    ("limber", Act::Limber),
+    ("zen", Act::Zen),
+    ("commute", Act::Commute),
 ];
 
 fn main() {
@@ -702,7 +712,10 @@ fn run(
         let mut joints = Vec::new();
         for _ in 0..2 {
             joints = walker.step(0.5 / FPS, walking, facing);
-            x += WALK_SPEED * scale * walker.speed() * facing * 0.5 / FPS;
+            // (At a pastime, on its way to work, on the spot.)
+            if PASTIME.with(|b| b.get()).is_none() {
+                x += WALK_SPEED * scale * walker.speed() * facing * 0.5 / FPS;
+            }
         }
         // `TURN=90` turns the whole pet further, for a look from the side.
         if let Some(turn) = std::env::var("TURN")
@@ -711,7 +724,7 @@ fn run(
         {
             joints[0].rot.y += turn;
         }
-        joints[0].shift.y += HOP.with(|h| h.get());
+        joints[0].shift.y += HOP.with(|h| h.get()) + walker.hover();
         let bones = sk.pose(&joints);
         // The animator's eyes (`life`), and the tongue out, as the
         // renderer shows them.
@@ -792,7 +805,26 @@ fn run(
                     canvas.project((bones[lb].apply(l) + bones[rb].apply(r)) * 0.5)
                 }),
             };
+            let shown = |(i, rest): (usize, V3)| {
+                let v = &mesh.vertices[i];
+                let at = v.bones.iter().zip(v.weights);
+                canvas
+                    .project(at.fold(V3::ZERO, |p, (&b, w)| p + bones[b as usize].apply(rest) * w))
+            };
+            let on = |bone: usize, at: V3| canvas.project(bones[bone].apply(at));
+            let top = &mesh.vertices[mesh.crown].pos;
             let stage = pastime::Stage {
+                crown: shown((mesh.crown, v3(top[0], top[1], top[2]))),
+                brow: model.part("head").and_then(|i| {
+                    let p = &model.parts[i];
+                    Some(on(p.bone, p.at + chonkgene_render::skin::brow(p)?))
+                }),
+                flipper: chonkgene_render::skin::flippers(model).map(|f| {
+                    let f = f[usize::from(facing >= 0.0)];
+                    [f.wrist, f.tip].map(|at| on(f.bone, at))
+                }),
+                bib: (model.species == "penguin")
+                    .then(|| front_of(&mesh, pastime::TIE).map(|row| row.map(shown))),
                 size: (w as f32, h as f32),
                 floor,
                 facing,

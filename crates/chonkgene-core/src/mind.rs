@@ -206,10 +206,21 @@ pub enum Line {
     /// the keyboard after (it is warm).
     Laptop,
     KeyNap,
+    /// The red panda starting its morning exercises, counting, and
+    /// breathing out at the end of them.
+    Limber,
+    LimberAh,
+    /// The capybara settling down to meditate, and finding itself a little
+    /// lighter (off its cushion).
+    Zen,
+    ZenFloat,
+    /// The penguin chick off to work, and seeing the time on its watch.
+    Commute,
+    CommuteLate,
 }
 
 impl Line {
-    pub const ALL: [Line; 92] = [
+    pub const ALL: [Line; 98] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -302,6 +313,12 @@ impl Line {
         Line::TellyLaugh,
         Line::Laptop,
         Line::KeyNap,
+        Line::Limber,
+        Line::LimberAh,
+        Line::Zen,
+        Line::ZenFloat,
+        Line::Commute,
+        Line::CommuteLate,
     ];
 
     /// Key in the line tables.
@@ -399,6 +416,12 @@ impl Line {
             Line::TellyLaugh => "telly_laugh",
             Line::Laptop => "laptop",
             Line::KeyNap => "key_nap",
+            Line::Limber => "limber",
+            Line::LimberAh => "limber_ah",
+            Line::Zen => "zen",
+            Line::ZenFloat => "zen_float",
+            Line::Commute => "commute",
+            Line::CommuteLate => "commute_late",
         }
     }
 
@@ -428,6 +451,10 @@ impl Line {
             // Its TV and its laptop.
             Line::Telly | Line::TellyLaugh => Some(Species::Fold),
             Line::Laptop | Line::KeyNap => Some(Species::Munchkin),
+            // Its exercises, its meditation, its way to work.
+            Line::Limber | Line::LimberAh => Some(Species::RedPanda),
+            Line::Zen | Line::ZenFloat => Some(Species::Capybara),
+            Line::Commute | Line::CommuteLate => Some(Species::Penguin),
             _ => None,
         }
     }

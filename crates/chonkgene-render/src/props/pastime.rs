@@ -1,10 +1,18 @@
 //! The props of the pets' pastimes (「像人一樣」, see
 //! `chonkgene_core::pastime`), drawn into a pet's picture as it plays one:
-//! some behind it ([`behind`]: the Fold's TV, the 曼赤肯's laptop), their
-//! light over it ([`light`]: the TV's flicker, the screen's glow), the rest
-//! over it ([`front`]: the owl's book, the fox's charm, her teapot and cup,
-//! the Fold's remote). Each is placed from a [`Stage`]: the picture, the
-//! way the pet faces, and where its mouth and front paws are.
+//! some behind it ([`behind`]: the Fold's TV, the 曼赤肯's laptop, the red
+//! panda's radio, the capybara's cushion), their light over it ([`light`]:
+//! the TV's flicker, the screen's glow), the rest over it ([`front`]: the
+//! owl's book, the fox's charm, her teapot and cup, the Fold's remote, the
+//! capybara's leaf, the penguin chick's tie, watch and briefcase). Each is
+//! placed from a [`Stage`]: the picture, the way the pet faces, and where
+//! its mouth and front paws (its flippers, its front) are.
+
+mod commute;
+mod limber;
+mod zen;
+
+pub use commute::{Bib, TIE};
 
 use super::*;
 use chonkgene_core::anim::Act;
@@ -26,6 +34,14 @@ pub struct Stage {
     /// found.
     pub mouth: (f32, f32),
     pub paws: Option<(f32, f32)>,
+    /// The top of its head; and the front of it, between the brows, where
+    /// a leaf comes to lie (where found).
+    pub crown: (f32, f32),
+    pub brow: Option<(f32, f32)>,
+    /// A bird's near flipper: its wrist and its tip; and where a tie lies
+    /// on its front (the penguin chick's).
+    pub flipper: Option<[(f32, f32); 2]>,
+    pub bib: Option<Bib>,
     /// The fox in her human form.
     pub human: bool,
     /// The fox's magic, for her fox-fire and what glows.
@@ -39,11 +55,14 @@ impl Stage {
 }
 
 /// What of `act`, `t` seconds in, is drawn behind the pet: the Fold's TV,
-/// the 曼赤肯's laptop (its paws on the keys, lying across them).
+/// the 曼赤肯's laptop (its paws on the keys, lying across them), the red
+/// panda's radio, the capybara's cushion and the light round it.
 pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Telly => telly(pm, &pastime::watching(t), st),
         Act::Laptop => laptop(pm, &pastime::typing(t), st),
+        Act::Limber => limber::radio(pm, &pastime::limbering(t), st),
+        Act::Zen => zen::cushion(pm, &pastime::meditating(t), st),
         _ => {}
     }
 }
@@ -100,7 +119,8 @@ pub fn light(pm: &mut Pixmap, act: Act, t: f32, st: &Stage, pet: &Pixmap) {
 }
 
 /// What of `act`, `t` seconds in, is drawn over the pet: the owl's book,
-/// the fox's slip and brush, her teapot and cup, the Fold's remote.
+/// the fox's slip and brush, her teapot and cup, the Fold's remote, the
+/// capybara's leaf, the penguin chick's tie, watch and briefcase.
 pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Read | Act::NodOff => {
@@ -110,6 +130,13 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
         Act::Charm => charm(pm, &pastime::charming(t), st, t),
         Act::Tea => tea(pm, &pastime::brewing(t), st, t),
         Act::Telly => remote(pm, &pastime::watching(t), st),
+        Act::Zen => zen::leaf(pm, &pastime::meditating(t), st),
+        Act::Commute => {
+            let c = pastime::commuting(t);
+            commute::tie(pm, &c, st);
+            commute::briefcase(pm, &c, st);
+            commute::watch(pm, &c, st);
+        }
         _ => {}
     }
 }
@@ -1642,6 +1669,9 @@ mod tests {
             (Pastime::Tea, "fox", true),
             (Pastime::Telly, "fold", false),
             (Pastime::Laptop, "munchkin", false),
+            (Pastime::Limber, "redpanda", false),
+            (Pastime::Zen, "capybara", false),
+            (Pastime::Commute, "penguin", false),
         ];
         for (game, id, human) in cases {
             let model = if human {
@@ -1665,6 +1695,20 @@ mod tests {
                             s: scale,
                             mouth: (wf * (0.5 + 0.2 * facing), 0.38 * hf),
                             paws: paws.map(|(x, y)| (x * wf, y * hf)),
+                            crown: (0.5 * wf, 0.22 * hf),
+                            brow: paws.map(|_| ((0.5 + 0.03 * facing) * wf, 0.4 * hf)),
+                            // By its side, low, and a tie down its front.
+                            flipper: paws.map(|_| {
+                                let x = 0.5 * wf - 58.0 * facing * scale;
+                                [(x, floor - 46.0 * scale), (x, floor - 20.0 * scale)]
+                            }),
+                            bib: paws.map(|_| {
+                                TIE.map(|(y, half)| {
+                                    [-half, 0.0, half].map(|x| {
+                                        (0.5 * wf + 58.0 * x * scale, hf * (0.6 - 0.3 * y))
+                                    })
+                                })
+                            }),
                             human,
                             magic: Magic::default(),
                         };

@@ -618,3 +618,10 @@
 泡茶 → Brew tea
 看電視 → Watch TV
 打電腦 → Type away
+# 「像人一樣」: the red panda's exercises, the capybara's meditation, the penguin's way to work (2026-12-22).
+小貓熊做早操 → Red panda gym
+水豚打坐 → Capybara zen
+企鵝去上班 → Penguin's job
+做早操 → Morning exercises
+打坐 → Meditate
+去上班 → Off to work

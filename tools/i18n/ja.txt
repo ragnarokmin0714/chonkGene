@@ -618,3 +618,10 @@
 泡茶 → お茶を淹れる
 看電視 → テレビを見る
 打電腦 → パソコンを打つ
+# 「像人一樣」: the red panda's exercises, the capybara's meditation, the penguin's way to work (2026-12-22).
+小貓熊做早操 → レッサーの体操
+水豚打坐 → カピバラの瞑想
+企鵝去上班 → ペンギンの出勤
+做早操 → 朝の体操
+打坐 → めいそう
+去上班 → お仕事へ
