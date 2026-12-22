@@ -1794,6 +1794,125 @@ fn the_third_pastimes_pose_each_pet_its_own_way() {
     }
 }
 
+/// The fourth batch of 「像人一樣」 in their poses. The giant panda: up on
+/// its hind legs, a paw out to one side as the other comes in, then the
+/// other way; one hind leg up, the other where it stood; over on its
+/// bottom, its feet out in front, then up in the air as it rolls back; its
+/// head hanging, worn out. The koala: its paws up under its mouth to
+/// drink; asleep, its head down and over to a side. The guinea pig: its
+/// nose down by its plate, the way it faces.
+#[test]
+fn the_fourth_pastimes_pose_each_pet_its_own_way() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::pastime::{
+        COFFEE_SECS, DINE_SECS, TAICHI_SECS, dining, shadowing, sipping,
+    };
+    use chonkgene_render::skin::{Gesture, Joint, front_paws};
+    struct Pet {
+        model: Model,
+        sk: Skeleton,
+        walk: Mover,
+        facing: f32,
+    }
+    impl Pet {
+        fn new(id: &str, facing: f32) -> Pet {
+            let (model, sk) = mesh_model(id).unwrap();
+            let mut walk = Mover::new(&sk, facing, &model).unwrap();
+            walk.still();
+            Pet {
+                model,
+                sk,
+                walk,
+                facing,
+            }
+        }
+        /// Held as it is at the first moment of `act` that is `ok`.
+        fn at(&mut self, act: Act, secs: f32, ok: impl Fn(f32) -> bool) -> Vec<Joint> {
+            let t = (0..(secs * 100.0) as usize)
+                .map(|k| k as f32 * 0.01)
+                .find(|&t| ok(t))
+                .expect("a moment");
+            self.walk.sit(act.seated());
+            self.walk.gesture(Some(Gesture { act, e: 1.0, t }));
+            let mut j = Vec::new();
+            for _ in 0..180 {
+                j = self.walk.step(1.0 / 60.0, false, self.facing);
+            }
+            j
+        }
+        fn part(&self, j: &[Joint], name: &str) -> V3 {
+            let p = &self.model.parts[self.model.part(name).unwrap()];
+            self.sk.pose(j)[p.bone].apply(p.at)
+        }
+        fn paws(&self, j: &[Joint]) -> [V3; 2] {
+            let pose = self.sk.pose(j);
+            front_paws(&self.model)
+                .unwrap()
+                .map(|(bone, at)| pose[bone].apply(at))
+        }
+    }
+
+    for facing in [1.0f32, -1.0] {
+        let mut p = Pet::new("panda", facing);
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let j = p.at(Act::TaiChi, TAICHI_SECS, ok);
+            let hind = ["paw_bl", "paw_br"].map(|n| p.part(&j, n));
+            (p.part(&j, "nose"), p.paws(&j), hind)
+        };
+        let stands = at(&|t| t > 1.6);
+        let left = at(&|t| shadowing(t).sway > 0.98);
+        let right = at(&|t| shadowing(t).sway < -0.98);
+        let crane = at(&|t| shadowing(t).crane > 0.99);
+        let down = at(&|t| shadowing(t).bumped.is_some());
+        let rolled = at(&|t| shadowing(t).roll > 0.98);
+        let tired = at(&|t| shadowing(t).tired > 0.99 && shadowing(t).puff < 0.02);
+        eprintln!("panda {facing}: stands {stands:?}\nleft {left:?}\nright {right:?}");
+        eprintln!("crane {crane:?}\ndown {down:?}\nrolled {rolled:?}\ntired {tired:?}");
+        assert!(left.1[0].x > 0.6 && left.1[1].x > -0.4, "雲手 to its left");
+        assert!(right.1[1].x < -0.6 && right.1[0].x < 0.4, "to its right");
+        assert!(left.0.x > right.0.x + 0.2, "its weight goes with them");
+        assert!(crane.2[0].y > crane.2[1].y + 0.25, "a leg up");
+        assert!((crane.2[1].y - stands.2[1].y).abs() < 0.12, "on the other");
+        for k in 0..2 {
+            let d = down.2[k] - stands.2[k];
+            assert!(d.y > 0.15 && d.z > 0.1, "its feet out in front: {d:?}");
+            assert!(rolled.2[k].y > down.2[k].y + 0.3, "its feet in the air");
+        }
+        assert!(rolled.0.y < down.0.y - 0.15, "back on its back");
+        assert!(tired.0.y < stands.0.y - 0.1, "its head hangs");
+
+        let mut p = Pet::new("koala", facing);
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let j = p.at(Act::Coffee, COFFEE_SECS, ok);
+            let ears = ["ear_l", "ear_r"].map(|n| p.part(&j, n).y);
+            let [l, r] = p.paws(&j);
+            (p.part(&j, "nose"), (l + r) * 0.5, ears[0] - ears[1])
+        };
+        let holds = at(&|t| t > 2.0 && sipping(t).nod < 0.01);
+        let sips = at(&|t| sipping(t).sip > 0.99);
+        let sleeps = at(&|t| sipping(t).asleep > 0.99);
+        eprintln!("koala {facing}: holds {holds:?}\nsips {sips:?}\nsleeps {sleeps:?}");
+        assert!(sips.1.y > holds.1.y + 0.2, "its paws up to drink");
+        assert!((sips.0 - sips.1).length() < 0.75, "to its mouth");
+        assert!(sleeps.0.y < holds.0.y - 0.08, "its head down");
+        assert!(
+            (sleeps.2 - holds.2) * facing > 0.15,
+            "its head over to a side"
+        );
+
+        let mut p = Pet::new("guineapig", facing);
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let j = p.at(Act::Dine, DINE_SECS, ok);
+            p.part(&j, "nose")
+        };
+        let up = at(&|t| dining(t).napkin > 0.99);
+        let dips = at(&|t| dining(t).dip > 0.99);
+        eprintln!("guinea pig {facing}: {up:?}, down at its plate {dips:?}");
+        assert!(dips.y < up.y - 0.2, "down to its plate");
+        assert!((dips.x - up.x) * facing > 0.15, "the way it faces");
+    }
+}
+
 #[test]
 fn a_planted_bird_foot_stays_put_while_the_body_waddles_over_it() {
     // The birds, and the fox's human form on her two feet.
@@ -4991,6 +5110,19 @@ fn at_the_third_pastimes_the_pets_stay_inside_their_pictures() {
     ]);
 }
 
+/// The same of the fourth batch's: the giant panda up on its hind legs,
+/// over and rolled onto its back, the koala's jolt, the guinea pig down at
+/// its plate.
+#[test]
+fn at_the_fourth_pastimes_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("panda", Act::TaiChi),
+        ("koala", Act::Coffee),
+        ("guineapig", Act::Dine),
+    ]);
+}
+
 fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     use chonkgene_core::anim::{Act, Expression, PoseParams, Posture};
     use chonkgene_core::pastime;
@@ -5068,9 +5200,10 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
             );
             // Lifted clear of the bottom no more than a few pixels: further,
             // it would sit in the air over its floor (and its TV's). (The
-            // capybara, low, is lifted to its floor line sitting plainly
-            // too, wide as it is: see `Walk::lift`.)
-            if lifted.0 > MOST_LIFT && act != Act::Zen {
+            // capybara and the guinea pig, low, are lifted to their floor
+            // line sitting plainly too, wide as they are: see
+            // `Walk::lift`.)
+            if lifted.0 > MOST_LIFT && !matches!(act, Act::Zen | Act::Dine) {
                 cut.push(format!("{id} {act:?} {facing}: lifted {:.3}", lifted.0));
             }
             if at.0 > plain + 8 {

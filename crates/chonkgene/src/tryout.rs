@@ -242,6 +242,9 @@ fn zh(t: Try) -> &'static str {
         Try::Pastime(Act::Limber) => mark("做早操"),
         Try::Pastime(Act::Zen) => mark("打坐"),
         Try::Pastime(Act::Commute) => mark("去上班"),
+        Try::Pastime(Act::TaiChi) => mark("打太極"),
+        Try::Pastime(Act::Coffee) => mark("喝咖啡"),
+        Try::Pastime(Act::Dine) => mark("吃沙拉"),
         Try::Pastime(_) => "？",
     }
 }
@@ -846,6 +849,9 @@ mod tests {
         assert_eq!(human(Species::RedPanda), [Try::Pastime(Act::Limber)]);
         assert_eq!(human(Species::Capybara), [Try::Pastime(Act::Zen)]);
         assert_eq!(human(Species::Penguin), [Try::Pastime(Act::Commute)]);
+        assert_eq!(human(Species::Panda), [Try::Pastime(Act::TaiChi)]);
+        assert_eq!(human(Species::Koala), [Try::Pastime(Act::Coffee)]);
+        assert_eq!(human(Species::GuineaPig), [Try::Pastime(Act::Dine)]);
         assert!(human(Species::Shiba).is_empty());
     }
 

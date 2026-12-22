@@ -402,7 +402,7 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
     };
     for side in [-1.0, 1.0] {
         let ec = (face.eye_at.0 * side, face.eye_at.1);
-        let (rx, ry) = face.eye_r;
+        let (rx, ry) = scene.eye_r();
         if let Some(b) = &face.brows {
             c = spot(c, b, side, 1.0, 1.0);
         }
@@ -774,6 +774,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Its coffee works (「像人一樣」): the koala, 睏睏 by nature, is wide
+    /// eyed as 無辜 would be, and its eyes bigger; `wide` 0 changes
+    /// nothing.
+    #[test]
+    fn a_sleepy_pet_wide_awake_has_big_open_eyes() {
+        let model = builtin::load("koala").unwrap();
+        let drawn = |gaze, wide: f32| {
+            let scene = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All)
+                .with_gaze(gaze)
+                .wide_eyed(wide);
+            let part = scene.face_parts().0.expect("a face");
+            let shape = scene.parts().nth(part).expect("the face part").shape;
+            let Shape::Ellipsoid(r) = shape else {
+                panic!("the face is painted on an ellipsoid");
+            };
+            let (at, er) = (model.face.eye_at, model.face.eye_r);
+            let n = 64;
+            let f = |k: usize| (k as f32 + 0.5) / n as f32 * 5.0 - 2.5;
+            (0..n * n)
+                .filter(|k| {
+                    let uv = (at.0 + f(k % n) * er.0, at.1 + f(k / n) * er.1);
+                    let z = (1.0 - uv.0 * uv.0 - uv.1 * uv.1).max(0.0).sqrt();
+                    let q = v3(uv.0 * r.x, uv.1 * r.y, z * r.z);
+                    differ(eyes(&scene, shape, q, FUR, 0.003), FUR)
+                })
+                .count()
+        };
+        let (sleepy, round) = (drawn(Gaze::Sleepy, 0.0), drawn(Gaze::Innocent, 0.0));
+        let wide = drawn(Gaze::Sleepy, 1.0);
+        eprintln!("samples of eye: sleepy {sleepy}, open {round}, wide {wide}");
+        assert!(round > sleepy, "睏睏 is lidded");
+        assert!(wide as f32 > 1.8 * round as f32, "{wide} of {round}");
+        assert_eq!(drawn(Gaze::Innocent, 1.0), wide, "whatever its 眼神");
     }
 
     #[test]

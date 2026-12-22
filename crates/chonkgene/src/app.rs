@@ -5367,7 +5367,9 @@ impl Pet {
         params.ledge = matches!(self.body.on, Some(Support::Window(_) | Support::Perch(_)));
         params.glow = params.glow.max(self.glow_at(t));
         let looks = self.struck_looks(t);
-        (params.dazed, params.frazzle, params.soot) = (looks.dazed, looks.frazzle, looks.soot);
+        // (Dizzy of itself too: the giant panda, fallen over at its 太極.)
+        params.dazed = params.dazed.max(looks.dazed);
+        (params.frazzle, params.soot) = (looks.frazzle, looks.soot);
         // Its eyes blinking white in the soot.
         if looks.blink {
             params.eyes_open = 0.0;

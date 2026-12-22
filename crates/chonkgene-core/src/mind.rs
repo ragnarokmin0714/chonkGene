@@ -217,10 +217,20 @@ pub enum Line {
     /// The penguin chick off to work, and seeing the time on its watch.
     Commute,
     CommuteLate,
+    /// The giant panda starting its 太極, and sat where it fell over at the
+    /// end of it.
+    TaiChi,
+    TaiChiTired,
+    /// The koala with its mug of coffee, and as it works.
+    Coffee,
+    CoffeeAwake,
+    /// The guinea pig sitting down to its salad, and done with it.
+    Dine,
+    DineDone,
 }
 
 impl Line {
-    pub const ALL: [Line; 98] = [
+    pub const ALL: [Line; 104] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -319,6 +329,12 @@ impl Line {
         Line::ZenFloat,
         Line::Commute,
         Line::CommuteLate,
+        Line::TaiChi,
+        Line::TaiChiTired,
+        Line::Coffee,
+        Line::CoffeeAwake,
+        Line::Dine,
+        Line::DineDone,
     ];
 
     /// Key in the line tables.
@@ -422,6 +438,12 @@ impl Line {
             Line::ZenFloat => "zen_float",
             Line::Commute => "commute",
             Line::CommuteLate => "commute_late",
+            Line::TaiChi => "tai_chi",
+            Line::TaiChiTired => "tai_chi_tired",
+            Line::Coffee => "coffee",
+            Line::CoffeeAwake => "coffee_awake",
+            Line::Dine => "dine",
+            Line::DineDone => "dine_done",
         }
     }
 
@@ -455,6 +477,10 @@ impl Line {
             Line::Limber | Line::LimberAh => Some(Species::RedPanda),
             Line::Zen | Line::ZenFloat => Some(Species::Capybara),
             Line::Commute | Line::CommuteLate => Some(Species::Penguin),
+            // Its 太極, its coffee, its salad.
+            Line::TaiChi | Line::TaiChiTired => Some(Species::Panda),
+            Line::Coffee | Line::CoffeeAwake => Some(Species::Koala),
+            Line::Dine | Line::DineDone => Some(Species::GuineaPig),
             _ => None,
         }
     }

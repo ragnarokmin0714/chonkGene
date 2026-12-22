@@ -1,18 +1,23 @@
 //! The props of the pets' pastimes (「像人一樣」, see
 //! `chonkgene_core::pastime`), drawn into a pet's picture as it plays one:
 //! some behind it ([`behind`]: the Fold's TV, the 曼赤肯's laptop, the red
-//! panda's radio, the capybara's cushion), their light over it ([`light`]:
-//! the TV's flicker, the screen's glow), the rest over it ([`front`]: the
-//! owl's book, the fox's charm, her teapot and cup, the Fold's remote, the
-//! capybara's leaf, the penguin chick's tie, watch and briefcase). Each is
-//! placed from a [`Stage`]: the picture, the way the pet faces, and where
+//! panda's radio, the capybara's cushion, the giant panda's 太極圖), their
+//! light over it ([`light`]: the TV's flicker, the screen's glow), the rest
+//! over it ([`front`]: the owl's book, the fox's charm, her teapot and cup,
+//! the Fold's remote, the capybara's leaf, the penguin chick's tie, watch
+//! and briefcase, the giant panda's stars, the koala's mug, the guinea
+//! pig's napkin and salad). Each is placed from a [`Stage`]: the picture, the way the pet faces, and where
 //! its mouth and front paws (its flippers, its front) are.
 
+mod coffee;
 mod commute;
+mod dine;
 mod limber;
+mod taichi;
 mod zen;
 
-pub use commute::{Bib, TIE};
+pub use commute::TIE;
+pub use dine::NAPKIN;
 
 use super::*;
 use chonkgene_core::anim::Act;
@@ -20,6 +25,23 @@ use chonkgene_core::pastime::{
     self, BURSTS, Brewing, CHARM_STROKES, CLICKS, Charming, Reading, TAP_HZ, Typing, Watching,
 };
 use tiny_skia::MaskType;
+
+/// What a pet wears down its front is laid along this many rows of it.
+pub const BIB_ROWS: usize = 6;
+
+/// Those rows found on the pet, pixels: its left edge, middle and right
+/// edge at each (of [`TIE`], of [`NAPKIN`]).
+pub type Bib = [[(f32, f32); 3]; BIB_ROWS];
+
+/// The rows of what `species` wears down its front at its pastime: how far
+/// up, and half how wide (see `crate::mesh::front_of`); none for most.
+pub fn bib_rows(species: &str) -> Option<[(f32, f32); BIB_ROWS]> {
+    match species {
+        "penguin" => Some(TIE),
+        "guineapig" => Some(NAPKIN),
+        _ => None,
+    }
+}
 
 /// Where a pet at a pastime is in its picture, for its props.
 #[derive(Clone, Copy, Debug)]
@@ -38,8 +60,8 @@ pub struct Stage {
     /// a leaf comes to lie (where found).
     pub crown: (f32, f32),
     pub brow: Option<(f32, f32)>,
-    /// A bird's near flipper: its wrist and its tip; and where a tie lies
-    /// on its front (the penguin chick's).
+    /// A bird's near flipper: its wrist and its tip; and where what it
+    /// wears lies down its front (see [`bib_rows`]).
     pub flipper: Option<[(f32, f32); 2]>,
     pub bib: Option<Bib>,
     /// The fox in her human form.
@@ -52,17 +74,31 @@ impl Stage {
     fn side(&self) -> f32 {
         if self.facing < 0.0 { -1.0 } else { 1.0 }
     }
+
+    /// The middle of the top of its head, over its brow: its crown is the
+    /// highest of it at rest, the tip of an ear on some, and goes behind
+    /// it when its head tips back. Never closer than `room` (pixels at
+    /// 100%) to the top of its picture.
+    fn head(&self, room: f32) -> (f32, f32) {
+        let x = self
+            .brow
+            .map_or(0.5 * (self.crown.0 + self.mouth.0), |b| b.0);
+        let over = self.brow.map_or(self.crown.1, |b| b.1 - 24.0 * self.s);
+        (x, self.crown.1.min(over).max(room * self.s))
+    }
 }
 
 /// What of `act`, `t` seconds in, is drawn behind the pet: the Fold's TV,
 /// the 曼赤肯's laptop (its paws on the keys, lying across them), the red
-/// panda's radio, the capybara's cushion and the light round it.
+/// panda's radio, the capybara's cushion and the light round it, the giant
+/// panda's 太極圖.
 pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Telly => telly(pm, &pastime::watching(t), st),
         Act::Laptop => laptop(pm, &pastime::typing(t), st),
         Act::Limber => limber::radio(pm, &pastime::limbering(t), st),
         Act::Zen => zen::cushion(pm, &pastime::meditating(t), st),
+        Act::TaiChi => taichi::disc(pm, &pastime::shadowing(t), st),
         _ => {}
     }
 }
@@ -120,7 +156,9 @@ pub fn light(pm: &mut Pixmap, act: Act, t: f32, st: &Stage, pet: &Pixmap) {
 
 /// What of `act`, `t` seconds in, is drawn over the pet: the owl's book,
 /// the fox's slip and brush, her teapot and cup, the Fold's remote, the
-/// capybara's leaf, the penguin chick's tie, watch and briefcase.
+/// capybara's leaf, the penguin chick's tie, watch and briefcase, the giant
+/// panda's stars and sweat, the koala's mug, the guinea pig's napkin and
+/// salad.
 pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Read | Act::NodOff => {
@@ -136,6 +174,14 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
             commute::tie(pm, &c, st);
             commute::briefcase(pm, &c, st);
             commute::watch(pm, &c, st);
+        }
+        Act::TaiChi => taichi::worn_out(pm, &pastime::shadowing(t), st),
+        Act::Coffee => coffee::mug(pm, &pastime::sipping(t), st),
+        Act::Dine => {
+            let d = pastime::dining(t);
+            dine::napkin(pm, &d, st);
+            dine::plate(pm, &d, st);
+            dine::mouthful(pm, &d, st);
         }
         _ => {}
     }
@@ -601,6 +647,26 @@ fn tea(pm: &mut Pixmap, b: &Brewing, st: &Stage, t: f32) {
             );
         }
     }
+}
+
+/// A drop of sweat at `x`, `y`, `r` big, turned `lean` degrees, `a`
+/// opaque.
+fn sweat(pm: &mut Pixmap, x: f32, y: f32, r: f32, lean: f32, a: f32) {
+    let mut pb = PathBuilder::new();
+    pb.move_to(x, y - 1.9 * r);
+    pb.quad_to(x + 1.3 * r, y, x + 0.95 * r, y + 0.35 * r);
+    pb.quad_to(x, y + 1.6 * r, x - 0.95 * r, y + 0.35 * r);
+    pb.quad_to(x - 1.3 * r, y, x, y - 1.9 * r);
+    pb.close();
+    let ts = Transform::from_rotate_at(lean, x, y);
+    fill(pm, pb, with_alpha([0x7E, 0xC8, 0xF6, 255], a), ts);
+    circle(
+        pm,
+        x - 0.3 * r,
+        y,
+        0.3 * r,
+        with_alpha([255, 255, 255, 220], a),
+    );
 }
 
 /// Wisps of steam rising from `at`, `a` opaque, `k` as tall.
@@ -1672,6 +1738,9 @@ mod tests {
             (Pastime::Limber, "redpanda", false),
             (Pastime::Zen, "capybara", false),
             (Pastime::Commute, "penguin", false),
+            (Pastime::TaiChi, "panda", false),
+            (Pastime::Coffee, "koala", false),
+            (Pastime::Dine, "guineapig", false),
         ];
         for (game, id, human) in cases {
             let model = if human {

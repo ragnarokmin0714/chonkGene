@@ -1153,7 +1153,10 @@ pub(crate) fn uniforms(
             look_index(scene.look()),
             face.ink as f32,
         ],
-        [face.eye_at.0, face.eye_at.1, face.eye_r.0, face.eye_r.1],
+        {
+            let (rx, ry) = scene.eye_r();
+            [face.eye_at.0, face.eye_at.1, rx, ry]
+        },
         [
             slot(face.iris.map(|(s, _)| s)),
             face.iris.map_or(1.0, |(_, k)| k),

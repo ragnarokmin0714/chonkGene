@@ -810,6 +810,8 @@
         "joy_peak": ["Chirrr! A fluffy ball!", "Chirr~ fluffed to bits~"],
     },
     "guineapig": {
+        "dine": ["Let's eat! Wheek!", "Napkin on~ salad!"],
+        "dine_done": ["Wheek~ all gone!", "So good... any more?"],
         "hello": ["Morning, {you}!", "I'm up! Breakfast first!"],
         "welcome_back": ["Wheek! {you}!"],
         "poke_small": ["Wheek?", "(freezes)…", "Hehe, tickles~"],
@@ -952,6 +954,8 @@
         "joy_peak": ["Mm—... life is complete...", "Mm—... toppling... happy..."],
     },
     "panda": {
+        "tai_chi": ["Tai chi... nice and slow...", "(begin...) breathe in..."],
+        "tai_chi_tired": ["So tired... that's it for today.", "...Sitting tai chi counts too."],
         "hello": ["Morning, {you}…", "Morning… five more mins…"],
         "welcome_back": ["Oh… hi, {you}."],
         "poke_small": ["Hm?", "…poked. So tiring.", "Mm, tickly."],
@@ -1092,6 +1096,8 @@
         "joy_peak": ["Grr~! Happy wiggles!", "Haha! Love it!"],
     },
     "koala": {
+        "coffee": ["Coffee... to wake me up...", "No sleeping... today..."],
+        "coffee_awake": ["AWAKE!! So awake!", "Whoa! So bright!"],
         "hello": ["Morning, {you}…", "Morning… still sleepy…"],
         "welcome_back": ["{you}… hug…"],
         "poke_small": ["…Hm?", "…poked… zz…", "Mm… tickly…"],

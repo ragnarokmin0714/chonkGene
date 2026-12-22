@@ -625,3 +625,10 @@
 做早操 → Morning exercises
 打坐 → Meditate
 去上班 → Off to work
+# 「像人一樣」: the giant panda's 太極, the koala's coffee, the guinea pig's salad (2026-12-22).
+熊貓打太極 → Panda tai chi
+無尾熊喝咖啡 → Koala's coffee
+天竺鼠吃沙拉 → Guinea pig eats
+打太極 → Do tai chi
+喝咖啡 → Drink coffee
+吃沙拉 → Eat salad

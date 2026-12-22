@@ -33,7 +33,7 @@ use crate::gpu::{Ask, Gpu, Wait};
 use crate::mesh::{Mesh, bake};
 use crate::mesh_gpu::{MeshCanvas, Press};
 use crate::props::Grip;
-use crate::props::pastime::TIE;
+use crate::props::pastime::{BIB_ROWS, bib_rows};
 use crate::raymarch::PPU;
 use crate::skin::{
     Affine, Feel, Gesture, Mood, ROOT_PIVOT, Skeleton, SleepPose, Spring, Travel, bite,
@@ -185,9 +185,10 @@ pub fn pixel_size(model: &Model, scale: f32) -> (u32, u32) {
 struct Live {
     mesh: Mesh,
     canvas: MeshCanvas,
-    /// Where a tie lies on its front (the penguin chick's), found on the
-    /// mesh as it lands (see [`crate::mesh::front_of`]).
-    bib: Option<[[(usize, V3); 3]; TIE.len()]>,
+    /// Where what it wears down its front lies (the penguin chick's tie,
+    /// the guinea pig's napkin), found on the mesh as it lands (see
+    /// [`crate::mesh::front_of`]).
+    bib: Option<[[(usize, V3); 3]; BIB_ROWS]>,
 }
 
 pub struct MeshRenderer {
@@ -233,6 +234,9 @@ pub struct MeshRenderer {
     smooth_fps: f32,
     look: Look,
     gaze: Gaze,
+    /// How wide open its eyes are just now, whatever its 眼神 (see
+    /// [`PoseParams::wide`]).
+    wide: f32,
     /// The wanted frame has not gone to the GPU yet (it was busy, or over
     /// its budget).
     unsent: bool,
@@ -374,6 +378,7 @@ impl MeshRenderer {
             smooth_fps: 0.0,
             look: Look::Open,
             gaze: Gaze::default(),
+            wide: 0.0,
             unsent: false,
             unsent_since: None,
             sent_at: None,
@@ -463,8 +468,7 @@ impl MeshRenderer {
                 }
                 self.gpu_seen = (0.0, 0);
                 let canvas = MeshCanvas::new(self.gpu, &mesh, w, h, self.scale);
-                let ties = self.model.species == "penguin";
-                let bib = ties.then(|| crate::mesh::front_of(&mesh, TIE));
+                let bib = bib_rows(&self.model.species).map(|r| crate::mesh::front_of(&mesh, r));
                 self.live = Some(Live { mesh, canvas, bib });
                 self.unsent = true;
                 self.changed = true;
@@ -665,6 +669,7 @@ impl MeshRenderer {
     }
 
     pub fn render(&mut self, params: &PoseParams, expression: Expression) -> &Pixmap {
+        self.wide = params.wide;
         let mut look = key_for(expression, params).look;
         let dog = matches!(self.model.species.as_str(), "shiba" | "fox");
         // A dog laughing rolled over, its tongue lolling out.
@@ -1044,7 +1049,8 @@ impl MeshRenderer {
             self.look,
             Layer::All,
         )
-        .with_gaze(self.gaze);
+        .with_gaze(self.gaze)
+        .wide_eyed(self.wide);
         let yaw = self.walk.yaw() + self.turn;
         // Your hands in a hug take both of the shader's presses; a
         // finger otherwise, and another pet pressing on it.
@@ -1622,34 +1628,14 @@ impl MeshRenderer {
         if lift > 0.0
             && let Some(live) = &self.live
         {
-            let bottom =
-                live.canvas.size().1 as f32 - (crate::raymarch::FLOOR_PX - LIFT_UNDER) * self.scale;
-            let (mut under, mut low) = (0.0f32, f32::MAX);
-            for v in live.mesh.vertices.iter().step_by(self.skin_step) {
-                // (A tail's skin has mouth.w under -0.5, see mesh.rs.)
-                if v.mouth[3] < -0.5 {
-                    continue;
-                }
-                let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
-                let mut p = V3::ZERO;
-                for (b, w) in v.bones.iter().zip(v.weights) {
-                    if w > 0.0 {
-                        p = p + self.bones[*b as usize].apply(rest) * w;
-                    }
-                }
-                let p = world.apply(p);
-                low = low.min(p.y);
-                // How far up it must go to stay over the line, world units
-                // (pixels per unit up, there).
-                let (y, y_up) = (
-                    live.canvas.project(p).1,
-                    live.canvas.project(p + v3(0.0, 1.0, 0.0)).1,
-                );
-                if y > bottom && y > y_up {
-                    under = under.max((y - bottom) / (y - y_up));
-                }
-            }
-            let need = under.max(FLOOR - low).max(0.0);
+            let need = need_over_floor(
+                &live.mesh,
+                &live.canvas,
+                &self.bones,
+                &world,
+                self.scale,
+                self.skin_step,
+            );
             world.t.y += need * lift;
         }
         // Up on its cushion, or floating over it (the capybara
@@ -2180,8 +2166,8 @@ impl MeshRenderer {
         Some([f.wrist, f.tip].map(|at| live.canvas.project(bone.apply(at))))
     }
 
-    /// Where a tie lies on its front in the picture shown, pixels (the
-    /// penguin chick's).
+    /// Where what it wears down its front lies in the picture shown, pixels
+    /// (the penguin chick's tie, the guinea pig's napkin).
     pub fn bib(&self) -> Option<crate::props::pastime::Bib> {
         let live = self.live.as_ref()?;
         let at = |(i, rest): (usize, V3)| {
@@ -2264,6 +2250,44 @@ impl MeshRenderer {
             None => (self.pixmap.width() as f32 / 2.0, 0.0),
         }
     }
+}
+
+/// How far up (world units) a body posed by `bones`, moved by `world`, must
+/// go for the lowest of it (its tails apart) to stay over the floor, and
+/// over the floor line in `canvas`'s picture at `scale`; looking at every
+/// `step`th vertex.
+pub fn need_over_floor(
+    mesh: &Mesh,
+    canvas: &MeshCanvas,
+    bones: &[Affine],
+    world: &Affine,
+    scale: f32,
+    step: usize,
+) -> f32 {
+    let bottom = canvas.size().1 as f32 - (crate::raymarch::FLOOR_PX - LIFT_UNDER) * scale;
+    let (mut under, mut low) = (0.0f32, f32::MAX);
+    for v in mesh.vertices.iter().step_by(step) {
+        // (A tail's skin has mouth.w under -0.5, see mesh.rs.)
+        if v.mouth[3] < -0.5 {
+            continue;
+        }
+        let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
+        let mut p = V3::ZERO;
+        for (b, w) in v.bones.iter().zip(v.weights) {
+            if w > 0.0 {
+                p = p + bones[*b as usize].apply(rest) * w;
+            }
+        }
+        let p = world.apply(p);
+        low = low.min(p.y);
+        // How far up it must go to stay over the line, world units (pixels
+        // per unit up, there).
+        let (y, y_up) = (canvas.project(p).1, canvas.project(p + v3(0.0, 1.0, 0.0)).1);
+        if y > bottom && y > y_up {
+            under = under.max((y - bottom) / (y - y_up));
+        }
+    }
+    under.max(FLOOR - low).max(0.0)
 }
 
 /// How far under the floor line the lowest skin of a body lifted for it

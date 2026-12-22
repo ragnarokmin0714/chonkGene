@@ -1231,6 +1231,65 @@ const ZEN_BOB: f32 = 0.025;
 const ZEN_BOW: (f32, f32) = (7.0, 3.0);
 const ZEN_BELLY: f32 = 0.07;
 
+/// The giant panda's 太極 (`Act::TaiChi`): up as the red panda's
+/// exercises; its weight over to a side leans it this far (degrees) and
+/// carries it this far (world units), its head turning after its paws this
+/// far (degrees).
+const TAICHI_LEAN: f32 = 7.0;
+const TAICHI_SWAY: f32 = 0.07;
+const TAICHI_LOOK: f32 = 16.0;
+/// On one leg: the other up in front this far (degrees), its weight over
+/// the one it stands on this far (world units), leant and wobbling this
+/// far (degrees).
+const CRANE_LEG: f32 = 78.0;
+const CRANE_OVER: f32 = 0.09;
+const CRANE_LEAN: f32 = 5.0;
+const CRANE_WOBBLE: f32 = 9.0;
+/// Down on its bottom: tipped back this much further than stood up, and
+/// this much more rolled back onto its back (degrees), its hind legs out
+/// in front this far and apart this far, its body's middle this high off
+/// the floor (world units), lower and further back rolled over; worn out, its
+/// head hanging this far, up this much with each puff.
+const PLOP_BACK: f32 = 6.0;
+const PLOP_ROLL: f32 = 84.0;
+const PLOP_HIND: (f32, f32) = (76.0, 22.0);
+const PLOP_HIGH: f32 = 0.64;
+const PLOP_SINK: f32 = 0.1;
+const PLOP_FAR: f32 = 0.16;
+const PLOP_BOW: (f32, f32) = (15.0, 9.0);
+/// The middle of its body from its hips' tops, at rest (world units).
+const PLOP_MIDDLE: V3 = v3(0.0, 0.32, 0.12);
+
+/// The koala's coffee (`Act::Coffee`): leant back over its mug this far
+/// (degrees; as far as the fox over her tea, its bottom went off the bottom
+/// of its picture) and sat this much higher (world units: it sits deep);
+/// its paws round the mug, and further up for a sip, in toward each other
+/// there (degrees), its short arms coming up and forward from its chest
+/// (world units); the jolt as it works jumps it this high (world units),
+/// then it trembles this much (degrees), looking about this far; asleep,
+/// its head hangs this far down and over to a side, its belly filling this
+/// much with each breath.
+const MUG_LEAN: f32 = 3.0;
+const MUG_RISE: f32 = 0.05;
+const MUG_PAWS: (f32, f32) = (36.0, 62.0);
+const MUG_IN: f32 = 12.0;
+const MUG_UP: (f32, f32) = (0.2, 0.24);
+const MUG_JOLT: f32 = 0.09;
+const MUG_TREMBLE: f32 = 1.3;
+const MUG_LOOK: f32 = 15.0;
+const MUG_SLEEP: (f32, f32) = (24.0, 13.0);
+const MUG_BELLY: f32 = 0.08;
+
+/// The guinea pig's salad (`Act::Dine`): its head turned to the plate and
+/// down to it this far (degrees), forward this far (world units); munching
+/// bobs it this much (degrees) and its chin this much (world units);
+/// pleased, its head up and over this far (degrees).
+const DINE_TURN: f32 = 22.0;
+const DINE_BOW: f32 = 24.0;
+const DINE_REACH: f32 = 0.08;
+const DINE_MUNCH: (f32, f32) = (2.2, 0.03);
+const DINE_BLISS: (f32, f32) = (8.0, 7.0);
+
 /// The threat pose (威嚇站立, `Act::Rear`, the red panda): the body tips
 /// back this far (degrees) about the hind legs' tops (the hips), to near
 /// upright, the hind legs kept straight down under them; the front
@@ -2371,10 +2430,10 @@ impl Walk {
         let picking = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Pick);
-        // Rearing up, it does it at you; its exercises too.
+        // Rearing up, it does it at you; its exercises and 太極 too.
         let rearing = self.gesture.is_some_and(|g| {
             use chonkgene_core::anim::Act;
-            matches!(g.act, Act::Rear | Act::Limber)
+            matches!(g.act, Act::Rear | Act::Limber | Act::TaiChi)
         });
         // Swatting, it turns side-on to the other: sat facing you, its paw
         // came at you, not the other.
@@ -3853,6 +3912,114 @@ impl Walk {
                     j[b.head].rot.x += e * z.calm * (ZEN_BOW.0 - ZEN_BOW.1 * z.breath);
                     if let Some(i) = b.belly {
                         j[i].swell += e * ZEN_BELLY * z.calm * z.breath;
+                    }
+                }
+                // The giant panda's 太極: up on its hind legs as the red
+                // panda's exercises, its arms floating up before it and
+                // circling in turn, its weight going from side to side
+                // with them; one leg up, wobbling; over onto its bottom,
+                // rolling back like a ball, its feet in the air, and
+                // sitting there worn out.
+                Act::TaiChi => {
+                    let w = chonkgene_core::pastime::shadowing(g.t);
+                    let k = e * w.up;
+                    let sat = REAR_PITCH + PLOP_BACK * w.down;
+                    let pitch = -k * (sat + PLOP_ROLL * w.roll);
+                    let tip = M3::rot_x(pitch.to_radians());
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let mut at = d - tip.apply(d);
+                    // Down, the middle of it a ball's height off the floor
+                    // whichever way it has rolled.
+                    let middle = self.hips_at.y + tip.apply(PLOP_MIDDLE).y - FLOOR;
+                    at.y += k * w.down * (PLOP_HIGH - PLOP_SINK * w.roll - middle);
+                    at.z -= k * (0.12 * w.down + PLOP_FAR * w.roll);
+                    at.x += k * (TAICHI_SWAY * w.sway - CRANE_OVER * w.crane);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(at);
+                    let toward = M3::rot_x(-pitch.to_radians()).apply(v3(0.0, 0.0, 1.0));
+                    let lean = |deg: f32| {
+                        let a = deg.to_radians();
+                        rodrigues(toward, a.sin(), a.cos())
+                    };
+                    let over = -k
+                        * (TAICHI_LEAN * w.sway - CRANE_LEAN * w.crane + CRANE_WOBBLE * w.wobble);
+                    j[b.body].rot = j[b.body].rot + lean(over);
+                    j[b.hips].rot = j[b.hips].rot + lean(-0.7 * over);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            let a = w.arms[usize::from(side < 0.0)];
+                            j[leg].rot.x += k * (sat - a.fwd);
+                            j[leg].rot.z += side * k * a.out;
+                            let high = 0.5 - 0.5 * a.out.max(0.0).to_radians().cos();
+                            let (rise, out) = (
+                                REAR_SHOULDER.0 + LIMBER_SHOULDER.0 * high,
+                                REAR_SHOULDER.1 + LIMBER_SHOULDER.1 * high,
+                            );
+                            j[leg].shift = j[leg].shift + v3(side * out, 0.0, rise) * k;
+                        } else {
+                            let up = if side > 0.0 { w.crane } else { 0.0 };
+                            j[leg].rot.x += k * (sat - CRANE_LEG * up - PLOP_HIND.0 * w.down);
+                            j[leg].rot.z += side * k * PLOP_HIND.1 * w.down;
+                        }
+                    }
+                    if let Some(i) = b.belly {
+                        j[i].swell += k * (0.05 * w.down + 0.07 * w.puff);
+                    }
+                    j[b.head].rot.x += 0.8 * REAR_PITCH * k
+                        + k * (PLOP_BOW.0 * w.tired - PLOP_BOW.1 * w.puff
+                            + 0.62 * PLOP_ROLL * w.roll);
+                    j[b.head].rot.y += k * TAICHI_LOOK * w.sway;
+                    j[b.head].rot.z -= 0.4 * over;
+                    for tail in &self.tails {
+                        if let Some(&root) = tail.bones.first() {
+                            j[root].rot.x += REAR_TAIL * k;
+                        }
+                    }
+                }
+                // The koala's coffee: its paws round the mug, up to its
+                // lips to drink, its head tipping back with it; a jump as
+                // it works, trembling, looking about quickly; then its
+                // head sinks and falls to a side, breathing slowly, the
+                // mug still in its paws.
+                Act::Coffee => {
+                    let c = chonkgene_core::pastime::sipping(g.t);
+                    j[b.body].rot.x -= e * MUG_LEAN;
+                    let hop = (PI * (1.0 - c.jolt)).sin().max(0.0);
+                    let hop = if c.jolt > 0.0 { hop } else { 0.0 };
+                    j[0].shift.y += e * (MUG_RISE + MUG_JOLT * hop);
+                    let shake = c.awake * (TAU * 9.0 * c.t).sin();
+                    j[b.body].rot.z += e * MUG_TREMBLE * shake;
+                    // Quick looks, each held.
+                    let glance = (3.0 * (TAU * 0.55 * c.t).sin()).clamp(-1.0, 1.0);
+                    j[b.head].rot.x += e
+                        * (10.0 * c.blow - 10.0 * c.sip - 8.0 * c.awake + MUG_SLEEP.0 * c.nod
+                            - 3.0 * c.breath);
+                    j[b.head].rot.y += e * MUG_LOOK * c.awake * glance;
+                    j[b.head].rot.z += e * (facing * MUG_SLEEP.1 * c.asleep - 0.8 * shake);
+                    if let Some(i) = b.belly {
+                        j[i].swell += e * MUG_BELLY * c.breath;
+                    }
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            j[leg].rot.x -= e * c.shown * (MUG_PAWS.0 + MUG_PAWS.1 * c.raised);
+                            j[leg].rot.z -= side * e * MUG_IN * c.raised;
+                            j[leg].shift.y += e * (0.05 * c.shown + MUG_UP.0 * c.raised);
+                            j[leg].shift.z += e * MUG_UP.1 * c.raised;
+                        }
+                    }
+                }
+                // The guinea pig's salad: sat as a loaf, its head going
+                // out and down to the plate by it, and up again munching;
+                // pleased, its eyes shut, its head up and over.
+                Act::Dine => {
+                    let d = chonkgene_core::pastime::dining(g.t);
+                    j[b.head].rot.x +=
+                        e * (DINE_BOW * d.dip + DINE_MUNCH.0 * d.munch - DINE_BLISS.0 * d.bliss);
+                    j[b.head].rot.y += e * facing * DINE_TURN * d.dip;
+                    j[b.head].rot.z += e * facing * DINE_BLISS.1 * d.bliss;
+                    j[b.head].shift.z += e * DINE_REACH * d.dip;
+                    if let Some(i) = b.chin {
+                        j[i].shift.y += e * DINE_MUNCH.1 * d.munch;
                     }
                 }
                 _ => {}

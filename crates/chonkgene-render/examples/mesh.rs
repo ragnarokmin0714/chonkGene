@@ -39,8 +39,9 @@ use chonkgene_render::fidget::Tongue;
 use chonkgene_render::gpu::Gpu;
 use chonkgene_render::mesh::{Mesh, bake, cell_for, front_of, import};
 use chonkgene_render::mesh_gpu::MeshCanvas;
+use chonkgene_render::need_over_floor;
 use chonkgene_render::raymarch;
-use chonkgene_render::skin::{Gesture, Joint, Skeleton, human, mesh_form, mesh_model};
+use chonkgene_render::skin::{Affine, Gesture, Joint, Skeleton, human, mesh_form, mesh_model};
 use chonkgene_render::waddle::Mover;
 use chonkgene_rig::math::{V3, v3};
 use chonkgene_rig::{Gaze, Layer, Look, Model, Pose, PoseId, Scene};
@@ -390,7 +391,8 @@ fn gesture(act: Act) -> (f32, Script) {
                         Look::Open
                     }
                 });
-            EYES.with(|e| e.set(eyes));
+            let dizzy = on && chonkgene_core::pastime::dizzy(act, at);
+            EYES.with(|e| e.set(if dizzy { Some(Look::Dizzy) } else { eyes }));
             // A binky's leap, as the animator throws it.
             if act == Act::Binky {
                 use chonkgene_core::anim::{BINKY_JUMP, HOP_GRAVITY};
@@ -414,7 +416,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 37] = [
+const GESTURES: [(&str, Act); 40] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -452,6 +454,9 @@ const GESTURES: [(&str, Act); 37] = [
     ("limber", Act::Limber),
     ("zen", Act::Zen),
     ("commute", Act::Commute),
+    ("taichi", Act::TaiChi),
+    ("coffee", Act::Coffee),
+    ("dine", Act::Dine),
 ];
 
 fn main() {
@@ -706,6 +711,10 @@ fn run(
     let mut wall = 0.0f64;
     let mut gpu_secs = Vec::new();
     let frames = (secs * FPS) as u32;
+    // `FRAMES=43,99`: only these drawn and written, the rest only posed.
+    let only: Option<Vec<u32>> = std::env::var("FRAMES")
+        .ok()
+        .map(|v| v.split(',').filter_map(|n| n.parse().ok()).collect());
     for f in 0..frames {
         let t = f as f32 / FPS;
         let (walking, facing) = script(t, &mut walker);
@@ -724,8 +733,21 @@ fn run(
         {
             joints[0].rot.y += turn;
         }
-        joints[0].shift.y += HOP.with(|h| h.get()) + walker.hover();
-        let bones = sk.pose(&joints);
+        if only.as_ref().is_some_and(|o| !o.contains(&f)) {
+            continue;
+        }
+        joints[0].shift.y += HOP.with(|h| h.get());
+        let mut bones = sk.pose(&joints);
+        // A low pet kept over the floor line, then up on its cushion, as
+        // the renderer has it.
+        let up = if walker.lift() > 0.0 {
+            walker.lift() * need_over_floor(&mesh, &canvas, &bones, &Affine::IDENTITY, scale, 1)
+        } else {
+            0.0
+        };
+        for b in &mut bones {
+            b.t.y += up + walker.hover();
+        }
         // The animator's eyes (`life`), and the tongue out, as the
         // renderer shows them.
         let look = EYES.with(|e| e.get()).unwrap_or(look);
@@ -744,9 +766,14 @@ fn run(
                 ears[1]
             );
         }
+        // Wide awake whatever its 眼神 (the koala's coffee).
+        let wide = PASTIME
+            .with(|b| b.get())
+            .map_or(0.0, |(act, at)| chonkgene_core::pastime::wide(act, at));
+        let scene = face(look).wide_eyed(wide);
         let start = Instant::now();
         let secs = canvas
-            .draw(&gpu, &face(look), &bones, walker.yaw(), &mut frame)
+            .draw(&gpu, &scene, &bones, walker.yaw(), &mut frame)
             .expect("draw");
         wall += start.elapsed().as_secs_f64();
         gpu_secs.extend(secs);
@@ -823,8 +850,8 @@ fn run(
                     let f = f[usize::from(facing >= 0.0)];
                     [f.wrist, f.tip].map(|at| on(f.bone, at))
                 }),
-                bib: (model.species == "penguin")
-                    .then(|| front_of(&mesh, pastime::TIE).map(|row| row.map(shown))),
+                bib: pastime::bib_rows(&model.species)
+                    .map(|rows| front_of(&mesh, rows).map(|row| row.map(shown))),
                 size: (w as f32, h as f32),
                 floor,
                 facing,

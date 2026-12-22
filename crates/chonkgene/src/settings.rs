@@ -1575,6 +1575,9 @@ impl Chipped for Pastime {
             Pastime::Limber => tr("小貓熊做早操"),
             Pastime::Zen => tr("水豚打坐"),
             Pastime::Commute => tr("企鵝去上班"),
+            Pastime::TaiChi => tr("熊貓打太極"),
+            Pastime::Coffee => tr("無尾熊喝咖啡"),
+            Pastime::Dine => tr("天竺鼠吃沙拉"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {

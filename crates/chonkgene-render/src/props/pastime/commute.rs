@@ -7,7 +7,7 @@ use chonkgene_core::pastime::Commuting;
 /// Where the penguin chick's tie lies on its front, in its rest pose: how
 /// far up, and half how wide it is there (world units), the knot's top
 /// down to the tie's point (see `crate::mesh::front_of`).
-pub const TIE: [(f32, f32); 6] = [
+pub const TIE: [(f32, f32); BIB_ROWS] = [
     (0.40, 0.115),
     (0.27, 0.075),
     (0.04, 0.115),
@@ -15,10 +15,6 @@ pub const TIE: [(f32, f32); 6] = [
     (-0.33, 0.165),
     (-0.47, 0.02),
 ];
-
-/// The tie's points found on the pet, pixels: its left edge, middle and
-/// right edge at each of [`TIE`].
-pub type Bib = [[(f32, f32); 3]; TIE.len()];
 
 const RED: [u8; 4] = [0xD8, 0x36, 0x44, 255];
 const RED_DARK: [u8; 4] = [0x8E, 0x1C, 0x2C, 255];
@@ -230,23 +226,6 @@ pub(super) fn briefcase(pm: &mut Pixmap, c: &Commuting, st: &Stage) {
         let (cx, cy) = mapped(ts, hx, y0 + 0.44 * h + 2.4 * s);
         circle(pm, cx, cy, 0.8 * s, col(LEATHER_EDGE));
     }
-    let drop = |pm: &mut Pixmap, x: f32, y: f32, r: f32, lean: f32, a: f32| {
-        let mut pb = PathBuilder::new();
-        pb.move_to(x, y - 1.9 * r);
-        pb.quad_to(x + 1.3 * r, y, x + 0.95 * r, y + 0.35 * r);
-        pb.quad_to(x, y + 1.6 * r, x - 0.95 * r, y + 0.35 * r);
-        pb.quad_to(x - 1.3 * r, y, x, y - 1.9 * r);
-        pb.close();
-        let ts = Transform::from_rotate_at(lean, x, y);
-        fill(pm, pb, with_alpha([0x7E, 0xC8, 0xF6, 255], a), ts);
-        circle(
-            pm,
-            x - 0.3 * r,
-            y,
-            0.3 * r,
-            with_alpha([255, 255, 255, 220], a),
-        );
-    };
     let head = (st.crown.0, st.crown.1 + 16.0 * s);
     if c.stride {
         // Two at a time, off the back of its head.
@@ -255,7 +234,7 @@ pub(super) fn briefcase(pm: &mut Pixmap, c: &Commuting, st: &Stage) {
             let x = head.0 - side * (30.0 + 26.0 * u) * s;
             let y = head.1 + (8.0 * i as f32 - 16.0 * u + 34.0 * u * u) * s;
             let a = (PI * u).sin().sqrt();
-            drop(pm, x, y, 3.2 * s, side * 40.0, a);
+            sweat(pm, x, y, 3.2 * s, side * 40.0, a);
         }
     }
     if c.late > 0.0 {
@@ -277,7 +256,7 @@ pub(super) fn briefcase(pm: &mut Pixmap, c: &Commuting, st: &Stage) {
                 with_alpha([0xF4, 0xF8, 0xFC, 255], a),
             );
         }
-        drop(
+        sweat(
             pm,
             head.0 - side * 30.0 * s,
             head.1 + (6.0 + 8.0 * (0.6 * c.t).fract()) * s,

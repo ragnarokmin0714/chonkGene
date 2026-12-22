@@ -226,6 +226,19 @@ pub enum Act {
     /// walk in it), puts it down and wipes its brow (see
     /// [`crate::pastime::commuting`]).
     Commute,
+    /// The giant panda's 太極 (its pastime), up on its hind legs facing
+    /// you: its paws circling slowly before it, then up on one leg; it
+    /// wobbles, goes over onto its bottom, rolls back and up again, and
+    /// sits there worn out (see [`crate::pastime::shadowing`]).
+    TaiChi,
+    /// The koala's coffee (its pastime), sitting, the mug in its front
+    /// paws: two sips, wide awake, and asleep over it (see
+    /// [`crate::pastime::sipping`]).
+    Coffee,
+    /// The guinea pig's salad (its pastime), sat as a loaf, a napkin on:
+    /// its head down to the plate for each thing, then munching it up (see
+    /// [`crate::pastime::dining`]).
+    Dine,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -453,6 +466,8 @@ impl Act {
                 | Act::Telly
                 | Act::Laptop
                 | Act::Zen
+                | Act::Coffee
+                | Act::Dine
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -822,6 +837,9 @@ pub struct PoseParams {
     /// Walking as part of its act (the penguin chick off to work): `act`
     /// is the act's, its legs step as on any walk.
     pub strides: bool,
+    /// How wide open its eyes are, whatever its 眼神 (see
+    /// [`crate::pastime::wide`]).
+    pub wide: f32,
     /// Standing on a narrow edge (a window's top, the branch), not a
     /// floor: the red panda falls asleep draped over it. Set by the app.
     pub ledge: bool,
@@ -903,6 +921,7 @@ impl Default for PoseParams {
             licks: 0,
             travelling: false,
             strides: false,
+            wide: 0.0,
             ledge: false,
             glow: 0.0,
             hug: Hug::default(),
@@ -2027,6 +2046,7 @@ impl Animator {
             licks: self.licks,
             travelling: false,
             strides,
+            wide: pastime.map_or(0.0, |(act, t)| crate::pastime::wide(act, t)),
             ledge: false,
             // Sealing her charm, the fox's seal glows (the app's spells
             // over it).
@@ -2034,7 +2054,13 @@ impl Animator {
             hug: self.hug,
             hug_reach: self.hug_reach,
             flat: self.flat.pos,
-            dazed: 0.0,
+            // Fallen over at its 太極, the giant panda sees stars (the app's
+            // spells over it).
+            dazed: if pastime.is_some_and(|(act, t)| crate::pastime::dizzy(act, t)) {
+                1.0
+            } else {
+                0.0
+            },
             frazzle: 0.0,
             soot: 0.0,
             turn: 0.0,

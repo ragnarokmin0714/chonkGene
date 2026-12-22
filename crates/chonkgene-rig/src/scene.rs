@@ -109,6 +109,9 @@ pub struct Surface {
     pub zone: u8,
 }
 
+/// Wide open, eyes are this much bigger (see [`Scene::wide_eyed`]).
+const WIDE_EYES: f32 = 0.8;
+
 pub struct Scene<'m> {
     model: &'m Model,
     palette: Vec<V3>,
@@ -119,6 +122,8 @@ pub struct Scene<'m> {
     placed: Vec<Placed>,
     look: Look,
     gaze: Gaze,
+    /// Its eyes drawn this many times their size.
+    eyes: f32,
     layer: Layer,
     face: Option<usize>,
     mouth: Option<usize>,
@@ -319,6 +324,7 @@ impl<'m> Scene<'m> {
             placed,
             look,
             gaze: Gaze::default(),
+            eyes: 1.0,
             layer,
             face,
             mouth,
@@ -485,6 +491,22 @@ impl<'m> Scene<'m> {
 
     pub fn gaze(&self) -> Gaze {
         self.gaze
+    }
+
+    /// The same scene with its eyes wide open: drawn as 無辜's whatever its
+    /// 眼神, and bigger, `wide` 0 (as ever) … 1.
+    pub fn wide_eyed(mut self, wide: f32) -> Self {
+        if wide > 0.5 {
+            self.gaze = Gaze::Innocent;
+        }
+        self.eyes = 1.0 + WIDE_EYES * wide.max(0.0);
+        self
+    }
+
+    /// Its eyes' radii across and up, as drawn.
+    pub fn eye_r(&self) -> (f32, f32) {
+        let r = self.model.face.eye_r;
+        (r.0 * self.eyes, r.1 * self.eyes)
     }
 
     /// Every placed part in blend order, as a ray-marcher elsewhere (the

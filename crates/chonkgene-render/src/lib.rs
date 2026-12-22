@@ -34,7 +34,9 @@ use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Pixmap, Stroke, Transform};
 
 use crate::gpu::Gpu;
 pub use crate::gpu_frames::GpuRenderer;
-pub use crate::mesh_frames::{FrameStats, MeshRenderer, pixel_size as mesh_pixel_size};
+pub use crate::mesh_frames::{
+    FrameStats, MeshRenderer, need_over_floor, pixel_size as mesh_pixel_size,
+};
 pub use crate::sprite_frames::{SpriteRenderer, frame_transform};
 pub use crate::sprites::{KEYS, Key, Variant};
 
@@ -672,8 +674,9 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // Its pastimes are done sitting (the owl over its book, its eyes
         // drooping as it nods off; the fox at her charm or her tea; the
         // Fold at its TV, the 曼赤肯 at its laptop, the capybara
-        // meditating), or on its feet (the penguin chick off to work):
-        // their props are drawn by the app.
+        // meditating, the koala's coffee, the guinea pig's salad), or on
+        // its feet (the penguin chick off to work): their props are drawn
+        // by the app.
         Act::Read
         | Act::NodOff
         | Act::Charm
@@ -681,9 +684,12 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         | Act::Telly
         | Act::Laptop
         | Act::Zen
-        | Act::Commute => (PoseId::Sit, eyes),
-        // Up on its hind legs, exercising (the red panda): a paw up.
-        Act::Limber => (PoseId::Wave, eyes),
+        | Act::Commute
+        | Act::Coffee
+        | Act::Dine => (PoseId::Sit, eyes),
+        // Up on its hind legs, exercising (the red panda), its 太極 (the
+        // giant panda): a paw up.
+        Act::Limber | Act::TaiChi => (PoseId::Wave, eyes),
         // Nor poses for the little things done at rest: the nearest one
         // (the meshes do them properly).
         Act::Dig | Act::Peck => (PoseId::Stretch, Look::Happy),
