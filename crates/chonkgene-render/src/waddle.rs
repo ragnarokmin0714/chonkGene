@@ -28,7 +28,7 @@ use crate::skin::{
 use crate::skin::{
     FLOW_HZ, JIGGLE, JIGGLE_MOST, SWISH_HZ, Tail, Travel, Wave, aim, drift, flow_at, hold,
 };
-pub(crate) use human::hands;
+pub use human::hands;
 
 /// Toppled over (the penguin chick's `Act::Topple`): how far over it is on
 /// its belly, degrees.
@@ -1126,7 +1126,7 @@ impl Waddle {
                     }
                 }
                 // Reading its book (the owl's pastime, 「像人一樣」;
-                // `anim::reading`): sitting, bent over the book at its
+                // `pastime::reading`): sitting, bent over the book at its
                 // feet, its head going along the lines (its left to its
                 // right) and down the page; its right wing reaching down
                 // to turn a page over to its left; shutting it, a pleased
@@ -1134,7 +1134,7 @@ impl Waddle {
                 // half awake; the book snapping shut, it starts up, wings
                 // flung out, and looks round.
                 Act::Read | Act::NodOff => {
-                    let r = chonkgene_core::anim::reading(g.t, g.act == Act::NodOff);
+                    let r = chonkgene_core::pastime::reading(g.t, g.act == Act::NodOff);
                     let over = r.shown;
                     j[self.body].rot.x += e * (5.0 * over + 7.0 * r.doze - 5.0 * r.start);
                     j[self.head].rot.x += e

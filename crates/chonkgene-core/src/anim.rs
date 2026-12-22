@@ -186,12 +186,32 @@ pub enum Act {
     /// [`crate::pastime`]): sitting, the book open at its feet, its head
     /// bent over it going along the lines and down the page, a wing
     /// turning the pages; at the end it shuts the book, pleased with it
-    /// (see [`reading`]).
+    /// (see [`crate::pastime::reading`]).
     Read,
     /// Reading as [`Act::Read`], then nodding off over it: its eyes
     /// droop, its head sinks, a jerk half awake, sinking again, until the
     /// book snaps shut and it starts up wide awake, looking round.
     NodOff,
+    /// The fox writing a charm (her pastime): sitting, a slip of paper and
+    /// a brush floating before her, her near front paw (her hand) leading
+    /// the brush stroke by stroke, her head following it; her seal glows
+    /// as it comes out on the slip, which flies off (see
+    /// [`crate::pastime::charming`]).
+    Charm,
+    /// The fox brewing tea (her second pastime): sitting, a cup held in
+    /// her paws (her hands), a pot warmed over a fox-fire pouring it; she
+    /// blows on it, sips, her eyes shut savouring it (see
+    /// [`crate::pastime::brewing`]).
+    Tea,
+    /// The Fold watching TV (its pastime): sat back in its 大叔坐, belly
+    /// out, a remote in its paw, its head turned to the TV; a press now
+    /// and then, a laugh, shaking (see [`crate::pastime::watching`]).
+    Telly,
+    /// The 曼赤肯 typing on its laptop (its pastime): sitting, its front
+    /// paws pattering on the keys in bursts, its head tilted at the screen
+    /// between them; then it lies down across the keyboard, eyes shut
+    /// (see [`crate::pastime::typing`]).
+    Laptop,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -414,6 +434,10 @@ impl Act {
                 | Act::Drink
                 | Act::Read
                 | Act::NodOff
+                | Act::Charm
+                | Act::Tea
+                | Act::Telly
+                | Act::Laptop
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -476,140 +500,6 @@ pub fn swig(t: f32) -> f32 {
         0.0
     };
     0.35 * raised + 0.65 * up * raised
-}
-
-/// Reading ([`Act::Read`]) and nodding off over it ([`Act::NodOff`]):
-/// how long each, seconds.
-pub const READ_SECS: f32 = 19.0;
-pub const NOD_OFF_SECS: f32 = 21.0;
-/// The book put down over this long, then its cover opened by
-/// [`BOOK_IN`]; taken away over the last [`BOOK_OUT`], seconds.
-const BOOK_DOWN: f32 = 0.35;
-const BOOK_IN: f32 = 0.9;
-const BOOK_OUT: f32 = 0.8;
-/// Along a line and back to the start of the next, seconds; lines a page;
-/// a page turning over.
-const LINE_SECS: f32 = 1.5;
-const PAGE_LINES: f32 = 4.0;
-const PAGE_TURN_SECS: f32 = 0.7;
-/// Read to the end, it shuts the book this far in, over this long, and
-/// nods, pleased.
-const CLOSE_AT: f32 = 16.6;
-const CLOSE_SECS: f32 = 0.5;
-/// Nodding off: its eyes start to droop this far in, fully drooped this
-/// long after; a jerk half awake here; the book snaps shut at
-/// [`SNAP_AT`], this quickly, and it looks round for a few seconds after.
-const DOZE_FROM: f32 = 9.0;
-const DOZE_SECS: f32 = 4.5;
-const HALF_WAKE: f32 = 11.6;
-pub const SNAP_AT: f32 = 15.2;
-const SNAP_SECS: f32 = 0.14;
-const LOOK_ROUND: (f32, f32) = (0.6, 3.6);
-
-/// Where a reading is (see [`reading`]): for the bones and the book.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Reading {
-    /// The book there, 0 … 1: put down at the start, taken away at the
-    /// end.
-    pub shown: f32,
-    /// How far open, 0 shut … 1 open flat.
-    pub open: f32,
-    /// A page turning over, 0 … 1 of the way across.
-    pub turn: Option<f32>,
-    /// Where along the line its eyes are, −1 … 1 (start … end), and how
-    /// far down the page, 0 … 1.
-    pub along: f32,
-    pub down: f32,
-    /// Nodding off, 0 … 1: its eyes drooping, its head sinking.
-    pub doze: f32,
-    /// Its start as the book snaps shut, 1 … 0 fading.
-    pub start: f32,
-    /// Looking round after it, −1 … 1 (to its left … its right).
-    pub glance: f32,
-    /// A pleased nod as it shuts the book, 0 … 1.
-    pub nod: f32,
-}
-
-fn ease(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
-}
-
-/// A bump up and back down over `len` seconds from `at`, 0 … 1.
-fn bump(t: f32, at: f32, len: f32) -> f32 {
-    let u = (t - at) / len;
-    if (0.0..1.0).contains(&u) {
-        (std::f32::consts::PI * u).sin()
-    } else {
-        0.0
-    }
-}
-
-/// Where a reading is `t` seconds in, nodding off over it or not (see
-/// [`Act::Read`], [`Act::NodOff`]): the book put down and opened, lines
-/// read and pages turned, the book shut and taken away.
-pub fn reading(t: f32, nod_off: bool) -> Reading {
-    let len = if nod_off { NOD_OFF_SECS } else { READ_SECS };
-    let (shut_at, shut_secs) = if nod_off {
-        (SNAP_AT, SNAP_SECS)
-    } else {
-        (CLOSE_AT, CLOSE_SECS)
-    };
-    // Snapping shut it speeds up as it falls; shut by hand, eased.
-    let shut = ((t - shut_at) / shut_secs).clamp(0.0, 1.0);
-    let shut = if nod_off { shut * shut } else { ease(shut) };
-    let mut r = Reading {
-        shown: ease((t / BOOK_DOWN).min((len - t) / BOOK_OUT)),
-        open: ease((t - BOOK_DOWN) / (BOOK_IN - BOOK_DOWN)) * (1.0 - shut),
-        ..Reading::default()
-    };
-    let u = t - BOOK_IN;
-    if u >= 0.0 && t < shut_at {
-        let page = PAGE_LINES * LINE_SECS;
-        let cycle = page + PAGE_TURN_SECS;
-        let w = u - (u / cycle).floor() * cycle;
-        if w < page {
-            let line = w / LINE_SECS;
-            let f = line.fract();
-            // Along the line over most of it, then quickly back.
-            r.along = if f < 0.8 {
-                -1.0 + 2.0 * f / 0.8
-            } else {
-                1.0 - 2.0 * (f - 0.8) / 0.2
-            };
-            r.down = line / PAGE_LINES;
-        } else {
-            r.turn = Some((w - page) / PAGE_TURN_SECS);
-        }
-    }
-    if nod_off {
-        // Drooping, a jerk half awake, sinking again; no more pages
-        // turned once it starts to.
-        let droop = ease((t - DOZE_FROM) / DOZE_SECS);
-        r.doze = if t < shut_at {
-            droop * (1.0 - 0.75 * bump(t, HALF_WAKE, 0.9))
-        } else {
-            0.0
-        };
-        if t >= DOZE_FROM {
-            r.turn = None;
-        }
-        r.along *= 1.0 - r.doze;
-        r.down *= 1.0 - r.doze;
-        r.start = if t >= shut_at {
-            (1.0 - (t - shut_at) / 1.4).max(0.0)
-        } else {
-            0.0
-        };
-        let look = t - shut_at - LOOK_ROUND.0;
-        if (0.0..LOOK_ROUND.1).contains(&look) {
-            let fade = bump(look, 0.0, LOOK_ROUND.1).sqrt();
-            r.glance = fade * (std::f32::consts::TAU * look / LOOK_ROUND.1).sin();
-        }
-    } else {
-        r.nod = bump(t, shut_at + 0.3, 0.9);
-    }
-    r
 }
 
 /// How long [`Act::Pick`] takes: eased down to the floor over the first
@@ -712,8 +602,9 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Topple => Some(TOPPLE_SECS),
         Act::Popcorn => Some(POPCORN_SECS),
         Act::Drink => Some(DRINK_SECS),
-        Act::Read => Some(READ_SECS),
-        Act::NodOff => Some(NOD_OFF_SECS),
+        Act::Read | Act::NodOff | Act::Charm | Act::Tea | Act::Telly | Act::Laptop => {
+            crate::pastime::secs(act)
+        }
         _ => None,
     }
 }
@@ -1554,8 +1445,13 @@ impl Animator {
 
     /// Start a gesture now if the pet is free for it (a wave hello).
     pub fn gesture(&mut self, act: Act) {
-        // Nothing cuts into the 肉肉舞 (a hello wave did, half way).
-        if self.free() && self.doing() != Some(Act::Dance) {
+        // Nothing cuts into the 肉肉舞 (a hello wave did, half way), nor
+        // into a pastime (under Xvfb the 曼赤肯's laptop was put away for a
+        // wash four seconds in); a finger or a walk still ends either.
+        let pastime = self
+            .doing()
+            .is_some_and(|a| crate::pastime::Pastime::of(a).is_some());
+        if self.free() && self.doing() != Some(Act::Dance) && !pastime {
             self.start(act);
         }
     }
@@ -1963,15 +1859,11 @@ impl Animator {
             }
             _ => None,
         };
-        // Nodding off over its book, its eyes droop (wide open again as it
-        // snaps shut).
-        let dozing = match self.gesture {
-            Some((Act::NodOff, since, _)) => {
-                Some(reading(self.t - since, true).doze).filter(|&d| d > 0.0)
-            }
-            _ => None,
-        }
-        .map(|d| 1.0 - 0.85 * d);
+        // Some pastimes shut its eyes: nodding off over its book (wide
+        // open again as it snaps shut), savouring a sip, laughing at the
+        // TV, lying on the keyboard.
+        let pastime = self.gesture.map(|(act, since, _)| (act, self.t - since));
+        let dozing = pastime.and_then(|(act, t)| crate::pastime::eyes(act, t));
         let cradled = cradled.or(dozing);
         let blinking = blinking && cradled.is_none();
         PoseParams {
@@ -2068,7 +1960,9 @@ impl Animator {
             licks: self.licks,
             travelling: false,
             ledge: false,
-            glow: 0.0,
+            // Sealing her charm, the fox's seal glows (the app's spells
+            // over it).
+            glow: pastime.map_or(0.0, |(act, t)| crate::pastime::glow(act, t)),
             hug: self.hug,
             hug_reach: self.hug_reach,
             flat: self.flat.pos,
@@ -2139,54 +2033,12 @@ mod tests {
         assert!(up > 2.0, "{up}");
     }
 
-    /// The owl's book (「像人一樣」): put down and opened, lines read and
-    /// pages turned, shut and taken away within the act; nodding off, its
-    /// eyes droop until the book snaps shut, and it starts and looks
-    /// round, wide awake.
+    /// The owl's book (「像人一樣」, its timeline tested in
+    /// [`crate::pastime`]): nodding off, its eyes droop until the book
+    /// snaps shut, and are wide open after; a poke ends it.
     #[test]
     fn the_owl_reads_its_book_and_now_and_then_nods_off_over_it() {
-        for (nod_off, len) in [(false, READ_SECS), (true, NOD_OFF_SECS)] {
-            let at = |t: f32| reading(t, nod_off);
-            assert!(at(0.0).shown < 0.01 && at(len).shown < 0.01);
-            assert!(at(0.0).open < 0.01 && at(len - 0.5).open < 0.01);
-            assert!(at(3.0).shown > 0.99 && at(3.0).open > 0.99);
-            // Pages turned, one after another, never while shut.
-            let (mut turns, mut was) = (0, false);
-            let mut t = 0.0;
-            while t < len {
-                let r = at(t);
-                let turning = r.turn.is_some();
-                if turning && !was {
-                    turns += 1;
-                }
-                if turning {
-                    assert!(r.open > 0.99, "{t}");
-                }
-                was = turning;
-                t += 0.01;
-            }
-            // Read to the end, two pages turned; nodding off, the first
-            // only (asleep before the second).
-            assert_eq!(turns, if nod_off { 1 } else { 2 }, "nod off {nod_off}");
-            // Along the line and down the page.
-            let along: Vec<f32> = (0..150).map(|k| at(1.0 + k as f32 * 0.01).along).collect();
-            assert!(along.iter().any(|&a| a < -0.9) && along.iter().any(|&a| a > 0.9));
-            assert!(at(5.8).down > at(1.2).down + 0.5);
-        }
-        // Read to the end: a pleased nod as it shuts the book; no doze.
-        assert!((0..1900).all(|k| reading(k as f32 * 0.01, false).doze == 0.0));
-        assert!((1660..1900).any(|k| reading(k as f32 * 0.01, false).nod > 0.9));
-        // Nodding off: deeper and deeper, a jerk half awake, then the snap.
-        let r = |t: f32| reading(t, true);
-        assert!(r(SNAP_AT - 0.1).doze > 0.9);
-        assert!(r(11.6 + 0.45).doze < 0.5 * r(11.0).doze.max(r(13.0).doze));
-        assert!(r(SNAP_AT - 0.1).open > 0.99 && r(SNAP_AT + 0.15).open < 0.01);
-        assert!(r(SNAP_AT + 0.15).start > 0.8 && r(SNAP_AT + 0.15).doze == 0.0);
-        let glances: Vec<f32> = (0..400)
-            .map(|k| r(SNAP_AT + k as f32 * 0.01).glance)
-            .collect();
-        assert!(glances.iter().any(|&g| g > 0.5) && glances.iter().any(|&g| g < -0.5));
-
+        use crate::pastime::{NOD_OFF_SECS, SNAP_AT};
         // Its eyes droop nodding off, and are wide open after the snap.
         let mut a = Animator::new(8, 0.33, 0.35);
         a.pastime(Act::NodOff);
@@ -2206,6 +2058,23 @@ mod tests {
         a.press(Zone::Head, (0.0, 0.0));
         run(&mut a, 0.05, |_| {});
         assert_ne!(a.params().act, Act::Read);
+    }
+
+    /// A pastime is not cut into by a gesture of a pet's own (a wash, a
+    /// scratch: under Xvfb the 曼赤肯's laptop went four seconds in), as
+    /// the 肉肉舞 is not; a finger still ends it.
+    #[test]
+    fn a_pastime_is_not_cut_into_by_another_gesture() {
+        let mut a = Animator::new(8, 0.33, 0.35);
+        a.pastime(Act::Laptop);
+        run(&mut a, 4.0, |_| {});
+        a.gesture(Act::Groom);
+        a.gesture(Act::Scratch);
+        run(&mut a, 0.5, |_| {});
+        assert_eq!(a.doing(), Some(Act::Laptop));
+        a.press(Zone::Head, (0.0, 0.0));
+        run(&mut a, 0.05, |_| {});
+        assert_ne!(a.doing(), Some(Act::Laptop));
     }
 
     /// 重力 (PLAN §8, Roger's twenty-eighth pass, item 4): slammed flat at

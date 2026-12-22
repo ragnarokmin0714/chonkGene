@@ -192,10 +192,24 @@ pub enum Line {
     /// The owl starting awake as its book snaps shut, nodded off over it:
     /// it was not asleep.
     ReadWoke,
+    /// The fox setting out her brush and slip to write a charm (her
+    /// pastime), and pleased with it as her seal glows on it.
+    Charm,
+    CharmDone,
+    /// The fox brewing her tea, and her sigh after the first sip.
+    Tea,
+    TeaAh,
+    /// The Fold settling down in front of its TV, and laughing at it.
+    Telly,
+    TellyLaugh,
+    /// The 曼赤肯 sitting down to work at its laptop, and lying down on
+    /// the keyboard after (it is warm).
+    Laptop,
+    KeyNap,
 }
 
 impl Line {
-    pub const ALL: [Line; 84] = [
+    pub const ALL: [Line; 92] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -280,6 +294,14 @@ impl Line {
         Line::Tipsy,
         Line::Read,
         Line::ReadWoke,
+        Line::Charm,
+        Line::CharmDone,
+        Line::Tea,
+        Line::TeaAh,
+        Line::Telly,
+        Line::TellyLaugh,
+        Line::Laptop,
+        Line::KeyNap,
     ];
 
     /// Key in the line tables.
@@ -369,6 +391,14 @@ impl Line {
             Line::NeverMind => "never_mind",
             Line::Read => "read",
             Line::ReadWoke => "read_woke",
+            Line::Charm => "charm",
+            Line::CharmDone => "charm_done",
+            Line::Tea => "tea",
+            Line::TeaAh => "tea_ah",
+            Line::Telly => "telly",
+            Line::TellyLaugh => "telly_laugh",
+            Line::Laptop => "laptop",
+            Line::KeyNap => "key_nap",
         }
     }
 
@@ -392,6 +422,12 @@ impl Line {
             | Line::Tipsy => Some(Species::Fox),
             // Its book (see [`crate::pastime::Pastime::Read`]).
             Line::Read | Line::ReadWoke => Some(Species::Owl),
+            // Her charm and her tea (see [`crate::pastime::Pastime::Charm`],
+            // [`crate::pastime::Pastime::Tea`]).
+            Line::Charm | Line::CharmDone | Line::Tea | Line::TeaAh => Some(Species::Fox),
+            // Its TV and its laptop.
+            Line::Telly | Line::TellyLaugh => Some(Species::Fold),
+            Line::Laptop | Line::KeyNap => Some(Species::Munchkin),
             _ => None,
         }
     }

@@ -1568,6 +1568,10 @@ impl Chipped for Pastime {
     fn label(self) -> &'static str {
         match self {
             Pastime::Read => tr("貓頭鷹看書"),
+            Pastime::Charm => tr("九尾狐畫符"),
+            Pastime::Tea => tr("九尾狐泡茶"),
+            Pastime::Telly => tr("折耳貓看電視"),
+            Pastime::Laptop => tr("曼赤肯打電腦"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -3897,7 +3901,7 @@ mod tests {
             "像人一樣",
             "貓頭鷹看書",
             "牠像人一樣會做的事",
-            "每種寵物會有一件像人一樣的事，每隻隔兩到五分鐘做一次，同時最多三隻。關掉的就不會做。",
+            "每種寵物都有自己像人一樣的事，每隻隔兩到五分鐘做一次，同時最多三隻。關掉的就不會做。",
         ] {
             for lang in [Lang::En, Lang::Ja] {
                 assert_ne!(i18n::tr_in(lang, zh), zh, "{zh} in {lang:?}");

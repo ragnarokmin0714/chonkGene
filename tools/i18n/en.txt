@@ -604,8 +604,17 @@
 粉紅 → Pink
 # 「像人一樣」: the owl reads its book (2026-12-21).
 像人一樣 → Like people
-每種寵物會有一件像人一樣的事，每隻隔兩到五分鐘做一次，同時最多三隻。關掉的就不會做。 → Each kind of pet has something it does the way people do, every two to five minutes, up to three at once. Ones turned off never happen.
+每種寵物都有自己像人一樣的事，每隻隔兩到五分鐘做一次，同時最多三隻。關掉的就不會做。 → Each kind of pet has something it does the way people do, every two to five minutes, up to three at once. Ones turned off never happen.
 貓頭鷹看書 → Owl reads
 牠像人一樣會做的事 → What it does like people
 看書 → Read a book
 看書看到睡著 → Doze off reading
+# 「像人一樣」: the fox's charm and tea, the Fold's TV, the Munchkin's laptop (2026-12-22).
+九尾狐畫符 → Fox's charm
+九尾狐泡茶 → Fox's tea
+折耳貓看電視 → Fold's TV
+曼赤肯打電腦 → Munchkin types
+畫符 → Write a charm
+泡茶 → Brew tea
+看電視 → Watch TV
+打電腦 → Type away

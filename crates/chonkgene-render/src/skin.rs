@@ -231,6 +231,26 @@ pub fn quad_form(id: &str, form: Form) -> Result<(Model, Skeleton), String> {
     Ok((model, sk))
 }
 
+/// Its front paws at rest, each with the bone that carries it: its
+/// `paw_fl` and `paw_fr` parts (the otter's), or else the ends of its
+/// `leg_fl` and `leg_fr` legs (the cats', the fox's); none without either.
+/// What it holds (the fox's cup, the Fold's remote) goes between them.
+pub fn front_paws(model: &Model) -> Option<[(usize, V3); 2]> {
+    let at = |paw: &str, leg: &str| {
+        if let Some(i) = model.part(paw) {
+            let p = &model.parts[i];
+            return Some((p.bone, p.at));
+        }
+        let p = &model.parts[model.part(leg)?];
+        let tip = match p.shape {
+            chonkgene_rig::sdf::Shape::Capsule { to, .. } => M3::euler(p.rot).apply(to),
+            _ => V3::ZERO,
+        };
+        Some((p.bone, p.at + tip))
+    };
+    Some([at("paw_fl", "leg_fl")?, at("paw_fr", "leg_fr")?])
+}
+
 /// Where the whole pet turns: the floor under the middle of its body.
 pub const ROOT_PIVOT: V3 = v3(0.0, FLOOR, -0.1);
 
@@ -1099,6 +1119,46 @@ const SWAT_REACH: f32 = 48.0;
 const SWAT_STRIKE: f32 = 0.1;
 const SWAT_BACK: f32 = 8.0;
 const SWAT_INTO: f32 = 10.0;
+
+/// The fox writing her charm (`Act::Charm`): her near front paw raised
+/// this far (degrees) and out this far toward the slip, to lead the
+/// brush; her head turned this far toward the slip and bowed over it.
+const CHARM_PAW: f32 = 62.0;
+const CHARM_OUT: f32 = 24.0;
+const CHARM_LOOK: f32 = 22.0;
+const CHARM_BOW: f32 = 8.0;
+/// Her tea (`Act::Tea`): her front paws up round the cup low in them, and
+/// further up to her lips for a sip (degrees).
+const TEA_PAWS: (f32, f32) = (34.0, 30.0);
+/// Leant back over her cup (degrees, more with it raised), and lifted this
+/// much a degree (world units): leant back, her bottom and tails went down
+/// through the floor and off the bottom of her picture.
+const TEA_LEAN: (f32, f32) = (5.0, 5.0);
+const TEA_RISE: f32 = 0.009;
+/// The Fold's 大叔坐 (`Act::Telly`): tipped further back about its hips
+/// (degrees), its hind legs swung out in front and apart, its front paws
+/// up on its belly, its belly out, its head turned to the TV.
+const SLUMP_BACK: f32 = 38.0;
+const SLUMP_HIND: (f32, f32) = (40.0, 18.0);
+const SLUMP_FRONT: (f32, f32) = (6.0, 12.0);
+const SLUMP_BELLY: f32 = 0.12;
+/// Slumped back, lifted this much (world units) to sit on its bottom:
+/// tipped about its hips, its bottom went down through the floor.
+const SLUMP_RISE: f32 = 0.15;
+const TELLY_LOOK: f32 = 24.0;
+/// The 曼赤肯 at its laptop (`Act::Laptop`): turned this far toward it
+/// (degrees), its front paws reaching out to the keys, each tap lifting one
+/// this much more; its head turned to the screen, bowed to the keys.
+const LAPTOP_BODY: f32 = 34.0;
+const LAPTOP_REACH: f32 = 26.0;
+const LAPTOP_TAP: f32 = 18.0;
+const LAPTOP_LOOK: (f32, f32) = (10.0, 8.0);
+/// Flopped onto the keyboard: its front legs out flat over it (degrees;
+/// hung less far out, its paws went down through the floor) and how far
+/// down it lies (a share of lying down from standing: all the way, its
+/// belly went off the bottom of its picture).
+const FLOP_LEGS: f32 = 80.0;
+const FLOP_DROP: f32 = 0.5;
 
 /// The threat pose (威嚇站立, `Act::Rear`, the red panda): the body tips
 /// back this far (degrees) about the hind legs' tops (the hips), to near
@@ -3532,6 +3592,117 @@ impl Walk {
                         j[leg].rot.x -= 75.0 * e;
                         j[leg].rot.z += 14.0 * e * wiggle;
                     }
+                }
+                // The fox writing her charm (「像人一樣」): sitting up a
+                // little, her near front paw raised, leading the brush in
+                // little circles as it writes (dipping as it lifts between
+                // strokes); her head turned to the slip, bowed over it more
+                // as the brush goes down it; up, pleased, as her seal
+                // comes out, watching it fly off.
+                Act::Charm => {
+                    let c = chonkgene_core::pastime::charming(g.t);
+                    let lead = TAU * (c.inked + 0.2 * c.gap);
+                    let raise = c.brush.max(c.proud);
+                    if let Some(&(leg, ..)) = self.legs.iter().find(|l| l.1 == 0.25) {
+                        j[leg].rot.x -=
+                            e * raise * (CHARM_PAW + 8.0 * lead.sin() - 10.0 * c.lifted);
+                        j[leg].rot.z += e * raise * (9.0 * lead.cos() + facing * CHARM_OUT);
+                        j[leg].shift.y += e * 0.05 * raise;
+                    }
+                    let down = c.inked / chonkgene_core::pastime::CHARM_STROKES as f32;
+                    j[b.body].rot.x -= e * (4.0 + 3.0 * c.proud);
+                    j[b.head].rot.y += e * facing * CHARM_LOOK * (1.0 - 0.6 * c.fly);
+                    j[b.head].rot.x += e
+                        * (CHARM_BOW * (0.6 + 0.6 * down) * c.brush
+                            - 12.0 * c.proud
+                            - 14.0 * c.fly);
+                }
+                // Her tea: her front paws up round the cup, further to her
+                // lips for each sip, her head tipping back with it; bowed
+                // to blow over it; watching the pot pour; a contented tilt
+                // of the head, eyes shut, after each sip.
+                Act::Tea => {
+                    let tb = chonkgene_core::pastime::brewing(g.t);
+                    let lean = TEA_LEAN.0 + TEA_LEAN.1 * tb.raised;
+                    j[b.body].rot.x -= e * lean;
+                    j[0].shift.y += e * TEA_RISE * lean;
+                    j[b.head].rot.x += e * (10.0 * tb.blow - 18.0 * tb.sip + 6.0 * tb.pour);
+                    j[b.head].rot.y += e * facing * 14.0 * tb.pot;
+                    j[b.head].rot.z += e * facing * 9.0 * tb.bliss;
+                    for &(leg, _, front) in &self.legs {
+                        if front {
+                            j[leg].rot.x -= e * tb.shown * (TEA_PAWS.0 + TEA_PAWS.1 * tb.raised);
+                            j[leg].shift.y += e * 0.05 * tb.shown;
+                        }
+                    }
+                }
+                // The Fold's 大叔坐 (its TV): back on its bottom, tipped
+                // further back about its hips, belly out, its hind legs out
+                // in front and apart, its front paws up on its belly (the
+                // remote in the near one, tipped up to press); its head
+                // turned to the TV; laughing, rocking back, shaking.
+                Act::Telly => {
+                    let w = chonkgene_core::pastime::watching(g.t);
+                    let k = e * w.slump;
+                    let pitch = -(SLUMP_BACK * k + 6.0 * e * w.laugh);
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+                    j[0].shift.y += SLUMP_RISE * k + 0.015 * e * w.chuckle.abs();
+                    for (&(leg, phase, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            let press = if phase == 0.25 { 14.0 * w.click } else { 0.0 };
+                            j[leg].rot.x += k * SLUMP_FRONT.0 - e * press;
+                            j[leg].rot.z -= side * k * SLUMP_FRONT.1;
+                        } else {
+                            j[leg].rot.x += k * SLUMP_HIND.0;
+                            j[leg].rot.z += side * k * SLUMP_HIND.1;
+                        }
+                    }
+                    if let Some(i) = b.belly {
+                        j[i].swell += SLUMP_BELLY * k;
+                    }
+                    // Its tail stays out behind it as it was: leant back
+                    // about its hips, it went down through the floor (and
+                    // lifting it clear of its picture's bottom left the
+                    // Fold in the air).
+                    for tail in &self.tails {
+                        j[tail.bones[0]].rot.x -= pitch;
+                    }
+                    j[b.body].rot.z += e * 3.0 * w.chuckle;
+                    j[b.head].rot.x -= pitch * 0.7 + e * 10.0 * w.laugh;
+                    j[b.head].rot.y += facing * TELLY_LOOK * k * (1.0 - 0.5 * w.laugh);
+                }
+                // The 曼赤肯 at its laptop: turned to it, its front paws
+                // out on the keys, tapping in turn; between bursts its
+                // head tilted at the screen; then down across the keyboard,
+                // its front legs out over it, its chin on it.
+                Act::Laptop => {
+                    let k = chonkgene_core::pastime::typing(g.t);
+                    let on = e * (1.0 - k.flop);
+                    j[0].rot.y += facing * LAPTOP_BODY * e;
+                    let mut n = 0;
+                    for &(leg, _, front) in &self.legs {
+                        if front {
+                            let tap = match k.tap {
+                                Some((paw, u)) if paw == n => (PI * u).sin(),
+                                _ => 0.0,
+                            };
+                            j[leg].rot.x -=
+                                on * (LAPTOP_REACH + LAPTOP_TAP * tap) + e * FLOP_LEGS * k.flop;
+                            j[leg].shift.y += on * 0.04 * tap;
+                            n += 1;
+                        } else {
+                            j[leg].rot.x += e * k.flop * 0.4 * SIT_HIND;
+                        }
+                    }
+                    j[0].rot.x += e * k.flop * SIT_PITCH;
+                    j[0].shift.y -= e * k.flop * FLOP_DROP * LIE_DROP * self.leg_len;
+                    j[b.head].rot.y += facing * LAPTOP_LOOK.0 * on;
+                    j[b.head].rot.x += on * (LAPTOP_LOOK.1 - 4.0 * k.think)
+                        + e * k.flop * (8.0 - 0.85 * SIT_PITCH);
+                    j[b.head].rot.z += facing * 12.0 * on * k.think;
                 }
                 _ => {}
             }

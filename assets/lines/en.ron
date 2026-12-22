@@ -83,6 +83,8 @@
         "joy_peak": ["Woof woof! I could fly!", "Arf~ I love you most!"],
     },
     "munchkin": {
+        "laptop": ["Time to work hard!", "I-I'll write my report!"],
+        "key_nap": ["Keyboard... so warm...", "(lying on the keyboard)"],
         "hello": ["Morning, {you}"],
         "welcome_back": ["{you}, I waited..."],
         "poke_small": ["Eh?", "Oh, that tickles"],
@@ -154,6 +156,8 @@
         "joy_peak": ["Purrr! C-can't stop!", "Hehe… I'm melting~"],
     },
     "fold": {
+        "telly": ["...A little TV.", "...What's on today."],
+        "telly_laugh": ["...Pfft.", "...Pfft, heh heh."],
         "hello": ["...Oh. You."],
         "welcome_back": ["...Where were you."],
         "poke_small": ["...What.", "Mew?", "..."],
@@ -436,6 +440,10 @@
         "joy_peak": ["...Spinning~ quack quack!", "...So happy... quack!"],
     },
     "fox": {
+        "charm": ["Hmph. Watch Sis work.", "A charm to keep you safe.", "Watch. That's real skill."],
+        "charm_done": ["Done. Keep it close.", "Hmph. It works, too."],
+        "tea": ["A pot of tea. Just watch.", "Hmph. Tea time."],
+        "tea_ah": ["Ahh… good tea.", "Hmph. Not bad."],
         "hello": ["{you}. Sis is here.", "Hmph, remembered me?"],
         "welcome_back": ["Hmph. Didn't wait."],
         "poke_small": ["Hm? How bold.", "...Poke me again?", "Hmph, tickles."],

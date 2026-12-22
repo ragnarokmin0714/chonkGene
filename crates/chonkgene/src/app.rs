@@ -5365,7 +5365,7 @@ impl Pet {
         let mut params = self.anim.params();
         params.travelling = self.travelling();
         params.ledge = matches!(self.body.on, Some(Support::Window(_) | Support::Perch(_)));
-        params.glow = self.glow_at(t);
+        params.glow = params.glow.max(self.glow_at(t));
         let looks = self.struck_looks(t);
         (params.dazed, params.frazzle, params.soot) = (looks.dazed, looks.frazzle, looks.soot);
         // Its eyes blinking white in the soot.
@@ -5455,8 +5455,9 @@ impl Pet {
                 || self.fun.on_sand
                 || matches!(
                     self.anim.doing(),
-                    Some(Act::Hug | Act::Topple | Act::Drink | Act::Read | Act::NodOff)
+                    Some(Act::Hug | Act::Topple | Act::Drink)
                 )
+                || self.anim.doing().is_some_and(|a| Pastime::of(a).is_some())
                 || self.anim.tipsy > 0.0
                 || self.fun.pat_by_you.is_some()
                 || self.fun.chin_by_you.is_some()

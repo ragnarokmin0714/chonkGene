@@ -714,10 +714,10 @@ pub(super) struct Fun {
     next_scene: f64,
     /// When its next pastime comes (「像人一樣」; 0: not yet picked since
     /// it came out); held where it is for the one under way until then;
-    /// the owl's start as its book snaps shut said.
+    /// its line partway through said (see [`Pastime::beat`]).
     next_pastime: f64,
     pastime_until: f64,
-    snapped: bool,
+    beat_said: bool,
     /// In a pond (swimming, or wading): the pond's front is drawn over the
     /// pet.
     pub pond: Wade,
@@ -888,6 +888,17 @@ impl Fun {
         self.goto = None;
         self.hold_until = 0.0;
         self.lounge_until = 0.0;
+    }
+
+    /// At its pastime with `left` seconds of the act to go by the
+    /// animator's own clock, at `now`: held there till then (see
+    /// `pastime_step`), unless held longer for something else.
+    fn keep_at_pastime(&mut self, now: f64, left: f32) {
+        let until = now + f64::from(left.max(0.0));
+        if self.hold_until == self.pastime_until || self.hold_until < until {
+            self.hold_until = until;
+        }
+        self.pastime_until = until;
     }
 
     /// Up to something that the pet's own wandering must leave alone.
@@ -1420,11 +1431,12 @@ impl Pet {
             || vanished
             || hide.is_some()
             || self.fun.bury.is_some_and(|b| b.heap(t).0 > 0.0)
-            // The fox's gourd or 醉仙桃 in her paws; the owl's book.
+            // The fox's gourd or 醉仙桃 in her paws; a pastime's props.
             || match self.anim.doing() {
-                Some(Act::Drink | Act::Read | Act::NodOff) => true,
+                Some(Act::Drink) => true,
                 Some(Act::Eat) => t < self.peach_until,
-                _ => false,
+                Some(act) => Pastime::of(act).is_some(),
+                None => false,
             };
         if !any {
             return false;
@@ -1475,6 +1487,16 @@ impl Pet {
         if let Some(hands) = &self.fun.hands {
             props::draw_hug_hands(canvas, hands, props::HandLayer::Behind, s, hug_t);
         }
+        // A pastime's props behind it (the Fold's TV, the 曼赤肯's laptop).
+        let facing = self.anim.facing;
+        let pastime = self
+            .anim
+            .doing_for()
+            .filter(|&(act, _)| Pastime::of(act).is_some());
+        let stage = pastime.map(|_| self.renderer.stage(floor, facing, s));
+        if let (Some((act, at)), Some(stage)) = (pastime, &stage) {
+            props::pastime::behind(canvas, act, at, stage);
+        }
         // At its peak, a pink glow round it, behind it.
         let head = self.renderer.anchor();
         let middle = (w / 2.0, 0.5 * (head.1 + floor));
@@ -1492,6 +1514,9 @@ impl Pet {
         );
         if sun > 0.0 && !fire {
             props::sunlit(canvas, sun);
+        }
+        if let (Some((act, at)), Some(stage)) = (pastime, &stage) {
+            props::pastime::light(canvas, act, at, stage, base);
         }
         if let Some(pond) = self.fun.pond.now.filter(|_| in_pond) {
             // The pond's front over the lower body, matching the pond's
@@ -1521,7 +1546,6 @@ impl Pet {
         }
         // The fox's drink (Roger's twenty-ninth pass): her gourd tipped
         // up to her mouth; her 醉仙桃 at it as she eats.
-        let facing = self.anim.facing;
         match self.anim.doing_for() {
             Some((Act::Drink, at)) => {
                 let mouth = self.renderer.mouth(facing);
@@ -1532,12 +1556,13 @@ impl Pet {
                 let left = 1.0 - at / chonkgene_core::anim::EAT_SECS;
                 props::peach(canvas, self.renderer.mouth(facing), facing, left, s);
             }
-            // The owl's book at its feet (「像人一樣」).
-            Some((act @ (Act::Read | Act::NodOff), at)) => {
-                let r = chonkgene_core::anim::reading(at, act == Act::NodOff);
-                props::book(canvas, props::book_at((w, h), floor, facing, s), &r, s);
+            // A pastime's props over it (「像人一樣」): the owl's book, the
+            // fox's charm or her tea, the Fold's remote.
+            _ => {
+                if let (Some((act, at)), Some(stage)) = (pastime, &stage) {
+                    props::pastime::front(canvas, act, at, stage);
+                }
             }
-            _ => {}
         }
         if let Some(mut b) = self.fun.bury {
             // Buried in the sand to its neck: the heap over it, found on
@@ -2918,34 +2943,54 @@ fn pick_pastime(mine: &[Pastime], on: On<Pastime>, roll: f32) -> Option<Pastime>
 }
 
 /// `p` takes up pastime `act` now (one of a [`Pastime`]'s ways): it stops
-/// where it is, held there for it, and says so.
+/// where it is, held there for it, and says so. Each is done sitting up:
+/// one lying about awake gets up for it (under Xvfb the 曼赤肯, left lying
+/// after it had lounged, typed lying down and flopped through the bottom
+/// of its picture, its head over the laptop).
 pub(super) fn take_up(p: &mut Pet, ctx: &mut Ctx, act: Act) {
     let now = ctx.world.now;
     p.stop();
+    if p.anim.posture == Posture::Lie {
+        p.anim.posture = Posture::Free;
+    }
     p.anim.pastime(act);
     let secs = f64::from(chonkgene_core::anim::gesture_secs(act).unwrap_or(0.0));
     p.fun.pastime_until = now + secs;
     p.fun.hold_until = p.fun.hold_until.max(p.fun.pastime_until);
-    p.fun.snapped = false;
+    p.fun.beat_said = false;
     if let Some(k) = Pastime::of(act) {
         p.say(ctx, k.line());
     }
 }
 
-/// A pastime under way: the owl, nodded off over its book, starts awake as
-/// it snaps shut (and says it was not asleep); cut short (a finger on it,
-/// a hop), it is no longer held there.
+/// A pastime under way: its line partway through said when it comes (the
+/// owl starting awake as its book snaps shut, the fox's seal on her charm,
+/// her sigh over her tea, the Fold's laugh, the 曼赤肯 down on its
+/// keyboard); cut short (a finger on it, a hop), it is no longer held
+/// there.
+///
+/// It is held for as long as the act has left **by its own clock**: a
+/// frame steps the animator at most 0.1 s, so with frames slow (four pets
+/// under Xvfb: a quarter second each) it falls behind the wall clock, and
+/// held only until `now + its length` the Fold got up and walked off with
+/// its TV still on beside it, three seconds of the act left.
 fn pastime_step(p: &mut Pet, ctx: &mut Ctx) {
     let now = ctx.world.now;
     if p.fun.pastime_until == 0.0 {
         return;
     }
     match p.anim.doing_for() {
-        Some((Act::NodOff, at)) if at >= chonkgene_core::anim::SNAP_AT && !p.fun.snapped => {
-            p.fun.snapped = true;
-            p.say(ctx, Line::ReadWoke);
+        Some((act, at)) if Pastime::of(act).is_some() => {
+            let left = chonkgene_core::anim::gesture_secs(act).unwrap_or(0.0) - at;
+            p.fun.keep_at_pastime(now, left);
+            if let Some((when, line)) = Pastime::beat(act)
+                && at >= when
+                && !p.fun.beat_said
+            {
+                p.fun.beat_said = true;
+                p.say(ctx, line);
+            }
         }
-        Some((act, _)) if Pastime::of(act).is_some() => {}
         _ => {
             if p.fun.hold_until == p.fun.pastime_until {
                 p.fun.hold_until = 0.0;
@@ -4390,7 +4435,15 @@ fn react_to(
     dt: f32,
 ) {
     let now = ctx.world.now;
-    if p.mind.asleep() || p.in_skit || p.act.is_some() || p.press.is_some() || p.playing {
+    // At a pastime it keeps at it: not down for a lie (the 曼赤肯 typed
+    // lying down under Xvfb, the mouse still).
+    if p.mind.asleep()
+        || p.in_skit
+        || p.act.is_some()
+        || p.press.is_some()
+        || p.playing
+        || at_pastime(p)
+    {
         return;
     }
     match activity {
@@ -4560,6 +4613,45 @@ mod tests {
         assert_eq!(pick_pastime(mine, all.and(everyone), 0.0), None);
         // A species with none yet.
         assert_eq!(pick_pastime(Species::Shiba.pastimes(), all, 0.5), None);
+    }
+
+    /// Frames slow (a quarter second each, the animator stepped at most
+    /// 0.1 s a frame), a pet at its pastime is held until its act is over
+    /// by the animator's clock, long after its length on the wall clock;
+    /// a longer hold for something else is kept; at the end, let go.
+    #[test]
+    fn a_pastime_holds_its_pet_by_the_acts_own_clock() {
+        let secs = chonkgene_core::anim::gesture_secs(Act::Telly).unwrap();
+        let start = 100.0;
+        let mut fun = Fun {
+            pastime_until: start + f64::from(secs),
+            hold_until: start + f64::from(secs),
+            ..Fun::default()
+        };
+        let (mut now, mut at) = (start, 0.0f32);
+        while at < secs {
+            now += 0.25;
+            at = (at + 0.1).min(secs);
+            fun.keep_at_pastime(now, secs - at);
+            assert!(fun.busy(now) || at >= secs, "let go {at:.1} s in");
+        }
+        assert!(
+            now > start + 2.0 * f64::from(secs),
+            "the wall clock ran ahead"
+        );
+        assert!(!fun.busy(now + 0.01), "let go at its end");
+        let mut fun = Fun {
+            pastime_until: start + 1.0,
+            hold_until: start + 60.0,
+            ..Fun::default()
+        };
+        fun.keep_at_pastime(start, 5.0);
+        assert_eq!(
+            fun.hold_until,
+            start + 60.0,
+            "held longer for something else"
+        );
+        assert_eq!(fun.pastime_until, start + 5.0);
     }
 
     #[test]

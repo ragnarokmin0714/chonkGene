@@ -1407,7 +1407,8 @@ fn the_scholars_tassel_swings_as_the_owl_turns_its_head() {
 /// puff too.
 #[test]
 fn the_owl_bends_over_its_book_and_starts_up_when_it_snaps_shut() {
-    use chonkgene_core::anim::{Act, SNAP_AT, reading};
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::pastime::{SNAP_AT, reading};
     use chonkgene_render::props;
     use chonkgene_render::skin::Gesture;
     let (model, sk) = mesh_model("owl").unwrap();
@@ -1476,9 +1477,9 @@ fn the_owl_bends_over_its_book_and_starts_up_when_it_snaps_shut() {
             ] {
                 let mut pm = Pixmap::new(w, h).unwrap();
                 let r = reading(t, nod_off);
-                props::book(
+                props::pastime::book(
                     &mut pm,
-                    props::book_at((w as f32, h as f32), floor, facing, scale),
+                    props::pastime::book_at((w as f32, h as f32), floor, facing, scale),
                     &r,
                     scale,
                 );
@@ -1504,6 +1505,170 @@ fn the_owl_bends_over_its_book_and_starts_up_when_it_snaps_shut() {
                 }
             }
         }
+    }
+}
+
+/// The second batch of 「像人一樣」 (Roger's forty-second pass, item 8),
+/// in their poses: the fox writing her charm lifts her leading paw up and
+/// out toward the slip; at her tea both paws come up with the cup for a
+/// sip; the Fold slumps back in 大叔坐, hind paws out in front; the
+/// 曼赤肯 turns to its laptop and flops onto the keys, its nose down;
+/// in her human form the fox conducts the brush with her far hand and
+/// lifts the cup in both.
+#[test]
+fn the_second_pastimes_pose_each_pet_its_own_way() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::pastime::{BURSTS, FLOP_AT, FLOP_SECS, brewing, charming};
+    use chonkgene_render::skin::{Gesture, Joint, front_paws};
+    use chonkgene_render::waddle::hands;
+    let settle = |w: &mut Mover, g: Option<(Act, f32)>| {
+        w.gesture(g.map(|(act, t)| Gesture { act, e: 1.0, t }));
+        let mut j = Vec::new();
+        for _ in 0..120 {
+            j = w.step(1.0 / 60.0, false, 1.0);
+        }
+        j
+    };
+    let sitting = |id: &str| {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut w = Mover::new(&sk, 1.0, &model).unwrap();
+        w.still();
+        w.sit(true);
+        (model, sk, w)
+    };
+    let part = |model: &Model, sk: &Skeleton, j: &[Joint], name: &str| {
+        let p = &model.parts[model.part(name).unwrap()];
+        sk.pose(j)[p.bone].apply(p.at)
+    };
+    let paws = |model: &Model, sk: &Skeleton, j: &[Joint]| {
+        let pose = sk.pose(j);
+        front_paws(model)
+            .unwrap()
+            .map(|(bone, at)| pose[bone].apply(at))
+    };
+    let stroking = (0..1600)
+        .map(|k| k as f32 * 0.01)
+        .find(|&t| charming(t).brush > 0.9)
+        .unwrap();
+    let sipping = (0..1800)
+        .map(|k| k as f32 * 0.01)
+        .find(|&t| brewing(t).sip > 0.95)
+        .unwrap();
+
+    // The fox's charm: her leading paw (toward the way she faces) up and
+    // out; her tea: both paws up, at her lips.
+    let (model, sk, mut fox) = sitting("fox");
+    let rest = settle(&mut fox, None);
+    let writes = settle(&mut fox, Some((Act::Charm, stroking)));
+    let sips = settle(&mut fox, Some((Act::Tea, sipping)));
+    let [r0, r1] = paws(&model, &sk, &rest);
+    let [w0, w1] = paws(&model, &sk, &writes);
+    let [s0, s1] = paws(&model, &sk, &sips);
+    eprintln!("fox paws: rest {r0:?} {r1:?}; writing {w0:?} {w1:?}; sipping {s0:?} {s1:?}");
+    let (lead, other) = if w0.y - r0.y > w1.y - r1.y {
+        ((w0, r0), (w1, r1))
+    } else {
+        ((w1, r1), (w0, r0))
+    };
+    assert!(
+        lead.0.y - lead.1.y > 0.2,
+        "her writing paw only {:.2} up",
+        lead.0.y - lead.1.y
+    );
+    assert!(
+        (other.0.y - other.1.y).abs() < 0.1,
+        "her other paw stays down: {:.2}",
+        other.0.y - other.1.y
+    );
+    for (s, r) in [(s0, r0), (s1, r1)] {
+        assert!(s.y - r.y > 0.15, "a paw only {:.2} up to sip", s.y - r.y);
+    }
+
+    // The Fold in 大叔坐: leant back, its hind paws out in front of it.
+    let (model, sk, mut fold) = sitting("fold");
+    let rest = settle(&mut fold, None);
+    let slumps = settle(&mut fold, Some((Act::Telly, 6.0)));
+    let nose = |j: &[Joint]| part(&model, &sk, j, "nose");
+    let hind = |j: &[Joint]| {
+        let pose = sk.pose(j);
+        ["leg_bl", "leg_br"].map(|b| {
+            let p = &model.parts[model.part(b).unwrap()];
+            pose[p.bone].apply(p.at)
+        })
+    };
+    eprintln!(
+        "fold: nose {:?} -> {:?}; hind {:?} -> {:?}",
+        nose(&rest),
+        nose(&slumps),
+        hind(&rest),
+        hind(&slumps)
+    );
+    assert!(
+        nose(&slumps).z < nose(&rest).z - 0.1,
+        "leant back: its nose {:.2} -> {:.2}",
+        nose(&rest).z,
+        nose(&slumps).z
+    );
+    for (s, r) in hind(&slumps).into_iter().zip(hind(&rest)) {
+        assert!(s.z > r.z + 0.1, "a hind leg only {:.2} forward", s.z - r.z);
+    }
+
+    // The 曼赤肯: turned toward its laptop (the way it faces), typing; then
+    // flopped onto the keys, its nose down.
+    let (model, sk, mut cat) = sitting("munchkin");
+    let rest = settle(&mut cat, None);
+    let types = settle(
+        &mut cat,
+        Some((Act::Laptop, 0.5 * (BURSTS[0].0 + BURSTS[0].1))),
+    );
+    let flops = settle(&mut cat, Some((Act::Laptop, FLOP_AT + FLOP_SECS + 0.8)));
+    let nose = |j: &[Joint]| part(&model, &sk, j, "nose");
+    eprintln!(
+        "munchkin nose: rest {:?}, typing {:?}, flopped {:?}",
+        nose(&rest),
+        nose(&types),
+        nose(&flops)
+    );
+    assert!(
+        nose(&types).x - nose(&rest).x > 0.15,
+        "turned to the laptop: its nose {:.2} -> {:.2}",
+        nose(&rest).x,
+        nose(&types).x
+    );
+    assert!(
+        nose(&flops).y < nose(&types).y - 0.2,
+        "flopped: its nose {:.2} -> {:.2}",
+        nose(&types).y,
+        nose(&flops).y
+    );
+
+    // Her human form: the far hand up, conducting the brush; both hands up
+    // with the cup.
+    let (model, sk) = human("fox", "ponytail", "white").unwrap();
+    let mut her = Mover::new(&sk, 1.0, &model).unwrap();
+    her.still();
+    her.sit(true);
+    let at = |j: &[Joint]| {
+        let pose = sk.pose(j);
+        hands(&sk).unwrap().map(|(bone, p)| pose[bone].apply(p))
+    };
+    let rest = at(&settle(&mut her, None));
+    let writes = at(&settle(&mut her, Some((Act::Charm, stroking))));
+    let sips = at(&settle(&mut her, Some((Act::Tea, sipping))));
+    eprintln!("her hands: rest {rest:?}; writing {writes:?}; sipping {sips:?}");
+    let up = |k: usize, of: [V3; 2]| of[k].y - rest[k].y;
+    assert!(
+        up(0, writes).max(up(1, writes)) > 0.25,
+        "a hand only {:.2} / {:.2} up to write",
+        up(0, writes),
+        up(1, writes)
+    );
+    for k in 0..2 {
+        assert!(
+            up(k, sips) > 0.2,
+            "hand {k} only {:.2} up to sip",
+            up(k, sips)
+        );
     }
 }
 
@@ -4673,6 +4838,92 @@ fn sitting_on_her_heels_her_skirt_stays_over_the_floor_line() {
             }
         }
     }
+}
+
+/// 「像人一樣」 in the real picture: all through the second batch's
+/// acts, either way it faces, the pet goes no further off the bottom of
+/// its picture than sitting there plainly does (the 曼赤肯's near paws
+/// touch it). Under Xvfb the Fold's hind feet, out in front in its
+/// 大叔坐, and the 曼赤肯 flopped onto its keyboard were cut off flat
+/// along it: at a pastime it is lifted clear as in a hug.
+#[test]
+fn at_their_pastimes_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::{Act, Expression, PoseParams, Posture};
+    use chonkgene_core::pastime;
+    // World units, about 7 px at 100%: the 曼赤肯 sitting plainly would
+    // need 5 of them.
+    const MOST_LIFT: f32 = 0.12;
+    let mut cut = Vec::new();
+    for (id, act) in [
+        ("munchkin", Act::Laptop),
+        ("fold", Act::Telly),
+        ("fox", Act::Tea),
+        ("fox", Act::Charm),
+    ] {
+        for facing in [1.0, -1.0] {
+            // Opaque pixels along its bottom two rows, the most in any
+            // frame: sitting plainly, then at the act (a second sat first).
+            let most = |act: Option<Act>| {
+                let model = mesh_model(id).unwrap().0;
+                let mut r = model_renderer(model, 0.33)?;
+                let secs = act.map_or(4.0, |a| pastime::secs(a).unwrap());
+                let fps = 15.0;
+                let (mut most, mut lifted) = ((0, 0.0), 0.0f32);
+                for k in 0..((secs + 1.0) * fps) as usize {
+                    let clock = k as f32 / fps;
+                    let p = PoseParams {
+                        clock,
+                        facing,
+                        posture: if act.is_none() {
+                            Posture::Sit
+                        } else {
+                            Posture::Free
+                        },
+                        act: act.filter(|_| clock >= 1.0).unwrap_or(Act::Rest),
+                        ..Default::default()
+                    };
+                    r.render(&p, Expression::Neutral);
+                    r.finish();
+                    lifted = lifted.max(r.lifted());
+                    if k % 3 != 0 || (act.is_some() && clock < 1.0) {
+                        continue;
+                    }
+                    let pm = r.pixmap().clone();
+                    let (w, h) = (pm.width(), pm.height());
+                    let n = (h - 2..h)
+                        .flat_map(|y| (0..w).map(move |x| (x, y)))
+                        .filter(|&(x, y)| pm.pixel(x, y).is_some_and(|c| c.alpha() > 200))
+                        .count();
+                    if n > most.0 {
+                        most = (n, clock - 1.0);
+                    }
+                }
+                Some((most, lifted))
+            };
+            let Some((sat, _)) = most(None) else {
+                eprintln!("no GPU: skipped");
+                return;
+            };
+            let (at, lifted) = most(Some(act)).unwrap();
+            eprintln!(
+                "{id} {act:?} {facing}: {} along the bottom ({:.1} s in), sitting {}; \
+                 lifted {lifted:.3}",
+                at.0, at.1, sat.0
+            );
+            // Lifted clear of the bottom no more than a few pixels: further,
+            // it would sit in the air over its floor (and its TV's).
+            if lifted > MOST_LIFT {
+                cut.push(format!("{id} {act:?} {facing}: lifted {lifted:.3}"));
+            }
+            if at.0 > sat.0 + 8 {
+                cut.push(format!(
+                    "{id} {act:?} {facing}: {} at {:.1} s, sitting {}",
+                    at.0, at.1, sat.0
+                ));
+            }
+        }
+    }
+    assert!(cut.is_empty(), "further off the bottom: {cut:#?}");
 }
 
 /// How many vertices of her hair, and of the rest of her away from where

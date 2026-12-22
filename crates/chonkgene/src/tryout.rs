@@ -235,6 +235,10 @@ fn zh(t: Try) -> &'static str {
         Try::Scene(_) => "？",
         Try::Pastime(Act::Read) => mark("看書"),
         Try::Pastime(Act::NodOff) => mark("看書看到睡著"),
+        Try::Pastime(Act::Charm) => mark("畫符"),
+        Try::Pastime(Act::Tea) => mark("泡茶"),
+        Try::Pastime(Act::Telly) => mark("看電視"),
+        Try::Pastime(Act::Laptop) => mark("打電腦"),
         Try::Pastime(_) => "？",
     }
 }
@@ -634,6 +638,9 @@ impl Playing {
         if glowing > 0.0 || self.what == Try::Joy {
             fade_edges(canvas, EDGE_FADE * w.min(h));
         }
+        if let Try::Pastime(act) = self.what {
+            props::pastime::behind(canvas, act, t, &renderer.stage(floor, facing, s));
+        }
         canvas.draw_pixmap(
             shake.round() as i32,
             rise.round() as i32,
@@ -642,6 +649,9 @@ impl Playing {
             Transform::identity(),
             None,
         );
+        if let Try::Pastime(act) = self.what {
+            props::pastime::light(canvas, act, t, &renderer.stage(floor, facing, s), base);
+        }
         match self.what {
             Try::Scene(Scene::Sunbeam) => props::sunlit(canvas, (t / 1.5).min(1.0)),
             Try::Drink if t < DRINK_SECS => {
@@ -667,9 +677,10 @@ impl Playing {
                     props::otter_stone(canvas, paws, s, 0.3 * facing);
                 }
             }
-            Try::Pastime(act @ (Act::Read | Act::NodOff)) => {
-                let r = chonkgene_core::anim::reading(t, act == Act::NodOff);
-                props::book(canvas, props::book_at((w, h), floor, facing, s), &r, s);
+            // Its pastime's props over it (behind it, and their light, under
+            // the picture above).
+            Try::Pastime(act) => {
+                props::pastime::front(canvas, act, t, &renderer.stage(floor, facing, s));
             }
             _ => {}
         }
@@ -798,8 +809,9 @@ mod tests {
         assert!(list(Species::Penguin).contains(&(Group::Moves, Try::Act(Act::Topple))));
         assert!(list(Species::SeaOtter).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
         assert!(!list(Species::Duck).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
-        // Its pastimes (「像人一樣」): the owl's book, both ways; none yet
-        // for those still to come.
+        // Its pastimes (「像人一樣」): the owl's book, both ways; the fox's
+        // charm and tea; the Fold's TV, the 曼赤肯's laptop; none yet for
+        // those still to come.
         let human = |s: Species| -> Vec<Try> {
             list(s)
                 .into_iter()
@@ -811,6 +823,12 @@ mod tests {
             human(Species::Owl),
             [Try::Pastime(Act::Read), Try::Pastime(Act::NodOff)]
         );
+        assert_eq!(
+            human(Species::Fox),
+            [Try::Pastime(Act::Charm), Try::Pastime(Act::Tea)]
+        );
+        assert_eq!(human(Species::Fold), [Try::Pastime(Act::Telly)]);
+        assert_eq!(human(Species::Munchkin), [Try::Pastime(Act::Laptop)]);
         assert!(human(Species::Shiba).is_empty());
     }
 

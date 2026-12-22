@@ -312,9 +312,9 @@ pub struct MeshRenderer {
     /// Degrees the whole pet is turned round on top of how it holds
     /// itself, about the floor under it ([`PoseParams::turn`]).
     turn: f32,
-    /// In a hug or just after: the floor nothing may go below (world
-    /// units), the most it may be lifted for that, and the seconds since
-    /// the hug ended (see `settle`).
+    /// In a hug or at a pastime, or just after: the floor nothing may go
+    /// below (world units), the most it may be lifted for that, and the
+    /// seconds since it ended (see `settle`).
     hug_floor: Option<(f32, f32, f32)>,
 }
 
@@ -805,8 +805,11 @@ impl MeshRenderer {
             .rest_since
             .is_some_and(|since| params.clock - since > IDLE_SIT);
         // Lying down awake (asked to, or a still mouse), head up, on its
-        // front.
-        let resting = params.posture == Posture::Lie && !asleep && !walking;
+        // front; never at a pastime (「像人一樣」), each done sitting up.
+        let pastime = self
+            .gesture
+            .is_some_and(|(act, _)| chonkgene_core::pastime::Pastime::of(act).is_some());
+        let resting = params.posture == Posture::Lie && !asleep && !walking && !pastime;
         if asleep {
             self.walk.lie(!walking);
         } else {
@@ -1518,10 +1521,20 @@ impl MeshRenderer {
         // springs) took half a second to come back, a chubby fox dropping
         // into the bottom of her picture; the floor holds a while longer,
         // the lift coming down with her pose (see [`HUG_HOLD`]).
-        let hugging = params.act == Act::Hug;
+        // At a pastime too (「像人一樣」: the Fold slumped back in 大叔坐,
+        // its hind feet out toward you, and the 曼赤肯 flopped onto its
+        // keyboard went off the bottom of their pictures): only for its
+        // picture's bottom edge, sitting as it sits (tails may well dip
+        // under the floor behind it).
+        let pastime = chonkgene_core::pastime::Pastime::of(params.act).is_some();
+        let hugging = params.act == Act::Hug || pastime;
         if hugging {
-            let held = matches!(params.hug, chonkgene_core::anim::Hug::ByYou(_));
-            let floor = FLOOR + if held { HELD_CLEAR } else { 0.0 };
+            let held = matches!(params.hug, chonkgene_core::anim::Hug::ByYou(_)) && !pastime;
+            let floor = if pastime {
+                f32::NEG_INFINITY
+            } else {
+                FLOOR + if held { HELD_CLEAR } else { 0.0 }
+            };
             // (Lifted below by as much as the skin needs.)
             self.hug_floor = Some((floor, 0.0, 0.0));
         } else if let Some((floor, most, after)) = self.hug_floor {
@@ -2114,13 +2127,39 @@ impl MeshRenderer {
         if self.walk.afloat() < STONE_AFLOAT {
             return None;
         }
+        self.paws_at()
+    }
+
+    /// How far it is lifted now to keep it inside its picture (in a hug,
+    /// at a pastime, see `settle`), world units.
+    pub fn lifted(&self) -> f32 {
+        self.hug_floor.map_or(0.0, |(_, most, _)| most)
+    }
+
+    /// Between its front paws in the picture shown, wherever they are,
+    /// pixels (see [`crate::skin::front_paws`]); none without them or before the
+    /// bake has landed.
+    fn paws_at(&self) -> Option<(f32, f32)> {
         let live = self.live.as_ref()?;
-        let at = |name: &str| {
-            let part = &self.model.parts[self.model.part(name)?];
-            Some(self.shown_bones.get(part.bone)?.apply(part.at))
-        };
-        let (l, r) = (at("paw_fl")?, at("paw_fr")?);
-        Some(live.canvas.project((l + r) * 0.5))
+        let [l, r] = crate::skin::front_paws(&self.model)?
+            .map(|(bone, at)| Some(self.shown_bones.get(bone)?.apply(at)));
+        Some(live.canvas.project((l? + r?) * 0.5))
+    }
+
+    /// It has hands (the fox's human form).
+    pub fn has_hands(&self) -> bool {
+        self.sk_hands.is_some()
+    }
+
+    /// Between its front paws (her hands, the fox's human form) in the
+    /// picture shown, pixels: where what it holds in them goes (the fox's
+    /// teacup, the Fold's remote).
+    pub fn holding_at(&self) -> Option<(f32, f32)> {
+        if self.sk_hands.is_some() {
+            self.hands_at()
+        } else {
+            self.paws_at()
+        }
     }
 
     /// The top of its chest in the picture shown (on its back, the skin

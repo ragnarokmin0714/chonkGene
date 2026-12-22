@@ -484,6 +484,33 @@ impl Renderer {
         }
     }
 
+    /// Where it is for a pastime's props (see [`props::pastime::Stage`]):
+    /// its picture, its floor at `floor`, facing `facing`, at scale `s`
+    /// (in her human form if it has hands).
+    pub fn stage(&self, floor: f32, facing: f32, s: f32) -> props::pastime::Stage {
+        let human = matches!(self, Self::Mesh(r) if r.has_hands());
+        let (w, h) = self.size();
+        props::pastime::Stage {
+            size: (w as f32, h as f32),
+            floor,
+            facing,
+            s,
+            mouth: self.mouth(facing),
+            paws: self.holding_at(),
+            human,
+            magic: self.magic(),
+        }
+    }
+
+    /// Between its front paws (her hands), pixmap pixels: where what it
+    /// holds in them goes (the mesh pets only, else none).
+    pub fn holding_at(&self) -> Option<(f32, f32)> {
+        match self {
+            Self::Mesh(r) => r.holding_at(),
+            _ => None,
+        }
+    }
+
     /// Where something it carries goes, in pixmap pixels, and how far it
     /// turns with the head (radians, as [`Self::head_roll`]): between her
     /// hands, upright, for the fox's human form; in the mouth (see
@@ -629,9 +656,13 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // Sprites have no eating pose: a happy sit (meshes bite and chew,
         // and the fox tips her gourd up to her mouth).
         Act::Eat | Act::Drink => (PoseId::Sit, Look::Happy),
-        // Sitting over its book (the owl), its eyes drooping as it nods
-        // off (the book is drawn by the app at its feet).
-        Act::Read | Act::NodOff => (PoseId::Sit, eyes),
+        // Its pastimes are done sitting (the owl over its book, its eyes
+        // drooping as it nods off; the fox at her charm or her tea; the
+        // Fold at its TV, the 曼赤肯 at its laptop): their props are drawn
+        // by the app.
+        Act::Read | Act::NodOff | Act::Charm | Act::Tea | Act::Telly | Act::Laptop => {
+            (PoseId::Sit, eyes)
+        }
         // Nor poses for the little things done at rest: the nearest one
         // (the meshes do them properly).
         Act::Dig | Act::Peck => (PoseId::Stretch, Look::Happy),

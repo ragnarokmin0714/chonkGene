@@ -33,6 +33,7 @@
 use std::time::Instant;
 
 use chonkgene_core::anim::{Act, gesture_secs};
+use chonkgene_core::pastime::Pastime;
 use chonkgene_core::species::Form;
 use chonkgene_render::fidget::Tongue;
 use chonkgene_render::gpu::Gpu;
@@ -187,8 +188,9 @@ thread_local! {
     /// How high the `life` script's animator has the pet hopping, world
     /// units.
     static HOP: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
-    /// Reading (the owl): which way and how far in, for its book.
-    static BOOK: std::cell::Cell<Option<(Act, f32)>> = const { std::cell::Cell::new(None) };
+    /// A pastime (the owl's book, the fox's charm or tea, the Fold's TV,
+    /// the 曼赤肯's laptop): which way and how far in, for its props.
+    static PASTIME: std::cell::Cell<Option<(Act, f32)>> = const { std::cell::Cell::new(None) };
 }
 
 /// Left alone 20 s, as the app leaves a pet: its animator picks the
@@ -367,15 +369,28 @@ fn gesture(act: Act) -> (f32, Script) {
             w.sit(if on { act.seated() } else { true });
             // A pastime (half a minute or so) eases in and out as the app
             // has it; the rest over all their length.
-            let e = if matches!(act, Act::Read | Act::NodOff) {
+            let pastime = Pastime::of(act).is_some();
+            let e = if pastime {
                 (at / 0.4).min((secs - at) / 0.4).clamp(0.0, 1.0)
             } else {
                 (std::f32::consts::PI * at / secs).sin().sqrt()
             };
             w.gesture(on.then_some(Gesture { act, e, t: at }));
-            BOOK.with(|b| {
-                b.set((matches!(act, Act::Read | Act::NodOff) && on).then_some((act, at)))
-            });
+            PASTIME.with(|b| b.set((pastime && on).then_some((act, at))));
+            // Its eyes as the animator would have them: shut savouring a
+            // sip, laughing, asleep on the keyboard, nodding off.
+            let eyes = chonkgene_core::pastime::eyes(act, at)
+                .filter(|_| on)
+                .map(|o| {
+                    if o < 0.35 {
+                        Look::Shut
+                    } else if o < 0.75 {
+                        Look::Half
+                    } else {
+                        Look::Open
+                    }
+                });
+            EYES.with(|e| e.set(eyes));
             // A binky's leap, as the animator throws it.
             if act == Act::Binky {
                 use chonkgene_core::anim::{BINKY_JUMP, HOP_GRAVITY};
@@ -392,7 +407,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 30] = [
+const GESTURES: [(&str, Act); 34] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -423,6 +438,10 @@ const GESTURES: [(&str, Act); 30] = [
     ("dance", Act::Dance),
     ("read", Act::Read),
     ("nodoff", Act::NodOff),
+    ("charm", Act::Charm),
+    ("tea", Act::Tea),
+    ("telly", Act::Telly),
+    ("laptop", Act::Laptop),
 ];
 
 fn main() {
@@ -751,17 +770,51 @@ fn run(
                 props::otter_stone(&mut frame, paws, scale, 0.3);
             }
         }
-        // The owl's book at its feet, as the app draws it.
-        if let Some((act, at)) = BOOK.with(|b| b.get()) {
-            use chonkgene_render::props;
+        // A pastime's props, as the app draws them: behind it, their
+        // light over it, then over it.
+        if let Some((act, at)) = PASTIME.with(|b| b.get()) {
+            use chonkgene_render::props::{self, pastime};
             let floor = h as f32 - raymarch::FLOOR_PX * scale;
-            let r = chonkgene_core::anim::reading(at, act == Act::NodOff);
-            props::book(
-                &mut frame,
-                props::book_at((w as f32, h as f32), floor, facing, scale),
-                &r,
-                scale,
+            let point = |part: &str, dy: f32| {
+                let p = &model.parts[model.part(part)?];
+                Some(bones[p.bone].apply(p.at + v3(0.0, dy, 0.0)))
+            };
+            let mouth = ["nose", "beak", "bill"]
+                .iter()
+                .find_map(|n| point(n, -0.12))
+                .map_or((w as f32 / 2.0, h as f32 / 3.0), |p| canvas.project(p));
+            let paws = match chonkgene_render::waddle::hands(sk) {
+                Some([(l, pl), (r, pr)]) => {
+                    Some(canvas.project((bones[l].apply(pl) + bones[r].apply(pr)) * 0.5))
+                }
+                // Between its front paws, as the app finds them.
+                None => chonkgene_render::skin::front_paws(model).map(|[(lb, l), (rb, r)]| {
+                    canvas.project((bones[lb].apply(l) + bones[rb].apply(r)) * 0.5)
+                }),
+            };
+            let stage = pastime::Stage {
+                size: (w as f32, h as f32),
+                floor,
+                facing,
+                s: scale,
+                mouth,
+                paws,
+                human: chonkgene_render::waddle::hands(sk).is_some(),
+                magic: props::Magic::DEFAULT,
+            };
+            let pet = frame.clone();
+            frame.fill(Color::TRANSPARENT);
+            pastime::behind(&mut frame, act, at, &stage);
+            frame.draw_pixmap(
+                0,
+                0,
+                pet.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
             );
+            pastime::light(&mut frame, act, at, &stage, &pet);
+            pastime::front(&mut frame, act, at, &stage);
         }
         let wide = w * 2;
         let mut page = Pixmap::new(wide, h).expect("page");

@@ -122,7 +122,7 @@ fn euler_of(m: &M3) -> V3 {
 
 /// Her arms (none on anyone else), for the renderer to find her hands:
 /// each forearm's bone and the middle of its palm at rest, her left first.
-pub(crate) fn hands(sk: &Skeleton) -> Option<[(usize, V3); 2]> {
+pub fn hands(sk: &Skeleton) -> Option<[(usize, V3); 2]> {
     let (l, r) = (Arm::of(sk, 0)?, Arm::of(sk, 1)?);
     Some([(l.fore, l.palm), (r.fore, r.palm)])
 }
@@ -226,6 +226,11 @@ const LIMP: Place = arm(0.3, -0.95, 0.25).pole(0.3, 0.0, -1.0);
 const STARTLED: Place = arm(-0.25, -0.15, 0.55).pole(0.8, -1.0, 0.0);
 /// Resting on her knees, bending over.
 const KNEES: Place = arm(-0.05, -0.85, 0.45).pole(0.6, -0.6, -0.5);
+/// Out toward the slip floating before her, leading the brush (her charm).
+const CONDUCT: Place = arm(0.5, 0.22, 0.62).pole(0.9, -0.8, -0.2);
+/// Round her teacup low before her; it rises this far to her lips.
+const CUP: Place = arm(-0.2, -0.4, 0.62).pole(0.8, -0.7, -0.2);
+const CUP_UP: f32 = 0.6;
 /// Over the floor in front of her, kneeling.
 const FLOOR_FRONT: Place = Place {
     on: On::Floor,
@@ -808,6 +813,36 @@ impl Waddle {
                 let shake = 0.05 * (TAU * 2.6 * t).sin();
                 set(&mut layer, n, OFFER.plus(v3(0.0, shake, 0.0)), e);
                 j[self.head].rot.z += facing * 10.0 * e;
+            }
+            // Her charm (「像人一樣」): her hand on the slip's side (the far
+            // one) out toward it, leading the brush in little circles
+            // (dipping as it lifts between strokes), the other in her lap; her head turned to
+            // it, bowed over it; up, pleased, as her seal comes out,
+            // watching it fly off.
+            Act::Charm => {
+                let c = chonkgene_core::pastime::charming(t);
+                let lead = TAU * (c.inked + 0.2 * c.gap);
+                let raise = c.brush.max(c.proud);
+                let round = v3(0.06 * lead.cos(), 0.05 * lead.sin() + 0.06 * c.lifted, 0.0);
+                set(&mut layer, far, CONDUCT.plus(round), e * raise);
+                set(&mut layer, n, LAP, e);
+                j[self.head].rot.y += facing * 16.0 * e * (1.0 - 0.6 * c.fly);
+                j[self.head].rot.x += e * (6.0 * c.brush - 10.0 * c.proud - 12.0 * c.fly);
+            }
+            // Her tea: the cup in both hands low before her, up to her
+            // lips for each sip, her head tipping back with it; bowed to
+            // blow over it; watching the pot pour; a contented tilt of the
+            // head, eyes shut, after each sip.
+            Act::Tea => {
+                let b = chonkgene_core::pastime::brewing(t);
+                both(
+                    &mut layer,
+                    CUP.plus(v3(0.0, CUP_UP * b.raised, 0.0)),
+                    e * b.shown,
+                );
+                j[self.head].rot.x += e * (8.0 * b.blow - 14.0 * b.sip + 5.0 * b.pour);
+                j[self.head].rot.y += facing * 12.0 * e * b.pot;
+                j[self.head].rot.z += facing * 8.0 * e * b.bliss;
             }
             // Her drink: the gourd in both hands up to her mouth, her head
             // tipped back with each swig.
