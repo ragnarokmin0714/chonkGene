@@ -404,19 +404,18 @@ fn gesture(act: Act) -> (f32, Script) {
                 let px = chonkgene_core::anim::popcorn_hop(at).map_or(0.0, |(.., px)| px);
                 HOP.with(|h| h.set(if on { px / PPU } else { 0.0 }));
             }
-            // On its way to work it walks (on the spot here).
+            // On its way to work, to school, it walks (on the spot here).
             let strides = on && chonkgene_core::pastime::strides(act, at);
-            w.set_pace(if strides {
-                chonkgene_core::pastime::COMMUTE_PACE
-            } else {
-                1.0
+            w.set_pace(match chonkgene_core::pastime::way(act) {
+                Some(way) if strides => way.pace,
+                _ => 1.0,
             });
             (strides, facing)
         }),
     )
 }
 
-const GESTURES: [(&str, Act); 40] = [
+const GESTURES: [(&str, Act); 43] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -457,6 +456,9 @@ const GESTURES: [(&str, Act); 40] = [
     ("taichi", Act::TaiChi),
     ("coffee", Act::Coffee),
     ("dine", Act::Dine),
+    ("phone", Act::Phone),
+    ("shades", Act::Shades),
+    ("school", Act::School),
 ];
 
 fn main() {
@@ -839,6 +841,10 @@ fn run(
                     .project(at.fold(V3::ZERO, |p, (&b, w)| p + bones[b as usize].apply(rest) * w))
             };
             let on = |bone: usize, at: V3| canvas.project(bones[bone].apply(at));
+            let turned = |name: &str| {
+                let part = &model.parts[model.part(name)?];
+                pastime::Frame::of(part, &bones, |p| canvas.project(p))
+            };
             let top = &mesh.vertices[mesh.crown].pos;
             let stage = pastime::Stage {
                 crown: shown((mesh.crown, v3(top[0], top[1], top[2]))),
@@ -852,6 +858,10 @@ fn run(
                 }),
                 bib: pastime::bib_rows(&model.species)
                     .map(|rows| front_of(&mesh, rows).map(|row| row.map(shown))),
+                each_paw: chonkgene_render::skin::front_paws(model)
+                    .map(|p| p.map(|(bone, at)| on(bone, at))),
+                head: turned("head"),
+                body: turned("body"),
                 size: (w as f32, h as f32),
                 floor,
                 facing,

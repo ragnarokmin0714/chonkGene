@@ -13,7 +13,7 @@ use chonkgene_core::anim::{
 };
 use chonkgene_core::mind::Line;
 use chonkgene_core::motion::{Heading, Motion};
-use chonkgene_core::pastime::{self, Pastime};
+use chonkgene_core::pastime::{self, Pastime, Way};
 use chonkgene_core::play::{
     Chase, Command, Fetch, Order, Prop, SCENE_GAP, Scene, Thing, dune_height, obey_delay, stay_secs,
 };
@@ -2957,10 +2957,11 @@ pub(super) fn take_up(p: &mut Pet, ctx: &mut Ctx, act: Act) {
     if p.anim.posture == Posture::Lie {
         p.anim.posture = Posture::Free;
     }
-    if act == Act::Commute {
-        // Off to work the way there is more room to go.
+    if let Some(way) = pastime::way(act) {
+        // Off to work, to school, the way there is more room to go.
         let (x, _) = p.body.feet();
-        p.body.facing = way_to_work(x, p.body.facing, p.body.reach(ctx.terrain));
+        let reach = p.body.reach(ctx.terrain);
+        p.body.facing = way_to_go(x, p.body.facing, reach, way_px(way));
     }
     p.anim.pastime(act);
     let secs = f64::from(chonkgene_core::anim::gesture_secs(act).unwrap_or(0.0));
@@ -2972,44 +2973,48 @@ pub(super) fn take_up(p: &mut Pet, ctx: &mut Ctx, act: Act) {
     }
 }
 
-/// How far the penguin chick walks to work, pixels, with room to.
-const WAY_TO_WORK: f32 = chonkgene_core::motion::WALK_SPEED
-    * pastime::COMMUTE_PACE
-    * (pastime::STRIDE.1 - pastime::STRIDE.0);
+/// How far a pastime's way goes (the penguin chick's to work, the chick's
+/// to school), pixels, with room to.
+fn way_px(way: Way) -> f32 {
+    chonkgene_core::motion::WALK_SPEED * way.pace * (way.to - way.from)
+}
 
-/// Which way a pet at `x` facing `facing` sets off to work, able to walk
-/// from `reach.0` to `reach.1`: the way it faces if there is room for all
-/// of the way that way, else the way there is more.
-fn way_to_work(x: f32, facing: f32, reach: (f32, f32)) -> f32 {
+/// Which way a pet at `x` facing `facing` sets off to go `far`, able to
+/// walk from `reach.0` to `reach.1`: the way it faces if there is room for
+/// all of it that way, else the way there is more.
+fn way_to_go(x: f32, facing: f32, reach: (f32, f32), far: f32) -> f32 {
     let (left, right) = (x - reach.0, reach.1 - x);
     let (ahead, behind) = if facing < 0.0 {
         (left, right)
     } else {
         (right, left)
     };
-    if ahead >= WAY_TO_WORK || ahead >= behind {
+    if ahead >= far || ahead >= behind {
         facing
     } else {
         -facing
     }
 }
 
-/// `at` seconds into `act`, the part of it that is walked: off to work,
-/// the penguin chick's window goes along with it, as far as there is room
-/// to (there early, it stands and waits); then it stops.
+/// `at` seconds into `act`, the part of it that is walked: off to work, to
+/// school, its window goes along with it, as far as there is room to (there
+/// early, it stands and waits); then it stops.
 fn on_its_way(p: &mut Pet, ctx: &Ctx, act: Act, at: f32) {
+    let Some(way) = pastime::way(act) else {
+        return;
+    };
     if pastime::strides(act, at) {
         let (x, _) = p.body.feet();
-        let ahead = x + p.body.facing.signum() * WAY_TO_WORK;
+        let ahead = x + p.body.facing.signum() * way_px(way);
         let (lo, hi) = p.body.reach(ctx.terrain);
         // (At the end of its room it is not turned round to look past it.)
         let room = if p.body.facing < 0.0 { x - lo } else { hi - x };
         if room > 0.12 * p.body.size.0 {
-            p.walk_to(ahead.clamp(lo, hi), pastime::COMMUTE_PACE, ctx.terrain);
+            p.walk_to(ahead.clamp(lo, hi), way.pace, ctx.terrain);
         } else {
             p.stop();
         }
-    } else if act == Act::Commute && p.body.motion == Motion::Walk {
+    } else if p.body.motion == Motion::Walk {
         p.stop();
     }
 }
@@ -4670,16 +4675,19 @@ mod tests {
     /// Off to work, the penguin chick goes the way it faces if there is
     /// room for it, else the way with more.
     #[test]
-    fn it_sets_off_to_work_the_way_there_is_room() {
+    fn it_sets_off_to_work_or_to_school_the_way_there_is_room() {
         let reach = (100.0, 1800.0);
-        const { assert!(WAY_TO_WORK > 300.0 && WAY_TO_WORK < 700.0) };
-        assert_eq!(way_to_work(900.0, 1.0, reach), 1.0);
-        assert_eq!(way_to_work(900.0, -1.0, reach), -1.0);
-        assert_eq!(way_to_work(1700.0, 1.0, reach), -1.0);
-        assert_eq!(way_to_work(150.0, -1.0, reach), 1.0);
-        // Cramped either way: the longer.
-        assert_eq!(way_to_work(180.0, -1.0, (100.0, 400.0)), 1.0);
-        assert_eq!(way_to_work(180.0, 1.0, (100.0, 400.0)), 1.0);
+        for act in [Act::Commute, Act::School] {
+            let far = way_px(pastime::way(act).unwrap());
+            assert!((300.0..700.0).contains(&far), "{act:?}: {far}");
+            assert_eq!(way_to_go(900.0, 1.0, reach, far), 1.0);
+            assert_eq!(way_to_go(900.0, -1.0, reach, far), -1.0);
+            assert_eq!(way_to_go(1700.0, 1.0, reach, far), -1.0);
+            assert_eq!(way_to_go(150.0, -1.0, reach, far), 1.0);
+            // Cramped either way: the longer.
+            assert_eq!(way_to_go(180.0, -1.0, (100.0, 400.0), far), 1.0);
+            assert_eq!(way_to_go(180.0, 1.0, (100.0, 400.0), far), 1.0);
+        }
     }
 
     /// Frames slow (a quarter second each, the animator stepped at most

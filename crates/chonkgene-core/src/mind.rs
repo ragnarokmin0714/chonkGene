@@ -227,10 +227,19 @@ pub enum Line {
     /// The guinea pig sitting down to its salad, and done with it.
     Dine,
     DineDone,
+    /// The sea otter on its shell phone, and once it has cracked it.
+    Phone,
+    PhoneOops,
+    /// The sand cat putting its sunglasses on, and pushing them back up.
+    Shades,
+    ShadesCool,
+    /// The chick setting off to school, and there, called.
+    School,
+    SchoolHere,
 }
 
 impl Line {
-    pub const ALL: [Line; 104] = [
+    pub const ALL: [Line; 110] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -335,6 +344,12 @@ impl Line {
         Line::CoffeeAwake,
         Line::Dine,
         Line::DineDone,
+        Line::Phone,
+        Line::PhoneOops,
+        Line::Shades,
+        Line::ShadesCool,
+        Line::School,
+        Line::SchoolHere,
     ];
 
     /// Key in the line tables.
@@ -444,6 +459,12 @@ impl Line {
             Line::CoffeeAwake => "coffee_awake",
             Line::Dine => "dine",
             Line::DineDone => "dine_done",
+            Line::Phone => "phone",
+            Line::PhoneOops => "phone_oops",
+            Line::Shades => "shades",
+            Line::ShadesCool => "shades_cool",
+            Line::School => "school",
+            Line::SchoolHere => "school_here",
         }
     }
 
@@ -481,6 +502,10 @@ impl Line {
             Line::TaiChi | Line::TaiChiTired => Some(Species::Panda),
             Line::Coffee | Line::CoffeeAwake => Some(Species::Koala),
             Line::Dine | Line::DineDone => Some(Species::GuineaPig),
+            // Its phone, its sunglasses, its school.
+            Line::Phone | Line::PhoneOops => Some(Species::SeaOtter),
+            Line::Shades | Line::ShadesCool => Some(Species::SandCat),
+            Line::School | Line::SchoolHere => Some(Species::Chick),
             _ => None,
         }
     }

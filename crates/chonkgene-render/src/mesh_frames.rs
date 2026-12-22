@@ -2143,10 +2143,24 @@ impl MeshRenderer {
     /// pixels (see [`crate::skin::front_paws`]); none without them or before the
     /// bake has landed.
     fn paws_at(&self) -> Option<(f32, f32)> {
+        let [l, r] = self.each_paw()?;
+        Some((0.5 * (l.0 + r.0), 0.5 * (l.1 + r.1)))
+    }
+
+    /// Its left front paw and its right in the picture shown, pixels.
+    pub fn each_paw(&self) -> Option<[(f32, f32); 2]> {
         let live = self.live.as_ref()?;
         let [l, r] = crate::skin::front_paws(&self.model)?
-            .map(|(bone, at)| Some(self.shown_bones.get(bone)?.apply(at)));
-        Some(live.canvas.project((l? + r?) * 0.5))
+            .map(|(bone, at)| Some(live.canvas.project(self.shown_bones.get(bone)?.apply(at))));
+        Some([l?, r?])
+    }
+
+    /// Its part `name` as it is turned in the picture shown, for what it
+    /// wears there; none before the bake has landed.
+    pub fn turned(&self, name: &str) -> Option<crate::props::pastime::Frame> {
+        let live = self.live.as_ref()?;
+        let part = &self.model.parts[self.model.part(name)?];
+        crate::props::pastime::Frame::of(part, &self.shown_bones, |p| live.canvas.project(p))
     }
 
     /// The front of its head between its brows in the picture shown, pixels

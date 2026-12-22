@@ -245,6 +245,9 @@ fn zh(t: Try) -> &'static str {
         Try::Pastime(Act::TaiChi) => mark("打太極"),
         Try::Pastime(Act::Coffee) => mark("喝咖啡"),
         Try::Pastime(Act::Dine) => mark("吃沙拉"),
+        Try::Pastime(Act::Phone) => mark("滑手機"),
+        Try::Pastime(Act::Shades) => mark("戴墨鏡"),
+        Try::Pastime(Act::School) => mark("去上學"),
         Try::Pastime(_) => "？",
     }
 }
@@ -547,14 +550,13 @@ impl Playing {
             Try::Scene(Scene::Foxfire) if anim.doing().is_none() && (t % 2.4) < dt => {
                 anim.burst(Act::Swish);
             }
-            // Off to work it walks: on the spot here.
+            // Off to work, to school, it walks: on the spot here.
             Try::Pastime(act) => {
                 let at = anim.doing_for().map_or(0.0, |(_, at)| at);
                 anim.walking = chonkgene_core::pastime::strides(act, at);
-                anim.pace = if anim.walking {
-                    chonkgene_core::pastime::COMMUTE_PACE
-                } else {
-                    1.0
+                anim.pace = match chonkgene_core::pastime::way(act) {
+                    Some(way) if anim.walking => way.pace,
+                    _ => 1.0,
                 };
             }
             _ => {}
@@ -852,6 +854,9 @@ mod tests {
         assert_eq!(human(Species::Panda), [Try::Pastime(Act::TaiChi)]);
         assert_eq!(human(Species::Koala), [Try::Pastime(Act::Coffee)]);
         assert_eq!(human(Species::GuineaPig), [Try::Pastime(Act::Dine)]);
+        assert_eq!(human(Species::SeaOtter), [Try::Pastime(Act::Phone)]);
+        assert_eq!(human(Species::SandCat), [Try::Pastime(Act::Shades)]);
+        assert_eq!(human(Species::Chick), [Try::Pastime(Act::School)]);
         assert!(human(Species::Shiba).is_empty());
     }
 

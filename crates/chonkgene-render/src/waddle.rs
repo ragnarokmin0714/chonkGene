@@ -165,6 +165,18 @@ const WORK_BEND: f32 = 24.0;
 const WORK_HURRY: f32 = 6.0;
 const WORK_LATE: (f32, f32) = (9.0, 46.0);
 
+/// The chick off to school (`Act::School`): where the tip of a wing up
+/// goes (its rest pose, world units; `x` out to its side), its shoulder
+/// this much higher; it looks this far to each side (degrees); how high a
+/// skip and a jump take it, how far down its satchel and its hat press it
+/// (world units).
+const SCHOOL_WING: V3 = v3(1.02, 0.55, 0.12);
+const SCHOOL_SHOULDER: f32 = 0.14;
+const SCHOOL_LOOK: f32 = 38.0;
+const SCHOOL_SKIP: f32 = 0.13;
+const SCHOOL_JUMP: f32 = 0.3;
+const SCHOOL_SQUASH: f32 = 0.05;
+
 /// What hangs on a bone of its own and swings (see `Waddle::dangle`), by
 /// bone name: the owl's tassel off its mortarboard (Roger's forty-second
 /// pass, item 5: its tassel swinging as it turns its head). How far it
@@ -903,6 +915,41 @@ impl Waddle {
         }
     }
 
+    /// The chick off to school (`Act::School`, 「像人一樣」), over its
+    /// standing or its walk: pressed down as its satchel and its hat land;
+    /// the wing on your side up as it looks both ways, and all the way
+    /// there, skipping; both up for its name, jumping.
+    fn school(&self, j: &mut [Joint], g: Gesture, facing: f32) {
+        let c = chonkgene_core::pastime::schooling(g.t);
+        let e = g.e;
+        let near = usize::from(facing > 0.0);
+        j[0].shift.y += e * (SCHOOL_SKIP * c.skip + SCHOOL_JUMP * c.jump);
+        j[self.head].shift.y -= e * SCHOOL_SQUASH * c.squash;
+        j[self.body].rot.x += e * (3.0 * c.squash - 4.0 * c.jump);
+        j[self.head].rot.y += e * facing * SCHOOL_LOOK * c.look;
+        j[self.head].rot.x -= e * (5.0 * c.jump + 7.0 * c.proud);
+        j[self.head].rot.z += e * 4.0 * c.proud * (TAU * 0.7 * g.t).sin();
+        let Some(tips) = self.flippers else {
+            return;
+        };
+        for (k, side) in [(0, 1.0f32), (1, -1.0)] {
+            // The far one only for its name.
+            let up = if k == near {
+                c.wing
+            } else {
+                c.wing * c.here.map_or(0.0, |h| (h / 0.12).min(1.0))
+            };
+            if let (Some(w), true) = (self.wings[k], up > 0.0) {
+                let (pivot, tip) = tips[k];
+                let wave = 0.1 * c.wing * (TAU * 2.2 * g.t).sin();
+                let at = v3(side * (SCHOOL_WING.x + wave), SCHOOL_WING.y, SCHOOL_WING.z);
+                let k = e * up;
+                j[w].rot = j[w].rot * (1.0 - k) + aim(tip - pivot, at - pivot) * k;
+                j[w].shift.y += k * SCHOOL_SHOULDER;
+            }
+        }
+    }
+
     /// Advance `dt` seconds, walking or standing, facing +1 (right) or −1
     /// (left); the joints for this frame.
     pub fn step(&mut self, dt: f32, walking: bool, facing: f32) -> Vec<Joint> {
@@ -1131,9 +1178,12 @@ impl Waddle {
             let y = self.chin.step(0.0, -acc - 0.02 * nod_acc, 4.0, 0.18, dt);
             j[i].shift = v3(0.0, y.clamp(-0.09, 0.09), 0.0);
         }
-        // Off to work it walks: the one gesture kept going through a walk.
-        if let Some(g) = self.gesture.filter(|g| g.act == Act::Commute) {
-            self.commute(&mut j, g, s, facing);
+        // Off to work, to school, it walks: the gestures kept going
+        // through a walk.
+        match self.gesture {
+            Some(g) if g.act == Act::Commute => self.commute(&mut j, g, s, facing),
+            Some(g) if g.act == Act::School => self.school(&mut j, g, facing),
+            _ => {}
         }
         // Some gestures are done sitting (see `Act::seated`); the rest
         // standing. A hug is had either way: held in your hands sitting or

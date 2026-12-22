@@ -239,6 +239,19 @@ pub enum Act {
     /// its head down to the plate for each thing, then munching it up (see
     /// [`crate::pastime::dining`]).
     Dine,
+    /// The sea otter on its shell phone (its pastime), sitting, the clam
+    /// open in its paws: swiping, a call at its ear, then its stone down on
+    /// it (see [`crate::pastime::calling`]).
+    Phone,
+    /// The sand cat with its sunglasses on (its pastime), sat up on its
+    /// dune: looking about, nodding to a beat, a paw pushing them back up
+    /// (see [`crate::pastime::shading`]).
+    Shades,
+    /// The chick off to school (its pastime), on its feet: a wing up, it
+    /// looks both ways and skips off (the other act with a walk in it, see
+    /// [`crate::pastime::way`]), and jumps up for its name (see
+    /// [`crate::pastime::schooling`]).
+    School,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -468,6 +481,8 @@ impl Act {
                 | Act::Zen
                 | Act::Coffee
                 | Act::Dine
+                | Act::Phone
+                | Act::Shades
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub

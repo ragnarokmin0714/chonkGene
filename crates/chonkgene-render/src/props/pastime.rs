@@ -1,36 +1,46 @@
 //! The props of the pets' pastimes (「像人一樣」, see
 //! `chonkgene_core::pastime`), drawn into a pet's picture as it plays one:
 //! some behind it ([`behind`]: the Fold's TV, the 曼赤肯's laptop, the red
-//! panda's radio, the capybara's cushion, the giant panda's 太極圖), their
-//! light over it ([`light`]: the TV's flicker, the screen's glow), the rest
-//! over it ([`front`]: the owl's book, the fox's charm, her teapot and cup,
-//! the Fold's remote, the capybara's leaf, the penguin chick's tie, watch
-//! and briefcase, the giant panda's stars, the koala's mug, the guinea
-//! pig's napkin and salad). Each is placed from a [`Stage`]: the picture, the way the pet faces, and where
-//! its mouth and front paws (its flippers, its front) are.
+//! panda's radio, the capybara's cushion, the giant panda's 太極圖, the
+//! sand cat's dune, the chick's satchel), their light over it ([`light`]:
+//! the TV's flicker, the screens' glow), the rest over it ([`front`]: the
+//! owl's book, the fox's charm, her teapot and cup, the Fold's remote, the
+//! capybara's leaf, the penguin chick's tie, watch and briefcase, the giant
+//! panda's stars, the koala's mug, the guinea pig's napkin and salad, the
+//! sea otter's shell phone and stone, the sand cat's sunglasses, the
+//! chick's hat and straps). Each is placed from a [`Stage`]: the picture,
+//! the way the pet faces, and where its mouth and front paws (its flippers,
+//! its front, its head and body as they are turned) are.
 
 mod coffee;
 mod commute;
 mod dine;
 mod limber;
+mod phone;
+mod school;
+mod shades;
 mod taichi;
 mod zen;
 
 pub use commute::TIE;
 pub use dine::NAPKIN;
+pub use school::STRAPS;
 
 use super::*;
+use crate::skin::Affine;
 use chonkgene_core::anim::Act;
 use chonkgene_core::pastime::{
     self, BURSTS, Brewing, CHARM_STROKES, CLICKS, Charming, Reading, TAP_HZ, Typing, Watching,
 };
+use chonkgene_rig::Part;
+use chonkgene_rig::math::{V3, v3};
 use tiny_skia::MaskType;
 
 /// What a pet wears down its front is laid along this many rows of it.
 pub const BIB_ROWS: usize = 6;
 
 /// Those rows found on the pet, pixels: its left edge, middle and right
-/// edge at each (of [`TIE`], of [`NAPKIN`]).
+/// edge at each (of [`TIE`], of [`NAPKIN`], of [`STRAPS`]).
 pub type Bib = [[(f32, f32); 3]; BIB_ROWS];
 
 /// The rows of what `species` wears down its front at its pastime: how far
@@ -39,7 +49,65 @@ pub fn bib_rows(species: &str) -> Option<[(f32, f32); BIB_ROWS]> {
     match species {
         "penguin" => Some(TIE),
         "guineapig" => Some(NAPKIN),
+        "chick" => Some(STRAPS),
         _ => None,
+    }
+}
+
+/// A part of the pet (its head, its body) as it is turned in its picture,
+/// for what it wears there: its middle, pixels, where a world unit along
+/// each of its own axes goes from it (out to its left, up, out its front),
+/// and its half sizes along them (a pet's forms differ: the sand cat's
+/// one-to-one head is narrower than its round one).
+#[derive(Clone, Copy, Debug)]
+pub struct Frame {
+    pub at: (f32, f32),
+    pub x: (f32, f32),
+    pub y: (f32, f32),
+    pub z: (f32, f32),
+    pub half: V3,
+}
+
+impl Frame {
+    /// `part`'s, carried by `bones`, seen through `project`; none unless it
+    /// is an ellipsoid.
+    pub fn of(part: &Part, bones: &[Affine], project: impl Fn(V3) -> (f32, f32)) -> Option<Frame> {
+        let chonkgene_rig::sdf::Shape::Ellipsoid(half) = part.shape else {
+            return None;
+        };
+        let bone = bones.get(part.bone)?;
+        let at = project(bone.apply(part.at));
+        let axis = |d: V3| {
+            let p = project(bone.apply(part.at + d));
+            (p.0 - at.0, p.1 - at.1)
+        };
+        Some(Frame {
+            at,
+            x: axis(v3(1.0, 0.0, 0.0)),
+            y: axis(v3(0.0, 1.0, 0.0)),
+            z: axis(v3(0.0, 0.0, 1.0)),
+            half,
+        })
+    }
+
+    /// Where the spot `x`, `y`, `z` world units from its middle along its
+    /// own axes is, pixels.
+    fn p(&self, x: f32, y: f32, z: f32) -> (f32, f32) {
+        (
+            self.at.0 + x * self.x.0 + y * self.y.0 + z * self.z.0,
+            self.at.1 + x * self.x.1 + y * self.y.1 + z * self.z.1,
+        )
+    }
+
+    /// How far toward you the way `x`, `y`, `z` along its axes goes, world
+    /// units (negative: away). The picture is seen without perspective, so
+    /// each axis's depth is what the other two show of their turn.
+    fn near(&self, x: f32, y: f32, z: f32) -> f32 {
+        let turn = |a: (f32, f32), b: (f32, f32)| a.1 * b.0 - a.0 * b.1;
+        let sq = |a: (f32, f32)| a.0 * a.0 + a.1 * a.1;
+        let ppu2 = 0.5 * (sq(self.x) + sq(self.y) + sq(self.z));
+        (x * turn(self.y, self.z) + y * turn(self.z, self.x) + z * turn(self.x, self.y))
+            / ppu2.max(1e-3)
     }
 }
 
@@ -64,6 +132,11 @@ pub struct Stage {
     /// wears lies down its front (see [`bib_rows`]).
     pub flipper: Option<[(f32, f32); 2]>,
     pub bib: Option<Bib>,
+    /// Its left front paw and its right, each; its head and its body as
+    /// they are turned (where found).
+    pub each_paw: Option<[(f32, f32); 2]>,
+    pub head: Option<Frame>,
+    pub body: Option<Frame>,
     /// The fox in her human form.
     pub human: bool,
     /// The fox's magic, for her fox-fire and what glows.
@@ -91,7 +164,7 @@ impl Stage {
 /// What of `act`, `t` seconds in, is drawn behind the pet: the Fold's TV,
 /// the 曼赤肯's laptop (its paws on the keys, lying across them), the red
 /// panda's radio, the capybara's cushion and the light round it, the giant
-/// panda's 太極圖.
+/// panda's 太極圖, the sand cat's dune, the chick's satchel.
 pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Telly => telly(pm, &pastime::watching(t), st),
@@ -99,28 +172,35 @@ pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
         Act::Limber => limber::radio(pm, &pastime::limbering(t), st),
         Act::Zen => zen::cushion(pm, &pastime::meditating(t), st),
         Act::TaiChi => taichi::disc(pm, &pastime::shadowing(t), st),
+        Act::Shades => shades::dune(pm, &pastime::shading(t), st),
+        Act::School => school::satchel(pm, &pastime::schooling(t), st),
         _ => {}
     }
 }
 
 /// The light of `act`'s props, `t` seconds in, over the pet's own pixels
 /// (`pet`, its picture as drawn, the same size as `pm`): the TV's
-/// flickering colours, the laptop screen's cool glow, from their side.
+/// flickering colours, the laptop screen's cool glow, from their side; the
+/// sea otter's phone, from under its chin.
 pub fn light(pm: &mut Pixmap, act: Act, t: f32, st: &Stage, pet: &Pixmap) {
-    let (at, c, a) = match act {
+    let (at, c, a, reach) = match act {
         Act::Telly => {
             let w = pastime::watching(t);
             let flicker = 0.85 + 0.15 * noise2(7.0 * t, 1.3);
             let v = telly_view(st);
             let (x, y) = v.p(-0.12 * TELLY.0, 0.55 * TELLY.1 + TELLY_LEGS, -0.5 * TELLY.2);
             let c = CHANNELS[w.channel as usize % CHANNELS.len()].glow;
-            ((x, y), c, 150.0 * w.screen * flicker * w.shown)
+            ((x, y), c, 150.0 * w.screen * flicker * w.shown, 95.0)
         }
         Act::Laptop => {
             let k = pastime::typing(t);
             let v = laptop_view(st);
             let (x, y) = v.p(0.0, 0.5 * LAPTOP.2, 0.5 * LAPTOP.1);
-            ((x, y), [0xC8, 0xDE, 0xFF], 90.0 * k.open * k.shown)
+            ((x, y), [0xC8, 0xDE, 0xFF], 90.0 * k.open * k.shown, 95.0)
+        }
+        Act::Phone => {
+            let (at, k) = phone::shine(&pastime::calling(t), st);
+            (at, [0x86, 0xDC, 0xFF], 80.0 * k, 46.0)
         }
         _ => return,
     };
@@ -128,7 +208,7 @@ pub fn light(pm: &mut Pixmap, act: Act, t: f32, st: &Stage, pet: &Pixmap) {
         return;
     }
     let mask = Mask::from_pixmap(pet.as_ref(), MaskType::Alpha);
-    let reach = 95.0 * st.s;
+    let reach = reach * st.s;
     let stops = vec![
         GradientStop::new(0.0, Color::from_rgba8(c[0], c[1], c[2], a.min(255.0) as u8)),
         GradientStop::new(0.5, Color::from_rgba8(c[0], c[1], c[2], (0.4 * a) as u8)),
@@ -158,7 +238,8 @@ pub fn light(pm: &mut Pixmap, act: Act, t: f32, st: &Stage, pet: &Pixmap) {
 /// the fox's slip and brush, her teapot and cup, the Fold's remote, the
 /// capybara's leaf, the penguin chick's tie, watch and briefcase, the giant
 /// panda's stars and sweat, the koala's mug, the guinea pig's napkin and
-/// salad.
+/// salad, the sea otter's phone and stone, the sand cat's sunglasses and
+/// the sand over its feet, the chick's straps and hat.
 pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::Read | Act::NodOff => {
@@ -182,6 +263,23 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
             dine::napkin(pm, &d, st);
             dine::plate(pm, &d, st);
             dine::mouthful(pm, &d, st);
+        }
+        Act::Phone => {
+            let c = pastime::calling(t);
+            phone::phone(pm, &c, st);
+            phone::stone(pm, &c, st);
+        }
+        Act::Shades => {
+            let c = pastime::shading(t);
+            shades::glasses(pm, &c, st);
+            shades::lip(pm, &c, st);
+            shades::beat(pm, &c, st);
+        }
+        Act::School => {
+            let c = pastime::schooling(t);
+            school::straps(pm, &c, st);
+            school::hat(pm, &c, st);
+            school::here(pm, &c, st);
         }
         _ => {}
     }
@@ -1727,6 +1825,47 @@ mod tests {
     /// off an edge is cut off there on the desktop. Its mouth and paws are
     /// put where a sitting pet's are, about.
     #[test]
+    fn a_part_turned_shows_which_of_its_sides_face_you() {
+        // Turned a quarter less a little to its left, seen from a little
+        // above: its left side goes away from you, its right side toward.
+        let ppu = 58.0;
+        let (sin, cos) = 70.0f32.to_radians().sin_cos();
+        let (dip, level) = 10.0f32.to_radians().sin_cos();
+        let see = |p: V3| {
+            let (x, z) = (cos * p.x + sin * p.z, cos * p.z - sin * p.x);
+            (100.0 + ppu * x, 80.0 - ppu * (level * p.y - dip * z))
+        };
+        let o = see(V3::ZERO);
+        let axis = |d: V3| (see(d).0 - o.0, see(d).1 - o.1);
+        let f = Frame {
+            at: o,
+            x: axis(v3(1.0, 0.0, 0.0)),
+            y: axis(v3(0.0, 1.0, 0.0)),
+            z: axis(v3(0.0, 0.0, 1.0)),
+            half: v3(1.0, 1.0, 1.0),
+        };
+        let at = v3(0.3, -0.4, 0.7);
+        let (p, q) = (f.p(at.x, at.y, at.z), see(at));
+        assert!((p.0 - q.0).hypot(p.1 - q.1) < 0.01, "{p:?} {q:?}");
+        // How far toward you: along the way you look, straight on.
+        let toward = |d: V3| level * (cos * d.z - sin * d.x) + dip * d.y;
+        for d in [
+            v3(1.0, 0.0, 0.0),
+            v3(-1.0, 0.0, 0.0),
+            v3(0.0, 1.0, 0.0),
+            v3(0.0, 0.0, 1.0),
+            v3(0.5, -0.2, 0.6),
+        ] {
+            let near = f.near(d.x, d.y, d.z);
+            assert!(
+                (near - toward(d)).abs() < 0.01,
+                "{d:?}: {near} {}",
+                toward(d)
+            );
+        }
+    }
+
+    #[test]
     fn the_props_stay_inside_the_picture() {
         let cases = [
             (Pastime::Charm, "fox", false),
@@ -1741,6 +1880,9 @@ mod tests {
             (Pastime::TaiChi, "panda", false),
             (Pastime::Coffee, "koala", false),
             (Pastime::Dine, "guineapig", false),
+            (Pastime::Phone, "seaotter", false),
+            (Pastime::Shades, "sandcat", false),
+            (Pastime::School, "chick", false),
         ];
         for (game, id, human) in cases {
             let model = if human {
@@ -1757,6 +1899,18 @@ mod tests {
                 let floor = hf - crate::raymarch::FLOOR_PX * scale;
                 for facing in [-1.0f32, 1.0] {
                     for paws in [None, Some((0.5 + 0.12 * facing, 0.6))] {
+                        // Turned most of the way it faces, as it walks.
+                        let ppu = crate::raymarch::PPU * scale;
+                        let (sin, cos) = (55.0 * facing).to_radians().sin_cos();
+                        let turned = |up: f32| {
+                            paws.map(|_| Frame {
+                                at: (0.5 * wf, floor - up * ppu),
+                                x: (cos * ppu, 0.0),
+                                y: (0.0, -ppu),
+                                z: (sin * ppu, 0.0),
+                                half: v3(0.95, 0.66, 0.72),
+                            })
+                        };
                         let st = Stage {
                             size: (wf, hf),
                             floor,
@@ -1778,6 +1932,10 @@ mod tests {
                                     })
                                 })
                             }),
+                            each_paw: paws
+                                .map(|(x, y)| [0.06, -0.06].map(|d| ((x + d) * wf, y * hf))),
+                            head: turned(1.46),
+                            body: turned(0.64),
                             human,
                             magic: Magic::default(),
                         };

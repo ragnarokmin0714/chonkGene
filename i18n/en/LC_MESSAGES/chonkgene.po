@@ -381,37 +381,37 @@ msgstr "Scenes"
 
 #: crates/chonkgene-platform/src/tray.rs:50
 #: crates/chonkgene/src/app.rs:2714
-#: crates/chonkgene/src/settings.rs:1539
+#: crates/chonkgene/src/settings.rs:1542
 msgid "玩水池"
 msgstr "Pond"
 
 #: crates/chonkgene-platform/src/tray.rs:51
 #: crates/chonkgene/src/app.rs:2715
-#: crates/chonkgene/src/settings.rs:1540
+#: crates/chonkgene/src/settings.rs:1543
 msgid "曬太陽"
 msgstr "Sunbathe"
 
 #: crates/chonkgene-platform/src/tray.rs:52
 #: crates/chonkgene/src/app.rs:2716
-#: crates/chonkgene/src/settings.rs:1542
+#: crates/chonkgene/src/settings.rs:1545
 msgid "追蝴蝶"
 msgstr "Chase a butterfly"
 
 #: crates/chonkgene-platform/src/tray.rs:53
 #: crates/chonkgene/src/app.rs:2717
-#: crates/chonkgene/src/settings.rs:1544
+#: crates/chonkgene/src/settings.rs:1547
 msgid "啃骨頭"
 msgstr "Chew a bone"
 
 #: crates/chonkgene-platform/src/tray.rs:54
 #: crates/chonkgene/src/app.rs:2718
-#: crates/chonkgene/src/settings.rs:1543
+#: crates/chonkgene/src/settings.rs:1546
 msgid "啄種子"
 msgstr "Peck seeds"
 
 #: crates/chonkgene-platform/src/tray.rs:55
 #: crates/chonkgene/src/app.rs:2719
-#: crates/chonkgene/src/settings.rs:1541
+#: crates/chonkgene/src/settings.rs:1544
 msgid "上樹枝"
 msgstr "Up a branch"
 
@@ -517,7 +517,7 @@ msgstr "Shake"
 
 #: crates/chonkgene/src/app.rs:2547
 #: crates/chonkgene/src/app.rs:2721
-#: crates/chonkgene/src/settings.rs:1546
+#: crates/chonkgene/src/settings.rs:1549
 msgid "跳舞"
 msgstr "Dance"
 
@@ -1551,31 +1551,43 @@ msgstr "Koala's coffee"
 msgid "天竺鼠吃沙拉"
 msgstr "Guinea pig eats"
 
-#: crates/chonkgene/src/settings.rs:1798
+#: crates/chonkgene/src/settings.rs:1525
+msgid "海獺滑手機"
+msgstr "Otter's phone"
+
+#: crates/chonkgene/src/settings.rs:1526
+msgid "沙漠貓戴墨鏡"
+msgstr "Cool sand cat"
+
+#: crates/chonkgene/src/settings.rs:1527
+msgid "小雞去上學"
+msgstr "Chick's school"
+
+#: crates/chonkgene/src/settings.rs:1801
 msgid "親密度 Lv.{level}（{progress}%）"
 msgstr "Bond Lv.{level} ({progress}%)"
 
-#: crates/chonkgene/src/settings.rs:2578
+#: crates/chonkgene/src/settings.rs:2581
 msgid "可攜模式：{path}"
 msgstr "Portable: {path}"
 
-#: crates/chonkgene/src/settings.rs:2708
+#: crates/chonkgene/src/settings.rs:2711
 msgid "你已經有{name}了，還要再帶一隻{species}回家嗎？"
 msgstr "You already have {name}. Bring home another {species}?"
 
-#: crates/chonkgene/src/settings.rs:2714
+#: crates/chonkgene/src/settings.rs:2717
 msgid "家裡已經有{species}了，還要再各帶一隻回家嗎？"
 msgstr "You already have: {species}. Bring home one more of each?"
 
-#: crates/chonkgene/src/settings.rs:2716
+#: crates/chonkgene/src/settings.rs:2719
 msgid "、"
 msgstr ", "
 
-#: crates/chonkgene/src/settings.rs:3326
+#: crates/chonkgene/src/settings.rs:3329
 msgid "已移除開機自動啟動和應用程式選單的捷徑。要完全移除，請結束肉肉賴桌，再刪除這個資料夾：{path}"
 msgstr "Removed the start-up entry and the app menu shortcut. To remove it completely, quit chonkGene, then delete this folder: {path}"
 
-#: crates/chonkgene/src/settings.rs:3371
+#: crates/chonkgene/src/settings.rs:3374
 msgid "肉肉賴桌目前沒有在執行。改動已經存起來，下次開啟時套用。"
 msgstr "chonkGene isn't running. Your changes are saved and apply next time it starts."
 
@@ -1823,6 +1835,18 @@ msgstr "Drink coffee"
 #: crates/chonkgene/src/tryout.rs:239
 msgid "吃沙拉"
 msgstr "Eat salad"
+
+#: crates/chonkgene/src/tryout.rs:240
+msgid "滑手機"
+msgstr "Scroll a phone"
+
+#: crates/chonkgene/src/tryout.rs:241
+msgid "戴墨鏡"
+msgstr "Wear shades"
+
+#: crates/chonkgene/src/tryout.rs:242
+msgid "去上學"
+msgstr "Go to school"
 
 #: crates/chonkgene/ui/settings.slint:248
 msgid "已儲存"

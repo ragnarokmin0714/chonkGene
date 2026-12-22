@@ -1578,6 +1578,9 @@ impl Chipped for Pastime {
             Pastime::TaiChi => tr("熊貓打太極"),
             Pastime::Coffee => tr("無尾熊喝咖啡"),
             Pastime::Dine => tr("天竺鼠吃沙拉"),
+            Pastime::Phone => tr("海獺滑手機"),
+            Pastime::Shades => tr("沙漠貓戴墨鏡"),
+            Pastime::School => tr("小雞去上學"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {

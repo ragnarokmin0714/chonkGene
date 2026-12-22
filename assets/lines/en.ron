@@ -368,6 +368,8 @@
         "to_den": ["Peep! Swap!"],
         "called_you": ["Peep! {you}!"],
         "joy_peak": ["Peep peep peep peep!", "Peep! Peep! Boing!"],
+        "school": ["Peep! Off to school!", "Peep! Look left, look right!"],
+        "school_here": ["Here! Peep!", "Peep! Morning, teacher!"],
     },
     "duck": {
         "hello": ["...{you}. Quack."],
@@ -592,6 +594,8 @@
         "to_den": ["Shift's over. Nap time.", "Off to my burrow."],
         "called_you": ["{you}? Got it."],
         "joy_peak": ["Purr... n-not melting!", "Desert king... yields..."],
+        "shades": ["Sun? The king is ready.", "Enter: the desert king."],
+        "shades_cool": ["…You saw nothing.", "Hmph. That was tactics."],
     },
     "redpanda": {
         "limber": ["Exercise time! 1, 2, 3, 4~", "Mm... up and moving~"],
@@ -1306,5 +1310,7 @@
         "to_den": ["Back to my den!", "My break! Float time!"],
         "called_you": ["{you}! Got it!"],
         "joy_peak": ["Hehe! Rolling with joy!", "Love it! Face rub~"],
+        "phone": ["Is my shell ringing?", "Just a quick scroll…"],
+        "phone_oops": ["Oh… that was my phone.", "…Habit! It's a habit!"],
     },
 }

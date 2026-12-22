@@ -1280,6 +1280,34 @@ const MUG_LOOK: f32 = 15.0;
 const MUG_SLEEP: (f32, f32) = (24.0, 13.0);
 const MUG_BELLY: f32 = 0.08;
 
+/// The sea otter's phone (`Act::Phone`): leant back and sat up a little
+/// (degrees, world units); its paws forward round it (degrees), the one on
+/// your side stroking its screen this much further up; that paw up at its
+/// ear, forward and out this far, its short arm this much higher (world
+/// units), its head over toward it this far; bent to the screen this far,
+/// laughing back this far; its stone raised over it, forward this far and
+/// this much higher, and in over it this far as it comes down.
+const PHONE_LEAN: f32 = 3.0;
+const PHONE_RISE: f32 = 0.05;
+const PHONE_PAWS: f32 = 40.0;
+const PHONE_SWIPE: f32 = 16.0;
+const PHONE_EAR: (f32, f32, f32) = (92.0, 34.0, 0.34);
+const PHONE_TILT: f32 = 11.0;
+const PHONE_BOW: f32 = 13.0;
+const PHONE_LAUGH: f32 = 15.0;
+const PHONE_KNOCK: (f32, f32, f32) = (60.0, 0.2, 18.0);
+
+/// The sand cat in its sunglasses (`Act::Shades`): looking about, this far
+/// to each side, its chin up this far (degrees); nodding this far to the
+/// beat; still, its head bowed this far as they slip; its paw at them, in
+/// this far, this far out and up from its mouth (world units: see
+/// `PAW_LIFT`), its head down to it this far.
+const SHADES_LOOK: f32 = 24.0;
+const SHADES_CHIN: f32 = 7.0;
+const SHADES_NOD: f32 = 11.0;
+const SHADES_BOW: f32 = 6.0;
+const SHADES_PUSH: (f32, f32, f32, f32) = (6.0, 0.14, 0.2, 16.0);
+
 /// The guinea pig's salad (`Act::Dine`): its head turned to the plate and
 /// down to it this far (degrees), forward this far (world units); munching
 /// bobs it this much (degrees) and its chin this much (world units);
@@ -4020,6 +4048,69 @@ impl Walk {
                     j[b.head].shift.z += e * DINE_REACH * d.dip;
                     if let Some(i) = b.chin {
                         j[i].shift.y += e * DINE_MUNCH.1 * d.munch;
+                    }
+                }
+                // The sea otter on its shell phone: bent over it, a paw
+                // stroking up it; that paw up at its ear, its head over to
+                // it, chatting, laughing; then its stone up and down on
+                // it, and quite still at what it has done.
+                Act::Phone => {
+                    let c = chonkgene_core::pastime::calling(g.t);
+                    let laugh = c.laugh * (TAU * 3.6 * c.t).sin();
+                    j[b.body].rot.x -= e * (PHONE_LEAN + 1.5 * c.laugh);
+                    j[0].shift.y += e * (PHONE_RISE + 0.015 * laugh.abs());
+                    let busy = c.shown * (1.0 - c.ear);
+                    j[b.head].rot.x += e
+                        * (PHONE_BOW * busy * (1.0 - 0.5 * c.stare) - PHONE_LAUGH * c.laugh
+                            + 2.0 * laugh
+                            + 2.5 * c.talk * (1.0 - c.laugh)
+                            + 5.0 * c.hit);
+                    j[b.head].rot.z += e * facing * PHONE_TILT * c.ear;
+                    j[b.head].rot.y -= e * facing * 5.0 * busy;
+                    if let Some(i) = b.chin {
+                        j[i].shift.y -= e * 0.05 * c.talk;
+                    }
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if !front {
+                            continue;
+                        }
+                        j[leg].rot.x -= e * c.shown * PHONE_PAWS;
+                        j[leg].shift.y += e * 0.05 * c.shown;
+                        if side * facing > 0.0 {
+                            // Holding it, in under it.
+                            j[leg].rot.z -= side * e * 10.0 * c.shown;
+                            continue;
+                        }
+                        j[leg].rot.x -= e
+                            * (PHONE_SWIPE * c.swipe
+                                + PHONE_EAR.0 * c.ear
+                                + PHONE_KNOCK.0 * c.stone * c.raised);
+                        j[leg].rot.z += side
+                            * e
+                            * (PHONE_EAR.1 * c.ear - PHONE_KNOCK.2 * c.stone * (1.0 - c.raised));
+                        j[leg].shift.y +=
+                            e * (PHONE_EAR.2 * c.ear + PHONE_KNOCK.1 * c.stone * c.raised);
+                    }
+                }
+                // The sand cat in its sunglasses: sat up straight, its chin
+                // up, looking slowly about, nodding to the beat; still as
+                // they slip; a paw up to push them back.
+                Act::Shades => {
+                    let c = chonkgene_core::pastime::shading(g.t);
+                    j[b.head].rot.x += e
+                        * (SHADES_NOD * c.nod - SHADES_CHIN * c.proud
+                            + SHADES_BOW * c.bare
+                            + SHADES_PUSH.3 * c.push);
+                    j[b.head].rot.y += e * facing * SHADES_LOOK * c.look;
+                    j[b.head].rot.z += e * facing * 4.0 * c.look;
+                    j[b.body].rot.z += e * 1.5 * c.nod;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front && side * facing < 0.0 {
+                            let to = v3(side * SHADES_PUSH.1, SHADES_PUSH.2, 0.0);
+                            j[leg].rot.x -= e * PAW_LIFT * c.push;
+                            j[leg].rot.z -= side * e * SHADES_PUSH.0 * c.push;
+                            j[leg].shift = j[leg].shift + (self.paw_to_mouth + to) * (e * c.push);
+                        }
                     }
                 }
                 _ => {}

@@ -512,6 +512,9 @@ impl Renderer {
             brow: self.mesh().and_then(MeshRenderer::brow),
             flipper: self.mesh().and_then(|r| r.near_flipper(facing)),
             bib: self.mesh().and_then(MeshRenderer::bib),
+            each_paw: self.mesh().and_then(MeshRenderer::each_paw),
+            head: self.mesh().and_then(|r| r.turned("head")),
+            body: self.mesh().and_then(|r| r.turned("body")),
             human,
             magic: self.magic(),
         }
@@ -674,9 +677,10 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // Its pastimes are done sitting (the owl over its book, its eyes
         // drooping as it nods off; the fox at her charm or her tea; the
         // Fold at its TV, the 曼赤肯 at its laptop, the capybara
-        // meditating, the koala's coffee, the guinea pig's salad), or on
-        // its feet (the penguin chick off to work): their props are drawn
-        // by the app.
+        // meditating, the koala's coffee, the guinea pig's salad, the sea
+        // otter's phone, the sand cat in its sunglasses), or on its feet
+        // (the penguin chick off to work, the chick to school): their
+        // props are drawn by the app.
         Act::Read
         | Act::NodOff
         | Act::Charm
@@ -686,7 +690,10 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         | Act::Zen
         | Act::Commute
         | Act::Coffee
-        | Act::Dine => (PoseId::Sit, eyes),
+        | Act::Dine
+        | Act::Phone
+        | Act::Shades
+        | Act::School => (PoseId::Sit, eyes),
         // Up on its hind legs, exercising (the red panda), its 太極 (the
         // giant panda): a paw up.
         Act::Limber | Act::TaiChi => (PoseId::Wave, eyes),

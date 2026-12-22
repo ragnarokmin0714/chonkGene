@@ -1794,6 +1794,57 @@ fn the_third_pastimes_pose_each_pet_its_own_way() {
     }
 }
 
+/// A pet held in a moment of one of its acts, for the tests of its poses.
+struct Posed {
+    model: Model,
+    sk: Skeleton,
+    walk: Mover,
+    facing: f32,
+}
+impl Posed {
+    fn new(id: &str, facing: f32) -> Posed {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, facing, &model).unwrap();
+        walk.still();
+        Posed {
+            model,
+            sk,
+            walk,
+            facing,
+        }
+    }
+    /// Held as it is at the first moment of `act` that is `ok`.
+    fn at(
+        &mut self,
+        act: chonkgene_core::anim::Act,
+        secs: f32,
+        ok: impl Fn(f32) -> bool,
+    ) -> Vec<chonkgene_render::skin::Joint> {
+        let t = (0..(secs * 100.0) as usize)
+            .map(|k| k as f32 * 0.01)
+            .find(|&t| ok(t))
+            .expect("a moment");
+        self.walk.sit(act.seated());
+        self.walk
+            .gesture(Some(chonkgene_render::skin::Gesture { act, e: 1.0, t }));
+        let mut j = Vec::new();
+        for _ in 0..180 {
+            j = self.walk.step(1.0 / 60.0, false, self.facing);
+        }
+        j
+    }
+    fn part(&self, j: &[chonkgene_render::skin::Joint], name: &str) -> V3 {
+        let p = &self.model.parts[self.model.part(name).unwrap()];
+        self.sk.pose(j)[p.bone].apply(p.at)
+    }
+    fn paws(&self, j: &[chonkgene_render::skin::Joint]) -> [V3; 2] {
+        let pose = self.sk.pose(j);
+        chonkgene_render::skin::front_paws(&self.model)
+            .unwrap()
+            .map(|(bone, at)| pose[bone].apply(at))
+    }
+}
+
 /// The fourth batch of 「像人一樣」 in their poses. The giant panda: up on
 /// its hind legs, a paw out to one side as the other comes in, then the
 /// other way; one hind leg up, the other where it stood; over on its
@@ -1807,53 +1858,8 @@ fn the_fourth_pastimes_pose_each_pet_its_own_way() {
     use chonkgene_core::pastime::{
         COFFEE_SECS, DINE_SECS, TAICHI_SECS, dining, shadowing, sipping,
     };
-    use chonkgene_render::skin::{Gesture, Joint, front_paws};
-    struct Pet {
-        model: Model,
-        sk: Skeleton,
-        walk: Mover,
-        facing: f32,
-    }
-    impl Pet {
-        fn new(id: &str, facing: f32) -> Pet {
-            let (model, sk) = mesh_model(id).unwrap();
-            let mut walk = Mover::new(&sk, facing, &model).unwrap();
-            walk.still();
-            Pet {
-                model,
-                sk,
-                walk,
-                facing,
-            }
-        }
-        /// Held as it is at the first moment of `act` that is `ok`.
-        fn at(&mut self, act: Act, secs: f32, ok: impl Fn(f32) -> bool) -> Vec<Joint> {
-            let t = (0..(secs * 100.0) as usize)
-                .map(|k| k as f32 * 0.01)
-                .find(|&t| ok(t))
-                .expect("a moment");
-            self.walk.sit(act.seated());
-            self.walk.gesture(Some(Gesture { act, e: 1.0, t }));
-            let mut j = Vec::new();
-            for _ in 0..180 {
-                j = self.walk.step(1.0 / 60.0, false, self.facing);
-            }
-            j
-        }
-        fn part(&self, j: &[Joint], name: &str) -> V3 {
-            let p = &self.model.parts[self.model.part(name).unwrap()];
-            self.sk.pose(j)[p.bone].apply(p.at)
-        }
-        fn paws(&self, j: &[Joint]) -> [V3; 2] {
-            let pose = self.sk.pose(j);
-            front_paws(&self.model)
-                .unwrap()
-                .map(|(bone, at)| pose[bone].apply(at))
-        }
-    }
-
     for facing in [1.0f32, -1.0] {
-        let mut p = Pet::new("panda", facing);
+        let mut p = Posed::new("panda", facing);
         let mut at = |ok: &dyn Fn(f32) -> bool| {
             let j = p.at(Act::TaiChi, TAICHI_SECS, ok);
             let hind = ["paw_bl", "paw_br"].map(|n| p.part(&j, n));
@@ -1881,7 +1887,7 @@ fn the_fourth_pastimes_pose_each_pet_its_own_way() {
         assert!(rolled.0.y < down.0.y - 0.15, "back on its back");
         assert!(tired.0.y < stands.0.y - 0.1, "its head hangs");
 
-        let mut p = Pet::new("koala", facing);
+        let mut p = Posed::new("koala", facing);
         let mut at = |ok: &dyn Fn(f32) -> bool| {
             let j = p.at(Act::Coffee, COFFEE_SECS, ok);
             let ears = ["ear_l", "ear_r"].map(|n| p.part(&j, n).y);
@@ -1900,7 +1906,7 @@ fn the_fourth_pastimes_pose_each_pet_its_own_way() {
             "its head over to a side"
         );
 
-        let mut p = Pet::new("guineapig", facing);
+        let mut p = Posed::new("guineapig", facing);
         let mut at = |ok: &dyn Fn(f32) -> bool| {
             let j = p.at(Act::Dine, DINE_SECS, ok);
             p.part(&j, "nose")
@@ -1910,6 +1916,91 @@ fn the_fourth_pastimes_pose_each_pet_its_own_way() {
         eprintln!("guinea pig {facing}: {up:?}, down at its plate {dips:?}");
         assert!(dips.y < up.y - 0.2, "down to its plate");
         assert!((dips.x - up.x) * facing > 0.15, "the way it faces");
+    }
+}
+
+/// The fifth batch of 「像人一樣」 in their poses, either way each faces. The
+/// sea otter: the paw on your side up by that ear to talk, its head over to
+/// it, its other paw where it was; that paw up and down again with its
+/// stone. The sand cat: its face to one side and the other; its chin down
+/// on the beat; the paw on your side up by its nose to push its sunglasses
+/// back. The chick: its face to one side and the other, the wing on your
+/// side up all the way to school; both up, off the floor, for its name.
+#[test]
+fn the_fifth_pastimes_pose_each_pet_its_own_way() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::pastime::{
+        PHONE_SECS, SCHOOL_SECS, SHADES_SECS, SMASH_AT, calling, schooling, shading,
+    };
+    use chonkgene_render::skin::flippers;
+    for facing in [1.0f32, -1.0] {
+        // Its left paw (or wing) is the first; the one on your side is the
+        // right one, facing right.
+        let near = usize::from(facing > 0.0);
+        let mut p = Posed::new("seaotter", facing);
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let j = p.at(Act::Phone, PHONE_SECS, ok);
+            let ear = p.part(&j, ["ear_l", "ear_r"][near]);
+            (p.paws(&j), ear, p.part(&j, "nose"))
+        };
+        let holds = at(&|t| t > 1.6);
+        let talks = at(&|t| calling(t).ear > 0.99);
+        let raised = at(&|t| t > 13.0 && calling(t).raised > 0.99);
+        let down = at(&|t| t >= SMASH_AT);
+        eprintln!("sea otter {facing}: {holds:?}\ntalks {talks:?}\nup {raised:?}\n{down:?}");
+        assert!(talks.0[near].y > holds.0[near].y + 0.5, "its paw up");
+        let away = (talks.0[near] - talks.1).length();
+        assert!(away < 0.9, "by its ear: {away:.2} from it");
+        let still = (talks.0[1 - near] - holds.0[1 - near]).length();
+        assert!(still < 0.25, "the other paw moves {still:.2}");
+        assert!(talks.1.y < holds.1.y, "its head over to it");
+        assert!(raised.0[near].y > down.0[near].y + 0.3, "its stone up");
+
+        // The sand cat as it comes (one-to-one), then its round form.
+        for id in ["sandcat-sheet", "sandcat"] {
+            let mut p = Posed::new(id, facing);
+            let mut at = |ok: &dyn Fn(f32) -> bool| {
+                let j = p.at(Act::Shades, SHADES_SECS, ok);
+                (p.part(&j, "nose"), p.paws(&j))
+            };
+            let sits = at(&|t| t > 1.0);
+            let one = at(&|t| shading(t).look > 0.99);
+            let other = at(&|t| shading(t).look < -0.99);
+            let nods = at(&|t| shading(t).nod > 0.99);
+            let pushes = at(&|t| shading(t).push > 0.99);
+            eprintln!("{id} {facing}: {sits:?}\n{one:?} {other:?}\n{nods:?}\n{pushes:?}");
+            assert!((one.0.x - sits.0.x) * facing > 0.15, "the way it faces");
+            assert!((other.0.x - sits.0.x) * facing < -0.15, "the other way");
+            assert!(nods.0.y < one.0.y - 0.1, "its chin down");
+            let paw = pushes.1[near];
+            assert!(paw.y > sits.1[near].y + 0.6, "its paw up: {paw:?}");
+            assert!((paw - pushes.0).length() < 0.6, "to its nose");
+        }
+
+        let mut p = Posed::new("chick", facing);
+        let tips = flippers(&p.model).unwrap();
+        let mut at = |ok: &dyn Fn(f32) -> bool| {
+            let j = p.at(Act::School, SCHOOL_SECS, ok);
+            let pose = p.sk.pose(&j);
+            let wings = tips.map(|f| pose[f.bone].apply(f.tip));
+            (p.part(&j, "beak"), wings)
+        };
+        let stands = at(&|t| t > 1.6);
+        let one = at(&|t| schooling(t).look > 0.99);
+        let other = at(&|t| schooling(t).look < -0.99);
+        let goes = at(&|t| schooling(t).stride && schooling(t).skip < 0.02);
+        let here = at(&|t| schooling(t).jump > 0.99);
+        eprintln!("chick {facing}: {stands:?}\n{one:?} {other:?}\n{goes:?}\n{here:?}");
+        assert!((one.0.x - stands.0.x) * facing > 0.15, "the way it faces");
+        assert!((other.0.x - stands.0.x) * facing < -0.15, "the other way");
+        for (what, m) in [("looking", &one), ("going", &goes), ("there", &here)] {
+            let up = m.1[near].y - stands.1[near].y;
+            assert!(up > 0.7, "{what}: its wing {up:.2} up");
+        }
+        let far = goes.1[1 - near].y - stands.1[1 - near].y;
+        assert!(far < 0.2, "only the one: the other {far:.2} up");
+        assert!(here.1[1 - near].y > stands.1[1 - near].y + 0.7, "both");
+        assert!(here.0.y > stands.0.y + 0.2, "off the floor");
     }
 }
 
@@ -5123,12 +5214,50 @@ fn at_the_fourth_pastimes_the_pets_stay_inside_their_pictures() {
     ]);
 }
 
+/// The same of the fifth batch's: the sea otter on the phone and laughing,
+/// the sand cat sat up on its dune, the chick skipping off to school and
+/// jumping for its name.
+#[test]
+fn at_the_fifth_pastimes_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("seaotter", Act::Phone),
+        ("sandcat-sheet", Act::Shades),
+        ("sandcat", Act::Shades),
+        ("chick", Act::School),
+    ]);
+}
+
+/// The same of the one-to-one forms those with one come in: the batches
+/// before the fifth were only looked at in their round ones.
+#[test]
+fn at_their_pastimes_the_one_to_one_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("munchkin-sheet", Act::Laptop),
+        ("fox-sheet", Act::Tea),
+        ("fox-sheet", Act::Charm),
+    ]);
+}
+
+/// And of the bears and the red panda.
+#[test]
+fn at_their_pastimes_the_one_to_one_bears_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("redpanda-sheet", Act::Limber),
+        ("panda-sheet", Act::TaiChi),
+        ("koala-sheet", Act::Coffee),
+    ]);
+}
+
 fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     use chonkgene_core::anim::{Act, Expression, PoseParams, Posture};
     use chonkgene_core::pastime;
     // World units, about 7 px at 100%: the 曼赤肯 sitting plainly would
-    // need 5 of them.
-    const MOST_LIFT: f32 = 0.12;
+    // need 5 of them, the sea otter, deepest, all of them (0.127, as its
+    // act ends and it is back to sitting plainly).
+    const MOST_LIFT: f32 = 0.13;
     let mut cut = Vec::new();
     for &(id, act) in cases {
         for facing in [1.0, -1.0] {
@@ -5182,10 +5311,10 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
                 eprintln!("no GPU: skipped");
                 return;
             };
-            // On its way to work it walks as it walks anywhere (the chick's
-            // toes, stepping out toward you, touch the bottom).
+            // On its way to work, to school, it walks as it walks anywhere
+            // (the chick's toes, stepping out toward you, touch the bottom).
             let walked = match act {
-                Act::Commute => most(Some(Act::StepA)).unwrap().0,
+                Act::Commute | Act::School => most(Some(Act::StepA)).unwrap().0,
                 _ => (0, 0.0),
             };
             let plain = sat.0.max(walked.0);
