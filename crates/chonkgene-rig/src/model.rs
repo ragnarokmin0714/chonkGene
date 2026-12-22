@@ -203,6 +203,10 @@ struct ModelFile {
     /// [`Model::bake_px`]).
     #[serde(default = "default_bake_px")]
     bake_px: f32,
+    /// How tall the locks of fur on its many tails are (see
+    /// [`Model::locks`]).
+    #[serde(default)]
+    locks: f32,
     /// The skinned mesh's picture, world units (see [`Model::canvas`]).
     #[serde(default)]
     canvas: Option<(f32, f32)>,
@@ -809,6 +813,11 @@ pub struct Model {
     /// surface (the fox's nine tails: 2.4, a third fewer vertices to draw,
     /// Roger's forty-third pass, step 6).
     pub bake_px: f32,
+    /// Locks of fur on its tails, if it has several (the fox's nine): how
+    /// tall one is, a share of the tail's half-width there; 0 for smooth
+    /// plumes. Made in the bake (`chonkgene_render::mesh`), where the tint
+    /// climbs the tail through the slots `fur`, `tailmid` and `tailtip`.
+    pub locks: f32,
     /// How big the skinned mesh's picture is, world units (width, height
     /// above the floor line), for a pet that reaches further than most
     /// (the fox's fan of tails); none for the usual size.
@@ -1438,6 +1447,7 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
         jiggles,
         bake_cell: file.bake_cell.clamp(0.015, 0.06),
         bake_px: file.bake_px.clamp(1.0, 4.0),
+        locks: file.locks.clamp(0.0, 0.5),
         canvas: file
             .canvas
             .map(|(w, h)| (w.clamp(2.0, 12.0), h.clamp(2.0, 12.0))),

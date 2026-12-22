@@ -3,6 +3,8 @@
 //! occlusion, where it sits on the face, and up to four bone weights. Posing
 //! then only moves vertices, so a frame costs a raster pass, not a ray march.
 
+mod locks;
+
 use std::io::Read;
 
 use chonkgene_rig::math::{V3, smoothstep, v3};
@@ -201,7 +203,7 @@ pub fn bake(
         .find(|pv| ["nose", "beak", "bill"].contains(&pv.part.name.as_str()))
         .map(|pv| pv.center.y);
     let along_tail = tail_places(skeleton);
-    let vertices: Vec<Vertex> = points
+    let mut vertices: Vec<Vertex> = points
         .iter()
         .map(|&p0| {
             let mut p = p0;
@@ -232,6 +234,7 @@ pub fn bake(
             }
         })
         .collect();
+    locks::comb(&mut vertices, model, coat, &parts, skeleton, model.locks);
     let shadow = shadow_of(&vertices, &zones, skeleton);
     let head = chonkgene_rig::ZONES.iter().position(|z| *z == "head");
     let crown = (0..vertices.len())

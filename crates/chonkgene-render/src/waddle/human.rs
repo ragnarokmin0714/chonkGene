@@ -32,7 +32,10 @@ use crate::skin::{
 /// many degrees, her hair hangs in front of them, as in her 三視圖 (the
 /// cuts counted by `examples/clips.rs`: under a fiftieth of what they
 /// were for the ponytail and the 公主頭, a seventh for the twin tails).
-const TAIL_BACK: f32 = 0.6;
+/// The fluffy root between them and her back (figure_blend.py `stem`,
+/// 2026-12-22) is drawn out by this much; before it, seen from the side,
+/// they hung in the air behind her.
+const TAIL_BACK: f32 = 0.69;
 const TAIL_LEAN: f32 = -18.0;
 /// Sitting on her heels, her tails set back so are raised this much more
 /// (world units), so the lowest stay over the floor line.

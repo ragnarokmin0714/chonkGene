@@ -20,7 +20,7 @@
         // tails as the beast form's: white, a pink blush, red tips. Hair
         // (跟毛色) white; magic red, her light round her gold and white.
         (name: "white", magic: Some("#E3354B"), aura: Some(("#F5B83D", "#FFFDF5")), colors: {
-            "skin": "#FFE6DC", "robe": "#FFFDF8", "trim": "#D2232F", "gold": "#F0BC42", "sash": "#D2232F",
+            "skin": "#FFE6DC", "robe": "#FCFCFF", "trim": "#D2232F", "gold": "#F0BC42", "sash": "#D2232F",
             "hair": "#E6EBF3", "hairtip": "#B2BDD1", "ribbon": "#D2232F", "fluff": "#FFFFFF",
             "fur": "#FFF9F3", "tailmid": "#F7A8B8", "tailtip": "#D93050",
             "ink": "#3A2224", "blush": "#FF9AAA", "mark": "#D8202E", "iris": "#E02E30",
@@ -30,7 +30,7 @@
         // tipped pale blue as the tails are; magic pale blue, her light
         // pale blue and white.
         (name: "snow", magic: Some("#7CC8F4"), aura: Some(("#A9DAF8", "#FFFFFF")), colors: {
-            "skin": "#FFE6DC", "robe": "#FFFEFC", "trim": "#AEB9CB", "gold": "#C9D1DD", "sash": "#EEF1F6",
+            "skin": "#FFE6DC", "robe": "#FAFCFF", "trim": "#AEB9CB", "gold": "#C9D1DD", "sash": "#EEF1F6",
             "hair": "#EEF3FA", "hairtip": "#9CCFF0", "ribbon": "#D2232F", "fluff": "#FFFFFF",
             "fur": "#FBFCFF", "tailmid": "#DCEEFB", "tailtip": "#8CCBF2",
             "ink": "#22283A", "blush": "#FFB0C0", "mark": "#62B6EA", "iris": "#4A8FDB",

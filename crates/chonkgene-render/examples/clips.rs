@@ -24,8 +24,8 @@ const CELL: f32 = 0.04;
 /// How deep under a tail's skin counts as cut (world units; her head is
 /// about 1 across).
 const DEEP: f32 = 0.012;
-/// Round the tails' roots: within this of where they join her.
-const ROOT: f32 = 0.3;
+/// Round the tails' roots: within this of the fluffy root they grow out of.
+const ROOT: f32 = 0.45;
 
 fn key(p: V3) -> (i32, i32, i32) {
     (
@@ -52,6 +52,13 @@ fn cuts(r: &MeshRenderer) -> ([usize; 3], Vec<V3>, [usize; 9]) {
         }
     }
     let root = r.bone_at("tail1").unwrap_or(V3::ZERO);
+    // The fluffy root from her robe's back out to there.
+    let hips = r.bone_at("hips").unwrap_or(root);
+    let from_stem = |p: V3| {
+        let d = root - hips;
+        let t = ((p - hips).dot(d) / d.dot(d).max(1e-6)).clamp(0.0, 1.0);
+        (p - hips - d * t).length()
+    };
     let (mut counts, mut at, mut by) = ([0usize; 3], Vec::new(), [0usize; 9]);
     for (p, _, bone) in &verts {
         if bone.starts_with("tail") {
@@ -77,7 +84,7 @@ fn cuts(r: &MeshRenderer) -> ([usize; 3], Vec<V3>, [usize; 9]) {
         if (*p - q).dot(n) < -DEEP {
             let which = if bone.starts_with("hair") {
                 0
-            } else if (*p - root).length() < ROOT {
+            } else if from_stem(*p) < ROOT {
                 2
             } else {
                 1

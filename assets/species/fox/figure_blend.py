@@ -411,7 +411,7 @@ ROBE = [
     # (the back hangs lower than the front: past the hem's front)
     (660, 133, 99, 120),
 ]
-AROUND = 168
+ROBE_AROUND = 168
 FOLDS = 9
 HEM_FRONT, HEM_BACK = 614, 625
 
@@ -544,8 +544,8 @@ def robe():
     top_py = ROBE[0][0]
     for py in py_rows:
         row = []
-        for j in range(AROUND):
-            th = 2 * math.pi * j / AROUND
+        for j in range(ROBE_AROUND):
+            th = 2 * math.pi * j / ROBE_AROUND
             # The rows stretch down to wherever the hem is at this turn.
             at = top_py + (py - top_py) * (hem(th) - top_py) / (HEM_FRONT - top_py)
             p = section(at, th)
@@ -554,8 +554,8 @@ def robe():
     # Closed round the neck; the hem turns in, the cloth's thickness.
     top = vert(Vector((0, Y(ROBE[0][0]) + 0.005, -0.01)), "robe", bones=[("body", 1.0)])
     lip, inner = [], []
-    for j in range(AROUND):
-        th = 2 * math.pi * j / AROUND
+    for j in range(ROBE_AROUND):
+        th = 2 * math.pi * j / ROBE_AROUND
         p = section(hem(th) + 1.5, th, out=-0.012)
         lip.append(vert(p, "gold", gloss=0.4, bones=robe_bones(p)))
         p = section(hem(th) - 8, th, out=-0.03)
@@ -573,11 +573,14 @@ BANDED = []
 
 
 def band(path_pts, normals, width, bones_fn, closed=False, a="trim", b="gold", lift=0.006,
-         across=25, zone="back"):
+         across=25, zone="back", on=None):
     """A border strip `width` wide along a line of points on a surface
     (with the surface's normals there): a raised gold cord along each edge,
     standing `lift` proud of the cloth with its edges tucked down into it;
-    the scroll in its middle is woven by the shader."""
+    the scroll in its middle is woven by the shader. `on(i, down, out)`: the
+    cloth `down` from the line's point `i` (a fraction between two of them)
+    and `out` off it, for a band that follows the cloth's curve across it
+    too (flat across, folds came through it)."""
     half = width / 2
     step = 0.004
     cum = [0.0]
@@ -609,7 +612,7 @@ def band(path_pts, normals, width, bones_fn, closed=False, a="trim", b="gold", l
             cord = math.sqrt(max(0.0, 1 - ((av - 0.9) / 0.1) ** 2))
             h = lift * (1 - smoothstep(0.96, 1.0, av)) + 0.0045 * cord \
                 - 0.003 * smoothstep(0.97, 1.0, av)
-            q = p + acr * (v * half) + nm * h
+            q = on(j + t, -math.copysign(v * half, acr.y * v), h) if on else p + acr * (v * half) + nm * h
             row.append(vert(q, a, gloss=0.35, fuzz=0.02, bones=bones_fn(q), zone=zone))
             WOVEN[row[-1]] = (u * stretch / half, v, half, b)
         rows.append(row)
@@ -628,7 +631,10 @@ def borders():
     ths = [2 * math.pi * j / 720 for j in range(721)]
     path = [section(hem(th) - HEM_UP, th) for th in ths]
     nrm = [robe_normal(hem(th) - HEM_UP, th) for th in ths]
-    band(path, nrm, HEM_W, robe_bones, closed=True)
+    def on(i, down, out):
+        th = 2 * math.pi * i / 720
+        return section(hem(th) - HEM_UP + down / K, th, out)
+    band(path, nrm, HEM_W, robe_bones, closed=True, on=on)
     # The collar: one band from the hem up the overlap's edge, across her
     # chest, round the back of her neck and down into the V.
     params = [front_at(x, y) for x, y in catmull(SKIRT_EDGE + OUTER_LAPEL, 16)]
@@ -933,26 +939,27 @@ def ear(s):
             p = c + across * x + fwd * v
             inner = (sa > 0) * (1 - smoothstep(0.62, 0.8, abs(ca))) * smoothstep(0.06, 0.16, t) \
                 * (1 - smoothstep(0.8, 0.92, t))
-            row.append(vert(p, "hair", "fluff", inner, gloss=0.3, fuzz=0.15, bones=bones, zone="head"))
+            row.append(vert(p, "hair" if inner < 0.5 else "blush", "fluff" if inner < 0.5 else "fluff", 2 * inner if inner < 0.5 else 1.0 - 0.75 * (2 * inner - 1), gloss=0.3, fuzz=0.15, bones=bones, zone="head"))
         rows.append(row)
     top = vert(tip, "hair", bones=bones, zone="head")
     grid(rows, True, "hair", close_bottom=top)
     # Fluff lining the hollow: soft flat locks overlapping from its foot,
     # fanned up and out, the tips curling forward over the rim.
-    for ca, t0, ln, wd in ((-0.45, 0.14, 0.13, 0.05), (-0.18, 0.1, 0.17, 0.06),
-                           (0.12, 0.12, 0.16, 0.055), (0.42, 0.16, 0.12, 0.05),
-                           (-0.3, 0.26, 0.1, 0.04), (0.25, 0.27, 0.1, 0.04)):
+    for k, (ca, t0, ln, wd) in enumerate((
+            (-0.62, 0.2, 0.2, 0.04), (0.62, 0.2, 0.2, 0.04), (-0.4, 0.12, 0.25, 0.05), (0.4, 0.12, 0.25, 0.05),
+            (-0.15, 0.08, 0.29, 0.055), (0.17, 0.1, 0.27, 0.05), (0.0, 0.04, 0.2, 0.06))):
         w = EAR_W * (1 - t0) ** 0.72
         root = base + axis * (length * t0) + across * (w * ca)
-        spread = across * (0.9 * ca)
         pts, nrm = [], []
         for i in range(13):
             u = i / 12
-            pts.append(root + axis * (ln * u) + spread * (0.08 * u)
-                       + fwd * (-0.012 + 0.03 * u * u))
-            nrm.append((fwd - axis * 0.4 * u).normalized())
-        lock(pts, nrm, lambda u, wd=wd: wd * (1 - u) ** 0.8 * min(1.0, 0.5 + 3 * u) + 0.002,
-             0.011, "fluff", bones, zone="head")
+            # Up from the foot and in toward the middle at the edges, as
+            # the fluff in a fox's ear lies across it.
+            pts.append(root + axis * (ln * u) + across * (-0.06 * ca * u * u)
+                       + fwd * (-0.004 + 0.035 * u - 0.012 * u * u + 0.002 * k))
+            nrm.append((fwd - axis * 0.3 * u).normalized())
+        lock(pts, nrm, lambda u, wd=wd: wd * (1 - u ** 1.6) ** 0.9 * min(1.0, 0.6 + 2 * u) + 0.002,
+             0.014, "fluff", bones, zone="head")
 
 
 def lock(pts, nrm, width, thick, color, bones, zone="head", around=12):
@@ -1009,7 +1016,7 @@ TAIL_ROOT_FULL = 0.26
 # sunk deeper, walking side on the fan still starts at her back).
 TAIL_SINK = 0.09
 TAIL_STEPS = 60  # rings along a plume
-TAIL_COLS = 32
+TAIL_COLS = 48
 
 
 def tail_root():
@@ -1022,7 +1029,7 @@ def tail_hide():
     """How low hair may hang in the middle of her back: further down it
     comes out in front of the tails' root, seen from behind (the hair hangs
     further back than where the tails leave her)."""
-    return tail_root().y + 0.01
+    return tail_root().y + 0.19
 
 
 def tail_bones(i, s):
@@ -1035,16 +1042,51 @@ def tail_bones(i, s):
     return ((names[k], 1.0 - t), (names[k + 1], t))
 
 
-TAIL_TIP = 1.0 - 1.0 / gen_tails.CONES  # the beast form's last cone
+def tail_color(s, lick):
+    """As the beast form's plumes are tinted (chonkgene-render's
+    mesh/locks.rs): white, climbing to the middle colour and on to the
+    tip's without a band, a lock's point (`lick`) carrying it further."""
+    s += 0.09 * (lick - 0.5)
+    to_tip = smoothstep(0.7, 0.93, s)
+    if to_tip > 0.0:
+        return "tailmid", "tailtip", to_tip
+    return "fur", "tailmid", smoothstep(0.5, 0.7, s)
 
 
-def tail_color(s):
-    """As the beast form's plumes are painted: white, a blush of the middle
-    colour past half way that deepens toward the end, then the last cone
-    the tip colour, sharp-edged like a brush's tip (two slots a vertex)."""
-    if s < TAIL_TIP:
-        return "fur", "tailmid", 0.25 * smoothstep(0.45, 0.65, s) + 0.6 * smoothstep(0.7, TAIL_TIP, s)
-    return "tailmid", "tailtip", 0.55 + 0.45 * smoothstep(TAIL_TIP, 1.0, s)
+# The locks on her plumes, as the beast form's (mesh/locks.rs, the same
+# rows and strands): how tall, a share of the plume's half-width.
+TAIL_LOCKS = 0.15
+TAIL_ROUND, TAIL_STRANDS = 5, 9
+TAIL_ROWS = ((0.1, 0.42), (0.36, 0.38), (0.58, 0.36))
+
+
+def tail_fur(i, along, turn):
+    """How high the fur of plume `i` stands at `along` it and `turn` round
+    it (0 … 1), and how far a lock's point carries the tint there."""
+    turned = (turn + 0.09 * math.sin(along * 5.0 + i)) * TAIL_STRANDS
+    gap = round(turned)
+    off = abs(turned - gap)
+    g = gap % TAIL_STRANDS
+    deep = 0.35 + 0.65 * unlike(i, 90, g, 1)
+    start = 0.05 + 0.4 * unlike(i, 91, g, 2)
+    deep *= smoothstep(start, start + 0.2, along) * (1.0 - smoothstep(0.86, 1.0, along))
+    strands = 0.42 - 0.42 * deep * (1.0 - smoothstep(0.0, 0.3, off))
+    top, lick = strands, 0.0
+    for row, (start, long) in enumerate(TAIL_ROWS):
+        for k in range(TAIL_ROUND):
+            j = lambda salt: unlike(i, row, k, salt) - 0.5
+            middle = (k + 0.5 * row + 0.35 * j(1)) / TAIL_ROUND
+            v = (along - start - 0.08 * j(3)) / (long * (1.0 + 0.25 * j(2)))
+            if not 0.0 <= v < 1.0:
+                continue
+            u = turn - middle - 0.5 * j(4) * v * v / TAIL_ROUND
+            u -= round(u)
+            wide = 0.62 * (1.0 - v ** 2.5) ** 0.8 / TAIL_ROUND
+            across = max(0.0, 1.0 - (u / max(wide, 1e-4)) ** 2)
+            high = smoothstep(0.05, 0.8, v) * across * (1.0 - 0.4 * smoothstep(0.8, 1.0, v))
+            top = max(top, strands + (1.0 - strands) * high)
+            lick = max(lick, high)
+    return top, lick
 
 
 def tail_frame(d):
@@ -1079,11 +1121,21 @@ def tail(i):
 
     def ring(c, tan, r, s):
         across, depth = tail_frame(tan)
-        a_, b_, t_ = tail_color(s)
-        return [vert(c + across * (r * math.cos(2 * math.pi * j / TAIL_COLS))
-                     + depth * (r / gen_tails.FLAT * math.sin(2 * math.pi * j / TAIL_COLS)),
-                     a_, b_, t_, gloss=0.0, fuzz=1.0, bones=tail_bones(i, s), zone="tail")
-                for j in range(TAIL_COLS)]
+        out = []
+        for j in range(TAIL_COLS):
+            a = 2 * math.pi * j / TAIL_COLS
+            high, lick = tail_fur(i, s, j / TAIL_COLS)
+            much = smoothstep(0.04, 0.24, s)
+            k = r + TAIL_LOCKS * max(r, 0.1) * (high - 0.75) * much * smoothstep(0.0, 0.06, r)
+            a_, b_, t_ = tail_color(s, lick)
+            # The partings a little further tinted, so the strands read.
+            t_ = min(1.0, t_ + 0.45 * much * max(0.0, 1.0 - high / 0.42))
+            i_v = vert(c + across * (k * math.cos(a)) + depth * (k / gen_tails.FLAT * math.sin(a)),
+                       a_, b_, t_, gloss=0.0, fuzz=1.0, bones=tail_bones(i, s), zone="tail")
+            # The partings are in the locks' shade.
+            GROOVES[i_v] = 0.75 * much * max(0.0, 1.0 - high / 0.42)
+            out.append(i_v)
+        return out
 
     rings = []
     # The root a round end, as a round cone's is, then along the plume, then
@@ -1107,13 +1159,51 @@ def tail(i):
     face_out(first)
 
 
+# Which way the stem's vertices face once it is drawn out (as made, it is
+# nearly a flat disc in among the plumes' roots, facing back and in their
+# shade).
+FACING = {}
+
+
+def stem():
+    """The fluffy root the nine grow out of, from her robe's back to where
+    they meet. The app sets the tails back behind her, out of her long hair
+    (`TAIL_BACK`, chonkgene-render's waddle/human.rs), so seen from the
+    side they hung in the air behind her: this is drawn out between, its
+    near end on her hips' bone, its far end on the middle tail's."""
+    root = tail_root()
+    rows, cols = 18, 40
+    rings = []
+    for i in range(rows):
+        t = i / (rows - 1)
+        w = smoothstep(0.0, 1.0, t)
+        r = lerp(0.25, 0.42, t ** 1.2)
+        # Low, flat on top (her long hair ends there) and full below.
+        c = root + Vector((0.0, lerp(-0.14, -0.08, t), 0.1 - 0.14 * t))
+        ring = []
+        for j in range(cols):
+            a = 2 * math.pi * j / cols
+            # Strands along it, as on the plumes.
+            g = abs(math.sin(4.0 * a + 1.3 * t + 0.4))
+            k = r * (1.0 + 0.12 * (g ** 0.6 - 0.6))
+            up = lerp(0.5, 0.4, t) if math.sin(a) > 0 else 0.95
+            i_v = vert(c + Vector((1.1 * k * math.cos(a), up * k * math.sin(a), 0.0)), "fur", gloss=0.0, fuzz=1.0,
+                       bones=(("hips", 1.0 - w), ("tail5", w)), zone="tail")
+            GROOVES[i_v] = 0.5 * (1.0 - g) ** 3
+            FACING[i_v] = Vector((math.cos(a), math.sin(a), 0.0))
+            ring.append(i_v)
+        rings.append(ring)
+    first = len(faces)
+    near = vert(root + Vector((0, -0.14, 0.1)), "fur", gloss=0.0, fuzz=1.0, bones=(("hips", 1.0),), zone="tail")
+    far = vert(root + Vector((0, -0.08, -0.04)), "fur", gloss=0.0, fuzz=1.0, bones=(("tail5", 1.0),), zone="tail")
+    grid(rings, True, "fur", close_top=near, close_bottom=far)
+    face_out(first)
+
+
 def tails():
     for i in range(9):
         tail(i)
-    # The round puff at the root the nine grow out of, as the beast form's,
-    # as full as their roots now are.
-    sphere(tail_root() + Vector((0, 0.01, -0.04)), Vector((0.2, 0.18, 0.15)), "fur",
-           (("hips", 1.0),), gloss=0.0, fuzz=1.0, zone="tail")
+    stem()
 
 
 # ---- normals, occlusion, out ---------------------------------------------------
@@ -1167,10 +1257,12 @@ HAIR_SHADE = 0.18
 # How dark the grooves between clumps are (as occlusion).
 GROOVE_DARK = 0.6
 GROOVES = {}
-ALONG, AROUND = 32, 14
+ALONG, LOCK_AROUND = 32, 14
 # The parting, on her left (the sheet's front view), degrees round from
 # the front.
 PART = 22
+# Fine strands to each big one, over her head and down the long hair.
+FINE = 3
 
 
 def ediv(a, b):
@@ -1246,8 +1338,8 @@ def clump(path, width, thick, *, clear=0.02, up=None, colors=("hair", "hairtip")
         h = (thick(t) if callable(thick) else thick) * (1.0 if closed else max(k, 0.25))
         h = max(h * (k ** 0.3 if not closed else 1.0), 0.003)
         ring = []
-        for j in range(AROUND):
-            a = 2 * math.pi * j / AROUND
+        for j in range(LOCK_AROUND):
+            a = 2 * math.pi * j / LOCK_AROUND
             x, y = math.cos(a), math.sin(a)
             q = p + b * (w * x) + n * (h * y * (1.0 if y > 0 else flat))
             mix = smoothstep(tip, 1.0, t) if tip < 1.0 else 0.0
@@ -1259,12 +1351,80 @@ def clump(path, width, thick, *, clear=0.02, up=None, colors=("hair", "hairtip")
         rings.append(ring)
     grid(rings, True, None)
     for ring, top in ((rings[0], True), (rings[-1], False)):
-        c = sum((verts[i][0] for i in ring), Vector()) / AROUND
+        c = sum((verts[i][0] for i in ring), Vector()) / LOCK_AROUND
         v0 = verts[ring[0]]
         centre = vert(c, v0[1], v0[2], v0[3], gloss, HAIR_FUZZ, v0[6], "head")
-        for j in range(AROUND):
-            a, b_ = ring[j], ring[(j + 1) % AROUND]
+        for j in range(LOCK_AROUND):
+            a, b_ = ring[j], ring[(j + 1) % LOCK_AROUND]
             faces.append((centre, b_, a) if top else (centre, a, b_))
+    face_out(first_face)
+
+
+def unlike(*k):
+    """No two locks quite alike: a number 0 … 1 from whole numbers `k`."""
+    h = 0
+    for i in k:
+        h = (h * 0x9E3779B1 + int(i) + 0x7F4A7C15) & 0xFFFFFFFF
+        h = ((h ^ (h >> 15)) * 0x2C1B3C6D) & 0xFFFFFFFF
+    return ((h ^ (h >> 13)) & 0xFFFF) / 65535
+
+
+def tress(path, width, thick, strands=4, *, clear=0.02, up=None, tip=0.45,
+          bones=lambda t: (("head", 1.0),), root=0.2, reach=0.2, end=0.55, thin=0.45,
+          flat=0.35, wrap=2.2, edge=0.35, n_al=30, seed=0, foot=0.45,
+          fade=None, tint=1.0):
+    """A tress along `path`: a flat lock `width` across and `thick` deep,
+    `strands` strands lying side by side in it, a fine parting between each
+    two, every strand coming to a point of its own at the end (the middles
+    of the strands reach furthest, the partings `reach` of the length less;
+    no two strands as long). It swells from `root`, narrows from `end` on to
+    `thin` of its width, lies round the head (`wrap` one over how far it
+    curves round), and turns to the tip's colour from `tip` on. Its root is
+    `foot` as thick as the rest; it thins to nothing from `fade` on (`end`
+    unless given), and its very ends are `tint` of the way to the tip's
+    colour. As `clump` otherwise."""
+    pts = [off_head(p, clear) for p in curve(path, 40)]
+    first_face = len(faces)
+    def at(tt):
+        u = min(max(tt, 0.0), 1.0) * 39
+        k = min(int(u), 38)
+        tan = (pts[min(k + 2, 39)] - pts[max(k - 1, 0)]).normalized()
+        return pts[k].lerp(pts[k + 1], u - k), tan
+    fade = end if fade is None else fade
+    cols = 6 * strands
+    long = [1.0 - 0.16 * unlike(seed, k, 5) for k in range(strands)]
+    rings = []
+    for i in range(n_al):
+        v = i / (n_al - 1)
+        tops, unders = [], []
+        for j in range(cols + 1):
+            x = -1.0 + 2.0 * j / cols
+            k = min((x + 1.0) / 2.0 * strands, strands - 1e-6)
+            g = math.sin(math.pi * (k - math.floor(k))) ** 0.7  # 0 on a parting, 1 on a strand's back
+            sharp = 1.0 - abs(2.0 * (k - math.floor(k)) - 1.0)
+            tt = v * lerp(1.0 - reach, long[int(k)], sharp)
+            p, tan = at(tt)
+            n = up(p, tt) if up else ediv(p - HEAD_C, emul(HEAD_R, HEAD_R)).normalized()
+            b = tan.cross(n).normalized()
+            n = b.cross(tan).normalized()
+            swell = 0.45 + 0.55 * smoothstep(0.0, root, v)
+            w = (width(v) if callable(width) else width) * swell * lerp(1.0, thin, smoothstep(end, 1.0, v))
+            h = thick * lerp(foot, 1.0, smoothstep(0.0, root, v)) * (1.0 - smoothstep(fade, 1.0, v)) ** 0.8
+            round_ = math.sqrt(max(0.0, 1.0 - x * x))
+            lie = p + b * (w * x) - n * (wrap * (w * x) ** 2 / 2)
+            relief = min(0.009, 0.25 * w / strands) * (g - 0.6) * smoothstep(0.0, 0.2, v)
+            mix = HAIR_SHADE + (tint - HAIR_SHADE) * smoothstep(tip, 1.0, tt)
+            dark = 0.85 * (1.0 - g) ** 2 * smoothstep(0.05, 0.25, v)
+            for y, row in ((h * round_ + relief * (round_ > 0.1), tops), (-h * flat * round_ - 0.001, unders)):
+                i_v = vert(lie + n * y, "hair", "hairtip", mix, HAIR_GLOSS, HAIR_FUZZ, bones(tt), "head")
+                GROOVES[i_v] = min(1.0, max(dark, edge * smoothstep(0.75, 1.0, abs(x)))) if row is tops else 0.5
+                row.append(i_v)
+        rings.append(tops + unders[::-1])
+    grid(rings, True, None)
+    for ring, top in ((rings[0], True), (rings[-1], False)):
+        for j in range(cols):
+            a, b_, c, d = ring[j], ring[j + 1], ring[-2 - j], ring[-1 - j]
+            faces.extend([(a, c, b_), (a, d, c)] if top else [(a, b_, c), (a, c, d)])
     face_out(first_face)
 
 
@@ -1276,10 +1436,10 @@ def hairline(phi):
     if a < 40:
         return 42.0
     if a < 100:
-        return 42.0 - 50.0 * smoothstep(40, 100, a)
-    # Behind, it ends under the top of the long hair (which carries on
-    # down from it).
-    return -8.0 + 13.0 * smoothstep(100, 140, a)
+        return 42.0 - 45.0 * smoothstep(40, 100, a)
+    # Behind, it is swept up to the knot, over the top of the long hair
+    # (which comes out from under it).
+    return -3.0 + 19.0 * smoothstep(100, 172, a)
 
 
 def scalp(knot=None, grooves=9, low=hairline, tuck_all=False):
@@ -1288,7 +1448,7 @@ def scalp(knot=None, grooves=9, low=hairline, tuck_all=False):
     `tuck_all`, where no long hair hangs from under it); with `knot` (a
     point on the shell, or several), grooved along the way the hair is
     combed to the nearest, gathered tight there."""
-    rows, cols = 48, 220
+    rows, cols = 48, 260
     knots = [] if knot is None else (knot if isinstance(knot, list) else [knot])
     frames = []
     for k_ in knots:
@@ -1309,22 +1469,32 @@ def scalp(knot=None, grooves=9, low=hairline, tuck_all=False):
             off, groove = 0.0, 0.0
             if frames:
                 toward, e1, e2 = max(frames, key=lambda f: q.dot(f[0]))
+                # Between two knots, a parting: the strands of either side
+                # smooth out toward it.
+                near = sorted((q.dot(f[0]) for f in frames), reverse=True)
+                side = smoothstep(0.0, 0.22, near[0] - near[1]) if len(near) > 1 else 1.0
                 ang = math.acos(max(-1.0, min(1.0, q.dot(toward))))
                 psi = math.atan2(q.dot(e2), q.dot(e1))
                 g = (0.5 + 0.5 * math.cos(grooves * psi)) ** 0.6
-                amp = 0.01 * smoothstep(0.15, 0.7, ang) * smoothstep(0.0, 0.1, u)
+                amp = 0.01 * smoothstep(0.15, 0.7, ang) * smoothstep(0.0, 0.1, u) * side
                 off += amp * (g - 0.6)
                 groove = 0.35 * (1.0 - g) ** 2 * smoothstep(0.15, 0.7, ang)
+                # Finer strands between them, combed the same way.
+                fine = 0.5 + 0.5 * math.cos(FINE * grooves * psi + 1.7 * math.sin(3 * psi))
+                off += 0.4 * amp * (fine ** 0.6 - 0.6)
+                groove = max(groove, 0.3 * (1.0 - fine) ** 2 * smoothstep(0.12, 0.5, ang)) * side
+                off -= 0.012 * (1.0 - side) ** 2
+                groove = max(groove, 0.7 * (1.0 - side) ** 3)
                 off -= 0.02 * (1.0 - smoothstep(0.0, 0.3, ang))
             else:
                 # Combed straight down from the crown.
                 g = (0.5 + 0.5 * math.cos(grooves * pr)) ** 0.6
                 off += 0.012 * (g - 0.6) * smoothstep(0.0, 0.1, u)
                 groove = 0.7 * (1.0 - g) ** 2 * (1 - smoothstep(0.8, 1.0, u))
-            pos = on_shell(phi, theta, off)
             # The lower edge comes in onto the head, so no edge hangs in
-            # the air.
+            # the air; behind, it sinks into the long hair hanging there.
             tuck = 1.0 if tuck_all else 1.0 - smoothstep(95, 125, abs(phi))
+            pos = on_shell(phi, theta, off - 0.04 * (1.0 - tuck) * (1.0 - smoothstep(0.0, 0.22, u)))
             if u < 0.25 and tuck > 0:
                 on_head = HEAD_C + emul(HEAD_R, ediv(pos - HEAD_C, HEAD_R).normalized())
                 pos = pos.lerp(off_head(on_head, 0.01), tuck * (1.0 - smoothstep(0.0, 0.25, u)))
@@ -1356,46 +1526,50 @@ def fringe_and_locks():
     temple; full, bulging out over the brow (0.35 forward at y 0.94). Then
     the locks framing her face: from the temples down beside the cheeks,
     turning in under the jaw (y 0.36)."""
-    # (turn and height on the way down, then points in front of the face:
-    # x, y, out), width, thickness. Broad locks that overlap, so the
-    # fringe reads as a few big shapes, as the sheet draws it: the big
-    # sweep over to her right brow on top, the shorter ones under it.
+    # (turn on the way down, where its end is in front of her face, x and y,
+    # its width, thickness and strands). Tresses that overlap, every one out
+    # of the parting: the long sweep across her brow to her right on top of
+    # the shorter ones in the middle (the crest shows under them), then the
+    # ones falling over her left temple.
     fringe = [
-        # her right temple, under the big sweep
-        ((-62, 44), [(-0.33, 0.86, 0.05), (-0.37, 0.72, 0.02)], 0.16, 0.045),
-        # the big sweep across to her right brow
-        ((-30, 58), [(-0.08, 1.0, 0.1), (-0.2, 0.9, 0.08), (-0.28, 0.8, 0.05), (-0.3, 0.74, 0.03)],
-         0.27, 0.075),
-        # under it, ending higher (the crest shows in the middle)
-        ((-10, 62), [(0.02, 1.0, 0.1), (-0.07, 0.9, 0.08), (-0.12, 0.82, 0.05)], 0.22, 0.07),
-        ((8, 64), [(0.1, 0.99, 0.1), (0.07, 0.9, 0.075), (0.04, 0.84, 0.05)], 0.19, 0.065),
-        # her left, falling over the temple
-        ((30, 58), [(0.2, 0.96, 0.09), (0.21, 0.86, 0.065), (0.2, 0.79, 0.04)], 0.2, 0.065),
-        ((52, 48), [(0.3, 0.9, 0.065), (0.33, 0.8, 0.045), (0.33, 0.71, 0.025)], 0.17, 0.045),
+        (-68, (-0.39, 0.7), 0.1, 0.03, 3),
+        (38, (0.29, 0.69), 0.1, 0.036, 3),
+        (62, (0.375, 0.69), 0.1, 0.03, 3),
+        (16, (0.15, 0.735), 0.1, 0.04, 3),
+        (0, (-0.03, 0.735), 0.11, 0.044, 3),
+        (-20, (-0.205, 0.69), 0.125, 0.048, 3),
+        (-40, (-0.345, 0.63), 0.135, 0.05, 4),
     ]
-    for (phi, theta), front, w, h in fringe:
+    for i, (phi, (x_end, y_end), w, h, n) in enumerate(fringe):
         # Down the front of the hair's shell (it stands 0.15 to 0.2 off the
         # brow: the sheet's fringe bulges 0.35 forward at y 0.94), then in
-        # to just off the face at its end.
-        x_end, y_end, _ = front[-1]
+        # to just off the face at its end. Out of the hair on her crown
+        # without a step: its root lies under it.
         phi_end = math.degrees(math.asin(max(-0.95, min(0.95, x_end / 0.4))))
-        # (its middle set in from the shell by about its thickness, so its
-        # outside lies where the sheet's fringe does)
-        path = [on_shell(PART + (phi - PART) * 0.35, 66, -0.04), on_shell((PART + phi) / 2, 52, -0.03),
-                on_shell(phi, 34, -0.035),
-                on_shell(phi_end, 14, -0.05), face_point(x_end, y_end, 0.02)]
-        clump(path, w, h, clear=0.03, tip=0.75, point=1.6, root=0.3, edge=0.4)
+        root = PART + (phi - PART) * 0.12
+        path = [on_shell(root, 84, -0.05), on_shell(lerp(PART, phi, 0.35), 64, -0.03),
+                on_shell(lerp(PART, phi, 0.72), 42, -0.018), on_shell(lerp(phi, phi_end, 0.5), 26, -0.04),
+                face_point(x_end * 0.96, y_end + 0.12, 0.05), face_point(x_end, y_end, 0.035)]
+        tress(path, w, h, n, clear=0.03, tip=0.45, root=0.4, end=0.62, fade=0.25, seed=i, reach=0.22, thin=0.6, tint=0.6,
+              foot=0.1)
     # Framing the face: from the temples down beside the cheeks to the
-    # jaw, the end turning in.
+    # jaw, the end turning in; a thinner one outside it, a little shorter,
+    # its end flicking out.
     for s in (1, -1):
-        def locks(t, s=s):
+        side = "l" if s > 0 else "r"
+        def locks(t, side=side):
             w = smoothstep(0.15, 0.5, t)
-            side = "l" if s > 0 else "r"
             return (("head", 1.0 - w), (f"hair_{side}", w))
-        clump([on_shell(62 * s, 30, -0.05), Vector((0.39 * s, 0.68, 0.12)), Vector((0.4 * s, 0.52, 0.11)),
-               Vector((0.38 * s, 0.4, 0.1)), Vector((0.33 * s, 0.34, 0.14))],
-              0.16, 0.05, clear=0.03, tip=0.65, point=1.15, bones=locks, edge=0.4,
-              up=lambda p, t, s=s: Vector((s * 0.9, 0.0, 0.45)).normalized())
+        out = lambda p, t, s=s: Vector((s * 0.9, 0.0, 0.45)).normalized()
+        tress([on_shell(66 * s, 26, -0.06), Vector((0.4 * s, 0.68, 0.06)), Vector((0.415 * s, 0.54, 0.06)),
+               Vector((0.4 * s, 0.4, 0.075)), Vector((0.375 * s, 0.24, 0.09))],
+              0.07, 0.035, 2, clear=0.03, tip=0.35, bones=locks, up=out, wrap=1.0, seed=20 + s, reach=0.12)
+        tress([on_shell(60 * s, 32, -0.05), Vector((0.385 * s, 0.7, 0.13)), Vector((0.4 * s, 0.54, 0.125)),
+               Vector((0.38 * s, 0.41, 0.12)), Vector((0.315 * s, 0.31, 0.155))],
+              lambda v: 0.115 - 0.03 * v, 0.045, 4, clear=0.03, tip=0.35, bones=locks, up=out, wrap=1.6,
+              seed=30 + s, reach=0.16, end=0.5, thin=0.4)
+
+
 # The curtain's outline round her back, from the sheet's back and side
 # views: its outside's half width, how far behind her middle at the back,
 # and at the sides, at each height.
@@ -1425,6 +1599,10 @@ def curtain_at(u, y, rows=CURTAIN):
     return Vector((half * math.sin(a), y, side + (back - side) * math.cos(a)))
 
 
+# How far each strip's point hangs past the partings beside it.
+STRIP_POINT = 0.12
+
+
 def curtain(grooves=14, tips=HAIR_TIPS, outline=CURTAIN):
     """The long hair let down behind her arms and shoulders to the sash
     (`tips`): one slab of hair round her back from one side to the other
@@ -1435,7 +1613,7 @@ def curtain(grooves=14, tips=HAIR_TIPS, outline=CURTAIN):
     def bones(v):
         w = smoothstep(0.1, 0.5, v)
         return (("head", 1.0 - w), ("hair_b", 0.6 * w), ("body", 0.4 * w))
-    cols, rows = 15 * grooves, 44
+    cols, rows = 18 * grooves, 44
     first_face = len(faces)
     outer, inner = [], []
     for i in range(rows + 1):
@@ -1448,10 +1626,10 @@ def curtain(grooves=14, tips=HAIR_TIPS, outline=CURTAIN):
             k = (u + 1.0) / 2.0 * grooves
             f = k - math.floor(k)
             strip = int(min(k, grooves - 1))
-            tip = tips + 0.025 * math.cos(2.3 * strip) - 0.07 * (1 - abs(2 * f - 1))
+            tip = tips + 0.05 * (unlike(strip, 3) - 0.5) - STRIP_POINT * (1 - abs(2 * f - 1))
             # In the middle of her back, the ends no lower than the tails'
             # root (the tails hide them; lower, they showed over the root).
-            tip += (1 - smoothstep(0.2, 0.45, abs(u))) * max(0.0, tail_hide() - (tips - 0.095))
+            tip += (1 - smoothstep(0.52, 0.72, abs(u))) * max(0.0, tail_hide() - (tips - STRIP_POINT - 0.025))
             # From under the shell round the back and sides, then down.
             phi = math.copysign(180 - abs(u) * 98, u) if u else 180.0
             first = curtain_at(u, 0.5, outline)
@@ -1460,27 +1638,30 @@ def curtain(grooves=14, tips=HAIR_TIPS, outline=CURTAIN):
                 # carries on from the hair over her head, no ledge), into
                 # the curtain.
                 w_ = v / 0.12
-                on = on_shell(phi, lerp(18.0, -26.0, w_), lerp(-0.04, 0.015, smoothstep(0.0, 0.3, w_)))
+                on = on_shell(phi, lerp(30.0, -26.0, w_), lerp(-0.05, 0.0, smoothstep(0.1, 0.6, w_)))
                 p = on.lerp(first, smoothstep(0.55, 1.0, w_))
             else:
-                y = lerp(0.5, tip + 0.07 * (1 - abs(2 * f - 1)), (v - 0.12) / 0.88)
+                y = lerp(0.5, tip + STRIP_POINT * (1 - abs(2 * f - 1)), (v - 0.12) / 0.88)
                 y = min(y, 0.5)
                 # The last stretch runs down to the strip's point.
-                y = lerp(y, tip, smoothstep(0.86, 1.0, v))
+                y = lerp(y, tip, smoothstep(0.78, 1.0, v))
                 p = curtain_at(u, y, outline)
                 # Ends turned in a little.
                 p += Vector((-p.x, 0, -(p.z + 0.2))).normalized() * 0.03 * smoothstep(0.8, 1.0, v)
             out = Vector((p.x, 0.0, p.z + 0.2)).normalized()
             g = (0.5 + 0.5 * math.cos(2 * math.pi * k)) ** 0.5
             groove = (1.0 - g) ** 2
-            p = p + out * (0.014 * (g - 0.7) * smoothstep(0.08, 0.2, v))
+            # Finer strands in each strip.
+            fine = 0.5 + 0.5 * math.cos(2 * math.pi * FINE * k + 0.8 * math.sin(5 * v + strip))
+            groove = max(groove, 0.45 * (1.0 - fine) ** 2)
+            p = p + out * ((0.018 * (g - 0.7) + 0.006 * (fine ** 0.6 - 0.6)) * smoothstep(0.03, 0.2, v))
             # Thinning to the points; the side edges rounded off.
             th = 0.065 * (1.0 - smoothstep(0.82, 1.0, v)) + 0.004
             th *= 0.4 + 0.6 * math.sqrt(max(0.0, 1.0 - abs(u) ** 6))
-            mix = HAIR_SHADE + (1.0 - HAIR_SHADE) * smoothstep(0.55, 1.0, v)
+            mix = HAIR_SHADE + (1.0 - HAIR_SHADE) * smoothstep(0.4, 1.0, v)
             a = vert(p, "hair", "hairtip", mix, HAIR_GLOSS, HAIR_FUZZ, bones(v), "head")
             b = vert(p - out * th, "hair", "hairtip", mix, HAIR_GLOSS, HAIR_FUZZ, bones(v), "head")
-            GROOVES[a] = 0.8 * groove * smoothstep(0.08, 0.2, v)
+            GROOVES[a] = 0.8 * groove * smoothstep(0.03, 0.2, v)
             GROOVES[b] = 0.6
             o_row.append(a)
             i_row.append(b)
@@ -1543,15 +1724,16 @@ def hair_ponytail():
     # lying on the curtain, swinging a little to her left and back.
     def on_curtain(u, y, off):
         return curtain_at(u, y) + Vector((0, 0, -off))
-    for k, (du, w, ln) in enumerate(((0.02, 0.1, 0.0), (-0.04, 0.08, 0.1))):
-        clump([knot + Vector((du * 0.2, 0.0, 0.0)),
+    for k, (du, w, ln) in enumerate(((-0.04, 0.075, 0.1), (0.02, 0.1, 0.0))):
+        tress([knot + Vector((du * 0.2, 0.0, 0.0)),
                knot + Vector((du * 0.4, -0.1, -0.08)),
                on_curtain(du + 0.02, 0.5, 0.08),
-               on_curtain(du + 0.12, 0.27, 0.07),
-               on_curtain(du - 0.02, 0.06 + ln, 0.06),
-               on_curtain(du + 0.1, -0.08 + ln, 0.05)],
-              w, 0.085, clear=0.02, root=0.0, point=1.6, tip=0.6, bones=tail_bones, edge=0.4,
-              flat=0.8, up=lambda p, t: Vector((0, 0.15, -1)).normalized())
+               on_curtain(du + 0.12, 0.27, 0.075),
+               on_curtain(du - 0.02, 0.1 + ln, 0.065),
+               on_curtain(du + 0.12, -0.02 + ln, 0.055)],
+              w, 0.08, 5 if k else 3, clear=0.02, root=0.15, tip=0.4, bones=tail_bones, end=0.6, thin=0.5,
+              flat=0.8, wrap=0.0, reach=0.18, seed=40 + k, n_al=40,
+              up=lambda p, t: Vector((0, 0.15, -1)).normalized())
     ribbon(knot + out * 0.035, out, "hair_b")
 
 
@@ -1598,7 +1780,7 @@ def bunch(path, grooves, bones, up, *, depth=0.55, most_depth=0.09, reach=0.14, 
     strips' middles reaching furthest (by `reach` of its length). It
     swells from `root`, thins from `end` on; its colour turns to the tips'
     from `tip` on."""
-    n_al, cols = 56, 12 * grooves
+    n_al, cols = 56, 18 * grooves
     pts = curve([Vector(p) for p, _ in path], n_al)
     widths = [w for _, w in path]
     def width(tt):
@@ -1629,11 +1811,13 @@ def bunch(path, grooves, bones, up, *, depth=0.55, most_depth=0.09, reach=0.14, 
             w = max(width(tt) / 2 * taper, 0.003)
             d = max(min(width(tt) / 2 * depth, most_depth) * taper, 0.003)
             g = (0.5 + 0.5 * math.cos(2 * math.pi * k)) ** 0.5
-            bulge = 1.0 + 0.08 * (g - 0.7) * smoothstep(0.05, 0.2, v)
+            # Finer strands in each strip.
+            fine = 0.5 + 0.5 * math.cos(2 * math.pi * FINE * k + 0.9 * math.sin(4 * v + int(k)))
+            bulge = 1.0 + (0.1 * (g - 0.7) + 0.035 * (fine ** 0.6 - 0.6)) * smoothstep(0.05, 0.2, v)
             q = p + (b * (w * math.cos(a)) + n * (d * math.sin(a))) * bulge
             mix = HAIR_SHADE + (1.0 - HAIR_SHADE) * smoothstep(tip, 1.0, v)
             i_v = vert(q, "hair", "hairtip", mix, HAIR_GLOSS, HAIR_FUZZ, bones(v), "head")
-            GROOVES[i_v] = 0.8 * (1.0 - g) ** 2 * smoothstep(0.05, 0.2, v)
+            GROOVES[i_v] = max(0.8 * (1.0 - g) ** 2, 0.45 * (1.0 - fine) ** 2) * smoothstep(0.05, 0.2, v)
             ring.append(i_v)
         rings.append(ring)
     grid(rings, True, None)
@@ -1723,8 +1907,8 @@ def swept(path, width, thick, bones, clear=0.02):
             a = math.pi * smoothstep(0.45, 0.95, t)
             r = width * 0.5 * (1.0 - 0.5 * t)
             strand.append(p + side * (k * r * math.cos(a)) + out * (0.02 * k * math.sin(a)))
-        clump(strand, lambda t: width * (1.0 - 0.45 * t), thick, clear=clear, root=0.4, point=6.0,
-              tip=1.0, bones=bones, edge=0.6, flat=0.6)
+        tress(strand, lambda t: 0.62 * width * (1.0 - 0.35 * t), thick, 3, clear=clear, root=0.4, tip=0.999,
+              bones=bones, edge=0.6, flat=0.6, reach=0.01, end=0.93, thin=0.7, seed=60 + k, n_al=36)
 
 
 def hair_princess():
@@ -1764,13 +1948,14 @@ def hair_princess():
     on = lambda u, y, off: curtain_at(u, y, PRINCESS_CURTAIN) + Vector((0, 0, -off))
     # (the V's point no lower than the tails' root, which hides it; a
     # little higher, as these locks lie further back than the curtain)
-    v_lift = max(0.0, tail_hide() + 0.03 - (PRINCESS_TIPS - 0.07))
+    v_lift = max(0.0, tail_hide() + 0.08 - (PRINCESS_TIPS - 0.07))
     for du, w, low in ((-0.18, 0.1, 0.0), (0.18, 0.1, 0.0), (-0.07, 0.1, 0.03), (0.07, 0.1, 0.03),
                        (0.0, 0.09, 0.07)):
-        clump([c + Vector((du * 0.15, -0.04, -0.03)), c + Vector((du * 0.3, -0.12, -0.04)),
+        tress([c + Vector((du * 0.15, -0.04, -0.03)), c + Vector((du * 0.3, -0.12, -0.04)),
                on(du * 0.45, 0.45, 0.06), on(du * 0.75, 0.15, 0.06), on(du, -0.15, 0.05),
                on(du * 0.9, PRINCESS_TIPS - low + v_lift, 0.04)],
-              w, 0.055, clear=0.02, root=0.05, point=2.2, tip=0.6, bones=lock_bones, edge=0.45, flat=0.8,
+              w, 0.055, 3, clear=0.02, root=0.1, tip=0.4, bones=lock_bones, flat=0.8, wrap=0.0, reach=0.14,
+              end=0.65, seed=50 + round(du * 100), n_al=40,
               up=lambda p, t: Vector((0, 0.1, -1)).normalized())
 
 
@@ -1795,6 +1980,11 @@ def head_proxy():
 
 
 AO_REACH, AO_STRENGTH = 0.12, 0.75
+RAYS = 48
+# Fluff takes light from all round: its shade is never darker than this
+# (and where two plumes cross, the vertices just inside the other one, all
+# dark, would show as smudges along the seam).
+FLUFF_SHADE = 0.62
 
 
 def occlusion(nrm, others=None):
@@ -1810,8 +2000,8 @@ def occlusion(nrm, others=None):
     tree = BVHTree.FromPolygons(pts, polys, all_triangles=False)
     dirs = []
     golden = math.pi * (3 - math.sqrt(5))
-    for i in range(24):
-        y = 1 - (i + 0.5) / 24 * 2
+    for i in range(RAYS):
+        y = 1 - (i + 0.5) / RAYS * 2
         r = math.sqrt(1 - y * y)
         dirs.append(Vector((math.cos(golden * i) * r, y, math.sin(golden * i) * r)))
     out = []
@@ -1825,7 +2015,8 @@ def occlusion(nrm, others=None):
             loc, _, _, dist = tree.ray_cast(v[0] + n * 0.003, d, AO_REACH)
             if loc is not None:
                 hit += c * (1.0 - dist / AO_REACH)
-        out.append(max(0.0, 1.0 - AO_STRENGTH * hit / max(total, 1e-6)))
+        ao = max(0.0, 1.0 - AO_STRENGTH * hit / max(total, 1e-6))
+        out.append(max(ao, FLUFF_SHADE) if v[7] == "tail" else ao)
     return out
 
 
@@ -1836,6 +2027,8 @@ def write_mesh(path, others=None):
         verts[i] = (reshape(v[0], v[6], v[7]),) + v[1:]
     nrm = normals()
     ao = occlusion(nrm, others)
+    for i, n in FACING.items():
+        nrm[i], ao[i] = n, 0.95
     zone = None
     with open(path, "w") as f:
         for i, ((p, a, b, t, gloss, fuzz, bones, z), n, o) in enumerate(zip(verts, nrm, ao)):
@@ -1957,6 +2150,8 @@ if __name__ == "__main__":
         store.clear()
     WOVEN.clear()
     ORIENTED.clear()
+    GROOVES.clear()
+    FACING.clear()
     piece(armband, 1)
     piece(armband, -1)
     write_mesh(os.path.join(out, "armbands.mesh"), figure)

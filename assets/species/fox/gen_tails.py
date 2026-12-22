@@ -50,7 +50,7 @@ import sys
 PRESETS = {
     "quad": dict(base=(0.0, 0.1, -0.88), length=1.9, wide=1.0, spread=112.0),
     "human": dict(base=(0.0, -0.3, -0.3), length=1.55, wide=0.8, spread=96.0),
-    "sheet": dict(base=(0.0, 0.34, -0.64), length=2.35, wide=1.22, spread=120.0, tinted=True, lean=0.9, fan=2.1, trail=0.3, curl=0.15),
+    "sheet": dict(base=(0.0, 0.34, -0.64), length=2.35, wide=1.02, spread=120.0, tinted=True, lean=0.9, fan=2.1, trail=0.3, curl=0.15),
 }
 BONES = 5
 PER = 3  # cones to a bone

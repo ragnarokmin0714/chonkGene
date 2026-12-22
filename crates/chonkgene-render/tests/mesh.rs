@@ -241,17 +241,26 @@ fn the_mesh_draws_the_same_pet_as_the_ray_marcher() {
     for id in quads().iter().chain(birds()) {
         let (model, sk) = mesh_model(id).unwrap();
         let (mesh, ray) = draw_both(&gpu, &model, &sk);
+        // The locks of fur on the fox's plumes (`Model::locks`) are combed
+        // into the mesh only: their outline is held to the ray-marcher's,
+        // the colours without them.
+        let combed = (model.locks > 0.0).then(|| {
+            let mut plain = model.clone();
+            plain.locks = 0.0;
+            draw_both(&gpu, &plain, &sk).0
+        });
         // The pet's own pixels (not its shadow) in both: they cover the
         // same ground, and where both draw the pet, the colours agree.
         let solid = |a: u8| a > 200;
         let (mut both, mut either, mut diff) = (0u32, 0u32, 0u64);
-        for (m, r) in mesh.iter().zip(&ray) {
+        for (i, (m, r)) in mesh.iter().zip(&ray).enumerate() {
             let (a, b) = (solid(m[3]), solid(r[3]));
             if a || b {
                 either += 1;
             }
             if a && b {
                 both += 1;
+                let m = combed.as_ref().map_or(m, |c| &c[i]);
                 diff += (0..3).map(|i| m[i].abs_diff(r[i]) as u64).sum::<u64>();
             }
         }
@@ -5562,13 +5571,25 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     assert!(cut.is_empty(), "further off the bottom: {cut:#?}");
 }
 
-/// How many vertices of her hair, and of the rest of her away from where
-/// her tails grow (skin, robe), lie under the skin of one of her tails in
-/// the pose shown: under the nearest tail vertex, along its normal (as
-/// `examples/clips.rs` counts them).
-fn tail_cuts(r: &chonkgene_render::MeshRenderer) -> (usize, usize) {
+/// What of her lies under the skin of one of her tails in the pose shown:
+/// under the nearest tail vertex, along its normal (as `examples/clips.rs`
+/// counts them). Her hair as a share of its vertices, so a finer hairdo is
+/// judged as a coarse one.
+struct TailCuts {
+    /// Of her hair, in the plumes.
+    hair: f32,
+    /// Of her hair, its ends lying in the fluffy root's top.
+    rests: f32,
+    /// Vertices of the rest of her (skin, robe), away from the root, which
+    /// comes out of her robe's back.
+    body: usize,
+}
+
+fn tail_cuts(r: &chonkgene_render::MeshRenderer) -> TailCuts {
     use std::collections::HashMap;
     const CELL: f32 = 0.04;
+    // How far the root's fluff reaches from the line down its middle.
+    const STEM: f32 = 0.45;
     let key = |p: V3| {
         (
             (p.x / CELL).floor() as i32,
@@ -5584,7 +5605,13 @@ fn tail_cuts(r: &chonkgene_render::MeshRenderer) -> (usize, usize) {
         }
     }
     let root = r.bone_at("tail1").expect("her tails");
-    let (mut hair, mut body) = (0, 0);
+    let hips = r.bone_at("hips").expect("her hips");
+    let from_stem = |p: V3| {
+        let d = root - hips;
+        let t = ((p - hips).dot(d) / d.dot(d)).clamp(0.0, 1.0);
+        (p - hips - d * t).length()
+    };
+    let (mut hair, mut rests, mut body) = (0, 0, 0);
     for (p, _, bone) in &verts {
         if bone.starts_with("tail") || (*p - root).length() < 0.3 {
             continue;
@@ -5606,14 +5633,23 @@ fn tail_cuts(r: &chonkgene_render::MeshRenderer) -> (usize, usize) {
         if let Some((_, q, n)) = best
             && (*p - q).dot(n) < -0.012
         {
-            if bone.starts_with("hair") {
-                hair += 1;
+            let at_root = from_stem(*p) < STEM;
+            if !bone.starts_with("hair") {
+                body += usize::from(!at_root);
+            } else if at_root && p.y - root.y < 0.15 {
+                rests += 1;
             } else {
-                body += 1;
+                hair += 1;
             }
         }
     }
-    (hair, body)
+    let all = verts.iter().filter(|v| v.2.starts_with("hair")).count();
+    let share = |n: usize| n as f32 / all.max(1) as f32;
+    TailCuts {
+        hair: share(hair),
+        rests: share(rests),
+        body,
+    }
 }
 
 /// Roger, 2026-11-30: 「九尾的尾巴會和頭髮、衣服產生破圖」. Her tails grew
@@ -5638,23 +5674,26 @@ fn her_tails_keep_out_of_her_hair_and_robe() {
                 .with_pops(false)
                 .with_habits(&[]);
             a.posture = posture;
-            let (mut hair, mut body, mut frames) = (0, 0, 0);
+            let (mut hair, mut rests, mut body, mut frames) = (0.0, 0.0, 0, 0);
             for f in 0..45 {
                 a.step(1.0 / 15.0);
                 r.render(&a.params(), Expression::Neutral);
                 r.finish();
                 if f % 5 == 4 {
-                    let (h, b) = tail_cuts(&r);
-                    hair += h;
-                    body += b;
+                    let cut = tail_cuts(&r);
+                    hair += cut.hair;
+                    rests += cut.rests;
+                    body += cut.body;
                     frames += 1;
                 }
             }
+            let of = |sum: f32| 100.0 * sum / frames as f32;
             assert!(
-                hair < 60 * frames && body < 10 * frames,
-                "{style}, {doing}: {} of her hair's vertices and {} of the rest \
-                 of her inside her tails a frame",
-                hair / frames,
+                of(hair) < 1.0 && of(rests) < 2.0 && body < 10 * frames,
+                "{style}, {doing}: {:.2}% of her hair inside her tails, {:.2}% \
+                 in their root, {} vertices of the rest of her, a frame",
+                of(hair),
+                of(rests),
                 body / frames
             );
         }

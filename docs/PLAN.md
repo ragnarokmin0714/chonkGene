@@ -2484,6 +2484,17 @@ His notes (`~/docs/開發記事本.md`, 「回饋報告」), with `inbox/testRep
 - **Pictures**: `inbox/pastime7-moments.png` (every shape), `inbox/pastime7-desktop.png` (the app under Xvfb), `inbox/settings-pastime7.png` (the nineteen chips in zh, ja, en).
 - **Next**: this build plan is done, 1 to 8. Then what it puts after it: the twenty-ninth pass's steps 2 (酒瘋) and 3, the last of the hugs and fights item, the thirtieth pass's hot spring.
 
+### Roger, 2026-12-22: the fox refined, both forms
+
+Roger, after the seventh batch: 「目前額度還很多，你要不要一次開發多一個點功能，順便把人/獸型九尾再修得精緻一點」. **Built (2026-12-22)**, faces, hair, ears, tails and clothes only; her figure is untouched (the thirtieth pass, item 2). Drawing her costs the same passes as before.
+
+- **What was coarse**, seen big: the beast form's nine tails were smooth balloons run together, her cheeks two flat spikes, her cord a line, her legs pegs; the human form's hair was sheets with a hard cap on top, her tails smooth with only their very tips coloured, and her robe had been cut with fourteen sides instead of its own count (`ROBE_AROUND` was never passed on).
+- **The beast form's plumes are combed** (`mesh/locks.rs`, `locks` in the RON, 0.2 for her): while her mesh is baked, three rows of overlapping locks are laid along each tail, each ending in a point a little proud of the next, with partings between; the tint climbs along the locks to the tip. The vertices already there are moved, shaded and coloured: nothing more to draw. Slimmer tails that show as nine, cheek and chest fluff in tufts, tufts in her ears, a twisted cord with its bell, toes.
+- **The human form** (`figure_blend.py`): hair in strands (`tress`) in all three hairdos, a new fringe, tufts in her ears, combed tails with the colour climbing them, a fluffy stem from her back to the fan (`stem`: low and flat on top, full below), cooler whites on her robe, which is round now. Figure 37k vertices, hair 16–20k.
+- **Hair through the tails**: denser hair has more ends to catch in the tails, so the test counts shares now, not vertices: at most 1% of her hair's vertices in a plume (0.65–0.87% on the model before), at most 2% of them resting in the stem's top fluff. The new model went over at first (up to 2.8%) and was changed to pass: the curtain's ends higher over the stem, the fan 0.09 further back (`TAIL_BACK` 0.69).
+- **Mesh against ray marcher** (`the_mesh_draws_the_same_pet_as_the_ray_marcher`): the locks are only in the mesh, so her outline is compared with them and her colours without (3.2 against a limit of 6; 6.3 with them).
+- **Pictures**: `inbox/fox-refine-beast.png`, `inbox/fox-refine-human.png` (before, after), `inbox/fox-refine-coats-beast.png`, `inbox/fox-refine-coats-human.png` (other coats, the other hairdos).
+
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 
 **Built 2026-12-01: the sand cat (沙琪瑪), the first of them.** On the cat build, as planned:
