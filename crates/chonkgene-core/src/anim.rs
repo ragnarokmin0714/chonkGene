@@ -507,7 +507,8 @@ pub enum Posture {
     /// chest (the sea otter in the pond).
     Float,
     /// Sitting in the hot spring (or by it), staying sat whatever it does
-    /// there and picking nothing to do of its own (see [`crate::onsen`]).
+    /// there and picking nothing to do of its own (see [`crate::onsen`]);
+    /// sat holding on to another, likewise.
     Soak,
 }
 
@@ -985,7 +986,8 @@ pub struct PoseParams {
     pub lids: f32,
     /// Up on somebody, or hopping there: no floor under it to shade.
     pub aloft: bool,
-    /// Afloat on its back, a front paw held up to another alongside, 0 … 1.
+    /// Afloat on its back, a front paw held up to another alongside; sat
+    /// against another, holding on to it with a paw over it, 0 … 1.
     pub reach: f32,
     /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
     /// twenty-ninth pass): it sways slow and wide (in [`Self::sway`]

@@ -42,6 +42,53 @@ impl Species {
             _ => false,
         }
     }
+
+    /// Takes hold of another's side as of a tree trunk, and will not let
+    /// go.
+    pub fn clings(self) -> bool {
+        self == Species::Koala
+    }
+
+    /// Big enough to be held on to.
+    pub fn a_trunk(self) -> bool {
+        !matches!(
+            self,
+            Species::Chick | Species::Duck | Species::LongTail | Species::GuineaPig
+        )
+    }
+
+    /// Tries to shake off the one holding on to it; the capybara and the
+    /// giant panda do not mind it.
+    pub fn shakes_off(self) -> bool {
+        !matches!(self, Species::Capybara | Species::Panda)
+    }
+}
+
+/// The first time the koala takes hold of another comes this long after
+/// start, seconds, and as much again at most; the next ones this long after
+/// the last one, likewise.
+pub const CLING_FIRST: f64 = 110.0;
+pub const CLING_GAP: f64 = 360.0;
+/// Held this long, the other one has something to say about it, and tries
+/// to shake it off; this long after that it gives in and walks off, the
+/// koala and all.
+pub const CLING_SHAKE: f64 = 4.0;
+pub const CLING_GIVE_IN: f64 = 3.0;
+/// With the koala dragging behind, it gets along at this share of a walk.
+pub const CLING_DRAG: f32 = 0.55;
+
+/// How long the koala holds on, seconds, for `roll` (0 … 1).
+pub fn cling_secs(roll: f32) -> f64 {
+    35.0 + 30.0 * f64::from(roll)
+}
+
+/// How far shut its eyes are, `t` seconds after it took hold, shaken `ago`
+/// seconds ago (if at all): it dozes off holding on, and one eye's worth
+/// of looking up when shaken.
+pub fn cling_lids(t: f64, ago: Option<f64>) -> f32 {
+    let drowsy = |t: f64| (t / 2.5).clamp(0.0, 1.0) as f32;
+    ago.filter(|&ago| ago >= 0.0)
+        .map_or(drowsy(t - 1.0), |ago| drowsy(ago - 1.6))
 }
 
 /// The most that ride at once: one on its back, the other on top of that
@@ -167,6 +214,22 @@ pub fn huddle_depth(k: usize, n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_koala_holds_on_to_whoever_is_big_enough_and_dozes() {
+        let clings: Vec<Species> = (Species::ALL.into_iter()).filter(|s| s.clings()).collect();
+        assert_eq!(clings, [Species::Koala]);
+        assert!(Species::Capybara.a_trunk() && !Species::Capybara.shakes_off());
+        assert!(Species::Shiba.a_trunk() && Species::Shiba.shakes_off());
+        assert!(!Species::Chick.a_trunk());
+        // There is time to be shaken, to give in, and to be dragged along.
+        assert!(cling_secs(0.0) > CLING_SHAKE + CLING_GIVE_IN + 15.0);
+        // Awake as it takes hold, then its eyes shut; shaken, they open.
+        assert_eq!(cling_lids(0.0, None), 0.0);
+        assert_eq!(cling_lids(3.9, None), 1.0);
+        assert_eq!(cling_lids(4.5, Some(0.5)), 0.0);
+        assert_eq!(cling_lids(9.0, Some(5.0)), 1.0);
+    }
 
     #[test]
     fn paw_in_paw_the_water_carries_them_slowly_from_where_they_met() {

@@ -2616,3 +2616,6 @@ msgstr "sand"
 
 msgid "牽手漂漂"
 msgstr "Holding paws"
+
+msgid "抱著不放"
+msgstr "Clinging on"

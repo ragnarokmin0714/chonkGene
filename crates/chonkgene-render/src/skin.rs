@@ -1093,6 +1093,14 @@ pub(crate) const HUG_ROCK: f32 = 6.0;
 /// (world units: its big head stands out past its shoulders, and the
 /// other's even more, the paw must reach past both to lie on it).
 const HUG_PAW: (f32, f32, f32) = (95.0, 0.12, 0.28);
+/// Holding on to another ([`Walk::reach`]) it sits up against it, leaning
+/// back this far, degrees; its head tips down and over onto it; its paws
+/// go round it, the one further from you and the near one, up this far
+/// (degrees) and out this far (world units).
+const CLING_LEAN: f32 = -18.0;
+const CLING_HEAD: (f32, f32) = (20.0, 12.0);
+const CLING_FAR: (f32, f32) = (26.0, 0.42);
+const CLING_NEAR: (f32, f32) = (12.0, 0.3);
 
 /// Tipsy (the fox after her drink, Roger's twenty-ninth pass): her tails
 /// out of step by up to this much of a swish (cycles) and swinging this
@@ -2367,8 +2375,8 @@ impl Walk {
         self.floats = on;
     }
 
-    /// Afloat, a front paw held up to another alongside, 0 … 1; set every
-    /// frame.
+    /// Afloat, a front paw held up to another alongside, or, sat, holding
+    /// on to one with a paw over it, 0 … 1; set every frame.
     pub fn reach(&mut self, to: f32) {
         self.reach_to = to;
     }
@@ -2561,7 +2569,7 @@ impl Walk {
         let sits_up = many_tails && up;
         let hugging = self.gesture.is_some_and(|g| {
             g.act == chonkgene_core::anim::Act::Hug && !matches!(self.hug, Hug::ByYou(_))
-        });
+        }) || (self.reach_to > 0.5 && !self.floats);
         // Picking a thing up it stays side-on: the mouth out over the thing
         // it walked up to (turned toward you, the mouth drew back from it).
         let picking = self
@@ -4520,6 +4528,28 @@ impl Walk {
                     }
                 }
                 _ => {}
+            }
+        }
+        // Sat holding on to another (the koala, as to a tree trunk): leant
+        // on it as in a hug, a paw over it, its head down on it, breathing
+        // slowly.
+        let cling = self.reach * (1.0 - self.float) * sit;
+        if cling > 0.0 {
+            let breath = (TAU * 0.22 * lv.t).sin();
+            j[b.body].rot.x += cling * (CLING_LEAN + 1.5 * breath);
+            j[b.head].rot.x += cling * (CLING_HEAD.0 + 1.5 * breath);
+            j[b.head].rot.z += facing * cling * CLING_HEAD.1;
+            for &(leg, phase, front) in &self.legs {
+                if !front {
+                    continue;
+                }
+                // The one further from you goes over it, out past its own
+                // chin; the near one, lower, round it from this side.
+                let far = (phase < 0.5) == (facing > 0.0);
+                let paw = if far { CLING_FAR } else { CLING_NEAR };
+                j[leg].rot.x -= cling * paw.0;
+                j[leg].shift.z += cling * (paw.1 + self.hug_reach);
+                j[leg].swell += cling * HUG_REACH_SWELL * self.hug_reach;
             }
         }
         // Feelings and touches (PLAN §1.2), all facing you.

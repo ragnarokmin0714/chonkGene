@@ -173,9 +173,10 @@ impl Fun {
         })
     }
 
-    /// Carrying others, or waited on by them: it does nothing hasty.
+    /// Carrying others, waited on by them, or held on to by one: it does
+    /// nothing hasty.
     pub fn laden(&self) -> bool {
-        self.riders > 0
+        self.riders > 0 || self.clung
     }
 }
 

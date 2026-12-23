@@ -150,6 +150,10 @@ pub enum Line {
     FishGone,
     /// Taking hold of another's paw in the water (the sea otter).
     HoldPaws,
+    /// Taking hold of another as of a tree, not letting go (the koala);
+    /// held on to like that.
+    Cling,
+    Clung,
     /// Eating its favourite snack, in bliss (the red panda's grapes; PLAN
     /// §8, its three snacks).
     EatFave,
@@ -289,7 +293,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 137] = [
+    pub const ALL: [Line; 139] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -359,6 +363,8 @@ impl Line {
         Line::FishCaught,
         Line::FishGone,
         Line::HoldPaws,
+        Line::Cling,
+        Line::Clung,
         Line::EatFave,
         Line::FaveTomorrow,
         Line::ToDen,
@@ -493,6 +499,8 @@ impl Line {
             Line::FishCaught => "fish_caught",
             Line::FishGone => "fish_gone",
             Line::HoldPaws => "hold_paws",
+            Line::Cling => "cling",
+            Line::Clung => "clung",
             Line::EatFave => "eat_fave",
             Line::FaveTomorrow => "fave_tomorrow",
             Line::PatLove => "pat_love",
@@ -580,6 +588,7 @@ impl Line {
             Line::SandNap => Some(Species::SandCat),
             Line::FishCaught | Line::FishGone => Some(Species::BlackBear),
             Line::HoldPaws => Some(Species::SeaOtter),
+            Line::Cling => Some(Species::Koala),
             // Only a pet with a favourite among its snacks says these.
             Line::EatFave | Line::FaveTomorrow => Some(Species::RedPanda),
             // Only she casts them.
@@ -635,6 +644,7 @@ impl Line {
     pub fn said_by(self, species: Species) -> bool {
         match self {
             Line::Ride => species.rides(),
+            Line::Clung => species.a_trunk(),
             _ => self.only_for().is_none_or(|only| only == species),
         }
     }

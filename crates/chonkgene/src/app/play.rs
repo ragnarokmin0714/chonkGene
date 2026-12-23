@@ -33,6 +33,7 @@ use super::{Ctx, Pet};
 use bury::Bury;
 
 pub(super) mod bury;
+mod cling;
 pub(super) mod fish;
 mod huddle;
 pub(super) mod moves;
@@ -895,6 +896,10 @@ pub(super) struct Fun {
     riders: u8,
     /// Pressed together with others for warmth (see `huddle.rs`).
     snug: Option<huddle::Snug>,
+    /// Holding on to another and not letting go (see `cling.rs`); held on
+    /// to like that itself.
+    cling: Option<cling::Cling>,
+    clung: bool,
     merry_since: Option<f64>,
     /// Drawn with effects last frame: the plain picture must be shown again
     /// once they are gone.
@@ -938,11 +943,13 @@ impl Fun {
             || self.bury.is_some()
             || self.ride.is_some()
             || self.snug.is_some()
+            || self.cling.is_some()
     }
 
-    /// Up on the capybara, carrying others, or pressed together with them.
+    /// Up on the capybara, carrying others, pressed together with them, or
+    /// holding on to one.
     pub fn in_company(&self) -> bool {
-        self.ride.is_some() || self.snug.is_some() || self.laden()
+        self.ride.is_some() || self.snug.is_some() || self.cling.is_some() || self.laden()
     }
 
     /// Its leisure ends: your hand comes first.
@@ -982,6 +989,7 @@ impl Fun {
             || self.bury.is_some()
             || self.ride.is_some()
             || self.snug.is_some()
+            || self.cling.is_some()
             || now < self.hold_until
             || now < self.lounge_until
     }
@@ -1053,6 +1061,8 @@ pub(super) struct Playground {
     huddle_next: f64,
     /// When an otter may take hold of a paw again.
     paws_next: f64,
+    /// When the koala may take hold of another again.
+    cling_next: f64,
     /// 非理性模式 is on: pets near a spotlight run into it and join in.
     pub irrational: bool,
     /// The pet whose dance the tune goes with, until when: dancing
@@ -1396,6 +1406,7 @@ impl Pet {
             && self.fun.scene.is_none()
             && self.fun.ride.is_none()
             && self.fun.snug.is_none()
+            && self.fun.cling.is_none()
             && !self.fun.laden()
             && now >= self.fun.hold_until
     }
@@ -1960,6 +1971,7 @@ pub(super) fn tick(
     ground.ride_step(pets, ctx);
     ground.huddle_step(pets, ctx);
     ground.paws_step(pets, ctx);
+    ground.cling_step(pets, ctx);
     water_fight(ground, pets, ctx);
     let mut start_scene = !scene_on;
     let mut singed = 0;
@@ -2068,8 +2080,9 @@ pub(super) fn tick(
             bathing
         } else if p.fun.bath.is_some() {
             Posture::Free
-        } else if let Some(seated) =
-            (p.fun.ride_posture(p.species)).or_else(|| p.fun.snug_posture(p.species))
+        } else if let Some(seated) = (p.fun.ride_posture(p.species))
+            .or_else(|| p.fun.snug_posture(p.species))
+            .or_else(|| p.fun.cling_posture())
         {
             seated
         } else if pond.is_some() && p.species == Species::Duck {
@@ -2185,7 +2198,7 @@ fn stack_key(p: &Pet, now: f64) -> (Rank, f32) {
         p.play_fight && matches!(p.anim.doing(), Some(Act::Swat | Act::Peck | Act::Swish));
     let top =
         p.body.motion == Motion::Held || p.fun.hug_by_you.is_some() || front_in_hug || striking;
-    let depth = p.fun.pond_depth() + p.fun.ride_depth() + p.fun.snug_depth();
+    let depth = p.fun.pond_depth() + p.fun.ride_depth() + p.fun.snug_depth() + p.fun.cling_depth();
     match p.fun.in_bath(now) {
         _ if top => (Rank::Top, depth),
         Some(back) => (Rank::Bathing, back),

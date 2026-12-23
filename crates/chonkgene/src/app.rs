@@ -3799,12 +3799,13 @@ impl Pet {
     /// Hugging another with a paw over it (in front) or its arms round
     /// it (the fox's bear hug): see [`hug_holds`].
     fn reaching_round(&self) -> bool {
-        self.hug_with.is_some()
-            && matches!(
-                self.anim.hug,
-                Hug::Cuddle { front: true } | Hug::Bear | Hug::Pinch
-            )
-            && matches!(self.anim.doing(), Some(Act::Hug))
+        self.fun.clings_to().is_some()
+            || self.hug_with.is_some()
+                && matches!(
+                    self.anim.hug,
+                    Hug::Cuddle { front: true } | Hug::Bear | Hug::Pinch
+                )
+                && matches!(self.anim.doing(), Some(Act::Hug))
     }
 
     fn center_x(&self) -> f32 {
@@ -5622,6 +5623,7 @@ impl Pet {
             || self.fun.snug_moves()
             || self.fun.rolls()
             || self.fun.drifts()
+            || self.fun.cling_moves()
             || self.act.is_some_and(|(k, _)| {
                 matches!(
                     k,
@@ -5696,10 +5698,17 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
         }
     }
     for (i, p) in pets.iter().enumerate() {
-        let (Some(with), Some((_, t))) = (p.hug_with, p.anim.doing_for()) else {
+        // (Holding on, it does not squeeze.)
+        let clings = p.fun.clings_to().map(|with| (with, 0.0));
+        let hugs = p.hug_with.zip(p.anim.doing_for().map(|(_, t)| t));
+        let Some((with, t)) = clings.or(hugs) else {
             continue;
         };
-        let bear = match p.anim.hug {
+        let role = match clings {
+            Some(_) => Hug::Cuddle { front: true },
+            None => p.anim.hug,
+        };
+        let bear = match role {
             Hug::Cuddle { front: true } | Hug::Pinch => false,
             Hug::Bear => true,
             _ => continue,
@@ -5736,7 +5745,7 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
             // is the picture shown, a few frames behind the pose, and
             // chasing it at full speed her paws swung past and back.
             let at_now = p.anim.hug_reach;
-            reach[i] = Some(if p.anim.hug == Hug::Pinch {
+            reach[i] = Some(if role == Hug::Pinch {
                 let short = into.map_or(0.0, |d| PINCH_ONTO * s - d);
                 (at_now + short * pinch_ease(dt)).clamp(0.0, PINCH_REACH_MAX * s)
             } else {
@@ -5748,7 +5757,7 @@ fn hug_holds(pets: &mut [Pet], now: Instant) {
         }
         // Her paws at its cheeks, lower for a small one: how those give is
         // the squeeze's own.
-        if p.anim.hug == Hug::Pinch {
+        if role == Hug::Pinch {
             if let Some((_, cheeks)) = q.renderer.cheeks() {
                 let dt = (now - p.last).as_secs_f32().min(0.1);
                 let low = cheeks + (q.placed.1 - p.placed.1) as f32 - y;
@@ -6623,9 +6632,13 @@ impl ApplicationHandler<UserEvent> for App {
                     self.act(el, fox, Action::CallScene(Scene::Onsen));
                 }
                 diag!("CHONKGENE_STAGE={}: 泡溫泉", self.stage_test);
-            } else if matches!(self.stage_test.as_str(), "ride" | "huddle" | "moves") {
+            } else if matches!(
+                self.stage_test.as_str(),
+                "ride" | "huddle" | "moves" | "cling"
+            ) {
                 // Begun by themselves, only sooner (`play::ride`,
-                // `play::huddle`, `play::moves`): nothing to put down.
+                // `play::huddle`, `play::moves`, `play::cling`): nothing to
+                // put down.
                 diag!("CHONKGENE_STAGE={}: soon, by themselves", self.stage_test);
             } else if self.stage_test == "back" {
                 // You come back; 10 s later the first pet is given a snack.

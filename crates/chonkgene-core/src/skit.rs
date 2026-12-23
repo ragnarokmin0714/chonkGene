@@ -2307,21 +2307,24 @@ impl Director {
 /// between). `fallback` while either outline is not known.
 fn touching(a: Actor, b: Actor, sink: f32, fallback: f32) -> f32 {
     let (l, r) = if a.x <= b.x { (a, b) } else { (b, a) };
-    if !l.outline.known() || !r.outline.known() {
-        return fallback;
+    side_by_side(&l.outline, &r.outline, sink).unwrap_or(fallback)
+}
+
+/// [`touching`], from the outline of the one on the left and of the one on
+/// the right; None while either is not known.
+pub fn side_by_side(l: &Outline, r: &Outline, sink: f32) -> Option<f32> {
+    if !l.known() || !r.known() {
+        return None;
     }
     // Where they come closest at the same height; at no height both (one
     // up on something): where each reaches furthest.
-    let reach = l
-        .outline
-        .0
-        .iter()
-        .zip(&r.outline.0)
+    let reach = (l.0.iter())
+        .zip(&r.0)
         .filter_map(|(p, q)| Some(p.as_ref()?.1 + q.as_ref()?.0))
         .reduce(f32::max)
-        .unwrap_or(l.outline.reach().1 + r.outline.reach().0);
-    let narrower = l.outline.width().min(r.outline.width());
-    (reach - sink * narrower).max(0.0)
+        .unwrap_or(l.reach().1 + r.reach().0);
+    let narrower = l.width().min(r.width());
+    Some((reach - sink * narrower).max(0.0))
 }
 
 /// How far apart `a` and `b` stand for a skit of `kind` (see

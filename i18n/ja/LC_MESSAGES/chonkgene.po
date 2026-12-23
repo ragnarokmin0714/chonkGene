@@ -2616,3 +2616,6 @@ msgstr "砂場"
 
 msgid "牽手漂漂"
 msgstr "手つなぎ"
+
+msgid "抱著不放"
+msgstr "ぎゅーっとはなさない"

@@ -102,7 +102,7 @@ fn let_go(p: &mut Pet, now: f64) {
 }
 
 /// Taken out of it: picked up, struck, cast in something.
-fn taken(p: &Pet) -> bool {
+pub(super) fn taken(p: &Pet) -> bool {
     p.press.as_ref().is_some_and(|press| press.moved)
         || p.in_skit
         || p.act.is_some()

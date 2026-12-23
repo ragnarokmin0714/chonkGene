@@ -4971,6 +4971,48 @@ fn a_pet_held_in_your_arms_is_never_cut_off() {
     assert!(short.is_empty(), "{}", short.join("\n"));
 }
 
+/// Holding on to another (抱著不放), the koala lays a paw out over it, well
+/// past its own nose, and nothing of it is cut off, in either of its forms.
+#[test]
+fn holding_on_to_another_the_koala_reaches_over_it_and_is_not_cut_off() {
+    use chonkgene_core::anim::{Animator, Expression, Posture};
+    for chonk in [0.33, 1.0] {
+        let Some(mut r) = chubby_renderer("koala", chonk) else {
+            eprintln!("skipped: no GPU");
+            return;
+        };
+        let h = edges_in(&mut r, chonk, false, 4.0, |a| {
+            a.posture = Posture::Soak;
+            a.reach = 1.0;
+        });
+        assert!(
+            h.whole(),
+            "{chonk}: {} px along the bottom (standing {}, settled {}), {:?} px from the edges",
+            h.during,
+            h.standing,
+            h.settled,
+            h.edges
+        );
+        let paw = |r: &mut chonkgene_render::MeshRenderer, reach: f32| {
+            let mut a = Animator::new(1, chonk, 0.0).with_pops(false);
+            a.posture = Posture::Soak;
+            a.reach = reach;
+            for _ in 0..50 {
+                a.step(0.05);
+                r.render(&a.params(), Expression::Neutral);
+                r.finish();
+            }
+            let (x, y) = r.paw_reach(1.0).expect("its paws");
+            (x - 0.5 * r.pixmap().width() as f32, y)
+        };
+        let (sat, holding) = (paw(&mut r, 0.0), paw(&mut r, 1.0));
+        assert!(
+            holding.0 > sat.0 + 10.0 && holding.1 < sat.1 - 8.0,
+            "{chonk}: its paw from {sat:?} to {holding:?}"
+        );
+    }
+}
+
 /// Roger's twenty-sixth pass, item 4: the pets froze in mid-fall for
 /// seconds while the app's thread waited for a frame the GPU was slow over.
 /// A wait now has a limit; when it runs out the frame is still on its way,

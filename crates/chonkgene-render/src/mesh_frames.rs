@@ -1555,11 +1555,14 @@ impl MeshRenderer {
             params.act == Act::Push || chonkgene_core::pastime::Pastime::of(params.act).is_some();
         // (Not on its way to work: it walks there as it walks anywhere,
         // its feet on the floor.)
-        let hugging = params.act == Act::Hug || (pastime && !params.strides);
+        // Holding on to another as well (the koala), sat leaning back.
+        let clings = params.reach > 0.5 && params.posture == Posture::Soak;
+        let hugging = params.act == Act::Hug || (pastime && !params.strides) || clings;
         if params.strides {
             self.hug_floor = None;
         } else if hugging {
-            let held = matches!(params.hug, chonkgene_core::anim::Hug::ByYou(_)) && !pastime;
+            let held =
+                params.act == Act::Hug && matches!(params.hug, chonkgene_core::anim::Hug::ByYou(_));
             let floor = if pastime {
                 f32::NEG_INFINITY
             } else {
