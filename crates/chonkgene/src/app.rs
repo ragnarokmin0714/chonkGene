@@ -1914,7 +1914,11 @@ impl App {
                 let was_human = save.human;
                 update.human = update.form_lock.keeps().unwrap_or(save.human);
                 let morphed = update.human != was_human;
-                let restyled = update.human && update.hairdo != save.hairdo;
+                let look = |p: &PetSave| {
+                    let look = p.human_look();
+                    (look, look.hairdo(&p.hairdo))
+                };
+                let restyled = update.human && look(&update) != look(save);
                 // Another 「造型」: another model, baked afresh.
                 let reformed = update.form() != save.form();
                 // Her colours (hair colour too): taken where she stands, her
@@ -3665,13 +3669,20 @@ fn morph_wait(rng: &mut fastrand::Rng) -> f64 {
 }
 
 /// The skinned model a pet is drawn with, in its colours (PLAN §8, Roger's
-/// twenty-eighth pass, item 5): the fox's human form in her hairdo and
-/// hair colour if she is in it and can take it here (true; her figure is
+/// twenty-eighth pass, item 5): the fox's human form in her look, hairdo
+/// and hair colour if she is in it and can take it here (true; her figure is
 /// meshes, so on sprites she stays on all fours), else its four-legged
 /// one; none for a pet without either.
 fn pet_mesh(kind: &Kind, save: &PetSave, species: Species) -> (Option<Arc<Model>>, bool) {
     let human = (save.human && morphs(species))
-        .then(|| chonkgene_render::skin::human(species.id(), &save.hairdo, &save.hair))
+        .then(|| {
+            chonkgene_render::skin::human_look(
+                species.id(),
+                save.human_look(),
+                &save.hairdo,
+                &save.hair,
+            )
+        })
         .transpose()
         .unwrap_or_else(|e| {
             eprintln!("{}: no human form: {e}", save.name);

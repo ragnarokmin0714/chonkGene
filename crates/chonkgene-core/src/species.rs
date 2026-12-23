@@ -110,6 +110,65 @@ impl Form {
     }
 }
 
+/// A look the fox's human form can be built in (its 「人型造型」, PLAN §8,
+/// Roger, 2026-12-23: 「原本的可以保留、再加 A C 供使用者選」). Moves,
+/// colours (by name) and lines are the same in each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum HumanLook {
+    /// 原本: the figure she has had since 2026-11-24
+    /// (`assets/species/fox/figure`).
+    #[default]
+    Usual,
+    /// 原畫: one-to-one with Roger's 三視圖
+    /// (`assets/species/fox/figure_sheet`).
+    Sheet,
+    /// 圓滾滾: as round as the rest of the cast, a big head on a puffed
+    /// robe (`assets/species/fox/human_round.ron`).
+    Round,
+    /// 狐毛連帽: snug in a fluffy fox hood (`human_hood.ron`).
+    Hood,
+}
+
+/// Her human form's hairdos, in the order 髮型 shows them: 綁單馬尾,
+/// 綁雙馬尾, 公主頭, 披髮.
+pub const HAIRDOS: [&str; 4] = ["ponytail", "twintails", "princess", "loose"];
+
+impl HumanLook {
+    pub const ALL: [HumanLook; 4] = [
+        HumanLook::Usual,
+        HumanLook::Sheet,
+        HumanLook::Round,
+        HumanLook::Hood,
+    ];
+
+    /// As saved (`PetSave.human_look`).
+    pub fn id(self) -> &'static str {
+        match self {
+            HumanLook::Usual => "usual",
+            HumanLook::Sheet => "sheet",
+            HumanLook::Round => "round",
+            HumanLook::Hood => "hood",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.id() == id)
+    }
+
+    /// The hairdo of [`HAIRDOS`] she wears in it, `picked` or, none picked,
+    /// this look's own; none under a hood.
+    pub fn hairdo(self, picked: &str) -> Option<&'static str> {
+        let own = match self {
+            HumanLook::Usual | HumanLook::Round => "ponytail",
+            // As the 三視圖 has her.
+            HumanLook::Sheet => "loose",
+            HumanLook::Hood => return None,
+        };
+        let known = HAIRDOS.into_iter().find(|h| *h == picked);
+        Some(known.unwrap_or(own))
+    }
+}
+
 /// How a species goes after a toy (see [`Species::plays_like`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Play {

@@ -285,6 +285,7 @@ struct GaitFile {
     tuck: f32,
     sit_fan: f32,
     sit_gather: f32,
+    tails_back: f32,
 }
 
 impl Default for GaitFile {
@@ -300,6 +301,7 @@ impl Default for GaitFile {
             tuck: 0.0,
             sit_fan: 95.0,
             sit_gather: 0.0,
+            tails_back: 0.69,
         }
     }
 }
@@ -664,6 +666,10 @@ pub struct Gait {
     /// standing (the fox's one-to-one form, as in Roger's 三視圖) rises
     /// behind her as a bouquet sitting (as in his 平常).
     pub sit_gather: f32,
+    /// How far behind her the fox's human form carries her tails, clear of
+    /// her hair and robe, world units (0.69: her usual figure's long hair,
+    /// their root drawn out to them; less for a look with short hair).
+    pub tails_back: f32,
 }
 
 /// A soft spot (a belly, a bottom, a chin) that wobbles on a spring bone
@@ -1450,6 +1456,7 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
             tuck: file.gait.tuck.clamp(0.0, 1.0),
             sit_fan: file.gait.sit_fan.clamp(0.0, 120.0),
             sit_gather: file.gait.sit_gather.clamp(0.0, 1.0),
+            tails_back: file.gait.tails_back.clamp(0.0, 1.0),
         },
         parts,
         face,

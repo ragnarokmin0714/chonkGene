@@ -113,6 +113,32 @@ pub fn shared_gpu() -> Option<&'static Gpu> {
     .as_ref()
 }
 
+/// A still picture of a mesh pet facing you, standing as it does left
+/// alone: for a look whose picture no ray-marcher can draw (the fox's
+/// human figures, meshes made in Blender). None without a GPU to draw it.
+pub fn portrait(model: &Model, coat: usize, scale: f32, gaze: Gaze) -> Option<Pixmap> {
+    use chonkgene_rig::{Layer, Pose, Scene};
+    let gpu = shared_gpu()?;
+    let sk = skin::Skeleton::new(model);
+    let mesh = mesh::bake(model, &sk, coat, 0.33, mesh::cell_for(model, scale)).ok()?;
+    let mut walk = waddle::Mover::new(&sk, 1.0, model).ok()?;
+    walk.still();
+    let mut joints = Vec::new();
+    for _ in 0..60 {
+        joints = walk.step(1.0 / 60.0, false, 1.0);
+    }
+    joints.first_mut()?.rot.y = 0.0;
+    let (w, h) = mesh_pixel_size(model, scale);
+    let mut canvas = mesh_gpu::MeshCanvas::new(gpu, &mesh, w, h, scale);
+    let scene =
+        Scene::posed(model, coat, 0.33, &Pose::default(), Look::Open, Layer::All).with_gaze(gaze);
+    let mut out = Pixmap::new(w, h)?;
+    canvas
+        .draw(gpu, &scene, &sk.pose(&joints), 0.0, &mut out)
+        .ok()?;
+    Some(out)
+}
+
 /// Draws one pet, on the GPU when there is a real one.
 pub enum Renderer {
     Sprites(Box<SpriteRenderer>),

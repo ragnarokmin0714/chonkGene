@@ -10,7 +10,7 @@
 (
     species: "fox",
     bake_cell: 0.008,
-    canvas: Some((5.8, 3.4)),
+    canvas: Some((5.8, 3.85)),
     // Sixteen at most: the shaders hold sixteen.
     slots: ["skin", "robe", "trim", "gold", "sash", "hair", "hairtip", "ribbon", "fur", "tailmid", "tailtip", "ink", "blush", "mark", "iris", "fluff"],
     swatch: Some(("fur", "mark")),
@@ -203,6 +203,7 @@
         (name: "hair_ponytail", style: Some("ponytail")),
         (name: "hair_twintails", style: Some("twintails")),
         (name: "hair_princess", style: Some("princess")),
+        (name: "hair_loose", style: Some("loose")),
     ],
     gait: (swing: 24, lift: 0.08, roll: 4, twist: 6, nod: 3, diagonal: false, neck: 1.0),
     face: (

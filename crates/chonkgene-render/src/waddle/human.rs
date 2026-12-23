@@ -27,15 +27,14 @@ use crate::skin::{
 
 /// Her tails, as the beast form's, grew out of her waist straight up her
 /// back, through her long hair and the back of her robe (Roger,
-/// 2026-11-30: 「九尾的尾巴會和頭髮、衣服產生破圖」): set back this far
-/// behind her (world units, her head about 1 across) and leaning back this
-/// many degrees, her hair hangs in front of them, as in her 三視圖 (the
+/// 2026-11-30: 「九尾的尾巴會和頭髮、衣服產生破圖」): set back behind her
+/// (`Gait::tails_back`) and leaning back this many degrees, her hair
+/// hangs in front of them, as in her 三視圖 (the
 /// cuts counted by `examples/clips.rs`: under a fiftieth of what they
 /// were for the ponytail and the 公主頭, a seventh for the twin tails).
 /// The fluffy root between them and her back (figure_blend.py `stem`,
 /// 2026-12-22) is drawn out by this much; before it, seen from the side,
 /// they hung in the air behind her.
-const TAIL_BACK: f32 = 0.69;
 const TAIL_LEAN: f32 = -18.0;
 /// Her tails set back so are raised this much (world units) sitting on her
 /// heels, and standing or walking, so the lowest stay over the floor line
@@ -129,6 +128,20 @@ fn euler_of(m: &M3) -> V3 {
     let z = m.r[1].x.atan2(m.r[1].y);
     let y = m.r[0].z.atan2(m.r[2].z);
     v3(x.to_degrees(), y.to_degrees(), z.to_degrees())
+}
+
+/// How much lower than their root's height her tails lie round her lap,
+/// dozing sitting up: a mouth nearer to it than her usual figure's (the
+/// round looks', a big head on a short body) went under them, her face
+/// and all.
+pub(super) fn lap_down(sk: &Skeleton, model: &Model) -> f32 {
+    const CLEAR: f32 = 0.8;
+    let mouth = model.part("mouth").map(|i| model.parts[i].at.y);
+    let root = sk.tails().first().map(|t| sk.pivots[t[0]].y);
+    let (Some(mouth), Some(root)) = (mouth, root) else {
+        return 0.0;
+    };
+    (CLEAR - (mouth - root)).clamp(0.0, 0.3)
 }
 
 /// Her arms (none on anyone else), for the renderer to find her hands:
@@ -282,6 +295,92 @@ const SNACK: Place = Place {
     pole: v3(0.7, -1.0, -0.1),
 };
 
+/// How far round her middle a robe built of parts goes (the round looks';
+/// her figures' robes are meshes, slim, and need none of this): her hands
+/// go no further in than its outside, where they were lost in it, and
+/// sitting she draws her short legs up into it.
+struct Robe {
+    /// Its lowest and its height, world units (body's frame, at rest).
+    low: f32,
+    tall: f32,
+    /// How wide it is (half) at even heights from there up.
+    wide: [f32; Self::RINGS],
+}
+
+impl Robe {
+    const RINGS: usize = 33;
+    /// How far out of it the middle of a palm lying on it is.
+    const PALM_OUT: f32 = 0.05;
+    /// How far off her seat her feet are drawn up in it.
+    const FEET_IN: f32 = 0.06;
+    /// How far up over her tails round her lap she dozes, world units.
+    const PERCH: f32 = 0.24;
+    /// How much longer than it is an arm stretches, reaching.
+    const STRETCH: f32 = 0.4;
+
+    fn of(sk: &Skeleton, model: &Model) -> Option<Robe> {
+        let body = sk.bone("body")?;
+        let upright = |p: &&chonkgene_rig::Part| {
+            p.bone == body && p.at.x == 0.0 && p.rot == v3(0.0, 0.0, 0.0)
+        };
+        // Its half width at height `y`; how low and how high it goes.
+        let wide = |p: &chonkgene_rig::Part, y: f32| {
+            let y = y - p.at.y;
+            let round = |r: f32, y: f32| (r * r - y * y).max(0.0).sqrt();
+            match p.shape {
+                Shape::Ellipsoid(r) => r.x * round(1.0, y / r.y),
+                Shape::Torus { major, minor } if y.abs() < minor => major + round(minor, y),
+                Shape::Cone { r1, r2, h, .. } if (0.0..h).contains(&y) => r1 + (r2 - r1) * y / h,
+                Shape::Cone { r1, r2, h, .. } => {
+                    if y < 0.0 {
+                        round(r1, y)
+                    } else {
+                        round(r2, y - h)
+                    }
+                }
+                _ => 0.0,
+            }
+        };
+        let big = |p: &&chonkgene_rig::Part| {
+            matches!(p.shape, Shape::Ellipsoid(r) if r.x > 0.3)
+                || matches!(p.shape, Shape::Cone { r1, .. } if r1 > 0.3)
+                || matches!(p.shape, Shape::Torus { major, .. } if major > 0.3)
+        };
+        let parts: Vec<_> = model.parts.iter().filter(upright).filter(big).collect();
+        let at = |y: f32| parts.iter().map(|p| wide(p, y)).fold(0.0, f32::max);
+        let ys = (0..=240).map(|k| FLOOR + k as f32 * 0.005);
+        let on: Vec<f32> = ys.filter(|&y| at(y) > 0.0).collect();
+        let (low, high) = (*on.first()?, *on.last()?);
+        let tall = (high - low).max(1e-3);
+        Some(Robe {
+            low,
+            tall,
+            wide: std::array::from_fn(|k| at(low + tall * k as f32 / (Self::RINGS - 1) as f32)),
+        })
+    }
+
+    /// `to` where a palm lies on it, if it was in it.
+    fn clear(&self, to: V3) -> V3 {
+        let h = (to.y - self.low) / self.tall * (Self::RINGS - 1) as f32;
+        if h < 0.0 || h >= (Self::RINGS - 1) as f32 {
+            return to;
+        }
+        let k = h as usize;
+        let wide = self.wide[k] + (self.wide[k + 1] - self.wide[k]) * h.fract() + Self::PALM_OUT;
+        let out = to.x.hypot(to.z);
+        if out >= wide {
+            return to;
+        }
+        // (From near its middle, forward.)
+        let (x, z) = if out > 0.02 {
+            (to.x / out, to.z / out)
+        } else {
+            (0.0, 1.0)
+        };
+        v3(x * wide, to.y, z * wide)
+    }
+}
+
 /// Her arms and the places they go to, built from her skeleton and model.
 pub(crate) struct Arms {
     pub side: [Arm; 2],
@@ -291,9 +390,14 @@ pub(crate) struct Arms {
     body_pivot: V3,
     head_c: V3,
     head_r: V3,
+    /// The middle and radii of what covers it, a cap of hair or a hood
+    /// built of parts (the round looks'): her hands at her head stay out
+    /// of it.
+    cover: Option<(V3, V3)>,
     /// The front of her mouth, at rest.
     mouth: V3,
     reach: f32,
+    robe: Option<Robe>,
 }
 
 impl Arms {
@@ -320,8 +424,10 @@ impl Arms {
             body_pivot: sk.pivots[body],
             head_c,
             head_r,
+            cover: ellipsoid("hood").or_else(|| ellipsoid("hair_cap")),
             mouth,
             reach,
+            robe: Robe::of(sk, model),
         })
     }
 
@@ -336,7 +442,14 @@ impl Arms {
             On::Arm => arm.shoulder + at * self.reach,
             On::Head(out) => {
                 let dir = at;
-                let t = 1.0 / dir.div_elem(self.head_r).length().max(1e-4);
+                let mut t = 1.0 / dir.div_elem(self.head_r).length().max(1e-4);
+                if let Some((c, r)) = self.cover {
+                    // Where that way out of the head leaves the cover.
+                    let (o, d) = ((self.head_c - c).div_elem(r), dir.div_elem(r));
+                    let (a, b, k) = (d.dot(d).max(1e-6), o.dot(d), o.dot(o) - 1.0);
+                    let root = (b * b - a * k).max(0.0).sqrt();
+                    t = t.max((root - b) / a);
+                }
                 fr.head(self.head_c + dir * (t * out))
             }
             On::Mouth { follow: false } => self.mouth + at,
@@ -462,10 +575,21 @@ impl Waddle {
         let curl = self.curl.step(curl_goal, 0.0, 1.0, 1.0, dt).clamp(0.0, 1.0);
         let seat = k.sit.max(kneel) * (1.0 - curl);
         let doze = k.lie * (1.0 - curl);
+        // A robe of parts comes down to the floor, her feet up in it; or
+        // they stood on their toes under it, folded back, her seat in the
+        // air.
+        let robe = arms.robe.as_ref().map(|r| (r.low - FLOOR).max(0.0));
+        // (Dozing, her tails round her lap hide the hem: she sits up higher
+        // among them, for her face to show.)
+        let perch = robe.map_or(0.0, |_| Robe::PERCH * doze);
+        let sunk = robe.map_or(self.seat_drop, |drop| drop * (1.0 - doze)) - perch;
         // (Taking back the bird's sitting first.)
-        j[0].shift.y += SIT_DROP * k.sit - self.seat_drop * seat;
-        j[self.body].rot.x += -SEAT_LEAN * seat + DOZE_SLUMP * doze;
-        j[self.head].rot.x += DOZE_HEAD.0 * doze;
+        j[0].shift.y += SIT_DROP * k.sit - sunk * seat;
+        // (A big head on a short body falls less far: right over, only its
+        // hair showed.)
+        let fall = (1.0 - 3.0 * self.lap_down) * doze;
+        j[self.body].rot.x += -SEAT_LEAN * seat + DOZE_SLUMP * fall;
+        j[self.head].rot.x += DOZE_HEAD.0 * fall;
         j[self.head].rot.z -= k.facing * DOZE_HEAD.1 * doze;
         if let Some(h) = self.hips {
             j[h].swell += SEAT_FLARE * (seat + doze);
@@ -476,8 +600,13 @@ impl Waddle {
             // floor: her right lying on her left.
             let upper = (side == 1) == (k.facing > 0.0);
             let curled = CURL_LEGS[usize::from(!upper)];
-            j[leg].rot.x += SIT_LEGS * k.sit + SEAT_LEGS * seat - curled * curl;
-            j[leg].rot.z += sign * SEAT_SPLAY * SEAT_TUCK * seat;
+            j[leg].rot.x += SIT_LEGS * k.sit - curled * curl;
+            if let Some(drop) = robe {
+                j[leg].shift.y += (drop + Robe::FEET_IN) * seat;
+            } else {
+                j[leg].rot.x += SEAT_LEGS * seat;
+                j[leg].rot.z += sign * SEAT_SPLAY * SEAT_TUCK * seat;
+            }
         }
         // Rolled onto her side (her left facing right), laid on the floor
         // by the renderer (see `ground`), her head laid over on her arm.
@@ -530,9 +659,17 @@ impl Waddle {
         hands.both(arms, &fr, HOLD, hold * (1.0 - curl));
         for (side, arm) in arms.side.iter().enumerate() {
             let (to, pole) = hands.want[side];
+            let to = arms.robe.as_ref().map_or(to, |r| r.clear(to));
             let (up, fore) = arm.reach(to, pole);
             j[arm.upper].rot = up;
             j[arm.fore].rot = fore;
+            // Short arms on a robe of parts stretch a little for what they
+            // do not reach (her mouth, over the fur of her hood).
+            if arms.robe.is_some() {
+                let short = (to - arm.shoulder).length() - arms.reach;
+                let along = (arm.elbow - arm.shoulder).normalize();
+                j[arm.fore].shift = along * short.clamp(0.0, Robe::STRETCH * arms.reach);
+            }
         }
 
         // Tails: the four-legged fox's wave, as slow; asleep they hardly
@@ -584,10 +721,12 @@ impl Waddle {
                     + *lap * doze
                     + tail.sit_turn * seat * (1.0 - doze);
                 // Set back behind her and leaning back, out of her hair
-                // and robe (see `TAIL_BACK`); up, raised a little, or
+                // and robe (see `TAIL_LEAN`); up, raised a little, or
                 // leaning back the lowest went under her picture.
-                let up = TAIL_SEAT_UP * seat + TAIL_STAND_UP * (1.0 - seat) * (1.0 - k.lie);
-                j[root].shift = j[root].shift + v3(0.0, up, -TAIL_BACK);
+                let up = TAIL_SEAT_UP * seat + TAIL_STAND_UP * (1.0 - seat) * (1.0 - k.lie)
+                    - self.lap_down * doze
+                    - 0.7 * perch;
+                j[root].shift = j[root].shift + v3(0.0, up, -self.tails_back);
                 j[root].rot.x += TAIL_LEAN;
                 // And the fan drawn in upward a little, so its lowest tails
                 // either side stay off the floor.
@@ -1177,8 +1316,83 @@ mod tests {
 #[cfg(test)]
 mod gestures {
     use super::*;
-    use crate::skin::human;
+    use crate::skin::{human, human_look};
     use crate::waddle::Mover;
+    use chonkgene_core::species::HumanLook;
+
+    /// The looks built of parts (圓滾滾, 狐毛連帽) are wider and shorter
+    /// than her figures: sitting, the hem comes down to the floor with her
+    /// feet up in the robe (they stuck out under it in a point), and her
+    /// hands lie on it (they were lost inside). They have a nose, which
+    /// what she eats and drinks is held under (the cup went to her brow).
+    #[test]
+    fn the_round_looks_sit_on_the_floor_with_their_hands_in_sight() {
+        for look in [HumanLook::Round, HumanLook::Hood] {
+            let (model, sk) = human_look("fox", look, "", "").unwrap();
+            let arms = Arms::new(&sk, &model).unwrap();
+            let robe = arms.robe.as_ref().expect("a robe of parts");
+            assert!(model.part("nose").is_some(), "{look:?}: no nose");
+            let body = sk.bone("body").unwrap();
+            let feet: Vec<_> = model
+                .parts
+                .iter()
+                .filter(|p| p.name.starts_with("foot"))
+                .collect();
+            assert_eq!(feet.len(), 2, "{look:?}");
+            for sitting in [false, true] {
+                let mut w = Mover::new(&sk, 1.0, &model).unwrap();
+                w.still();
+                w.sit(sitting);
+                let mut j = Vec::new();
+                for _ in 0..240 {
+                    j = w.step(1.0 / 60.0, false, 1.0);
+                }
+                let posed = sk.pose(&j);
+                let hem = posed[body].apply(v3(0.0, robe.low, 0.0)).y;
+                let sole = |p: &chonkgene_rig::Part| {
+                    let Shape::Ellipsoid(r) = p.shape else {
+                        panic!("{} is no ellipsoid", p.name)
+                    };
+                    posed[p.bone].apply(p.at - v3(0.0, r.y, 0.0)).y
+                };
+                for foot in &feet {
+                    if sitting {
+                        assert!(sole(foot) > hem, "{look:?}: {} under the hem", foot.name);
+                    } else {
+                        assert!(sole(foot) < hem - 0.1, "{look:?}: no feet to be seen");
+                    }
+                }
+                if sitting {
+                    assert!(
+                        (hem - FLOOR).abs() < 0.04,
+                        "{look:?}: her hem {:.2} off the floor",
+                        hem - FLOOR
+                    );
+                }
+                for arm in &arms.side {
+                    // Back from the world into the body's frame at rest.
+                    let to = posed[arm.fore].apply(arm.palm);
+                    let (o, m) = (posed[body].apply(V3::ZERO), &posed[body]);
+                    let axis = |a: V3| (m.apply(a) - o).dot(to - o);
+                    let p = v3(
+                        axis(v3(1.0, 0.0, 0.0)),
+                        axis(v3(0.0, 1.0, 0.0)),
+                        axis(v3(0.0, 0.0, 1.0)),
+                    );
+                    let deep = (robe.clear(p) - p).length();
+                    assert!(
+                        deep < 0.06,
+                        "{look:?}, sitting {sitting}: a hand {deep:.2} deep in her robe"
+                    );
+                }
+            }
+        }
+        // Her figures' robes are meshes: nothing of this for them.
+        for look in [HumanLook::Usual, HumanLook::Sheet] {
+            let (model, sk) = human_look("fox", look, "", "").unwrap();
+            assert!(Arms::new(&sk, &model).unwrap().robe.is_none(), "{look:?}");
+        }
+    }
 
     /// Her hands, posed in the world, sitting (or standing) a while and
     /// then a moment into `act` (none: just settled), facing right (her

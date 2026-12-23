@@ -1129,6 +1129,40 @@ component ChipGrid {
     }
 }
 
+// Looks a pet can be built in, each a card with the pet itself in it.
+component LookCards inherits HorizontalLayout {
+    in property <[FormRow]> rows;
+    in property <string> selected;
+    callback picked(string);
+    // Four side by side still fit the page beside the preview.
+    property <length> card: root.rows.length > 3 ? 84px : 92px;
+    spacing: 10px;
+    alignment: start;
+    for f in root.rows: VerticalLayout {
+        spacing: 4px;
+        width: root.card;
+        alignment: start;
+        Rectangle {
+            width: root.card;
+            height: 76px;
+            border-radius: 16px;
+            background: f.id == root.selected ? Theme.hover : Theme.side;
+            border-width: f.id == root.selected ? 3px : 0px;
+            border-color: Theme.accent;
+            Image {
+                x: 6px; y: 4px; width: root.card - 12px; height: 68px;
+                source: f.picture;
+                image-fit: contain;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.picked(f.id); }
+            }
+        }
+        Text { text: f.label; color: f.id == root.selected ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
+    }
+}
+
 component SectionTitle inherits Text {
     color: Theme.muted;
     font-size: 13px;
@@ -1271,9 +1305,14 @@ export component SettingsWindow inherits Window {
     callback coat-picked(string);
     // The fox's human form (PLAN §8), where she can take it here: kept in
     // a form or free to change (0 隨牠變, 1 維持原型, 2 維持人型), her
-    // hairdo (0 綁單馬尾, 1 綁雙馬尾, 2 公主頭) and her hair's colour.
+    // 「人型造型」, her hairdo where that look has them (0 綁單馬尾, 1 綁雙馬尾,
+    // 2 公主頭, 3 披髮) and her hair's colour.
     in property <bool> has-human;
     in-out property <int> form-lock;
+    in property <[FormRow]> human-looks;
+    in-out property <string> human-look;
+    callback human-look-picked(string);
+    in property <bool> has-hairdo;
     in-out property <int> hairdo;
     callback form-lock-picked(int);
     callback hairdo-picked(int);
@@ -1813,32 +1852,10 @@ export component SettingsWindow inherits Window {
                             if root.forms.length > 1: VerticalLayout {
                                 spacing: 12px;
                                 Label { text: @tr("造型"); }
-                                HorizontalLayout {
-                                    spacing: 10px;
-                                    alignment: start;
-                                    for f in root.forms: VerticalLayout {
-                                        spacing: 4px;
-                                        width: 92px;
-                                        alignment: start;
-                                        Rectangle {
-                                            width: 92px;
-                                            height: 76px;
-                                            border-radius: 16px;
-                                            background: f.id == root.form ? Theme.hover : Theme.side;
-                                            border-width: f.id == root.form ? 3px : 0px;
-                                            border-color: Theme.accent;
-                                            Image {
-                                                x: 6px; y: 4px; width: 80px; height: 68px;
-                                                source: f.picture;
-                                                image-fit: contain;
-                                            }
-                                            TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { root.form-picked(f.id); }
-                                            }
-                                        }
-                                        Text { text: f.label; color: f.id == root.form ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
-                                    }
+                                LookCards {
+                                    rows: root.forms;
+                                    selected: root.form;
+                                    picked(id) => { root.form-picked(id); }
                                 }
                                 Hint { text: root.forms-hint; }
                             }
@@ -1857,11 +1874,18 @@ export component SettingsWindow inherits Window {
                                     }
                                 }
                                 Hint { text: @tr("牠偶爾會自己變身，也可以讓牠一直維持一種樣子。"); }
-                                Label { text: @tr("髮型"); }
-                                HorizontalLayout {
+                                Label { text: @tr("人型造型"); }
+                                LookCards {
+                                    rows: root.human-looks;
+                                    selected: root.human-look;
+                                    picked(id) => { root.human-look-picked(id); }
+                                }
+                                Hint { text: @tr("原本是牠一直以來的樣子，原畫是照原始畫稿的比例，圓滾滾是大頭的糰子版，狐毛連帽穿著毛茸茸的狐狸連帽衣，頭髮收在帽子裡；動作和顏色都一樣。"); }
+                                if root.has-hairdo: Label { text: @tr("髮型"); }
+                                if root.has-hairdo: HorizontalLayout {
                                     alignment: start;
                                     Segmented {
-                                        options: [@tr("綁單馬尾"), @tr("綁雙馬尾"), @tr("公主頭")];
+                                        options: [@tr("綁單馬尾"), @tr("綁雙馬尾"), @tr("公主頭"), @tr("披髮")];
                                         selected <=> root.hairdo;
                                         picked(i) => { root.hairdo-picked(i); }
                                     }

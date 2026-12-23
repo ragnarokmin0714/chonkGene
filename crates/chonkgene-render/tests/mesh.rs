@@ -1,12 +1,14 @@
 //! The skinned-mesh spike: the baked mesh looks like the ray-marched pet,
 //! its weights hold together, and the four-legged walk plants its feet.
 
-use chonkgene_core::species::Form;
+use chonkgene_core::species::{Form, HAIRDOS, HumanLook};
 use chonkgene_render::gpu::Gpu;
 use chonkgene_render::mesh::{bake, cell_for};
 use chonkgene_render::mesh_gpu::{Draw, MAX_BONES, MeshCanvas};
 use chonkgene_render::raymarch;
-use chonkgene_render::skin::{self, BIPED_SPECIES, Skeleton, Walk, human, human_model};
+use chonkgene_render::skin::{
+    self, BIPED_SPECIES, Skeleton, Walk, human, human_look, human_look_model, human_model,
+};
 use chonkgene_render::waddle::Mover;
 use chonkgene_rig::math::{M3, V3, v3};
 use chonkgene_rig::{Layer, Look, Model, Pose, Scene};
@@ -2208,7 +2210,7 @@ fn a_planted_bird_foot_stays_put_while_the_body_waddles_over_it() {
     let pets = BIPED_SPECIES
         .iter()
         .map(|&id| (id, mesh_model(id).unwrap()))
-        .chain([("fox-human", human("fox", "ponytail", "white").unwrap())]);
+        .chain(HumanLook::ALL.map(|l| ("fox-human", human_look("fox", l, "", "").unwrap())));
     for (id, (model, sk)) in pets {
         let track = foot_track(&model, &sk);
         let low = track.iter().map(|t| t.1).fold(f32::MAX, f32::min);
@@ -2432,14 +2434,43 @@ fn margins(pm: &Pixmap) -> [u32; 4] {
 /// (Along the bottom the faint edge of the shadow may touch.)
 #[test]
 fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
-    use chonkgene_core::Zone;
-    use chonkgene_core::anim::{Animator, Expression};
-    use chonkgene_render::skin::SleepPose;
     for id in quads().iter().chain(birds()) {
-        let Some(mut r) = app_renderer(id) else {
+        let Some(r) = app_renderer(id) else {
             eprintln!("skipped: no GPU");
             return;
         };
+        stays_in_its_picture(id, species_of(id), r);
+    }
+}
+
+/// Nor is the fox's human form, in any of her 「人型造型」 and hairdos that
+/// reach out furthest.
+#[test]
+fn her_human_form_stays_in_its_picture_in_every_look() {
+    for (look, style) in [
+        (HumanLook::Usual, "ponytail"),
+        (HumanLook::Sheet, "loose"),
+        (HumanLook::Sheet, "twintails"),
+        (HumanLook::Round, "twintails"),
+        (HumanLook::Hood, ""),
+    ] {
+        let model = human_look("fox", look, style, "").unwrap().0;
+        let Some(r) = model_renderer(model, 0.33) else {
+            eprintln!("skipped: no GPU");
+            return;
+        };
+        stays_in_its_picture(&format!("fox-human {look:?} {style}"), "fox", r);
+    }
+}
+
+/// `id` (of species `species`), drawn by `r`, standing, walking, at its
+/// gestures, touched, asleep: clear of its picture's left, top and right
+/// edges.
+fn stays_in_its_picture(id: &str, species: &str, mut r: chonkgene_render::MeshRenderer) {
+    use chonkgene_core::Zone;
+    use chonkgene_core::anim::{Animator, Expression};
+    use chonkgene_render::skin::SleepPose;
+    {
         let mut a = Animator::new(1, 0.33, 0.0).with_pops(false);
         let mut worst = [u32::MAX; 3];
         let mut what = [""; 3];
@@ -2478,7 +2509,8 @@ fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
         run(&mut r, &mut a, 3.0, "sitting down", Expression::Neutral);
         a.cheer();
         run(&mut r, &mut a, 1.5, "hopping", Expression::Happy);
-        let species = chonkgene_core::species::Species::from_id(species_of(id)).unwrap();
+        let (drapes, weights) = (SleepPose::drapes(species), SleepPose::weights(species));
+        let species = chonkgene_core::species::Species::from_id(species).unwrap();
         for &(g, _) in species.habits() {
             a.gesture(g);
             run(&mut r, &mut a, 3.2, "a gesture", Expression::Neutral);
@@ -2512,18 +2544,20 @@ fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
             a.poke(zone);
             run(&mut r, &mut a, 1.0, "let go", Expression::Neutral);
         }
-        let weights = SleepPose::weights(species_of(id));
         for (k, pose) in SleepPose::ALL.into_iter().enumerate() {
             // Only as it ever sleeps (the fox never on her side or back,
             // her tails fanned out flat); draped over an edge, those that
             // drape (the red panda).
-            let drapes = pose == SleepPose::Drape && SleepPose::drapes(species_of(id));
-            if weights[k] == 0 && !drapes {
+            if weights[k] == 0 && !(pose == SleepPose::Drape && drapes) {
                 continue;
             }
             r.sleep_in(Some(pose));
-            run(&mut r, &mut a, 4.0, "asleep", Expression::Asleep);
-            run(&mut r, &mut a, 2.0, "waking", Expression::Neutral);
+            let (asleep, waking) = match pose {
+                SleepPose::Curl => ("curled up asleep", "waking, uncurling"),
+                _ => ("asleep", "waking"),
+            };
+            run(&mut r, &mut a, 4.0, asleep, Expression::Asleep);
+            run(&mut r, &mut a, 2.0, waking, Expression::Neutral);
         }
         for (i, side) in ["left", "top", "right"].iter().enumerate() {
             assert!(
@@ -4426,7 +4460,7 @@ fn hug_hands_press_in_on_its_sides_and_let_go() {
 #[test]
 fn the_fox_human_form_fits_the_shader_and_stands_on_her_feet() {
     let model = human_model("fox").unwrap();
-    assert_eq!(model.styles(), ["ponytail", "twintails", "princess"]);
+    assert_eq!(model.styles(), HAIRDOS);
     let hairs: Vec<&str> = model.hairs.iter().map(|h| h.name.as_str()).collect();
     assert_eq!(hairs, ["white", "red", "gold", "night"]);
     // The shaders hold sixteen colours (gpu.rs `PALETTE`).
@@ -4456,6 +4490,36 @@ fn the_fox_human_form_fits_the_shader_and_stands_on_her_feet() {
             "{style}: shadow across {across}"
         );
         assert!((0.3..0.7).contains(&along), "{style}: shadow along {along}");
+    }
+    // Her other looks (「人型造型」): the same colours to pick from, every
+    // hairdo they have in the look, its own first; within the shaders'
+    // limits too.
+    for look in HumanLook::ALL {
+        let m = human_look_model("fox", look).unwrap();
+        assert!(m.slots.len() <= 16, "{look:?}: {} slots", m.slots.len());
+        let names = |m: &Model| m.coats.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&m), names(&model), "{look:?}: her coats");
+        let hairs: Vec<&str> = m.hairs.iter().map(|h| h.name.as_str()).collect();
+        assert_eq!(hairs, ["white", "red", "gold", "night"], "{look:?}");
+        for slot in ["hair", "hairtip", "tailtip", "tailmid", "mark"] {
+            assert!(m.slots.iter().any(|s| s == slot), "{look:?}: no {slot}");
+        }
+        let Some(own) = look.hairdo("") else {
+            assert!(m.styles().is_empty(), "{look:?}: hairdos under a hood");
+            continue;
+        };
+        assert_eq!(m.styles()[0], own, "{look:?}");
+        for style in HAIRDOS {
+            assert_eq!(look.hairdo(style), Some(style));
+            assert!(m.styles().contains(&style), "{look:?}: no {style}");
+        }
+        let (m, sk) = human_look("fox", look, "", "").unwrap();
+        assert!(
+            sk.names.len() <= MAX_BONES,
+            "{look:?}: {} bones",
+            sk.names.len()
+        );
+        assert!(m.meshes.iter().all(|m| !m.src.is_empty()), "{look:?}");
     }
     // The hair's colour is laid over every coat; an unknown hairdo is the
     // first (a save from a later version).
@@ -5102,7 +5166,7 @@ fn a_pet_shoving_head_to_head_is_never_cut_off() {
         .chain(birds())
         .map(|&id| (id, mesh_model(id).unwrap().0))
         .collect();
-    models.push(("fox-human", human("fox", "ponytail", "").unwrap().0));
+    models.extend(HumanLook::ALL.map(|l| ("fox-human", human_look("fox", l, "", "").unwrap().0)));
     for (id, model) in models {
         for (chonk, facing) in [(0.33, 1.0), (1.0, -1.0)] {
             let Some(mut r) = model_renderer(model.clone(), chonk) else {
@@ -5517,6 +5581,50 @@ fn dozing_sitting_up_she_slumps_and_her_tails_wrap_her_lap() {
     );
 }
 
+/// In the round looks (圓滾滾, 狐毛連帽), a big head on a short body, her
+/// face went down among her tails as she dozed off sitting up: her mouth
+/// shows over them, and none of them is cut off along the bottom.
+#[test]
+fn dozing_in_a_round_look_her_face_shows_over_her_tails() {
+    use chonkgene_core::anim::{Animator, Expression};
+    use chonkgene_render::skin::SleepPose;
+    for look in [HumanLook::Round, HumanLook::Hood] {
+        let model = human_look("fox", look, "", "").unwrap().0;
+        let Some(mut r) = model_renderer(model, 0.33) else {
+            eprintln!("skipped: no GPU");
+            return;
+        };
+        let mut a = Animator::new(1, 0.33, 0.0).with_pops(false);
+        r.sleep_in(Some(SleepPose::Chin));
+        for k in 0..80 {
+            a.step(0.1);
+            let e = if k < 20 {
+                Expression::Neutral
+            } else {
+                Expression::Asleep
+            };
+            r.render(&a.params(), e);
+            r.finish();
+        }
+        // (What she holds in it goes a little under it.)
+        let (x, y) = r.mouth().expect("her mouth");
+        let y = y - 4.0;
+        let hit = r.hit(x, y);
+        assert!(
+            matches!(hit, Some("chin" | "head" | "cheek")),
+            "{look:?}: {hit:?} over her mouth at ({x:.0}, {y:.0})"
+        );
+        let pm = r.pixmap();
+        let cut = (0..pm.width())
+            .filter(|&x| {
+                pm.pixel(x, pm.height() - 1)
+                    .is_some_and(|c| c.alpha() > 200)
+            })
+            .count();
+        assert_eq!(cut, 0, "{look:?}: cut off along the bottom");
+    }
+}
+
 /// Roger, 2026-11-27: sitting on her heels, the fox's skirt was cut off at
 /// the bottom. Flared out round her, it went down through the floor, its
 /// front below the floor line (where the taskbar she stands on covers her
@@ -5526,13 +5634,19 @@ fn dozing_sitting_up_she_slumps_and_her_tails_wrap_her_lap() {
 /// tails and a soft edge, and nothing reaches the bottom of her picture.
 #[test]
 fn sitting_on_her_heels_her_skirt_stays_over_the_floor_line() {
+    use HumanLook::{Hood, Round, Sheet, Usual};
     use chonkgene_core::anim::{Expression, PoseParams, Posture};
-    for (style, hair) in [
-        ("ponytail", "white"),
-        ("princess", "red"),
-        ("twintails", ""),
+    for (look, style, hair) in [
+        (Usual, "ponytail", "white"),
+        (Usual, "princess", "red"),
+        (Usual, "twintails", ""),
+        (Usual, "loose", ""),
+        (Sheet, "loose", ""),
+        (Round, "ponytail", ""),
+        (Hood, "", ""),
     ] {
-        let model = human("fox", style, hair).unwrap().0;
+        let model = human_look("fox", look, style, hair).unwrap().0;
+        let style = format!("{look:?} {style}");
         let Some(mut r) = model_renderer(model, 0.33) else {
             eprintln!("no GPU: skipped");
             return;
@@ -5946,14 +6060,25 @@ fn tail_cuts(r: &chonkgene_render::MeshRenderer) -> TailCuts {
 /// out of her waist straight up her back, through her long hair and the
 /// back of her robe: over a thousand of her hair's vertices and three
 /// thousand of the rest of her inside them in every frame, standing or
-/// sitting. Set back and leaning back (human.rs `TAIL_BACK`), her hair
+/// sitting. Set back and leaning back (`Gait::tails_back`), her hair
 /// hangs in front of them.
 #[test]
 fn her_tails_keep_out_of_her_hair_and_robe() {
+    use HumanLook::{Sheet, Usual};
     use chonkgene_core::anim::{Animator, Expression, Posture};
     use chonkgene_core::species::Species;
-    for style in ["ponytail", "princess"] {
-        let model = human("fox", style, "").unwrap().0;
+    for (look, style) in [
+        (Usual, "ponytail"),
+        (Usual, "princess"),
+        (Usual, "loose"),
+        (Sheet, "loose"),
+        (Sheet, "princess"),
+    ] {
+        let model = human_look("fox", look, style, "").unwrap().0;
+        // The one-to-one figure's lowest plumes hang low, as drawn, and lie
+        // against the back of her skirt.
+        let touch = if look == Sheet { 100 } else { 10 };
+        let style = format!("{look:?} {style}");
         let Some(mut r) = model_renderer(model, 0.33) else {
             eprintln!("no GPU: skipped");
             return;
@@ -5979,7 +6104,7 @@ fn her_tails_keep_out_of_her_hair_and_robe() {
             }
             let of = |sum: f32| 100.0 * sum / frames as f32;
             assert!(
-                of(hair) < 1.0 && of(rests) < 2.0 && body < 10 * frames,
+                of(hair) < 1.0 && of(rests) < 2.0 && body < touch * frames,
                 "{style}, {doing}: {:.2}% of her hair inside her tails, {:.2}% \
                  in their root, {} vertices of the rest of her, a frame",
                 of(hair),
@@ -6297,8 +6422,10 @@ fn culling_back_faces_leaves_every_pet_as_it_was() {
             (id.to_string(), m, sk)
         })
         .collect();
-    let (m, sk) = human("fox", "ponytail", "red").unwrap();
-    pets.push(("fox (human)".into(), m, sk));
+    for look in HumanLook::ALL {
+        let (m, sk) = human_look("fox", look, "", "red").unwrap();
+        pets.push((format!("fox (human, {look:?})"), m, sk));
+    }
     for (id, model, sk) in &pets {
         let mesh = bake(model, sk, 0, 0.33, model.bake_cell).unwrap();
         assert!(mesh.closed > 0 && mesh.closed <= mesh.indices.len(), "{id}");

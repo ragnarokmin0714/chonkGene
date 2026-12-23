@@ -18,7 +18,7 @@ use chonkgene_core::play::Scene;
 use chonkgene_core::skit::Spell;
 use chonkgene_core::skit::SpellTime;
 use chonkgene_core::sound::Sound;
-use chonkgene_core::species::{Form, Species};
+use chonkgene_core::species::{Form, HAIRDOS, HumanLook, Species};
 use chonkgene_core::switch::{Notice, Reach, Switch, Together, Touch};
 use chonkgene_render::sprites::{Variant, render_one};
 use chonkgene_render::{KEYS, Renderer};
@@ -123,9 +123,6 @@ fn coat_label(species: Species, coat: &str) -> &'static str {
     }
 }
 
-/// The fox's hairdos in her human form, in the order 髮型 shows them.
-const HAIRDOS: [&str; 3] = ["ponytail", "twintails", "princess"];
-
 /// A hair colour's name in 髮色.
 fn hair_label(hair: &str) -> &'static str {
     match hair {
@@ -204,7 +201,7 @@ fn paint_hint(rows: &[Row]) -> &'static str {
 fn paint_model(st: &State, p: &PetSave, row: Row) -> Option<Arc<Model>> {
     let species = p.species()?;
     if row == Row::Hair {
-        return chonkgene_render::skin::human_model(species.id())
+        return chonkgene_render::skin::human_look_model(species.id(), p.human_look())
             .ok()
             .map(Arc::new);
     }
@@ -806,6 +803,7 @@ struct State {
     /// pictures (by `form_key`).
     gaze_chips: Chips,
     form_chips: Chips,
+    look_chips: Chips,
     /// Playing the 聲音 row's sounds: opened the first time one is asked
     /// for.
     sounds: Option<Sounds>,
@@ -1329,10 +1327,14 @@ const FORM_CHIP_SCALE: f32 = 1.1;
 /// The 「造型」 row for pet `p`, for a species with more than one: a chip
 /// for each, the pet itself in it, in its colours and 眼神; empty for
 /// the rest (the row hides). Pictures shown once drawn, as `show_gazes`.
+/// The fox's human looks with them ([`show_human_looks`]).
 fn show_forms(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
     let Some(species) = p.species() else {
         return;
     };
+    if has_human(species) {
+        show_human_looks(ui, st, p);
+    }
     let forms = species.forms();
     ui.set_form(p.form().id().into());
     ui.set_forms_hint(forms_hint(forms).into());
@@ -1399,6 +1401,75 @@ fn form_rows(forms: &[Form], pictures: &[Image]) -> ModelRc<FormRow> {
     ModelRc::new(VecModel::from(rows))
 }
 
+/// A 「人型造型」's name in its row.
+fn human_look_label(look: HumanLook) -> &'static str {
+    match look {
+        HumanLook::Usual => tr("原本"),
+        HumanLook::Sheet => tr("原畫"),
+        HumanLook::Round => tr("圓滾滾"),
+        HumanLook::Hood => tr("狐毛連帽"),
+    }
+}
+
+/// How big a 「人型造型」 chip's picture is drawn (she stands taller in
+/// it than on all fours: see [`FORM_CHIP_SCALE`]).
+const LOOK_CHIP_SCALE: f32 = 0.8;
+
+/// The 「人型造型」 row and 髮型 for the fox `p`: a chip for each look,
+/// herself in it, in her hairdo and colours; the hairdo she wears in
+/// hers (no 髮型 under a hood). Pictures shown once drawn, as
+/// `show_gazes`.
+fn show_human_looks(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
+    let look = p.human_look();
+    ui.set_human_look(look.id().into());
+    let hairdo = look.hairdo(&p.hairdo);
+    ui.set_has_hairdo(hairdo.is_some());
+    let at = |h| HAIRDOS.iter().position(|k| Some(*k) == h);
+    ui.set_hairdo(at(hairdo).unwrap_or(0) as i32);
+    let key = look_key(p);
+    if let Some(pictures) = st.look_chips.get(&key) {
+        ui.set_human_looks(look_rows(pictures));
+        return;
+    }
+    ui.set_human_looks(look_rows(&[]));
+    st.look_chips.draw(key, || {
+        let p = p.clone();
+        move || {
+            let drawn = |look| {
+                let (model, _) =
+                    chonkgene_render::skin::human_look(&p.species, look, &p.hairdo, &p.hair)
+                        .ok()?;
+                let model = colors::painted(&p, &Arc::new(model));
+                let coat = model.coat(&p.coat).unwrap_or(0);
+                let pm = chonkgene_render::portrait(&model, coat, LOOK_CHIP_SCALE, p.gaze())?;
+                trimmed(&pm, 6)
+            };
+            HumanLook::ALL.into_iter().map(drawn).collect()
+        }
+    });
+}
+
+/// What the 「人型造型」 chips are drawn from: her colours, her 眼神 and
+/// her hairdo.
+fn look_key(p: &PetSave) -> String {
+    format!("{}|{}", form_key(p), p.hairdo)
+}
+
+/// The 「人型造型」 row, `pictures` in the order of [`HumanLook::ALL`], or
+/// none yet.
+fn look_rows(pictures: &[Image]) -> ModelRc<FormRow> {
+    let rows: Vec<FormRow> = HumanLook::ALL
+        .into_iter()
+        .enumerate()
+        .map(|(k, look)| FormRow {
+            id: look.id().into(),
+            label: human_look_label(look).into(),
+            picture: pictures.get(k).cloned().unwrap_or_default(),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
 /// `pm` cut to what is drawn on it (alpha past a trace), with `margin`
 /// pixels round; none if nothing is.
 fn trimmed(pm: &tiny_skia::Pixmap, margin: u32) -> Option<tiny_skia::Pixmap> {
@@ -1429,6 +1500,11 @@ fn take_chips(ui: &SettingsWindow, st: &mut State) {
         && pet.as_ref().is_some_and(|p| gaze_key(p) == key)
     {
         ui.set_gazes(gaze_rows(st.gaze_chips.get(&key).unwrap_or_default()));
+    }
+    if let Some(key) = st.look_chips.take()
+        && pet.as_ref().is_some_and(|p| look_key(p) == key)
+    {
+        ui.set_human_looks(look_rows(st.look_chips.get(&key).unwrap_or_default()));
     }
     if let Some(key) = st.form_chips.take()
         && let Some(p) = pet.filter(|p| form_key(p) == key)
@@ -1895,7 +1971,6 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
             FormLock::Beast => 1,
             FormLock::Human => 2,
         });
-        ui.set_hairdo(HAIRDOS.iter().position(|h| *h == p.hairdo).unwrap_or(0) as i32);
     }
     show_paint(ui, st);
     ui.set_chonk(p.chonk);
@@ -1927,7 +2002,10 @@ fn show_pet(ui: &SettingsWindow, st: &mut State) {
 fn pet_mesh(st: &State, p: &PetSave) -> Option<(Arc<Model>, bool)> {
     let species = p.species()?;
     let human = (p.human && has_human(species))
-        .then(|| chonkgene_render::skin::human(species.id(), &p.hairdo, &p.hair).ok())
+        .then(|| {
+            chonkgene_render::skin::human_look(species.id(), p.human_look(), &p.hairdo, &p.hair)
+                .ok()
+        })
         .flatten()
         .map(|(m, _)| (Arc::new(m), true));
     let quad = || st.kinds.get(species, p.form()).quad.clone();
@@ -2679,6 +2757,7 @@ fn setup(
         pick: (0.0, 0.5),
         gaze_chips: Chips::default(),
         form_chips: Chips::default(),
+        look_chips: Chips::default(),
         sounds: None,
         preview: None,
         view_fixed: false,
@@ -3154,9 +3233,21 @@ fn setup(
     });
     on!(on_hairdo_picked, |ui, st, i: i32| {
         let hairdo = HAIRDOS.get(i as usize).copied().unwrap_or(HAIRDOS[0]);
-        ui.set_hairdo(i);
         edit(&ui, st, |p| p.hairdo = hairdo.to_string());
-        if let Some(p) = st.pet().cloned().filter(|p| p.human) {
+        let Some(p) = st.pet().cloned() else { return };
+        show_human_looks(&ui, st, &p);
+        if p.human {
+            make_preview(st, &p);
+        }
+    });
+    // Her 「人型造型」 (her hairdo stays what was picked, none picked the
+    // look's own).
+    on!(on_human_look_picked, |ui, st, id: SharedString| {
+        edit(&ui, st, |p| p.human_look = id.to_string());
+        let Some(p) = st.pet().cloned() else { return };
+        show_human_looks(&ui, st, &p);
+        show_paint(&ui, st);
+        if p.human {
             make_preview(st, &p);
         }
     });
@@ -4711,6 +4802,54 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The fox's 「人型造型」 (Roger, 2026-12-23: 「供使用者選」): her usual
+    /// one until another is picked, saved at once; 髮型 shows the hairdo
+    /// that look has when none was picked, keeps the one that was, and
+    /// goes under a hood.
+    #[test]
+    fn the_foxs_human_look_is_picked_and_her_hairdo_follows() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-look-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut rng = fastrand::Rng::with_seed(6);
+        let pets = Pets {
+            pets: vec![PetSave::adopt(1, Species::Fox, "snow", &mut rng)],
+            next_id: 2,
+            ..Pets::default()
+        };
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        let saved = || {
+            let st = st.borrow();
+            let p = &st.pets.pets[0];
+            (p.human_look(), p.hairdo.clone())
+        };
+        assert_eq!(saved(), (HumanLook::Usual, String::new()));
+        let shown = || HAIRDOS[ui.get_hairdo() as usize];
+        for (id, look, hairdo) in [
+            ("sheet", HumanLook::Sheet, Some("loose")),
+            ("hood", HumanLook::Hood, None),
+            ("round", HumanLook::Round, Some("ponytail")),
+        ] {
+            ui.invoke_human_look_picked(id.into());
+            assert_eq!(saved(), (look, String::new()));
+            assert_eq!(ui.get_human_look(), id);
+            assert_eq!(ui.get_has_hairdo(), hairdo.is_some());
+            assert!(hairdo.is_none_or(|h| h == shown()), "{id}: {}", shown());
+        }
+        ui.invoke_hairdo_picked(2);
+        ui.invoke_human_look_picked("sheet".into());
+        assert_eq!(saved(), (HumanLook::Sheet, "princess".to_string()));
+        assert_eq!(shown(), "princess");
+        for look in HumanLook::ALL {
+            assert!(!human_look_label(look).is_empty());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A red panda's page has the 「造型」 row, 原畫 (its default) picked,
     /// each chip a picture of it once drawn (on another thread); 肉肉
     /// picked is saved at once and the preview made in it. A Shiba, with
@@ -5255,7 +5394,7 @@ mod tests {
             let (w, h) = if name == "pets-form" || name == "pets-hood" {
                 (w, 1320)
             } else if name == "pets-fox-open" || name == "pets-scholar" {
-                (w, 1700)
+                (w, 1900)
             } else if name == "play-switches" || name == "play-scenes" {
                 (w, 1640)
             } else if name == "playroom-narrow" {
@@ -5311,7 +5450,7 @@ mod tests {
             let until = Instant::now() + Duration::from_secs(60);
             let busy = || {
                 let st = st.borrow();
-                st.gaze_chips.busy() || st.form_chips.busy()
+                st.gaze_chips.busy() || st.form_chips.busy() || st.look_chips.busy()
             };
             while busy() && Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(20));

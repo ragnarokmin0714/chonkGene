@@ -702,6 +702,11 @@ pub struct Waddle {
     /// last frame, which flings them.
     tails: Vec<Tail>,
     yaw_v: f32,
+    /// How far behind her human form carries hers (`Gait::tails_back`).
+    tails_back: f32,
+    /// How much lower her tails lie round her lap, dozing sitting up, for
+    /// her face to show over them (see `human::lap_down`).
+    lap_down: f32,
     /// Her arms (the fox's human form, see `human`), each swinging
     /// with her steps; how far she kneels down (to dig, to pick something
     /// up), and how far she holds something to her chest (a thing she
@@ -827,6 +832,8 @@ impl Waddle {
                 .filter(|t| t.len() > 1 || t.iter().any(|c| c.bones.len() > 1))
                 .unwrap_or_default(),
             yaw_v: 0.0,
+            tails_back: g.tails_back,
+            lap_down: human::lap_down(sk, model),
             arms: human::Arms::new(sk, model),
             arm: Default::default(),
             kneel: Spring::default(),

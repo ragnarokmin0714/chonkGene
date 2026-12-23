@@ -9,7 +9,7 @@ use chonkgene_core::Zone;
 use chonkgene_core::anim::{Hug, HugHold};
 use chonkgene_core::chin::{ChinBeats, ChinScratch};
 use chonkgene_core::joy::JoyStage;
-use chonkgene_core::species::{Fondness, Form};
+use chonkgene_core::species::{Fondness, Form, HumanLook};
 use chonkgene_rig::math::{M3, V3, v3};
 use chonkgene_rig::sdf::Shape;
 use chonkgene_rig::{FLOOR, Model, Part, builtin};
@@ -140,18 +140,40 @@ pub fn biped_form(id: &str, form: Form) -> Result<(Model, Skeleton), String> {
 /// A pet's human form with every hairdo and hair colour in it (see
 /// [`human`]), for listing them.
 ///
-/// Only the fox has one (PLAN §8: her 人型形態), her whole figure made in
-/// Blender (`assets/species/fox/figure_blend.py`, packed by
-/// `build_figure.sh` into `figure/`): the model holds her painted head,
-/// her skeleton and her looks, and names the meshes that make the rest,
-/// embedded here.
+/// Only the fox has one (PLAN §8: her 人型形態), in the usual look
+/// ([`human_look_model`]).
 pub fn human_model(id: &str) -> Result<Model, String> {
-    let (src, packed): (&str, Packed) = match id {
-        "fox" => (
+    human_look_model(id, HumanLook::Usual)
+}
+
+/// [`human_model`] in look `look` (her 「人型造型」). The usual and the
+/// one-to-one one are whole figures made in Blender
+/// (`assets/species/fox/figure_blend.py` and `figure_sheet.py`, packed by
+/// `build_figure.sh` into `figure/` and `figure_sheet/`): the model holds
+/// her painted head, her skeleton and her looks, and names the meshes that
+/// make the rest, embedded here. The two round ones are models like every
+/// other pet's (`gen_human_styles.py`).
+pub fn human_look_model(id: &str, look: HumanLook) -> Result<Model, String> {
+    if id != "fox" {
+        return Err(format!("no human form {id:?}"));
+    }
+    let (src, packed): (&str, Packed) = match look {
+        HumanLook::Usual => (
             include_str!("../../../assets/species/fox/figure/figure.ron"),
             fox_figure,
         ),
-        _ => return Err(format!("no human form {id:?}")),
+        HumanLook::Sheet => (
+            include_str!("../../../assets/species/fox/figure_sheet/figure.ron"),
+            fox_figure_sheet,
+        ),
+        HumanLook::Round => (
+            include_str!("../../../assets/species/fox/human_round.ron"),
+            |_| None,
+        ),
+        HumanLook::Hood => (
+            include_str!("../../../assets/species/fox/human_hood.ron"),
+            |_| None,
+        ),
     };
     Model::parse(src, builtin::POSES)
         .map_err(|e| e.to_string())?
@@ -179,6 +201,28 @@ fn fox_figure(name: &str) -> Option<&'static [u8]> {
         "hair_princess" => {
             include_bytes!("../../../assets/species/fox/figure/hair_princess.mesh.gz")
         }
+        "hair_loose" => include_bytes!("../../../assets/species/fox/figure/hair_loose.mesh.gz"),
+        _ => return None,
+    })
+}
+
+/// Her one-to-one figure's meshes, gzipped
+/// (`assets/species/fox/figure_sheet`).
+fn fox_figure_sheet(name: &str) -> Option<&'static [u8]> {
+    Some(match name {
+        "figure" => include_bytes!("../../../assets/species/fox/figure_sheet/figure.mesh.gz"),
+        "hair_ponytail" => {
+            include_bytes!("../../../assets/species/fox/figure_sheet/hair_ponytail.mesh.gz")
+        }
+        "hair_twintails" => {
+            include_bytes!("../../../assets/species/fox/figure_sheet/hair_twintails.mesh.gz")
+        }
+        "hair_princess" => {
+            include_bytes!("../../../assets/species/fox/figure_sheet/hair_princess.mesh.gz")
+        }
+        "hair_loose" => {
+            include_bytes!("../../../assets/species/fox/figure_sheet/hair_loose.mesh.gz")
+        }
         _ => return None,
     })
 }
@@ -186,9 +230,21 @@ fn fox_figure(name: &str) -> Option<&'static [u8]> {
 /// A pet's human form: a two-legged model in hairdo `style` and
 /// hair colour `hair` (unknown ones fall back to the first), and its
 /// skeleton. Baked ([`crate::mesh::bake`]), her meshes for that look and
-/// coat come with it.
+/// coat come with it. In the usual look ([`human_look`]).
 pub fn human(id: &str, style: &str, hair: &str) -> Result<(Model, Skeleton), String> {
-    let model = human_model(id)?.styled(style).dyed(hair);
+    human_look(id, HumanLook::Usual, style, hair)
+}
+
+/// [`human`] in look `look` (her 「人型造型」), in hairdo `style` if it has
+/// it, else its own.
+pub fn human_look(
+    id: &str,
+    look: HumanLook,
+    style: &str,
+    hair: &str,
+) -> Result<(Model, Skeleton), String> {
+    let style = look.hairdo(style).unwrap_or_default();
+    let model = human_look_model(id, look)?.styled(style).dyed(hair);
     let sk = Skeleton::new(&model);
     Ok((model, sk))
 }

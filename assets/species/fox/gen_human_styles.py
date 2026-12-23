@@ -1,10 +1,15 @@
-# Tries other styles for the fox's human form (Roger, 2026-12-01:
-# 「人形九尾還是覺得很怪，很不符合肉肉賴桌的風格」: a slim chibi girl among
-# round plush animals). Proposals to pick from: the app uses none of them,
-# and figure_blend.py, which makes the form it has, does not read this.
+# Other styles for the fox's human form (Roger, 2026-12-01: 「人形九尾還是
+# 覺得很怪，很不符合肉肉賴桌的風格」: a slim chibi girl among round plush
+# animals). He took a and c, beside the one made in Blender (2026-12-23:
+# 「原本的可以保留、再加 A C 供使用者選」): the app's 圓滾滾 and 狐毛連帽
+# (`HumanLook`). b stays a proposal.
 #
-#   python3 gen_human_styles.py <a|b|c> > /tmp/a.ron
-#   HUMAN_RON=/tmp/a.ron cargo run -p chonkgene-render --example mesh -- \
+#   python3 gen_human_styles.py a > human_round.ron
+#   python3 gen_human_styles.py c > human_hood.ron
+#
+# To look at one:
+#
+#   HUMAN_RON=<file> cargo run -p chonkgene-render --example mesh -- \
 #       still fox-human <out dir> 3 white
 #
 # All three are made as the animals are (round parts melting into each
@@ -72,7 +77,7 @@ class Doll:
         self.pivots = {}
 
     def part(self, name, bone, shape, at, color, zone, rot=None, blend=0.0, gloss=0.0, fuzz=None, mirror=False,
-             marks=()):
+             marks=(), style=None):
         s = f'        (name: "{name}", bone: "{bone}", shape: {shape}, at: {vec(at)}, '
         if rot:
             s += f"rot: {vec(rot)}, "
@@ -83,6 +88,8 @@ class Doll:
             s += f", fuzz: {num(fuzz)}"
         if mirror:
             s += ", mirror: true"
+        if style:
+            s += f', style: Some("{style}")'
         if marks:
             s += ", marks: [" + ", ".join(
                 f'(at: {vec(at_)}, radii: {vec(r)}, color: "{c}", soft: {num(soft)})' for at_, r, c, soft in marks) + "]"
@@ -145,15 +152,19 @@ def bell(d, at, k):
         ((0, -0.07 * k, 0.12 * k), (0.016, 0.05 * k, 0.06 * k), "ink", 0.3)])
 
 
-def bow(d, at, k, color="rope", bone="body", zone="belly", lean=35.0):
-    """Two fat loops and a knot."""
+def bow(d, at, k, color="rope", bone="body", zone="belly", lean=35.0, tag="", style=None):
+    """Two fat loops, wide at their ends, and a knot."""
+    more = dict(style=style)
+    bone_, bone = bone, f"{bone}{tag}"
     for s in (1.0, -1.0):
-        d.part(f"bow_{'l' if s > 0 else 'r'}_{bone}", bone, f"Torus(major: {num(0.085 * k)}, minor: {num(0.036 * k)})",
-               (at[0] + s * 0.12 * k, at[1] + 0.02 * k, at[2]), color, zone, rot=(90.0 - 8.0, 0.0, 0.0), blend=0.01, fuzz=0.3)
-        d.part(f"bow_end_{'l' if s > 0 else 'r'}_{bone}", bone,
+        d.part(f"bow_{'l' if s > 0 else 'r'}_{bone}", bone_,
+               f"Cone(r1: {num(0.04 * k)}, r2: {num(0.085 * k)}, h: {num(0.13 * k)}, flat: 1.7)",
+               (at[0] + s * 0.03 * k, at[1] + 0.005 * k, at[2]), color, zone, rot=(0.0, 0.0, -s * 78.0), blend=0.01, fuzz=0.3,
+               **more)
+        d.part(f"bow_end_{'l' if s > 0 else 'r'}_{bone}", bone_,
                f"Cone(r1: {num(0.03 * k)}, r2: {num(0.045 * k)}, h: {num(0.17 * k)}, flat: 1)",
-               at, color, zone, rot=(0.0, 0.0, 180.0 + s * lean), blend=0.02, fuzz=0.3)
-    d.ball(f"bow_knot_{bone}", bone, 0.055 * k, at, color, zone, blend=0.02, fuzz=0.3)
+               at, color, zone, rot=(0.0, 0.0, 180.0 + s * lean), blend=0.02, fuzz=0.3, **more)
+    d.ball(f"bow_knot_{bone}", bone_, 0.055 * k, at, color, zone, blend=0.02, fuzz=0.3, **more)
 
 
 def collar(d, points, r, bone="body"):
@@ -167,7 +178,8 @@ def tails(d, base, length, wide, spread, puff):
     """Her beast form's nine plumes from `base`, and the puff they grow out
     of."""
     d.ball("rootpuff", "hips", puff, (base[0], base[1], base[2] + 0.05), "fur", "bottom", blend=0.1)
-    pivots, parents, parts, low = gen_tails.ron(base, length, wide, spread, tinted=True)
+    pivots, parents, parts, low = gen_tails.ron(
+        lambda i: gen_tails.line(i, base, length, spread), lambda q: gen_tails.radius(q, wide), tinted=True)
     print(f"lowest of the tails: {low:.2f}", file=sys.stderr)
     return pivots, parents, [p.replace('zone: "bottom"', 'zone: "tail"') for p in parts]
 
@@ -179,6 +191,8 @@ def a():
     away_ = away(c)
     d.ball("head", "head", r, c, "skin", "head", fuzz=0.15)
     d.ball("mouth", "head", (0.2, 0.13, 0.12), (0, 0.06, 0.47), "skin", "chin", blend=0.12, fuzz=0.15)
+    # A dot of a nose: what she eats and drinks is held under it.
+    d.ball("nose", "head", (0.034, 0.025, 0.02), (0, 0.17, 0.565), "skin", "head", blend=0.02, fuzz=0.0)
     d.ball("cheek", "head", (0.22, 0.19, 0.19), (0.33, 0.13, 0.31), "skin", "cheek", blend=0.16, fuzz=0.15, mirror=True)
     # Her hair: a cap, five fat locks for a fringe, one down each cheek, a
     # round bob behind.
@@ -196,16 +210,43 @@ def a():
                fuzz=0.5, flat=1.3)
     d.pivots["hair_b"] = (0, 0.6, -0.5)
     d.ball("hair_back", "hair_b", (0.66, 0.5, 0.36), (0, 0.16, -0.4), "hair", "head", blend=0.1, fuzz=0.5)
-    for i, t in enumerate((-100, -66, -33, 0, 33, 66, 100)):
-        p = on((0, 0.12, -0.3), (0.66, 0.5, 0.44), 180 + t, -12)
-        q = on((0, 0.12, -0.3), (0.62, 0.5, 0.42), 180 + t * 1.02, -58)
-        d.lock(f"hair_end{i}", "hair_b", [p, q], [0.19, 0.05], away((0, 0.1, -0.3)), "hair", fuzz=0.5, flat=1.4, first=0.08)
+    # Tied up, a bob behind; let down, or half of it, long over her back.
+    for style in ("ponytail", "twintails", "princess", "loose"):
+        long = style in ("princess", "loose")
+        for i, t in enumerate((-100, -66, -33, 0, 33, 66, 100)):
+            p = on((0, 0.12, -0.3), (0.66, 0.5, 0.44), 180 + t, -12)
+            q = on((0, 0.12, -0.3), (0.62, 0.5, 0.42), 180 + t * 1.02, -58)
+            path, radii = [p, q], [0.19, 0.05]
+            if long:
+                path = [p, (1.04 * p[0], -0.16, 1.02 * p[2]), (0.98 * p[0], -0.44 + 0.03 * (i % 2), 0.98 * p[2])]
+                radii = [0.2, 0.17, 0.045]
+            d.lock(f"hair_end{i}_{style}", "hair_b", path, radii, away((0, 0.1, -0.3)), "hair", fuzz=0.5, flat=1.4,
+                   first=0.08, style=style)
     ears(d, (0.42, 0.86, -0.08), 22.0, 0.86, "hair")
-    # A little topknot tail with her red cord.
-    bow(d, (0.0, 0.93, -0.62), 1.5, "ribbon", "hair_b", "head")
+    back = lambda p: (0.0, 0.2, -1.0)
+    # 綁單馬尾: gathered high behind with her red cord, a fat tail of hair.
+    d.lock("hair_pony", "hair_b", [(0, 0.88, -0.6), (0.02, 0.84, -0.86), (0.08, 0.54, -0.98), (0.04, 0.2, -0.96), (0.12, -0.04, -0.9)],
+           [0.11, 0.18, 0.2, 0.15, 0.03], back, "hair", fuzz=0.5, flat=1.2, style="ponytail")
+    bow(d, (0.0, 0.93, -0.66), 1.5, "ribbon", "hair_b", "head", style="ponytail")
+    # 綁雙馬尾: a bunch either side, sprung out from its band.
+    for s, side in ((1.0, "l"), (-1.0, "r")):
+        path = [(s * 0.64, 0.66, -0.2), (s * 0.88, 0.7, -0.24), (s * 1.02, 0.42, -0.22), (s * 0.98, 0.06, -0.16),
+                (s * 1.06, -0.18, -0.12)]
+        d.lock(f"hair_bunch_{side}", f"hair_{side}", path, [0.1, 0.17, 0.19, 0.14, 0.03], lambda p, s=s: (0.0, 0.0, 1.0), "hair",
+               fuzz=0.5, flat=1.2, style="twintails")
+        d.ring(f"hair_band_{side}", f"hair_{side}", 0.105, 0.045, (s * 0.7, 0.68, -0.21), "ribbon", "head", rot=(0, 0, s * 84.0),
+               blend=0.01, fuzz=0.3, style="twintails")
+    # 公主頭: a roll from either temple to a bow behind.
+    for s, side in ((1.0, "l"), (-1.0, "r")):
+        path = [on(hc, hr, s * t, u, 0.0) for t, u in ((62, 14), (95, 13), (135, 12), (172, 12))]
+        d.lock(f"hair_roll_{side}", "head", path, [0.06, 0.09, 0.09, 0.08], away_, "hair", fuzz=0.5, flat=1.0, style="princess")
+    bow(d, (0.0, 0.59, -0.86), 1.5, "ribbon", "hair_b", "head", tag="_low", style="princess")
     # The robe: puffed up like a bell, a fat roll round its hem.
-    d.part("robe", "body", "Cone(r1: 0.47, r2: 0.27, h: 0.42, flat: 1.08)", (0, -0.62, 0), "robe", "belly", fuzz=0.4)
-    d.ball("robe_skirt", "body", (0.56, 0.24, 0.53), (0, -0.72, 0), "robe", "belly", blend=0.12, fuzz=0.4)
+    # (Its underside level with the hem, for her feet to show apart under it
+    # and the hem to come down to the floor when she sits; a cone's end is
+    # round.)
+    d.part("robe", "body", "Cone(r1: 0.41, r2: 0.27, h: 0.24, flat: 1.08)", (0, -0.44, 0), "robe", "belly", fuzz=0.4)
+    d.ball("robe_skirt", "body", (0.56, 0.2, 0.53), (0, -0.69, 0), "robe", "belly", blend=0.12, fuzz=0.4)
     d.ring("hem", "body", 0.5, 0.062, (0, -0.82, 0), "trim", "belly", blend=0.02, fuzz=0.4)
     d.ring("hem_gold", "body", 0.545, 0.02, (0, -0.765, 0), "braid", "belly", blend=0.01, fuzz=0.2)
     collar(d, [(0.2, -0.2, 0.2), (0.1, -0.3, 0.32), (-0.06, -0.42, 0.395)], 0.05)
@@ -216,7 +257,9 @@ def a():
     d.ring("cord", "body", 0.445, 0.042, (0, -0.5, 0.0), "rope", "belly", blend=0.01, fuzz=0.2)
     bow(d, (0.0, -0.5, 0.5), 1.15)
     bell(d, (0.0, -0.64, 0.53), 0.62)
-    arms(d, (0.3, -0.3, 0.02), (0.56, -0.56, 0.1), 0.13, 0.18, 0.105)
+    # (held out, clear of the robe: baked touching it, its hem's roll came
+    # up with a hand)
+    arms(d, (0.3, -0.3, 0.02), (0.65, -0.41, 0.09), 0.13, 0.18, 0.105)
     legs(d, 0.21, -0.86, 0.13, (0.155, 0.115, 0.2))
     d.pivots.update({"body": (0, -0.6, 0), "hips": (0, -0.62, 0), "head": (0, -0.18, 0)})
     face = ('chibi: true, forehead: Some("mark"), paint: 0.16, '
@@ -292,7 +335,7 @@ def b():
         side = "l" if s > 0 else "r"
         d.ball(f"toe_{side}", f"leg_{side}", (0.17, 0.115, 0.16), (s * 0.23, FLOOR + 0.115, 0.44), "fluff", "paw", blend=0.0, fuzz=0.8)
     d.pivots.update({"body": (0, -0.6, 0), "hips": (0, -0.62, 0), "head": (0, -0.14, 0)})
-    face = ('forehead: Some("mark"), seal_frame: Some((0.86, 0.95, -0.02)), paint: 0.16, '
+    face = ('forehead: Some("mark"), paint: 0.16, '
             'eye: (at: (0.4, -0.15), r: (0.15, 0.175), iris: Some(("iris", 0.66))), '
             'blush: (at: (0.62, -0.36), r: (0.16, 0.1), color: "blush")')
     return d, tails(d, (0.0, -0.4, -0.5), 1.75, 0.95, 104.0, (0.3, 0.28, 0.26)), face
@@ -306,6 +349,7 @@ def c():
     c, r = (0.0, 0.3, 0.12), (0.6, 0.5, 0.54)
     d.ball("head", "head", r, c, "skin", "head", fuzz=0.2)
     d.ball("mouth", "head", (0.17, 0.11, 0.1), (0, 0.12, 0.59), "skin", "chin", blend=0.12, fuzz=0.2)
+    d.ball("nose", "head", (0.03, 0.022, 0.02), (0, 0.23, 0.665), "skin", "head", blend=0.02, fuzz=0.0)
     d.ball("cheek", "head", (0.19, 0.16, 0.16), (0.27, 0.12, 0.43), "skin", "cheek", blend=0.14, fuzz=0.2, mirror=True)
     hc, hr = (0.0, 0.36, -0.08), (0.82, 0.7, 0.62)
     d.ball("hood", "head", hr, hc, "fur", "head", blend=0.02, fuzz=1.0)
@@ -336,8 +380,9 @@ def c():
         d.lock(f"cape_tuft{i}", "body", [p, q], [0.15, 0.035], away((0, -0.4, 0)), "fluff" if i % 2 else "fur", "belly", flat=1.4,
                first=0.06, fuzz=1.0)
     # The robe under it.
-    d.ball("robe", "body", (0.5, 0.36, 0.46), (0, -0.66, 0), "robe", "belly", blend=0.06, fuzz=0.5)
-    d.part("robe_skirt", "body", "Cone(r1: 0.46, r2: 0.36, h: 0.2, flat: 1.06)", (0, -0.7, 0), "robe", "belly", blend=0.1, fuzz=0.5)
+    # (Level underneath, as `a`'s.)
+    d.ball("robe", "body", (0.5, 0.3, 0.46), (0, -0.62, 0), "robe", "belly", blend=0.06, fuzz=0.5)
+    d.ball("robe_skirt", "body", (0.51, 0.2, 0.48), (0, -0.75, 0), "robe", "belly", blend=0.1, fuzz=0.5)
     d.ring("hem", "body", 0.47, 0.06, (0, -0.88, 0), "trim", "belly", blend=0.02, fuzz=0.4)
     d.ring("hem_gold", "body", 0.52, 0.02, (0, -0.825, 0), "braid", "belly", blend=0.01, fuzz=0.2)
     d.part("robe_front", "body", f"Capsule(to: {vec((-0.03, -0.24, 0.03))}, r: 0.045)", (-0.02, -0.62, 0.455), "trim", "belly",
@@ -346,10 +391,10 @@ def c():
     d.ring("cord", "body", 0.45, 0.062, (0, -0.2, 0.04), "rope", "belly", rot=(14, 0, 0), blend=0.02, fuzz=0.3)
     bow(d, (0.0, -0.34, 0.53), 1.3)
     bell(d, (0.0, -0.5, 0.56), 0.85)
-    arms(d, (0.36, -0.42, 0.08), (0.54, -0.64, 0.2), 0.12, 0.15, 0.115, mitten="fluff")
+    arms(d, (0.36, -0.4, 0.1), (0.7, -0.49, 0.2), 0.12, 0.15, 0.125, mitten="fluff")
     legs(d, 0.22, -0.9, 0.13, (0.17, 0.12, 0.2))
     d.pivots.update({"body": (0, -0.6, 0), "hips": (0, -0.62, 0), "head": (0, -0.16, 0)})
-    face = ('forehead: Some("mark"), seal_frame: Some((0.88, 0.95, 0.0)), paint: 0.16, '
+    face = ('forehead: Some("mark"), paint: 0.16, '
             'eye: (at: (0.41, -0.13), r: (0.17, 0.195), iris: Some(("iris", 0.66))), '
             'blush: (at: (0.62, -0.38), r: (0.15, 0.09), color: "blush")')
     return d, tails(d, (0.0, -0.36, -0.5), 1.9, 1.0, 112.0, (0.32, 0.3, 0.28)), face
@@ -369,7 +414,8 @@ def model(style):
     head = src[src.index("(\n    species"):src.index("    pivots: {")]
     head = re.sub(r"\n *//[^\n]*", "", head)
     for old, new in RENAMED.items():
-        head = head.replace(f'"{old}"', f'"{new}"')
+        # (the coat and the hair called gold keep their name)
+        head = re.sub(rf'(?<!name: )"{old}"', f'"{new}"', head)
     head = head.replace("bake_cell: 0.008", "bake_cell: 0.022,\n    locks: 0.16")
     head = re.sub(r"canvas: Some\(\([^)]*\)\)", "canvas: Some((5.8, 3.8))", head)
     out = [head, "    pivots: {\n"]
@@ -378,7 +424,7 @@ def model(style):
     out += [f'        "{k}": "{v}",\n' for k, v in PARENTS.items()]
     out += [p + "\n" for p in tail_parents] + ["    },\n    jiggles: [],\n    parts: [\n"]
     out += [p + "\n" for p in d.parts + tail_parts] + ["    ],\n"]
-    out.append("    gait: (swing: 24, lift: 0.08, roll: 4, twist: 6, nod: 3, diagonal: false, neck: 1.0),\n")
+    out.append("    gait: (swing: 24, lift: 0.08, roll: 4, twist: 6, nod: 3, diagonal: false, neck: 1.0, tails_back: 0.15),\n")
     out.append(f'    face: (on: "head", mouth_on: Some("mouth"), nose: (0, -0.1, 0.6), ink: "ink", {face}),\n)\n')
     return "".join(out)
 

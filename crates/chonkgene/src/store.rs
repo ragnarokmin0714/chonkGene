@@ -14,7 +14,7 @@ use chonkgene_core::i18n::{self, Lang};
 use chonkgene_core::mind::Affinity;
 use chonkgene_core::play::{Scene, Scenes};
 use chonkgene_core::skit::{Spell, SpellTime};
-use chonkgene_core::species::{Form, Species};
+use chonkgene_core::species::{Form, HumanLook, Species};
 use chonkgene_core::switch::{Notice, On, Reach, Switch, Together, Touch};
 use chonkgene_rig::Gaze;
 use serde::{Deserialize, Serialize};
@@ -364,6 +364,10 @@ pub struct PetSave {
     pub human: bool,
     #[serde(default)]
     pub hairdo: String,
+    /// Her 「人型造型」 ([`HumanLook::id`]), `""` for the usual one. Missing
+    /// from saves before 2026-12-23.
+    #[serde(default)]
+    pub human_look: String,
     #[serde(default)]
     pub hair: String,
     /// Her colours apart from the coat's, as `hair` (PLAN §8, Roger's
@@ -474,6 +478,7 @@ impl PetSave {
             pinned: false,
             human: false,
             hairdo: String::new(),
+            human_look: String::new(),
             hair: String::new(),
             tails: String::new(),
             seal: String::new(),
@@ -512,6 +517,11 @@ impl PetSave {
     /// its species' default; [`Form::Chubby`] for an unknown species.
     pub fn form(&self) -> Form {
         self.species().map_or(Form::Chubby, |s| s.form(&self.form))
+    }
+
+    /// The 「人型造型」 the fox's human form is built in.
+    pub fn human_look(&self) -> HumanLook {
+        HumanLook::from_id(&self.human_look).unwrap_or_default()
     }
 
     /// The hours it sleeps: its own, else its species'.
@@ -680,6 +690,9 @@ impl PetSave {
         }
         if Form::from_id(&self.form).is_none() {
             self.form.clear();
+        }
+        if HumanLook::from_id(&self.human_look).is_none() {
+            self.human_look.clear();
         }
         // On the half hour within the day; from and until apart, the same
         // as its species' read as its species'.
@@ -1653,6 +1666,7 @@ mod tests {
         // Nor the fox's form (2026-11-24): on all fours, free to change.
         let p = &pets.pets[0];
         assert!(!p.human && p.hairdo.is_empty() && p.hair.is_empty());
+        assert_eq!(p.human_look(), HumanLook::Usual);
         assert_eq!(p.form_lock, FormLock::Free);
     }
 
@@ -1666,6 +1680,7 @@ mod tests {
         let mut fox = PetSave::adopt(1, Species::Fox, "snow", &mut rng);
         fox.human = true;
         fox.hairdo = "princess".into();
+        fox.human_look = "round".into();
         fox.hair = "red".into();
         fox.form_lock = FormLock::Human;
         let pets = Pets {
@@ -1676,6 +1691,12 @@ mod tests {
         let back = load::<Pets>(&path).unwrap().unwrap();
         assert_eq!(back.pets[0].human, fox.human);
         assert_eq!(back.pets[0].hairdo, "princess");
+        assert_eq!(back.pets[0].human_look(), HumanLook::Round);
+        // One this version does not know is her usual one.
+        fox.human_look = "gone".into();
+        fox.sanitise();
+        assert!(fox.human_look.is_empty());
+        assert_eq!(fox.human_look(), HumanLook::Usual);
         assert_eq!(back.pets[0].hair, "red");
         assert_eq!(back.pets[0].form_lock, FormLock::Human);
         assert_eq!(FormLock::Free.keeps(), None);

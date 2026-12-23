@@ -105,6 +105,10 @@ pub fn bake(
         .map(|pv| pv.center.y);
     let along_tail = tail_places(skeleton);
     let tails = skeleton.tails();
+    let hair: Vec<usize> = ["hair_l", "hair_r", "hair_b"]
+        .iter()
+        .filter_map(|n| skeleton.bone(n))
+        .collect();
     // Threads (whiskers) are too fine for the grid: spun apart, below.
     let threads = model.parts.iter().any(thread);
     let woolly = threads.then(|| model.only(|p| !thread(p)));
@@ -143,6 +147,10 @@ pub fn bake(
         ));
     }
     let mut zones = Vec::new();
+    // The fox's human form carries her tails behind her and lays them round
+    // her asleep: what of them her body hides at rest comes out, and left
+    // out it was a hole to see through.
+    let carried = crate::waddle::hands(skeleton).is_some();
     let mut vertices: Vec<Vertex> = Vec::new();
     let mut indices = Vec::new();
     for (k, (own, piece)) in scenes.iter().enumerate() {
@@ -160,10 +168,11 @@ pub fn bake(
                             BURIED + BURIED_OUT * (p - skeleton.pivots[tails[*t][0]]).length()
                         }
                     };
-                    scenes
-                        .iter()
-                        .enumerate()
-                        .any(|(j, (other, _))| j != k && other.distance(p) < -clear)
+                    scenes.iter().enumerate().any(|(j, (other, of))| {
+                        j != k
+                            && !(carried && of.is_tail() != piece.is_tail())
+                            && other.distance(p) < -clear
+                    })
                 })
                 .collect()
         } else {
@@ -206,7 +215,15 @@ pub fn bake(
             if several {
                 shade = shade.max(FLUFF_SHADE * occlusion(own, p, nrm));
             }
-            let painted = *piece == Piece::Body;
+            // (Nor on a lock of hair hanging by her cheek, which her seal's
+            // strokes ran on over.)
+            let on_hair = bones
+                .iter()
+                .zip(&weights)
+                .filter(|(b, _)| hair.contains(&(**b as usize)))
+                .map(|(_, w)| *w)
+                .sum::<f32>();
+            let painted = *piece == Piece::Body && on_hair < 0.4;
             vertices.push(Vertex {
                 pos: [p.x, p.y, p.z, shade],
                 normal: [nrm.x, nrm.y, nrm.z, s.gloss],
@@ -380,6 +397,10 @@ impl Piece {
             Piece::Bell => 0.8,
             Piece::Tail(_) => TAIL_CELL,
         }
+    }
+
+    fn is_tail(self) -> bool {
+        matches!(self, Piece::Tail(_))
     }
 }
 
@@ -996,6 +1017,31 @@ mod tests {
             small * 3 < own,
             "{small} vertices at 70%, {own} on its own cell"
         );
+    }
+
+    /// Her face is painted on what lies close over it, but not on the
+    /// locks hanging by her cheeks (圓滾滾): her seal's strokes ran on over
+    /// them.
+    #[test]
+    fn no_face_is_painted_on_a_hanging_lock() {
+        use chonkgene_core::species::HumanLook;
+        let (model, sk) = crate::skin::human_look("fox", HumanLook::Round, "ponytail", "").unwrap();
+        let mesh = bake(&model, &sk, 0, 0.33, 0.044).unwrap();
+        let hair: Vec<u32> = ["hair_l", "hair_r"]
+            .iter()
+            .map(|n| sk.bone(n).unwrap() as u32)
+            .collect();
+        let (mut locks, mut painted) = (0, 0);
+        for v in &mesh.vertices {
+            let on = v.bones.iter().zip(&v.weights);
+            let on: f32 = on.filter(|(b, _)| hair.contains(b)).map(|(_, w)| *w).sum();
+            painted += usize::from(v.eye[3] > 0.0);
+            if on > 0.5 {
+                locks += 1;
+                assert_eq!(v.eye[3], 0.0, "painted at {:?}", v.pos);
+            }
+        }
+        assert!(locks > 100 && painted > 1000, "{locks} {painted}");
     }
 
     /// The whiskers on the rabbit's hood are finer than the grid: each is

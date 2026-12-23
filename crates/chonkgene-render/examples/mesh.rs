@@ -8,7 +8,8 @@
 //! the species' own (a form being built), wearing `WEAR=<file>[,<file>…]`
 //! (wearables being made). `FORM=<id>` (`cute`, `hood`…)
 //! draws the species in that 「造型」, as the app has it. `GAZE=<name>`
-//! draws that 眼神 instead of the species' own.
+//! draws that 眼神 instead of the species' own; `CAST=<0…1>`: `still`
+//! with the fox's spell that far on.
 //!
 //! `... -- walk|sit|lie|look|<gesture> <species> <out dir> [scale] [coat]`
 //! bakes the mesh, then writes `<mode>-<frame>.png` at 30 fps. `walk`:
@@ -34,14 +35,14 @@ use std::time::Instant;
 
 use chonkgene_core::anim::{Act, gesture_secs};
 use chonkgene_core::pastime::Pastime;
-use chonkgene_core::species::Form;
+use chonkgene_core::species::{Form, HumanLook};
 use chonkgene_render::fidget::Tongue;
 use chonkgene_render::gpu::Gpu;
 use chonkgene_render::mesh::{Mesh, bake, cell_for, front_of, import};
 use chonkgene_render::mesh_gpu::MeshCanvas;
 use chonkgene_render::need_over_floor;
 use chonkgene_render::raymarch;
-use chonkgene_render::skin::{Affine, Gesture, Joint, Skeleton, human, mesh_form, mesh_model};
+use chonkgene_render::skin::{Affine, Gesture, Joint, Skeleton, human_look, mesh_form, mesh_model};
 use chonkgene_render::waddle::Mover;
 use chonkgene_rig::math::{V3, v3};
 use chonkgene_rig::{Gaze, Layer, Look, Model, Pose, PoseId, Scene};
@@ -481,7 +482,8 @@ fn main() {
     };
     let scale: f32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1.0);
     // `fox-human`: her human form, in hairdo `STYLE` and hair colour
-    // `HAIR` from the environment; `HUMAN_RON=<file>` reads her model from
+    // `HAIR` and in look `LOOK` (`usual`, `sheet`, `round`, `hood`) from
+    // the environment; `HUMAN_RON=<file>` reads her model from
     // that file (one written by a Blender script with its figure).
     let (model, sk) = match id.strip_suffix("-human") {
         Some(id) => {
@@ -498,7 +500,12 @@ fn main() {
                         })
                         .map_err(|e| format!("{file}: {e}"))
                 }
-                Err(_) => human(id, &env("STYLE"), &env("HAIR")),
+                Err(_) => human_look(
+                    id,
+                    HumanLook::from_id(&env("LOOK")).unwrap_or_default(),
+                    &env("STYLE"),
+                    &env("HAIR"),
+                ),
             }
         }
         // `QUAD_RON=<file>`: a four-legged model read from that file (a
@@ -645,6 +652,13 @@ fn still(model: &Model, sk: &Skeleton, coat: usize, out: &str, scale: f32) {
         (ch * PPU * scale).ceil() as u32,
     );
     let mut canvas = MeshCanvas::new(&gpu, &mesh, w, h, scale);
+    // The fox's spell this far on (`CAST=0.8`).
+    if let Some(cast) = std::env::var("CAST").ok().and_then(|c| c.parse().ok()) {
+        canvas.glow = cast;
+        let [r, g, b, _] = model.coats[coat].magic;
+        canvas.magic = [r, g, b];
+        canvas.aura = model.coats[coat].aura.map(|[r, g, b, _]| [r, g, b]);
+    }
     let face = Scene::posed(model, coat, 0.33, &Pose::default(), Look::Open, Layer::All)
         .with_gaze(gaze(model));
     let yaws = [0.0, 35.0, 90.0, 180.0];

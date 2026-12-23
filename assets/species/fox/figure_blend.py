@@ -29,6 +29,7 @@
 # Coordinates are the model's: x to her left, y up, z forward.
 import math
 import os
+import re
 import sys
 
 import bpy
@@ -310,6 +311,11 @@ class Balls:
                 faces.append((vs[0], vs[k], vs[k + 1]))
 
 
+def leg_round(t):
+    """How round a leg is at `t`, 0 the hip … 1 the ankle."""
+    return 0.088 + 0.006 * math.sin(math.pi * min(1.0, t / 0.75))
+
+
 def legs():
     """The legs and the feet as one surface: a close chain of balls down
     each leg (a full thigh, a round calf, an ankle hardly narrower), plump
@@ -324,7 +330,7 @@ def legs():
         steps = 22
         for i in range(steps + 1):
             t = i / steps
-            r = 0.088 + 0.006 * math.sin(math.pi * min(1.0, t / 0.75))
+            r = leg_round(t)
             # Front to back (the sheet's side view): as deep as wide at the
             # top, the calf bulging behind, the ankle slimmer; the leg's
             # middle 0.04 to 0.06 behind hers.
@@ -875,6 +881,8 @@ def sphere(c, r, color, bones, gloss=0.3, slot=False, zone="back", n=20, fuzz=0.
 
 # ---- ears: big fox ears tilted out, a thick rim, a hollow lined with fluff ----
 EAR_W = 0.225
+# Its root and tip: out to the side, above the head's middle, forward.
+EAR_ROOT, EAR_TIP = (0.19, 0.21, -0.06), (0.425, 0.66, -0.06)
 
 
 def ear(s):
@@ -885,8 +893,7 @@ def ear(s):
     # (measured over the sheet's front and side views with the hair on:
     # the tip 0.04 higher than it was, a little further out and forward,
     # the ear broader)
-    base = Vector((s * 0.19, HEAD_C.y + 0.21, -0.06))
-    tip = Vector((s * 0.425, HEAD_C.y + 0.66, -0.06))
+    base, tip = (Vector((s * x, HEAD_C.y + y, z)) for x, y, z in (EAR_ROOT, EAR_TIP))
     axis = (tip - base).normalized()
     across = Vector((1, 0, 0)) - axis * axis.x
     across.normalize()
@@ -1088,8 +1095,13 @@ def tail_radius(s):
     return max(r, TAIL_ROOT_FULL * TAIL_WIDE) if s < 0.42 else r
 
 
+def tail_line(i):
+    """Plume `i`'s middle line, as gen_tails.py `line` gives it."""
+    return gen_tails.line(i, tuple(tail_root()), TAIL_LENGTH, TAIL_SPREAD, TAIL_STEPS, TAIL_LEAN)
+
+
 def tail(i):
-    steps = list(gen_tails.line(i, tuple(tail_root()), TAIL_LENGTH, TAIL_SPREAD, TAIL_STEPS, TAIL_LEAN))
+    steps = list(tail_line(i))
     pts = [Vector(p) for p, _, _, _, _ in steps]
     dirs = [Vector(d) for _, d, _, _, _ in steps]
     pts.append(pts[-1] + dirs[-1] * steps[-1][2])
@@ -1151,7 +1163,7 @@ STEM_LOCKS = 3.4
 def stem():
     """The fluffy root the nine grow out of, from her robe's back to where
     they meet. The app sets the tails back behind her, out of her long hair
-    (`TAIL_BACK`, chonkgene-render's waddle/human.rs), so seen from the
+    (`Gait::tails_back`), so seen from the
     side they hung in the air behind her: this is drawn out between, its
     near end on her hips' bone, its far end on the middle tail's."""
     root = tail_root()
@@ -1985,15 +1997,111 @@ def hair_princess():
     v_lift = max(0.0, tail_hide() + 0.08 - (PRINCESS_TIPS - 0.07))
     for du, w, low in ((-0.18, 0.1, 0.0), (0.18, 0.1, 0.0), (-0.07, 0.1, 0.03), (0.07, 0.1, 0.03),
                        (0.0, 0.09, 0.07)):
+        end = PRINCESS_TIPS - low + v_lift
+        # (straight down to an end this high, as figure_sheet.py's: the
+        # usual way down goes below it and up again)
+        y1, y2 = (0.15, -0.15) if end < 0.1 else (lerp(0.45, end, 0.4), lerp(0.45, end, 0.75))
         tress([c + Vector((du * 0.15, -0.04, -0.03)), c + Vector((du * 0.3, -0.12, -0.04)),
-               on(du * 0.45, 0.45, 0.06), on(du * 0.75, 0.15, 0.06), on(du, -0.15, 0.05),
-               on(du * 0.9, PRINCESS_TIPS - low + v_lift, 0.04)],
+               on(du * 0.45, 0.45, 0.06), on(du * 0.75, y1, 0.06), on(du, y2, 0.05), on(du * 0.9, end, 0.04)],
               w, 0.055, 3, clear=0.02, root=0.1, tip=0.4, bones=lock_bones, flat=0.8, wrap=0.0, reach=0.14,
               end=0.65, seed=50 + round(du * 100), n_al=40,
               up=lambda p, t: Vector((0, 0.1, -1)).normalized())
 
 
-HAIRDOS = {"ponytail": hair_ponytail, "twintails": hair_twintails, "princess": hair_princess}
+# How far round her head from behind the long hair reaches, degrees.
+MANE = 112
+
+
+def mane(strips=18, tips=None, outline=None):
+    """The long hair, one sheet from the parting over the back of her head
+    and down behind her shoulders, falling in strips that end in points."""
+    tips, outline = tips or HAIR_TIPS, outline or CURTAIN
+    c, r = SHELL_C, SHELL_R
+    cols, rows, over_head = 14 * strips, 72, 0.45
+
+    def bones(v):
+        w = smoothstep(over_head, 0.75, v)
+        return (("head", 1.0 - w), ("hair_b", 0.6 * w), ("body", 0.4 * w))
+    first_face = len(faces)
+    outer, inner = [], []
+    paths = []
+    for j in range(cols + 1):
+        u = -1.0 + 2.0 * j / cols
+        k = (u + 1.0) / 2.0 * strips
+        f, strip = k - math.floor(k), int(min(k, strips - 1))
+        point = 1.0 - abs(2.0 * f - 1.0)
+        # Off the parting: further back along it for the middle of her back.
+        a = math.radians(lerp(58, 122, (1.0 - abs(u)) ** 0.8))
+        q0 = Vector((0.0, math.sin(a), math.cos(a)))
+        phi = math.radians(180 - abs(u) * MANE)
+        q1 = Vector((math.copysign(math.sin(phi), u), -0.05, math.cos(phi))).normalized()
+        ang = q0.angle(q1)
+        end = curtain_at(math.copysign(min(1.0, abs(u)), u), 0.5, outline)
+        tip = tips + 0.06 * (unlike(strip, 3) - 0.5) - 0.13 * point
+        tip += (1 - smoothstep(0.5, 0.7, abs(u))) * max(0.0, tail_hide() - (tips - 0.155))
+        pts = []
+        for i in range(rows + 1):
+            v = i / rows
+            if v < over_head:
+                t = v / over_head
+                q = (q0 * math.sin((1 - t) * ang) + q1 * math.sin(t * ang)) / math.sin(ang)
+                p = c + emul(r, q)
+                p = p.lerp(Vector((end.x, p.y, end.z)), smoothstep(0.6, 1.0, t))
+            else:
+                t = (v - over_head) / (1.0 - over_head)
+                top = c.y - 0.05 * r.y
+                y = lerp(top, tip, t)
+                p = curtain_at(u, y, outline)
+                p += Vector((-p.x, 0, -(p.z + 0.2))).normalized() * 0.03 * smoothstep(0.75, 1.0, t)
+            pts.append(p)
+        paths.append((pts, u, f, strip))
+    for i in range(rows + 1):
+        v = i / rows
+        o_row, i_row = [], []
+        for pts, u, f, strip in paths:
+            p = pts[i]
+            low = smoothstep(0.25, 0.6, v)
+            out = (p - c).normalized().lerp(Vector((p.x, 0.0, p.z + 0.2)).normalized(), low).normalized()
+            g = math.sin(math.pi * f) ** 0.6
+            fine = 0.5 + 0.5 * math.cos(2 * math.pi * FINE * f + 0.8 * math.sin(5 * v + strip))
+            much = smoothstep(0.02, 0.3, v)
+            p = p + out * ((0.014 * (g - 0.7) + 0.005 * (fine ** 0.6 - 0.6)) * much)
+            th = 0.06 * (1.0 - smoothstep(0.82, 1.0, v)) + 0.004
+            th *= 0.3 + 0.7 * math.sqrt(max(0.0, 1.0 - abs(u) ** 6))
+            mix = HAIR_SHADE + (0.5 - HAIR_SHADE) * smoothstep(0.6, 1.0, v)
+            a = vert(p, "hair", "hairtip", mix, HAIR_GLOSS, HAIR_FUZZ, bones(v), "head")
+            b = vert(p - out * th, "hair", "hairtip", mix, HAIR_GLOSS, HAIR_FUZZ, bones(v), "head")
+            GROOVES[a] = max(0.6 * (1.0 - g) ** 2, 0.3 * (1.0 - fine) ** 2) * much
+            GROOVES[b] = 0.6
+            o_row.append(a)
+            i_row.append(b)
+        outer.append(o_row)
+        inner.append(i_row)
+    grid(outer, False, None)
+    grid([list(reversed(r_)) for r_ in inner], False, None)
+    for side in (0, cols):
+        col_o = [r_[side] for r_ in outer]
+        col_i = [r_[side] for r_ in inner]
+        grid([col_o, col_i] if side else [col_i, col_o], False, None)
+    grid([outer[0], inner[0]], False, None)
+    grid([inner[-1], outer[-1]], False, None)
+    face_out(first_face)
+
+
+def hair_loose():
+    """披髮: let down, tied nowhere (2026-12-23, with the 三視圖's own)."""
+    fringe_and_locks()
+    mane()
+    first = len(verts)
+    scalp(grooves=22, low=lambda phi: max(hairline(phi), 12.0), tuck_all=True)
+    # Under the long hair, only over the crown in front of it.
+    for i in range(first, len(verts)):
+        v = verts[i]
+        verts[i] = (off_head(v[0] - (v[0] - SHELL_C).normalized() * 0.025, 0.012),) + v[1:]
+
+
+HAIRDOS = {"ponytail": hair_ponytail, "twintails": hair_twintails, "princess": hair_princess,
+           "loose": hair_loose}
 
 
 def head_proxy():
@@ -2019,6 +2127,8 @@ RAYS = 48
 # (and where two plumes cross, the vertices just inside the other one, all
 # dark, would show as smudges along the seam).
 FLUFF_SHADE = 0.62
+# Vertices kept lighter than their occlusion: never darker than this.
+LIGHT = {}
 
 
 def occlusion(nrm, others=None):
@@ -2039,7 +2149,7 @@ def occlusion(nrm, others=None):
         r = math.sqrt(1 - y * y)
         dirs.append(Vector((math.cos(golden * i) * r, y, math.sin(golden * i) * r)))
     out = []
-    for v, n in zip(verts, nrm):
+    for i, (v, n) in enumerate(zip(verts, nrm)):
         hit, total = 0.0, 0.0
         for d in dirs:
             c = d.dot(n)
@@ -2050,7 +2160,7 @@ def occlusion(nrm, others=None):
             if loc is not None:
                 hit += c * (1.0 - dist / AO_REACH)
         ao = max(0.0, 1.0 - AO_STRENGTH * hit / max(total, 1e-6))
-        out.append(max(ao, FLUFF_SHADE) if v[7] == "tail" else ao)
+        out.append(max(ao, FLUFF_SHADE if v[7] == "tail" else LIGHT.get(i, 0.0)))
     return out
 
 
@@ -2090,6 +2200,18 @@ def v3(v):
     return "(" + ", ".join(fmt(c) for c in v) + ")"
 
 
+# Her eyes and blush on the painted head (shares of it), measured off the
+# sheet's front view: the eyes' middles 51 px either side of the face's
+# (238.5), at y 228, 47 px round; set 0.02 higher, as the app's camera looks
+# down 9° and the face, in front, shows lower than the crown.
+EYE = "eye: (at: (0.513, -0.105), r: (0.25, 0.25)"
+BLUSH = "blush: (at: (0.5, -0.46), r: (0.15, 0.085)"
+
+
+FACE = ""  # more of its lines
+TOP = ""  # more of the model's own
+
+
 def write_ron(path):
     """human.ron's coats, hair colours and face, with this figure's
     skeleton and only the painted head."""
@@ -2097,6 +2219,11 @@ def write_ron(path):
     src = open(os.path.join(here, "human.ron"), encoding="utf-8").read()
     head_part = src[:src.index("    pivots: {")]
     tail = src[src.index("    gait: ("):]
+    for field, value in GAIT.items():
+        if f"{field}: " in tail:
+            tail = re.sub(rf"\b{field}: [\d.]+", f"{field}: {value}", tail, count=1)
+        else:
+            tail = tail.replace("neck: 1.0)", f"neck: 1.0, {field}: {value})", 1)
     hc, hr = HEAD_C, HEAD_R
     # On the head's surface: a little nose, a mouth only just raised.
     def front(dy):
@@ -2115,16 +2242,14 @@ def write_ron(path):
     hc, hr = head_at(hc), hr * k
     jaw_c, jaw_r = head_at(JAW_C), JAW_R * k
     nose, mouth, cheek = (head_at(p) for p in (nose, mouth, cheek))
-    # The face, measured off the sheet's front view: the eyes' middles
-    # 51 px either side of the face's (238.5), at y 228, 47 px round; set
-    # 0.02 higher, as the app's camera looks down 9° and the face, in
-    # front, shows lower than the crown.
     tail = tail.replace("nose: (0, -0.18, 0.56)", f"nose: {v3(nose - hc)}")
     tail = tail.replace("eye: (at: (0.34, -0.09), r: (0.205, 0.25)",
-                        "eye: (at: (0.513, -0.105), r: (0.25, 0.25)")
+                        EYE)
     tail = tail.replace("blush: (at: (0.5, -0.4), r: (0.2, 0.12)",
-                        "blush: (at: (0.5, -0.46), r: (0.15, 0.085)")
-    head_part = head_part.replace("bake_cell: 0.025", "bake_cell: 0.008")
+                        BLUSH)
+    if FACE:
+        tail = tail.replace("        chibi: true,\n", "        chibi: true,\n" + FACE)
+    head_part = head_part.replace("bake_cell: 0.025,\n", "bake_cell: 0.008,\n" + TOP)
     out = [head_part, "    pivots: {\n"]
     out += [f'        "{name}": {v3(reshape_pivot(name, p))},\n' for name, p in PIVOTS.items()]
     out.append("    },\n    parents: {\n")
@@ -2151,8 +2276,9 @@ def write_ron(path):
     # build_figure.sh into figure/<name>.mesh.gz, embedded by the app's
     # `skin::human`): the figure in every look, a hairdo's hair only in that
     # hairdo, 紅髮版's armbands only on her coat (白色).
-    out.append("    meshes: [\n        (name: \"figure\"),\n"
-               "        (name: \"armbands\", coats: [\"white\"]),\n")
+    out.append("    meshes: [\n        (name: \"figure\"),\n")
+    if ARMBANDS:
+        out.append("        (name: \"armbands\", coats: [\"white\"]),\n")
     out += [f'        (name: "hair_{style}", style: Some("{style}")),\n' for style in HAIRDOS]
     out.append("    ],\n")
     with open(path, "w", encoding="utf-8") as f:
@@ -2160,42 +2286,56 @@ def write_ron(path):
     print(f"{path}: written")
 
 
-if __name__ == "__main__":
-    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    out = args[0] if args else "."
-    os.makedirs(out, exist_ok=True)
+# How she walks (`Gait`) where not as human.ron has it: figure_sheet.py's.
+GAIT = {}
+ARMBANDS = True
+
+
+def clothes():
+    """What she wears and is, but for her hair, ears and tails."""
     piece(legs)
     piece(hands)
     piece(neck)
     piece(robe)
     piece(borders)
-    piece(sleeve, 1)
-    piece(sleeve, -1)
-    piece(cuff, 1)
-    piece(cuff, -1)
+    for s in (1, -1):
+        piece(sleeve, s)
+    for s in (1, -1):
+        piece(cuff, s)
     piece(sash)
+
+
+def clear():
+    for store in (verts, faces, BANDED, WOVEN, ORIENTED, GROOVES, FACING, LIGHT):
+        store.clear()
+
+
+def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    out = args[0] if args else "."
+    os.makedirs(out, exist_ok=True)
+    clothes()
     piece(ear, 1)
     piece(ear, -1)
     piece(tails)
     write_mesh(os.path.join(out, "figure.mesh"))
-    # 紅髮版's armbands, in a file of their own, shaded by the figure.
     figure = ([v[0] for v in verts], list(faces))
-    for store in (verts, faces, BANDED):
-        store.clear()
-    WOVEN.clear()
-    ORIENTED.clear()
-    GROOVES.clear()
-    FACING.clear()
-    piece(armband, 1)
-    piece(armband, -1)
-    write_mesh(os.path.join(out, "armbands.mesh"), figure)
+    if ARMBANDS:
+        # 紅髮版's armbands, in a file of their own, shaded by the figure.
+        clear()
+        piece(armband, 1)
+        piece(armband, -1)
+        write_mesh(os.path.join(out, "armbands.mesh"), figure)
     # Each hairdo in a file of its own, shaded by the figure and the head.
+    # (FIGURE_HAIR=<name>: only that one, while working on it.)
     for style, build in HAIRDOS.items():
-        for store in (verts, faces, BANDED):
-            store.clear()
-        WOVEN.clear()
-        ORIENTED.clear()
-        GROOVES.clear()
+        if os.environ.get("FIGURE_HAIR", style) != style:
+            continue
+        clear()
         build()
         write_mesh(os.path.join(out, f"hair_{style}.mesh"), figure)
     write_ron(os.path.join(out, "human_figure.ron"))
+
+
+if __name__ == "__main__":
+    main()
