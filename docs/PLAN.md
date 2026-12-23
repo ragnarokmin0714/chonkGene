@@ -2573,9 +2573,9 @@ Asked: 「那就開一個線程繼續精修」 (her 3D). Done on its own branch 
 
 - **Each tail a skin of its own.** The nine plumes, her body, and her cord with the bell are baked apart (mesh.rs `Piece`), so they no longer melt into one lump; what is hidden inside another is dropped, which keeps the sheet form at 59.5k vertices (57.1k before). Strands run the length of each plume (mesh/locks.rs), and the cord is laid as three strands. Test `each_of_the_fox_tails_is_a_skin_of_its_own`.
 - **Beast form's head.** Layered cheek and chest tufts, tapered hollow ears with fluff in them, larger eyes. The round form's plumes, cord and ears are combed too (`locks` in quad.ron; 49.8k vertices from 44.8k, still under the sheet form's).
-- **Human form.** One combed fringe out of the parting, matt hair, skin and robe, mitten-like hands, thicker ears, a shaggy root to her tails. Her chest is plain and round now: **the modest bust he asked for on 2026-11-25 is gone, his word on it owed.**
+- **Human form.** One combed fringe out of the parting, matt hair, skin and robe, mitten-like hands, thicker ears, a shaggy root to her tails. Her chest is plain and round now, the bust asked for on 2026-11-25 gone, and it stays so: she has a small child's proportions.
 - **Sitting and walking.** On her heels her legs fold under her skirt (`SEAT_TUCK`; they came through its sides), and standing or walking her tails are held higher (`TAIL_STAND_UP`), so their tips are no longer cut off at the bottom of her picture (sat and turned three-quarters away, a little still is).
-- **Her style, three proposals, his pick owed.** For 「很不符合肉肉賴桌的風格」: A round chibi, B plush doll, C fox-fur hood, made of round parts as the animals are (`gen_human_styles.py`; the app uses none of them). All standing pictures only: whichever he picks needs its arms, gestures, tails and hairdos fitted. Pictures: `inbox/fox2-human-styles.png`, `inbox/fox2-beast.png`, `inbox/fox2-human.png`.
+- **Her style, three proposals** (his pick, A and C beside the one she has: the next section). For 「很不符合肉肉賴桌的風格」: A round chibi, B plush doll, C fox-fur hood, made of round parts as the animals are (`gen_human_styles.py`). Standing pictures only at this step. Pictures: `inbox/fox2-human-styles.png`, `inbox/fox2-beast.png`, `inbox/fox2-human.png`.
 
 ### More of their own: the sand cat's hole, the bear's fish (2026-12-23)
 
@@ -2601,6 +2601,26 @@ Asked: 「那就開一個線程繼續精修」 (her 3D). Done on its own branch 
 - Picked up, struck, called to a scene, or the other one: it lets go. Shaken, its window goes to and fro; leaning it instead (`sway`) stood it up. It sits as in the hot spring (`Posture::Soak`), picking nothing to do of its own: scratching itself as it held on, its hind foot came up through its rump.
 - **Seen** in the app under Xvfb with the Shiba, the capybara and the sand cat: `inbox/koala-cling.png`. `CHONKGENE_STAGE=cling` with a koala and anybody bigger than a chick. In the sprites' mode it only sits against the other.
 - **Not yet**: clinging to the side of a window (its own scene).
+
+### Roger, 2026-12-23: the rabbit's hood, her seal, and both her forms against his pictures
+
+Roger: 「原本的可以保留、再加 A  C 供使用者選」; the rabbit's hood 「還可以再精修一點，還是有差距 特別 是 頭套的部份」 (`inbox/ref-免子.jpeg`); 「咒印還是有差距，另外還是跟原本一比一還原的版本有很大的差距」 (`…九尾人與獸型(小)-平常.jpeg`). **Built (2026-12-23).**
+
+- **The hood** (`rabbit/hood.ron`): a thick soft hood right round the head, its brim a roll far forward over the brow and back under the chin, the face deep in it; two big pale ears, deep pink inside, the left one folded over; the little face larger, its eyes wide apart, with whiskers; a bow in the hood's own pink. The whiskers are finer than the bake's grid, which caught specks of them, so a capsule this thin is spun as a tube of its own (`THREAD`, mesh.rs).
+  - A head this wide propped its body up off the floor lying on its side, so how a pet lies is fitted to its shape (`Walk::fit`); shoving, ears are laid back (`PUSH_EARS`) and its picture is a little wider (4.9), or the hood was cut off. Picture: `inbox/rabbit-hood-2.png`.
+- **The seal** (`seal_marks`, the same in face.rs and paint.wgsl): measured on 平常 and placed from her eyes. Three leaves on the forehead, each with a darker rim; on the cheeks brush strokes, broad outside and swept in to a point. **Two on her beast form, three on her human one**, as he drew them; the fortieth pass's 「人型與獸型的咒印要一致」 holds for the leaves, the colour and the rim. Picture: `inbox/fox3-seal.png`.
+- **The beast form, one-to-one** (`fox/sheet.ron`, `gen_tails.py`): head, ears, chest fluff, legs and plumes set against 平常. The plumes are smooth now where the cones they are made of met in ridges (`Spot::smooth`), each kept as full as before (`swell`). Sitting, they gather by where each whole plume points (`sit_gather` 0.56). Its shadows are cool (`Model::shadow`), in the ray-marcher too. Picture: `inbox/fox3-beast.png`.
+- **The human form, one-to-one: a figure of its own** (`figure_sheet.py`, on `figure_blend.py`'s tools; packed in `figure_sheet/`, 2.6 MB), after his 三視圖: taller and slimmer, long hair let down from a middle parting, the patterned robe with its bow and bell, wide sleeves, the nine tails low and spread. Not as drawn: her tails carry her magic's colour at the tips, as in her other looks. Picture: `inbox/fox3-human.png` (his above, the model below).
+- **人型造型** (`HumanLook`, `PetSave::human_look`): 原本 (the default: nobody's fox changes by itself), 原畫 (the one-to-one), 圓滾滾 (A), 狐毛連帽 (C), as cards with her picture on the fox's page. 髮型 has 披髮 too. With no hairdo picked each look wears its own (原畫: let down); 狐毛連帽 has none, so the row goes. B is not in the app.
+  - A and C are models like every other pet's (`human_round.ron`, `human_hood.ron`, from `gen_human_styles.py`), so they walk, sit, sleep and gesture on her skeleton. Her moves were made for a slim figure; what a wide, short body needed (`Robe` in waddle/human.rs, read off the model's own parts):
+    - Sitting, the hem comes down to the floor with her feet up in the robe. (Folded back, they stuck out under it in a point; the robe's underside is level with the hem now, so standing, two feet show.)
+    - Her hands stay on the outside of the robe, the hood and the hair, and her arms stretch a little for what they do not reach. (They were lost inside.)
+    - Tails carried nearer (`Gait::tails_back`); dozing, she sits up among them, the tails lower and the head falling less (`lap_down`, `PERCH`), or her face was hidden.
+    - A dot of a nose: the app finds her mouth from it. (Her tea cup went up to her brow.)
+    - Tail skin her body hides at rest is baked for her too: carried behind her it comes out, and left out it was a hole to see through. Her face is not painted on the locks by her cheeks.
+- **An older fault found on the way**: asleep, the usual human form's tallest tail touched the top edge of her picture; the canvas is 3.85 high now (3.4 before). Test `her_human_form_stays_in_its_picture_in_every_look`; the other tests of her human form run on all four looks.
+- **Rebuilding**: `sh assets/species/fox/build_figure.sh usual|sheet` (Blender 4.0; the metaballs differ a little each run, so only for the figure that changes), `gen_human_styles.py`, `gen_tails.py sheet`. Pictures of all four looks: `inbox/fox3-human-looks.png`.
+- **Seen** in the app under Xvfb, all four walking, sitting and at their snacks. **Not yet** on a real desktop (his GPU, his screen's scale).
 
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 
