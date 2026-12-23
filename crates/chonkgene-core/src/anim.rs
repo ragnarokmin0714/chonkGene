@@ -2563,7 +2563,24 @@ mod tests {
                     "{species:?} did {act:?}, not one of its habits"
                 );
             }
-            assert!(seen.len() >= 5, "{species:?}: only {seen:?} in two minutes");
+            // Five kinds or more in two minutes, however the dice fall (a
+            // lazy one's may, one time in twenty, come up the same).
+            let few = (0..20)
+                .filter(|&seed| {
+                    let mut a =
+                        Animator::new(seed, 0.33, species.waddle()).with_habits(species.habits());
+                    let mut seen = Vec::new();
+                    run(&mut a, 120.0, |a| {
+                        if let Some((act, ..)) = a.gesture
+                            && !seen.contains(&act)
+                        {
+                            seen.push(act);
+                        }
+                    });
+                    seen.len() < 5
+                })
+                .count();
+            assert!(few <= 2, "{species:?}: under five kinds {few} times of 20");
         }
     }
 
