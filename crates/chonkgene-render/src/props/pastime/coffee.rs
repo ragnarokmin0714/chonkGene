@@ -199,31 +199,6 @@ pub(super) fn mug(pm: &mut Pixmap, c: &Sipping, st: &Stage) {
             0.22 * r,
             with_alpha([255, 255, 255, 255], c.asleep),
         );
-        for k in 0..3 {
-            let u = (0.3 * c.t + k as f32 / 3.0).fract();
-            let z = (5.0 + 5.0 * u) * s;
-            let x = head.0 - side * (26.0 + 26.0 * u) * s;
-            let y = (head.1 + (16.0 - 26.0 * u) * s).max(5.0 * s);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x - 0.5 * z, y);
-            pb.line_to(x + 0.5 * z, y);
-            pb.line_to(x - 0.5 * z, y + z);
-            pb.line_to(x + 0.5 * z, y + z);
-            let a = c.asleep * (PI * u).sin();
-            stroke_path(
-                pm,
-                pb.clone(),
-                with_alpha([255, 255, 255, 220], a),
-                4.4 * s,
-                none,
-            );
-            stroke_path(
-                pm,
-                pb,
-                with_alpha([0x6E, 0x86, 0xA8, 255], a),
-                2.3 * s,
-                none,
-            );
-        }
+        zs(pm, head, side, c.asleep, c.t, s);
     }
 }

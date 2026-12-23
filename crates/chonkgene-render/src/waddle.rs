@@ -403,11 +403,11 @@ impl Mover {
     }
 
     /// How far it is raised in its picture this frame, its window to be
-    /// lowered as much (see [`Walk::raised`]; birds never drape).
+    /// lowered as much (see [`Walk::raised`]; a bird, upside down).
     pub fn raised(&self) -> f32 {
         match self {
             Self::Quad(w) => w.raised(),
-            Self::Biped(_) => 0.0,
+            Self::Biped(w) => w.raised,
         }
     }
 
@@ -505,6 +505,24 @@ impl Mover {
     pub fn float(&mut self, on: bool) {
         if let Self::Quad(w) = self {
             w.float(on);
+        }
+    }
+
+    /// How it holds on where there is no floor (set every frame): on a
+    /// wall on four legs, under an edge on two.
+    pub fn hold_on(&mut self, hold: chonkgene_core::hold::Hold) {
+        match self {
+            Self::Quad(w) => w.hold_on(hold),
+            Self::Biped(w) => w.aloft_on = hold,
+        }
+    }
+
+    /// How much room it takes below the edge its feet are on, upside
+    /// down, or below its feet on a wall (world units).
+    pub fn grip_room(&self) -> f32 {
+        match self {
+            Self::Quad(w) => w.grip_room(),
+            Self::Biped(w) => w.tall,
         }
     }
 
@@ -635,6 +653,11 @@ pub struct Waddle {
     fly: Spring,
     swimming: bool,
     swim: Spring,
+    /// Under an edge, upside down (see [`crate::skin::hold`]); how tall it
+    /// stands, and how far up in its picture its feet are this frame.
+    aloft_on: chonkgene_core::hold::Hold,
+    tall: f32,
+    raised: f32,
     gesture: Option<Gesture>,
     /// Its part in a hug, for [`Act::Hug`].
     pub(crate) hug: Hug,
@@ -821,6 +844,9 @@ impl Waddle {
             moods: Moods::soft(),
             flick: Spring::default(),
             ground: 0.0,
+            aloft_on: chonkgene_core::hold::Hold::default(),
+            tall: crate::skin::hold::tall(model),
+            raised: 0.0,
             floor_lift: 0.0,
             flatten: 0.0,
             fidgets: Fidgets::new(fidget_kit(sk, model), 1),
@@ -1075,7 +1101,9 @@ impl Waddle {
         let picking = self.gesture.is_some_and(|g| g.act == Act::Pick);
         let yaw = self.yaw.step(
             facing
-                * if going || self.flying || self.travel != Travel::None || picking {
+                * if self.aloft_on.over > 0.0 {
+                    crate::skin::hold::UNDER_YAW
+                } else if going || self.flying || self.travel != Travel::None || picking {
                     WALK_YAW
                 } else if hugging || pushing {
                     HUG_YAW
@@ -1823,7 +1851,12 @@ impl Waddle {
             j[self.head].rot.z += self.tipsy * lz;
         }
         self.dangle(&mut j, &shake, dt);
+        if let Some(t) = self.tail {
+            j[t].rot.x += crate::skin::hold::TAIL_HANGS * self.aloft_on.over;
+        }
+        self.raised = crate::skin::hold::under(&mut j[0], &self.aloft_on, self.tall, facing);
         self.busy = s > 0.0
+            || self.aloft_on.moves()
             || self.tipsy > 0.0
             || self.gesture.is_some()
             || self.yaw.v.abs() > 1.0

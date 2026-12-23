@@ -47,7 +47,7 @@ const PLAY: [(&str, TrayCommand); 5] = [
 /// The 場景 submenu, after 一起玩: the pet menu's 場景 rows (the app maps
 /// each place to its scene).
 const SCENE_MENU: &str = mark("場景");
-pub const SCENES: [&str; 9] = [
+pub const SCENES: [&str; 12] = [
     mark("泡溫泉"),
     mark("玩水池"),
     mark("曬太陽"),
@@ -57,6 +57,9 @@ pub const SCENES: [&str; 9] = [
     mark("上樹枝"),
     mark("狐火"),
     mark("挖沙洞"),
+    mark("倒掛"),
+    mark("爬視窗"),
+    mark("啃竹子"),
 ];
 
 /// The submenus, in order: title and entries.

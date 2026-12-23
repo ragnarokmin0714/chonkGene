@@ -35,6 +35,7 @@ use bury::Bury;
 pub(super) mod bury;
 mod cling;
 pub(super) mod fish;
+pub(super) mod hold;
 mod huddle;
 pub(super) mod moves;
 pub(super) mod notice;
@@ -828,6 +829,8 @@ pub(super) struct Fun {
     /// Buried in the beach's sand (the Shiba, the sand cat), and not again
     /// before then.
     pub bury: Option<Bury>,
+    /// Holding on to a window, or coming off it (see [`hold`]).
+    pub grip: Option<hold::Holding>,
     next_bury: f64,
     /// Fishing in a pond (the black bear), not again before then, and how
     /// many it has gone for.
@@ -1477,7 +1480,7 @@ impl Pet {
         let in_pond = self.fun.pond.now.is_some() && wet > 0.0;
         // Flying (Roger's eighteenth pass): the fox on her fox-fire, the
         // four-legged ones under balloons or a bamboo-copter; birds flap.
-        let flying = self.body.motion == Motion::Fly;
+        let flying = self.body.flying();
         let bird = self.species.flies();
         let fire = self
             .fun
@@ -1545,9 +1548,10 @@ impl Pet {
             || match self.anim.doing() {
                 Some(Act::Drink) => true,
                 Some(Act::Eat) => t < self.peach_until,
-                Some(act) => Pastime::of(act).is_some(),
+                Some(act) => pastime::at_it(act),
                 None => false,
-            };
+            }
+            || self.fun.grip.is_some_and(|g| g.doze > 0.0);
         if !any {
             return false;
         }
@@ -1602,7 +1606,7 @@ impl Pet {
         let pastime = self
             .anim
             .doing_for()
-            .filter(|&(act, _)| Pastime::of(act).is_some());
+            .filter(|&(act, _)| pastime::at_it(act));
         let stage =
             (pastime.is_some() || bath.is_some()).then(|| self.renderer.stage(floor, facing, s));
         if let (Some((act, at)), Some(stage)) = (pastime, &stage) {
@@ -1714,6 +1718,11 @@ impl Pet {
                     props::sand_mound(canvas, &m, floor, head, rise * b.cover(), burst, s);
                 }
             }
+        }
+        if let Some(g) = self.fun.grip.filter(|g| g.doze > 0.0) {
+            let side = self.anim.facing;
+            let deep = g.doze * g.doze;
+            props::pastime::zs(canvas, self.renderer.anchor(), side, deep, t as f32, s);
         }
         if lifted {
             let head = self.renderer.anchor();
@@ -2037,7 +2046,7 @@ pub(super) fn tick(
                 ground.pond_under(p.body.feet(), p.fun.pond.now)
             }
             // A hop or a flutter keeps it in for the hold; picked up, out.
-            Motion::Fall | Motion::Fly | Motion::Glide => None,
+            Motion::Fall | Motion::Fly | Motion::Glide | Motion::Hang => None,
             Motion::Held => {
                 p.fun.pond.now = None;
                 None
@@ -2057,6 +2066,7 @@ pub(super) fn tick(
         };
         p.fun.dune_lift += (dune - p.fun.dune_lift) * (dt * 14.0).min(1.0);
         bury::step(ground, p, ctx, dt);
+        hold::step(p, now);
         fish::step(p, ctx, dt);
         moves::step(p, ctx);
         notice::step(p, ctx);
@@ -2070,7 +2080,7 @@ pub(super) fn tick(
         let pond = p.fun.pond.now;
         p.anim.aloft = p.fun.riding();
         // How the body is held this frame.
-        p.anim.posture = if p.body.motion == Motion::Fly {
+        p.anim.posture = if p.body.flying() {
             Posture::Fly
         } else if p.body.motion == Motion::Slide {
             Posture::Slide
@@ -3077,6 +3087,7 @@ fn maybe_scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
     let spring = ground.onsen_due(now);
     let scenes: Vec<Scene> = (p.species.scenes().iter().copied())
         .filter(|&s| on.has(s) && (s != Scene::Onsen || spring))
+        .filter(|&s| hold::somewhere(p, s, ctx.terrain))
         .collect();
     if scenes.is_empty() {
         return false;
@@ -3085,9 +3096,9 @@ fn maybe_scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
     start_scene(ground, p, ctx, pick)
 }
 
-/// At one of its pastimes (「像人一樣」).
+/// At one of its pastimes (「像人一樣」), or the giant panda at its bamboo.
 fn at_pastime(p: &Pet) -> bool {
-    p.anim.doing().is_some_and(|a| Pastime::of(a).is_some())
+    p.anim.doing().is_some_and(pastime::at_it)
 }
 
 /// Now and then (two to five minutes apart, the first a minute or two
@@ -3230,7 +3241,7 @@ fn pastime_step(p: &mut Pet, ctx: &mut Ctx) {
         return;
     }
     match p.anim.doing_for() {
-        Some((act, at)) if Pastime::of(act).is_some() => {
+        Some((act, at)) if pastime::at_it(act) => {
             let left = chonkgene_core::anim::gesture_secs(act).unwrap_or(0.0) - at;
             p.fun.keep_at_pastime(now, left);
             on_its_way(p, ctx, act, at);
@@ -3267,6 +3278,13 @@ pub(super) fn start_scene(
     if scene == Scene::Den {
         return bury::start(ground, p, ctx);
     }
+    if scene == Scene::Trunk {
+        return hold::trunk_start(p, ctx);
+    }
+    // Under a window, or if there is none to hang from, its branch.
+    if scene == Scene::Dangle && hold::dangle_start(p, ctx) {
+        return true;
+    }
     let now = ctx.world.now;
     let s = p.fun.scale;
     let (fx, fy) = p.body.feet();
@@ -3300,7 +3318,8 @@ pub(super) fn start_scene(
     }
     let mut prop = None;
     let mut spot = beside;
-    if let Some(thing) = scene.thing() {
+    let branch = (scene == Scene::Dangle).then_some(Thing::Branch);
+    if let Some(thing) = scene.thing().or(branch) {
         let at = match scene {
             // One that climbs (the red panda; PLAN §8): the branch low
             // beside it, within a hop, its near end where it lands; it goes
@@ -3313,7 +3332,7 @@ pub(super) fn start_scene(
                 spot = x - side * (0.5 * bw - 0.4 * w);
                 (x, fy - BRANCH_HOP * h)
             }
-            Scene::Perch => {
+            Scene::Perch | Scene::Dangle => {
                 // Out from the nearer edge of the screen, well up; the owl
                 // lands far enough out for all of it to stay on the screen.
                 let left = fx < a.x + a.w / 2.0;
@@ -3348,7 +3367,7 @@ pub(super) fn start_scene(
         let Some(id) = ground.add(ctx.el, ctx.shared, put, now, until) else {
             return false;
         };
-        if scene == Scene::Perch {
+        if thing == Thing::Branch {
             let left = at.0 < a.x + a.w / 2.0;
             if let Some(w) = ground.get_mut(id) {
                 w.flip = left;
@@ -3375,6 +3394,9 @@ pub(super) fn start_scene(
     // sunbeam that is not its own scene has lines of its own.
     match scene {
         Scene::Dance => {}
+        // (It has its own words for it once it hangs there.)
+        Scene::Dangle => {}
+        Scene::Bamboo => p.say(ctx, Line::Bamboo),
         _ if p.species.scenes().contains(&scene) => p.say(ctx, Line::Scene),
         Scene::Pond => p.say(ctx, Line::SceneWater),
         Scene::Sunbeam => p.say(ctx, Line::SceneSun),
@@ -3392,10 +3414,12 @@ pub(super) enum NotNow {
     Busy,
     /// Up on a window: no floor for a thing put down beside it.
     Up,
+    /// No window for it to climb.
+    NoWindow,
 }
 
 /// Whether `p` can be asked into `scene` now (`None`: it can).
-pub(super) fn not_now(p: &Pet, scene: Scene, now: f64) -> Option<NotNow> {
+pub(super) fn not_now(p: &Pet, scene: Scene, now: f64, terrain: &Terrain) -> Option<NotNow> {
     if p.mind.asleep() {
         Some(NotNow::Asleep)
     } else if p.in_skit
@@ -3408,6 +3432,8 @@ pub(super) fn not_now(p: &Pet, scene: Scene, now: f64) -> Option<NotNow> {
         Some(NotNow::Busy)
     } else if scene.on_floor() && p.body.on_window() {
         Some(NotNow::Up)
+    } else if !hold::somewhere(p, scene, terrain) {
+        Some(NotNow::NoWindow)
     } else {
         None
     }
@@ -3422,7 +3448,7 @@ pub(super) fn call_scene(
     scene: Scene,
 ) -> Result<(), NotNow> {
     let now = ctx.world.now;
-    if let Some(why) = not_now(p, scene, now) {
+    if let Some(why) = not_now(p, scene, now, ctx.terrain) {
         diag!("{}: cannot start {scene:?} now ({why:?})", p.save.name);
         return Err(why);
     }
@@ -3575,9 +3601,12 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
         p.stop();
     };
     if interrupted || (run.prop.is_some() && prop.is_none()) {
-        if p.body.motion == Motion::Fly {
-            p.body.motion = Motion::Fall;
+        if matches!(p.body.motion, Motion::Fly | Motion::Hang) {
+            p.body.release();
             p.body.flight = None;
+        }
+        if run.scene == Scene::Bamboo {
+            p.anim.leave_off(Act::Bamboo);
         }
         end(ground, p, &run);
         return;
@@ -3710,6 +3739,43 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
                 }
             } else {
                 p.play(at, now, ctx.terrain);
+            }
+        }
+        // The branch out for it: up to it, and upside down.
+        (Scene::Dangle, 0) => {
+            let Some((id, y, ..)) = ground.perch else {
+                return end(ground, p, &run);
+            };
+            let on = chonkgene_core::terrain::Support::Perch(id);
+            if ctx.terrain.ledges().iter().any(|l| l.on == on) {
+                hold::fly_under(p, on, (run.spot, y), now);
+                run.phase = 1;
+            }
+        }
+        (Scene::Dangle, _) => {
+            if hold::dangle(p, ctx, &mut run) {
+                return end(ground, p, &run);
+            }
+        }
+        (Scene::Trunk, _) => {
+            if hold::climb(p, ctx, &mut run) {
+                return end(ground, p, &run);
+            }
+        }
+        (Scene::Bamboo, 0) => {
+            // Down on its bottom once it stands still.
+            p.stop();
+            if p.body.speed == 0.0 && !p.anim.hopping() {
+                take_up(p, ctx, Act::Bamboo);
+                run.phase = 1;
+            }
+        }
+        (Scene::Bamboo, _) => {
+            if now >= run.until {
+                p.anim.leave_off(Act::Bamboo);
+            }
+            if p.anim.doing() != Some(Act::Bamboo) {
+                return end(ground, p, &run);
             }
         }
         (Scene::Den, _) => {

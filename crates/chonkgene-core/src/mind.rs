@@ -282,6 +282,14 @@ pub enum Line {
     /// The rabbit sowing its carrot, and seeing how big it is.
     Garden,
     GardenTiny,
+    /// The long-tailed tit upside down under a window.
+    Hang,
+    /// The koala up the side of a window, and starting awake as it slips.
+    Trunk,
+    TrunkWoke,
+    /// The giant panda sitting down to its bamboo, and to one more.
+    Bamboo,
+    BambooMore,
     /// Up on the capybara's back (see [`crate::company`]); the capybara's
     /// own, with them up there.
     Ride,
@@ -293,7 +301,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 139] = [
+    pub const ALL: [Line; 144] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -429,6 +437,11 @@ impl Line {
         Line::LiftGone,
         Line::Garden,
         Line::GardenTiny,
+        Line::Hang,
+        Line::Trunk,
+        Line::TrunkWoke,
+        Line::Bamboo,
+        Line::BambooMore,
         Line::Ride,
         Line::Carry,
         Line::Wheek,
@@ -573,6 +586,11 @@ impl Line {
             Line::LiftGone => "lift_gone",
             Line::Garden => "garden",
             Line::GardenTiny => "garden_tiny",
+            Line::Hang => "hang",
+            Line::Trunk => "trunk",
+            Line::TrunkWoke => "trunk_woke",
+            Line::Bamboo => "bamboo",
+            Line::BambooMore => "bamboo_more",
             Line::Ride => "ride",
             Line::Carry => "carry",
             Line::Wheek => "wheek",
@@ -634,6 +652,10 @@ impl Line {
             // Its barbell, its carrot.
             Line::Lift | Line::LiftGone => Some(Species::BlackBear),
             Line::Garden | Line::GardenTiny => Some(Species::Rabbit),
+            // Under a window, up the side of one; its bamboo.
+            Line::Hang => Some(Species::LongTail),
+            Line::Trunk | Line::TrunkWoke => Some(Species::Koala),
+            Line::Bamboo | Line::BambooMore => Some(Species::Panda),
             Line::Carry => Some(Species::Capybara),
             Line::Wheek => Some(Species::GuineaPig),
             _ => None,

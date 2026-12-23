@@ -12,6 +12,7 @@ use chonkgene_core::Zone;
 use chonkgene_core::anim::{
     Act, Animator, DRINK_SECS, EAT_SECS, Expression, PoseParams, Posture, gesture_secs, swig,
 };
+use chonkgene_core::hold::{self, CLIMB_ALL_TRY, HANG_TRY};
 use chonkgene_core::i18n::{mark, tr};
 use chonkgene_core::joy::{JoyStage, PEAK_SECS};
 use chonkgene_core::play::{Scene, Thing};
@@ -138,7 +139,12 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
     out.push((Group::Struck, Try::Singed));
     for &scene in species.scenes() {
         let shown = match scene {
-            Scene::Bone | Scene::Sunbeam | Scene::Den => true,
+            Scene::Bone
+            | Scene::Sunbeam
+            | Scene::Den
+            | Scene::Dangle
+            | Scene::Trunk
+            | Scene::Bamboo => true,
             Scene::Pond => species == Species::SeaOtter,
             _ => false,
         };
@@ -236,6 +242,9 @@ fn zh(t: Try) -> &'static str {
         Try::Scene(Scene::Pond) => mark("敲貝殼"),
         Try::Scene(Scene::Foxfire) => mark("狐火"),
         Try::Scene(Scene::Den) => mark("挖沙洞"),
+        Try::Scene(Scene::Dangle) => mark("倒掛"),
+        Try::Scene(Scene::Trunk) => mark("爬視窗"),
+        Try::Scene(Scene::Bamboo) => mark("啃竹子"),
         Try::Scene(_) => "？",
         Try::Pastime(Act::Read) => mark("看書"),
         Try::Pastime(Act::NodOff) => mark("看書看到睡著"),
@@ -429,6 +438,12 @@ impl Playing {
                 anim.posture = Posture::Lie;
                 LOLL_SECS
             }
+            Try::Scene(Scene::Dangle) => HANG_TRY + hold::RIGHT_ITSELF,
+            Try::Scene(Scene::Trunk) => CLIMB_ALL_TRY,
+            Try::Scene(Scene::Bamboo) => {
+                anim.pastime(Act::Bamboo);
+                gesture_secs(Act::Bamboo).unwrap_or(ACT_MOST) + 0.3
+            }
             Try::Scene(Scene::Pond) => {
                 anim.posture = Posture::Float;
                 anim.burst(Act::Crack);
@@ -559,6 +574,20 @@ impl Playing {
             Try::Scene(Scene::Foxfire) if anim.doing().is_none() && (t % 2.4) < dt => {
                 anim.burst(Act::Swish);
             }
+            Try::Scene(Scene::Dangle) => {
+                anim.hold = hold::hanging(t, HANG_TRY - t);
+                if self.done == 0 && hold::flaps(t).is_some() {
+                    self.done = 1;
+                    anim.gesture(Act::Flap);
+                }
+            }
+            Try::Scene(Scene::Trunk) => {
+                let (hold, climbs, doze) = hold::tried(t);
+                anim.hold = hold;
+                anim.walking = climbs;
+                anim.pace = if climbs { hold::CLIMB_PACE } else { 1.0 };
+                (anim.lids, anim.stare) = (doze.lids, doze.startled);
+            }
             // Off to work, to school, it walks: on the spot here.
             Try::Pastime(act) => {
                 let at = anim.doing_for().map_or(0.0, |(_, at)| at);
@@ -571,6 +600,15 @@ impl Playing {
             _ => {}
         }
         t < self.secs
+    }
+
+    /// The act with things of its own drawn over it, if it is one.
+    fn at_it(&self) -> Option<Act> {
+        match self.what {
+            Try::Pastime(act) => Some(act),
+            Try::Scene(Scene::Bamboo) => Some(Act::Bamboo),
+            _ => None,
+        }
     }
 
     /// What it looks like this frame, on top of the animator's own.
@@ -666,7 +704,15 @@ impl Playing {
         if glowing > 0.0 || self.what == Try::Joy {
             fade_edges(canvas, EDGE_FADE * w.min(h));
         }
-        if let Try::Pastime(act) = self.what {
+        // What it holds on to: a piece of a window.
+        if let Try::Scene(Scene::Dangle | Scene::Trunk) = self.what {
+            let edge = (0.5 * w, floor - renderer.raised_px());
+            let under = self.what == Try::Scene(Scene::Dangle);
+            if !under || renderer.raised_px() > 0.0 {
+                props::pastime::window_piece(canvas, edge, under, facing, s);
+            }
+        }
+        if let Some(act) = self.at_it() {
             props::pastime::behind(canvas, act, t, &renderer.stage(floor, facing, s));
         }
         canvas.draw_pixmap(
@@ -677,7 +723,7 @@ impl Playing {
             Transform::identity(),
             None,
         );
-        if let Try::Pastime(act) = self.what {
+        if let Some(act) = self.at_it() {
             props::pastime::light(canvas, act, t, &renderer.stage(floor, facing, s), base);
         }
         match self.what {
@@ -714,8 +760,14 @@ impl Playing {
             }
             // Its pastime's props over it (behind it, and their light, under
             // the picture above).
-            Try::Pastime(act) => {
-                props::pastime::front(canvas, act, t, &renderer.stage(floor, facing, s));
+            Try::Pastime(_) | Try::Scene(Scene::Bamboo) => {
+                if let Some(act) = self.at_it() {
+                    props::pastime::front(canvas, act, t, &renderer.stage(floor, facing, s));
+                }
+            }
+            Try::Scene(Scene::Trunk) => {
+                let deep = hold::tried(t).2.lids;
+                props::pastime::zs(canvas, head, facing, deep, t, s);
             }
             _ => {}
         }
@@ -788,6 +840,8 @@ pub fn reset(anim: &mut Animator, renderer: &mut Renderer) {
     anim.pace = 1.0;
     anim.sway = 0.0;
     anim.tipsy = 0.0;
+    anim.hold = hold::Hold::default();
+    (anim.lids, anim.stare) = (0.0, 0.0);
     anim.held_snack = false;
     anim.set_joy(JoyStage::Calm, false);
     anim.scratch_chin(None);

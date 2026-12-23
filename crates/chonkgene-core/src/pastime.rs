@@ -23,6 +23,7 @@
 //! [`lifting`], [`gardening`])
 //! drives both the bones and the prop the app draws over the picture.
 
+pub mod bamboo;
 mod coffee;
 mod dine;
 mod dip;
@@ -306,6 +307,7 @@ impl Pastime {
             Act::Knit => Some((WARM_AT, Line::KnitWarm)),
             Act::Lift => Some((GONE_AT, Line::LiftGone)),
             Act::Garden => Some((TINY_AT, Line::GardenTiny)),
+            Act::Bamboo => Some((bamboo::MORE_AT, Line::BambooMore)),
             _ => None,
         }
     }
@@ -356,7 +358,13 @@ pub fn next_at(now: f64, roll: f32) -> f64 {
     now + GAP.0 + (GAP.1 - GAP.0) * f64::from(roll.clamp(0.0, 1.0))
 }
 
-/// How long `act` lasts, seconds, if it is a pastime's.
+/// `act` is one of these, or the panda's bamboo, its own scene: done with
+/// things of its own drawn over its picture, whatever its app is at.
+pub fn at_it(act: Act) -> bool {
+    act == Act::Bamboo || Pastime::of(act).is_some()
+}
+
+/// How long `act` lasts, seconds, if it is a pastime's (or [`at_it`]).
 pub fn secs(act: Act) -> Option<f32> {
     match act {
         Act::Read => Some(READ_SECS),
@@ -379,6 +387,7 @@ pub fn secs(act: Act) -> Option<f32> {
         Act::Knit => Some(KNIT_SECS),
         Act::Lift => Some(LIFT_SECS),
         Act::Garden => Some(GARDEN_SECS),
+        Act::Bamboo => Some(bamboo::BAMBOO_SECS),
         _ => None,
     }
 }
@@ -391,7 +400,8 @@ pub fn secs(act: Act) -> Option<f32> {
 /// nodding off, the guinea pig pleased with its salad, the sea otter
 /// laughing on the phone, the chick pleased with itself, the Shiba with
 /// what it read, the long-tailed tit snug in its scarf, the black bear
-/// straining at its barbell, the rabbit over its carrot; and wide open (see
+/// straining at its barbell, the rabbit over its carrot, the giant panda
+/// over its bamboo; and wide open (see
 /// [`wide`]) they do not blink.
 pub fn eyes(act: Act, t: f32) -> Option<f32> {
     if wide(act, t) > 0.5 {
@@ -414,6 +424,7 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
         Act::Knit => knitting(t).snug,
         Act::Lift => lifting(t, true).strain,
         Act::Garden => gardening(t).bliss,
+        Act::Bamboo => bamboo::chomping(t).bliss,
         _ => return None,
     };
     (shut > 0.0).then_some(1.0 - 0.85 * shut)

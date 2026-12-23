@@ -10,10 +10,11 @@
 //! sea otter's shell phone and stone, the sand cat's sunglasses, the
 //! chick's hat and straps, the Shiba's newspaper, the duckling's swim ring
 //! and goggles, the long-tailed tit's knitting, the black bear's barbell,
-//! the rabbit's hat, bed and carrot). Each is placed from a [`Stage`]: the picture,
+//! the rabbit's hat, bed and carrot, the giant panda's bamboo). Each is placed from a [`Stage`]: the picture,
 //! the way the pet faces, and where its mouth and front paws (its flippers,
 //! its front, its head and body as they are turned) are.
 
+mod bamboo;
 mod coffee;
 mod commute;
 mod dine;
@@ -347,6 +348,12 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
             commute::watch(pm, &c, st);
         }
         Act::TaiChi => taichi::worn_out(pm, &pastime::shadowing(t), st),
+        Act::Bamboo => {
+            let c = pastime::bamboo::chomping(t);
+            bamboo::heap(pm, &c, st);
+            bamboo::stalk(pm, &c, st);
+            bamboo::crumbs(pm, &c, st);
+        }
         Act::Coffee => coffee::mug(pm, &pastime::sipping(t), st),
         Act::Dine => {
             let d = pastime::dining(t);
@@ -884,6 +891,58 @@ fn sweat(pm: &mut Pixmap, x: f32, y: f32, r: f32, lean: f32, a: f32) {
         y,
         0.3 * r,
         with_alpha([255, 255, 255, 220], a),
+    );
+}
+
+/// Zs going up off the side of its `head` it does not face (`side`: the
+/// one it does), dozing `a` deep (0 … 1), `t` seconds on.
+pub fn zs(pm: &mut Pixmap, head: (f32, f32), side: f32, a: f32, t: f32, s: f32) {
+    for k in 0..3 {
+        let u = (0.3 * t + k as f32 / 3.0).fract();
+        let z = (5.0 + 5.0 * u) * s;
+        let x = head.0 - side * (26.0 + 26.0 * u) * s;
+        let y = (head.1 + (16.0 - 26.0 * u) * s).max(5.0 * s);
+        let mut pb = PathBuilder::new();
+        pb.move_to(x - 0.5 * z, y);
+        pb.line_to(x + 0.5 * z, y);
+        pb.line_to(x - 0.5 * z, y + z);
+        pb.line_to(x + 0.5 * z, y + z);
+        let a = a * (PI * u).sin();
+        let none = Transform::identity();
+        let light = with_alpha([255, 255, 255, 220], a);
+        stroke_path(pm, pb.clone(), light, 4.4 * s, none);
+        let ink = with_alpha([0x6E, 0x86, 0xA8, 255], a);
+        stroke_path(pm, pb, ink, 2.3 * s, none);
+    }
+}
+
+/// A piece of a window for the settings' preview, behind a pet holding on
+/// to it: its bottom edge at `edge.1` (`under`), or its side at `edge.0`,
+/// out the way it faces (`side`).
+pub fn window_piece(pm: &mut Pixmap, edge: (f32, f32), under: bool, side: f32, s: f32) {
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
+    let none = Transform::identity();
+    let far = 40.0 * s;
+    let (x, y, bw, bh) = if under {
+        (0.12 * w, -far, 0.76 * w, edge.1 + far)
+    } else if side > 0.0 {
+        (edge.0, 0.06 * h, w - edge.0 + far, 0.84 * h)
+    } else {
+        (-far, 0.06 * h, edge.0 + far, 0.84 * h)
+    };
+    let round = 5.0 * s;
+    fill(
+        pm,
+        rounded(x, y, bw, bh, round),
+        [0x8E, 0x9C, 0xB4, 255],
+        none,
+    );
+    let b = 1.6 * s;
+    fill(
+        pm,
+        rounded(x + b, y + b, bw - 2.0 * b, bh - 2.0 * b, round - b),
+        [0xF3, 0xF6, 0xFB, 255],
+        none,
     );
 }
 
@@ -2026,14 +2085,27 @@ mod tests {
             (Pastime::Lift, "blackbear", false),
             (Pastime::Garden, "rabbit", false),
         ];
-        for (game, id, human) in cases {
+        let only = |game: Pastime| {
+            let [(act, _)] = game.acts()[..] else {
+                panic!("{game:?}: one act");
+            };
+            act
+        };
+        stay_inside(&cases.map(|(game, id, human)| (only(game), id, human)));
+    }
+
+    /// Nor the giant panda's bamboo, its scene.
+    #[test]
+    fn the_bamboo_stays_inside_the_picture() {
+        stay_inside(&[(Act::Bamboo, "panda", false)]);
+    }
+
+    fn stay_inside(cases: &[(Act, &str, bool)]) {
+        for &(act, id, human) in cases {
             let model = if human {
                 crate::skin::human_model(id).unwrap()
             } else {
                 crate::skin::mesh_model(id).unwrap().0
-            };
-            let [(act, _)] = game.acts()[..] else {
-                panic!("{game:?}: one act");
             };
             for scale in [0.5, 1.0, 2.0] {
                 let (w, h) = crate::mesh_pixel_size(&model, scale);
@@ -2042,7 +2114,7 @@ mod tests {
                 for facing in [-1.0f32, 1.0] {
                     // (The Shiba's paws hold its paper low, where it turns
                     // round between them.)
-                    let low = if game == Pastime::Paper { 0.82 } else { 0.6 };
+                    let low = if act == Act::Paper { 0.82 } else { 0.6 };
                     for paws in [None, Some((0.5 + 0.12 * facing, low))] {
                         // Turned most of the way it faces, as it walks.
                         let ppu = crate::raymarch::PPU * scale;
@@ -2092,7 +2164,7 @@ mod tests {
                             behind(&mut pm, act, t, &st);
                             front(&mut pm, act, t, &st);
                             let a = |x: u32, y: u32| pm.pixel(x, y).unwrap().alpha();
-                            let what = format!("{game:?} {id} human {human} {scale} {facing} {t}");
+                            let what = format!("{act:?} {id} human {human} {scale} {facing} {t}");
                             for x in 0..w {
                                 assert_eq!(a(x, 0), 0, "{what}: off its top at {x}");
                                 assert_eq!(a(x, h - 1), 0, "{what}: off its bottom at {x}");

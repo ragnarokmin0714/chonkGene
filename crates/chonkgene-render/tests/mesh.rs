@@ -3475,6 +3475,160 @@ fn draped_over_an_edge_its_legs_and_tail_hang_below_it() {
     }
 }
 
+/// Upside down under an edge (the long-tailed tit's 「倒掛」): its feet
+/// where the edge is in its picture, all of it but them and the tip of its
+/// tail below, its head at the bottom; standing before it tips over and
+/// again once it has let go.
+#[test]
+fn hanging_from_an_edge_the_tit_has_its_feet_on_it_and_its_head_below() {
+    use chonkgene_core::hold::{RIGHT_ITSELF, hanging};
+    for id in ["longtail", "longtail-sheet"] {
+        let (model, sk) = mesh_model(id).unwrap();
+        for facing in [1.0f32, -1.0] {
+            let mut walk = Mover::new(&sk, facing, &model).unwrap();
+            let stay = 12.0;
+            for k in 0..((stay + 1.0) * 60.0) as usize {
+                let t = k as f32 / 60.0;
+                walk.hold_on(hanging(t, stay - t));
+                let bones = sk.pose(&walk.step(1.0 / 60.0, false, facing));
+                if t > stay + RIGHT_ITSELF {
+                    assert_eq!(walk.raised(), 0.0, "{id} {t}: the right way up");
+                    continue;
+                }
+                if !(2.0..stay).contains(&t) || k % 6 != 0 {
+                    continue;
+                }
+                let edge = chonkgene_rig::FLOOR + walk.raised();
+                for leg in ["leg_l", "leg_r"] {
+                    let b = sk.bone(leg).unwrap();
+                    let foot = v3(sk.pivots[b].x, chonkgene_rig::FLOOR, sk.pivots[b].z);
+                    let at = bones[b].apply(foot).y;
+                    assert!(
+                        (at - edge).abs() < 0.16,
+                        "{id} {t}: a foot {:.2} off",
+                        at - edge
+                    );
+                }
+                for name in ["head", "body"] {
+                    let p = &model.parts[model.part(name).unwrap()];
+                    let y = bones[p.bone].apply(p.at).y;
+                    assert!(y < edge - 0.3, "{id} {t}: its {name} {:.2} up", y - edge);
+                    assert!(y > chonkgene_rig::FLOOR, "{id} {t}: its {name} too low");
+                }
+                let head = sk.bone("head").unwrap();
+                let up = bones[head].m.apply(v3(0.0, 1.0, 0.0)).y;
+                assert!(up < -0.8, "{id} {t}: upside down ({up:.2})");
+            }
+        }
+    }
+}
+
+/// Up the side of a window (the koala's 「爬視窗」): the wall where the
+/// middle of its picture is, its paws on it as it climbs and as it holds
+/// still, its body out from it, its rump at the bottom and its head on
+/// top, upright, its face toward you.
+#[test]
+fn up_a_wall_the_koala_has_its_paws_on_it_and_its_head_upright() {
+    use chonkgene_core::hold::{CLIMB_PACE, Grip, Hold};
+    for id in ["koala", "koala-sheet"] {
+        let (model, sk) = mesh_model(id).unwrap();
+        for facing in [1.0f32, -1.0] {
+            let mut walk = Mover::new(&sk, facing, &model).unwrap();
+            walk.set_pace(CLIMB_PACE);
+            walk.hold_on(Hold {
+                grip: Grip::Wall,
+                over: 1.0,
+                swing: 0.0,
+            });
+            for k in 0..360 {
+                let t = k as f32 / 60.0;
+                let bones = sk.pose(&walk.step(1.0 / 60.0, t < 4.0, facing));
+                if t < 1.5 || k % 5 != 0 {
+                    continue;
+                }
+                for leg in ["leg_fl", "leg_fr", "leg_bl", "leg_br"] {
+                    let b = sk.bone(leg).unwrap();
+                    let p = sk.pivots[b];
+                    let paw = bones[b].apply(v3(p.x, chonkgene_rig::FLOOR, p.z)).x * facing;
+                    assert!(
+                        (-0.4..0.45).contains(&paw),
+                        "{id} {t}: {leg}'s paw {paw:.2} past the wall"
+                    );
+                }
+                let at = |name: &str| {
+                    let p = &model.parts[model.part(name).unwrap()];
+                    bones[p.bone].apply(p.at)
+                };
+                let (body, head) = (at("rump"), at("head"));
+                assert!(body.x * facing < -0.2, "{id} {t}: in the wall {body:?}");
+                assert!(head.y > body.y + 0.6, "{id} {t}: {head:?} over {body:?}");
+                let m = bones[sk.bone("head").unwrap()].m;
+                let (up, out) = (m.apply(v3(0.0, 1.0, 0.0)).y, m.apply(v3(0.0, 0.0, 1.0)).z);
+                assert!(up > 0.85 && out > 0.6, "{id} {t}: up {up:.2}, out {out:.2}");
+            }
+        }
+    }
+}
+
+/// Holding on, upside down or up a wall, none of either is cut off by an
+/// edge of its picture, from the hop on to coming off, whichever way it
+/// faces; and its window is to go down as far as it is raised.
+#[test]
+fn holding_on_neither_is_cut_off_by_its_picture() {
+    use chonkgene_core::anim::{Act, Expression, PoseParams};
+    use chonkgene_core::hold;
+    for id in ["longtail", "longtail-sheet", "koala", "koala-sheet"] {
+        let tit = id.starts_with("longtail");
+        for facing in [1.0f32, -1.0] {
+            let model = mesh_model(id).unwrap().0;
+            let Some(mut r) = model_renderer(model, 0.33) else {
+                eprintln!("skipped: no GPU");
+                return;
+            };
+            let secs = if tit { 12.0 } else { hold::CLIMB_ALL_TRY };
+            for k in 0..(secs * 15.0) as usize {
+                let t = k as f32 / 15.0;
+                let (hold, climbs) = if tit {
+                    (hold::hanging(t, 11.0 - t), false)
+                } else {
+                    let (h, climbs, _) = hold::tried(t);
+                    (h, climbs)
+                };
+                let flaps = tit && hold::flaps(t).is_some_and(|(_, ago)| ago < 1.0);
+                let p = PoseParams {
+                    clock: t,
+                    facing,
+                    hold,
+                    act: match (climbs, flaps) {
+                        (true, _) if (t * 4.0).fract() < 0.5 => Act::StepA,
+                        (true, _) => Act::StepB,
+                        (_, true) => Act::Flap,
+                        _ => Act::Rest,
+                    },
+                    pace: if climbs { hold::CLIMB_PACE } else { 1.0 },
+                    ..Default::default()
+                };
+                r.render(&p, Expression::Neutral);
+                r.finish();
+                if hold.over >= 1.0 {
+                    assert!(r.raised_px() > 40.0, "{id} {t}: {}", r.raised_px());
+                }
+                if k % 3 != 0 {
+                    continue;
+                }
+                let pm = r.pixmap();
+                let (w, h) = (pm.width(), pm.height());
+                let solid = |x: u32, y: u32| pm.pixel(x, y).is_some_and(|c| c.alpha() > 200);
+                // (Its feet on a floor, they are at the bottom anyway.)
+                let low = |x: u32| hold.over >= 1.0 && solid(x, h - 1);
+                let across = (0..w).filter(|&x| solid(x, 0) || low(x)).count();
+                let down = (0..h).filter(|&y| solid(0, y) || solid(w - 1, y)).count();
+                assert_eq!((across, down), (0, 0), "{id} {facing} {t}: cut off");
+            }
+        }
+    }
+}
+
 /// Curled up asleep, the red panda lays its long tail round its face
 /// (PLAN §8): the tail's far end close in front of its nose, where a cat's
 /// curled tail stays further off.
@@ -5797,6 +5951,13 @@ fn at_their_pastimes_the_one_to_one_bears_stay_inside_their_pictures() {
     ]);
 }
 
+/// And the giant panda flopped down at its bamboo, in both its shapes.
+#[test]
+fn at_its_bamboo_the_panda_stays_inside_its_picture() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[("panda", Act::Bamboo), ("panda-sheet", Act::Bamboo)]);
+}
+
 /// And at their own moves: the giant panda rolling over its head, the black
 /// bear up on its hind legs to look about, in both their shapes.
 #[test]
@@ -5882,6 +6043,8 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     // The rabbit's cute shape needs 0.156 just sat there, all through its
     // act: no more than that.
     const CUTE_LIFT: f32 = 0.16;
+    // The giant panda's, 0.141, back to just sitting there as its act ends.
+    const SAT_LIFT: f32 = 0.145;
     let mut cut = Vec::new();
     for &(id, act) in cases {
         for facing in [1.0, -1.0] {
@@ -5956,10 +6119,10 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
             // capybara and the guinea pig, low, are lifted to their floor
             // line sitting plainly too, wide as they are: see
             // `Walk::lift`.)
-            let most_lift = if matches!(id, "rabbit-cute" | "rabbit-hood") {
-                CUTE_LIFT
-            } else {
-                MOST_LIFT
+            let most_lift = match id {
+                "rabbit-cute" | "rabbit-hood" => CUTE_LIFT,
+                "panda" | "panda-sheet" => SAT_LIFT,
+                _ => MOST_LIFT,
             };
             if lifted.0 > most_lift && !matches!(act, Act::Zen | Act::Dine) {
                 cut.push(format!("{id} {act:?} {facing}: lifted {:.3}", lifted.0));

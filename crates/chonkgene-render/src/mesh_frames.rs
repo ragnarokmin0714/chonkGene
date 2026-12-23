@@ -821,8 +821,11 @@ impl MeshRenderer {
         // front; never at a pastime (「像人一樣」), each done sitting up.
         let pastime = self
             .gesture
-            .is_some_and(|(act, _)| chonkgene_core::pastime::Pastime::of(act).is_some());
-        let resting = params.posture == Posture::Lie && !asleep && !walking && !pastime;
+            .is_some_and(|(act, _)| chonkgene_core::pastime::at_it(act));
+        // Nor holding on where there is no floor (to lie or sit on).
+        let gripping = params.hold.grip != chonkgene_core::hold::Grip::None;
+        let resting =
+            params.posture == Posture::Lie && !asleep && !walking && !pastime && !gripping;
         if asleep {
             self.walk.lie(!walking);
         } else {
@@ -835,6 +838,7 @@ impl MeshRenderer {
                 && !asleep
                 && !standing
                 && !resting
+                && !gripping
                 && (rested
                     || seated
                     || expression == Expression::Happy
@@ -852,6 +856,7 @@ impl MeshRenderer {
         self.walk.swim(params.posture == Posture::Swim);
         self.walk.float(params.posture == Posture::Float);
         self.walk.reach(params.reach);
+        self.walk.hold_on(params.hold);
         self.sleep_pose(asleep, params.ledge, params.clock);
         if resting {
             // Lying awake on a narrow edge (the branch), one that drapes
@@ -905,6 +910,7 @@ impl MeshRenderer {
         // In the water, the air or up on somebody there is no floor under it
         // to shade, nor draped over an edge.
         self.floor_shadow = !params.aloft
+            && params.hold.grip != chonkgene_core::hold::Grip::Under
             && self.walk.raised() < 0.05 * crate::skin::DRAPE_ROOM
             && !matches!(
                 params.posture,
@@ -1209,6 +1215,12 @@ impl MeshRenderer {
             // Rearing up it neither melts (fed up) nor sits sulking: those
             // come after.
             _ if params.act == Act::Rear => Mood::Calm,
+            // (Nor over onto its back, melted or turned round where it
+            // holds on to something.)
+            _ if params.hold.grip != chonkgene_core::hold::Grip::None => match expression {
+                Expression::Giggle | Expression::Happy => Mood::Content,
+                _ => Mood::Calm,
+            },
             Expression::Giggle => Mood::Laugh,
             Expression::FedUp => Mood::FedUp,
             Expression::Sulk => Mood::Sulk,
@@ -1529,7 +1541,8 @@ impl MeshRenderer {
             + crate::FLAT_SQUASH * params.flat)
             .clamp(-0.4, 0.5);
         let breath = 0.03 * params.breath;
-        let feet = v3(0.0, FLOOR, crate::skin::ROOT_PIVOT.z);
+        // (About what it holds on to, up in its picture.)
+        let feet = v3(0.0, FLOOR + self.walk.raised(), crate::skin::ROOT_PIVOT.z);
         let wide = self.flat_wide(params, 1.0 + 0.5 * sq, feet);
         let squash = Affine::about(M3::diag(v3(wide, (1.0 - sq) * (1.0 + breath), wide)), feet);
         let lean = Affine::about(M3::rot_z(params.sway.to_radians()), feet);
@@ -1551,8 +1564,7 @@ impl MeshRenderer {
         // under the floor behind it).
         // Shoving head to head as well: leaning into it, its front feet
         // went under.
-        let pastime =
-            params.act == Act::Push || chonkgene_core::pastime::Pastime::of(params.act).is_some();
+        let pastime = params.act == Act::Push || chonkgene_core::pastime::at_it(params.act);
         // (Not on its way to work: it walks there as it walks anywhere,
         // its feet on the floor.)
         // Holding on to another as well (the koala), sat leaning back.
@@ -2267,6 +2279,12 @@ impl MeshRenderer {
     /// shows (see `Walk::raised`); 0 otherwise.
     pub fn raised_px(&self) -> f32 {
         self.walk.raised() * PPU * self.scale
+    }
+
+    /// How much room it takes below what its feet hold on to, pixels
+    /// (`Mover::grip_room`).
+    pub fn grip_room(&self) -> f32 {
+        self.walk.grip_room() * PPU * self.scale
     }
 
     /// Where a speech bubble points: the top of the head (the middle of

@@ -60,6 +60,9 @@ pub enum Motion {
     /// Gliding down through the air, spread out, instead of falling (see
     /// [`Body::glide`]).
     Glide,
+    /// Holding on where there is no floor: under an edge, on the side of a
+    /// window (see [`Body::take_hold`]).
+    Hang,
 }
 
 /// A flight from one place to another: the feet from `from` to `to`
@@ -71,6 +74,10 @@ pub struct Flight {
     pub secs: f32,
     pub t: f32,
     pub arc: f32,
+    /// What it takes hold of at the end of it, rather than landing.
+    pub onto: Option<Support>,
+    /// A hop up onto it on its feet, not a flight.
+    pub hop: bool,
 }
 
 /// Flying, pixels a second (wings beating, not falling).
@@ -253,6 +260,8 @@ impl Body {
             secs,
             t: 0.0,
             arc: (0.25 * d).clamp(40.0, 160.0),
+            onto: None,
+            hop: false,
         });
         if x != from.0 {
             self.facing = (x - from.0).signum();
@@ -260,6 +269,42 @@ impl Body {
         self.motion = Motion::Fly;
         self.speed = 0.0;
         self.on = None;
+    }
+
+    /// Fly (or hop, over `secs`, arcing up by `arc` pixels) to take hold of
+    /// `on` with its feet at `(x, y)`; there it hangs, whatever moves that
+    /// moving it, until [`Body::release`].
+    pub fn take_hold(&mut self, on: Support, (x, y): (f32, f32), hop: Option<(f32, f32)>) {
+        let facing = self.facing;
+        self.fly_to(x, y);
+        if let Some(f) = self.flight.as_mut() {
+            f.onto = Some(on);
+            if let Some((secs, arc)) = hop {
+                (f.secs, f.arc, f.hop) = (secs.max(1e-3), arc, true);
+            }
+        }
+        if hop.is_some() {
+            self.facing = facing;
+        }
+    }
+
+    /// Hopping on to something (not flying), how far there, 0 … 1.
+    pub fn hopping_on(&self) -> Option<f32> {
+        (self.flight.as_ref())
+            .filter(|f| f.hop && self.motion == Motion::Fly)
+            .map(|f| (f.t / f.secs).clamp(0.0, 1.0))
+    }
+
+    /// In the air on its way somewhere, flying (not hopping on to it).
+    pub fn flying(&self) -> bool {
+        self.motion == Motion::Fly && self.hopping_on().is_none()
+    }
+
+    /// Up (`dy` below 0) or down what it holds on to.
+    pub fn climb(&mut self, dy: f32) {
+        if self.motion == Motion::Hang {
+            self.pos.1 += dy;
+        }
     }
 
     /// Pushed `dx` pixels along the floor on its feet, without stepping,
@@ -391,13 +436,35 @@ impl Body {
     /// The desktop changed over `dt` seconds: a pet on a window that moved
     /// moves with it, and one yanked hard is thrown off.
     pub fn carry(&mut self, old: &Terrain, new: &Terrain, dt: f32) {
-        let Some(Support::Window(id)) = self.on else {
+        // On its way to take hold of one: it goes after it.
+        let bound_for = (self.flight.as_ref())
+            .filter(|_| self.motion == Motion::Fly)
+            .and_then(|f| f.onto);
+        let Some(on) = self.on.or(bound_for) else {
             return;
         };
-        let (Some(a), Some(b)) = (old.window(id), new.window(id)) else {
+        let Some((a, b)) = (on.window()).and_then(|id| old.window(id).zip(new.window(id))) else {
             return;
         };
-        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        // (The edge it is on, should the window change its size.)
+        let (dx, dy) = (
+            b.x - a.x
+                + match on {
+                    Support::Side(_, true) => b.w - a.w,
+                    _ => 0.0,
+                },
+            b.y - a.y
+                + match on {
+                    Support::Under(_) => b.h - a.h,
+                    _ => 0.0,
+                },
+        );
+        if self.on.is_none() {
+            if let Some(f) = self.flight.as_mut() {
+                f.to = (f.to.0 + dx, f.to.1 + dy);
+            }
+            return;
+        }
         self.pos.0 += dx;
         self.pos.1 += dy;
         if dt > 0.0 && dx.hypot(dy) / dt > SHAKE_OFF {
@@ -431,13 +498,19 @@ impl Body {
                     f.from.0 + (f.to.0 - f.from.0) * e,
                     f.from.1 + (f.to.1 - f.from.1) * e - up,
                 );
-                let (to, done) = (f.to, u >= 1.0);
+                let (to, done, onto) = (f.to, u >= 1.0, f.onto);
                 self.pos = (x - self.size.0 / 2.0, y - self.size.1 + self.foot);
                 self.vel = (0.0, 0.0);
                 if !done {
                     return None;
                 }
                 self.flight = None;
+                if let Some(on) = onto {
+                    // (Gone meanwhile: it falls, below, as from a perch.)
+                    self.on = Some(on);
+                    self.motion = Motion::Hang;
+                    return terrain.grips(on, to).then_some(Landing { speed: 200.0 });
+                }
                 match terrain.ledge_level(to.0, to.1) {
                     Some(l) => {
                         self.stand(&l);
@@ -450,6 +523,14 @@ impl Body {
                         None
                     }
                 }
+            }
+            Motion::Hang => {
+                if !(self.on).is_some_and(|on| terrain.grips(on, self.feet())) {
+                    // What it held on to is gone.
+                    self.vel = (0.0, 0.0);
+                    self.release();
+                }
+                None
             }
             Motion::Slide => {
                 let vx = self.vel.0;
@@ -964,6 +1045,67 @@ mod tests {
         b.carry(&with, &without, 0.1);
         run(&mut b, &without, 2.0);
         assert_eq!(b.on, Some(Support::Floor(0)));
+    }
+
+    #[test]
+    fn a_pet_takes_hold_of_a_window_and_goes_where_it_goes() {
+        let size = (200.0, 150.0);
+        let at = |x: f32, y: f32, w: f32, h: f32| {
+            Terrain::new(vec![AREA], &[Win { id: 7, x, y, w, h }], 200.0)
+        };
+        let t = at(500.0, 300.0, 600.0, 300.0);
+        for (on, spot) in [
+            (Support::Under(7), (700.0, 600.0)),
+            (Support::Side(7, true), (1100.0, 550.0)),
+        ] {
+            let mut b = Body::on_ground(&t, 1150.0, size, 8.0);
+            b.take_hold(on, spot, None);
+            // Moved while it is on its way: it takes hold where it is now.
+            let t2 = at(520.0, 310.0, 600.0, 300.0);
+            b.step(0.1, &t);
+            b.carry(&t, &t2, 1.0);
+            run(&mut b, &t2, 5.0);
+            assert_eq!((b.motion, b.on), (Motion::Hang, Some(on)));
+            let (x, y) = b.feet();
+            assert!((x - spot.0 - 20.0).abs() < 0.1 && (y - spot.1 - 10.0).abs() < 0.1);
+            // Made bigger: it goes with the edge it is on.
+            let t3 = at(520.0, 310.0, 640.0, 330.0);
+            b.carry(&t2, &t3, 1.0);
+            run(&mut b, &t3, 1.0);
+            assert_eq!((b.motion, b.on), (Motion::Hang, Some(on)));
+            // Yanked, thrown off; closed, it drops.
+            let mut thrown = b;
+            thrown.carry(&t3, &at(900.0, 310.0, 640.0, 330.0), 0.1);
+            assert_eq!(thrown.motion, Motion::Fall);
+            let gone = Terrain::new(vec![AREA], &[], 200.0);
+            b.step(0.016, &gone);
+            assert_eq!((b.motion, b.on), (Motion::Fall, None));
+            run(&mut b, &gone, 3.0);
+            assert_eq!(b.motion, Motion::Idle);
+        }
+    }
+
+    #[test]
+    fn climbing_past_the_end_of_a_window_drops_it() {
+        let w = Win {
+            id: 7,
+            x: 500.0,
+            y: 300.0,
+            w: 600.0,
+            h: 700.0,
+        };
+        let t = Terrain::new(vec![AREA], &[w], 200.0);
+        let mut b = Body::on_ground(&t, 300.0, (200.0, 150.0), 8.0);
+        b.facing = 1.0;
+        b.take_hold(Support::Side(7, false), (500.0, 950.0), Some((0.4, 20.0)));
+        run(&mut b, &t, 0.5);
+        assert_eq!(b.motion, Motion::Hang);
+        b.climb(-600.0);
+        b.step(0.016, &t);
+        assert_eq!(b.motion, Motion::Hang);
+        b.climb(-100.0);
+        b.step(0.016, &t);
+        assert_eq!(b.motion, Motion::Fall);
     }
 
     #[test]

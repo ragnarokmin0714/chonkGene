@@ -1417,7 +1417,7 @@ impl App {
             .iter()
             .map(|p| {
                 let own = p.fun.scene.filter(|r| !r.keep).map(|r| r.scene);
-                let free = play::not_now(p, scene, world.now).is_none();
+                let free = play::not_now(p, scene, world.now, &self.terrain).is_none();
                 (p.save.id, p.species, p.center_x(), own, free)
             })
             .collect();
@@ -1453,7 +1453,7 @@ impl App {
             .pets
             .iter()
             .min_by(|a, b| {
-                let busy = |p: &Pet| play::not_now(p, Scene::Dance, now).is_some();
+                let busy = |p: &Pet| play::not_now(p, Scene::Dance, now, &self.terrain).is_some();
                 (busy(a), (a.center_x() - mid).abs())
                     .partial_cmp(&(busy(b), (b.center_x() - mid).abs()))
                     .unwrap_or(std::cmp::Ordering::Equal)
@@ -2068,14 +2068,14 @@ impl App {
         let scenes = if let Some(run) = p.fun.scene {
             SceneRows::In(run.scene, run.keep)
         } else {
-            match play::not_now(p, Scene::Foxfire, world.now) {
+            match play::not_now(p, Scene::Foxfire, world.now, &self.terrain) {
                 Some(play::NotNow::Asleep) => SceneRows::Asleep,
                 Some(_) => SceneRows::Busy,
                 None => SceneRows::Free(
                     p.species
                         .menu_scenes()
                         .into_iter()
-                        .map(|s| (s, play::not_now(p, s, world.now).is_some()))
+                        .map(|s| (s, play::not_now(p, s, world.now, &self.terrain)))
                         .collect(),
                 ),
             }
@@ -2536,7 +2536,7 @@ enum SceneRows {
     Busy,
     /// Free: each scene it can be asked for, its own first, and whether it
     /// is up on a window (with no floor beside it for that one).
-    Free(Vec<(Scene, bool)>),
+    Free(Vec<(Scene, Option<play::NotNow>)>),
 }
 
 /// A menu page's rows and what each does, built a row at a time.
@@ -2682,6 +2682,7 @@ fn menu_page(page: Page, f: &MenuFacts) -> (Vec<Item>, Vec<Action>) {
                         Scene::Onsen if *keep => (tr("從溫泉起來").to_string(), Icon::Onsen),
                         Scene::Pond if *keep => (tr("從水池上岸").to_string(), Icon::Pond),
                         Scene::Dance if *keep => (tr("不跳了").to_string(), Icon::Note),
+                        Scene::Dangle | Scene::Trunk => (tr("叫牠下來").to_string(), Icon::Hide),
                         &scene => (
                             trf("把{thing}收起來", &[("thing", scene_thing(scene))]),
                             Icon::Hide,
@@ -2697,15 +2698,19 @@ fn menu_page(page: Page, f: &MenuFacts) -> (Vec<Item>, Vec<Action>) {
                 }
                 SceneRows::Free(list) => {
                     // The fox's 狐火 is a spell, under 叫牠… › 施法.
-                    for &(scene, up) in list.iter().filter(|s| s.0 != Scene::Foxfire) {
-                        let action = if up {
+                    for &(scene, why) in list.iter().filter(|s| s.0 != Scene::Foxfire) {
+                        let action = if why.is_some() {
                             Action::Toys
                         } else {
                             Action::CallScene(scene)
                         };
                         let row = r.add(scene_label(scene), scene_icon(scene), action);
-                        if up {
-                            row.hint = Some(tr("在高處").into());
+                        if let Some(why) = why {
+                            let hint = match why {
+                                play::NotNow::NoWindow => tr("附近沒視窗"),
+                                _ => tr("在高處"),
+                            };
+                            row.hint = Some(hint.into());
                         }
                     }
                 }
@@ -2793,6 +2798,9 @@ fn scene_label(scene: Scene) -> &'static str {
         Scene::Foxfire => tr("狐火"),
         Scene::Dance => tr("跳舞"),
         Scene::Den => tr("挖沙洞"),
+        Scene::Dangle => tr("倒掛"),
+        Scene::Trunk => tr("爬視窗"),
+        Scene::Bamboo => tr("啃竹子"),
     }
 }
 
@@ -2809,6 +2817,9 @@ fn scene_thing(scene: Scene) -> &'static str {
         Scene::Foxfire => tr("狐火"),
         Scene::Dance => tr("聚光燈"),
         Scene::Den => tr("沙洞"),
+        // (Its row says 叫牠下來.)
+        Scene::Dangle | Scene::Trunk => tr("視窗"),
+        Scene::Bamboo => tr("竹子"),
     }
 }
 
@@ -2824,12 +2835,15 @@ fn scene_icon(scene: Scene) -> Icon {
         Scene::Foxfire => Icon::Flame,
         Scene::Dance => Icon::Note,
         Scene::Den => Icon::Den,
+        Scene::Dangle => Icon::Dangle,
+        Scene::Trunk => Icon::Trunk,
+        Scene::Bamboo => Icon::Bamboo,
     }
 }
 
 /// The tray's 「場景」 submenu, in the order of its labels
 /// ([`chonkgene_platform::tray::SCENES`]).
-const TRAY_SCENES: [Scene; 9] = [
+const TRAY_SCENES: [Scene; 12] = [
     Scene::Onsen,
     Scene::Pond,
     Scene::Sunbeam,
@@ -2839,6 +2853,9 @@ const TRAY_SCENES: [Scene; 9] = [
     Scene::Perch,
     Scene::Foxfire,
     Scene::Den,
+    Scene::Dangle,
+    Scene::Trunk,
+    Scene::Bamboo,
 ];
 
 /// Whom the tray asks into `scene`: the pet already in it (to put it
@@ -3079,7 +3096,9 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 }
             }
             Cmd::Freeze { secs, .. } => {
-                if p.press.is_none() && !matches!(p.body.motion, Motion::Held | Motion::Fly) {
+                if p.press.is_none()
+                    && !matches!(p.body.motion, Motion::Held | Motion::Fly | Motion::Hang)
+                {
                     let now = ctx.world.now;
                     p.stop_here();
                     p.float = Some(Float {
@@ -3231,7 +3250,9 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 // A bolt from above and a white flash, a start, a wisp of
                 // smoke from its head; dazed, swaying, it stays where it
                 // is through the shake the director sends after.
-                if p.press.is_none() && !matches!(p.body.motion, Motion::Held | Motion::Fly) {
+                if p.press.is_none()
+                    && !matches!(p.body.motion, Motion::Held | Motion::Fly | Motion::Hang)
+                {
                     let now = ctx.world.now;
                     p.stop_here();
                     p.anim.walking = false;
@@ -3264,7 +3285,9 @@ fn direct(pets: &mut [Pet], ctx: &mut Ctx, cmds: Vec<Cmd>) {
                 // Slammed flat where it stands, face scrunched, a ring of
                 // light and speed lines, its window shaking; let go, it
                 // springs up and wobbles back.
-                if p.press.is_none() && !matches!(p.body.motion, Motion::Held | Motion::Fly) {
+                if p.press.is_none()
+                    && !matches!(p.body.motion, Motion::Held | Motion::Fly | Motion::Hang)
+                {
                     let now = ctx.world.now;
                     p.stop_here();
                     p.anim.walking = false;
@@ -3558,7 +3581,10 @@ fn spree(director: &Director, pets: &mut [Pet], ctx: &mut Ctx, settings: &Settin
 fn singeable(reach: On<Reach>, busy: bool, motion: Motion) -> bool {
     reach.has(Reach::Spells)
         && !busy
-        && !matches!(motion, Motion::Held | Motion::Fly | Motion::Fall)
+        && !matches!(
+            motion,
+            Motion::Held | Motion::Fly | Motion::Fall | Motion::Hang
+        )
 }
 
 pub(crate) fn singed_hold(dazed: f32) -> f64 {
@@ -5439,8 +5465,13 @@ impl Pet {
             self.anim.expression = Expression::Neutral;
             self.giggle_until = None;
         }
-        self.anim.walking = self.body.motion == Motion::Walk;
-        self.anim.pace = self.body.pace;
+        let climbs = self.fun.grip.is_some_and(|g| g.climbs());
+        self.anim.walking = self.body.motion == Motion::Walk || climbs;
+        self.anim.pace = if climbs {
+            chonkgene_core::hold::CLIMB_PACE
+        } else {
+            self.body.pace
+        };
         self.anim.facing = self.body.facing;
         // Frozen by the spell, its animation stands still; asleep, it
         // sleeps on (breathing, dreaming).
@@ -5594,7 +5625,8 @@ impl Pet {
                     Some(Act::Hug | Act::Drink)
                 )
                 || play::moves::at_own_move(self)
-                || self.anim.doing().is_some_and(|a| Pastime::of(a).is_some())
+                || (self.anim.doing()).is_some_and(chonkgene_core::pastime::at_it)
+                || self.fun.grip.is_some()
                 || self.anim.tipsy > 0.0
                 || self.fun.pat_by_you.is_some()
                 || self.fun.chin_by_you.is_some()
@@ -5687,7 +5719,10 @@ impl Pet {
     /// leap, thrown), gliding down, sliding on its belly, held up by the
     /// spell, shoved along the floor.
     fn travelling(&self) -> bool {
-        self.float.is_some() || moves_itself(self.body.motion) || self.body.skidding()
+        self.float.is_some()
+            || moves_itself(self.body.motion)
+            || self.body.skidding()
+            || self.fun.grip.is_some_and(|g| g.moves())
     }
 }
 
@@ -5943,7 +5978,8 @@ const SKIP_PX: f32 = 2.0;
 fn moves_itself(motion: Motion) -> bool {
     match motion {
         Motion::Fly | Motion::Fall | Motion::Glide | Motion::Slide => true,
-        Motion::Idle | Motion::Walk | Motion::Held => false,
+        // (Holding on, as it climbs or slips: see `Pet::travelling`.)
+        Motion::Idle | Motion::Walk | Motion::Held | Motion::Hang => false,
     }
 }
 
@@ -6789,6 +6825,19 @@ impl ApplicationHandler<UserEvent> for App {
                     self.start_scene(el, shiba, Scene::Bone, world, now);
                     diag!("CHONKGENE_STAGE=bone: the Shiba's bone");
                 }
+            } else if self.stage_test == "hold" {
+                // The tit under a window, the koala up one, the giant
+                // panda at its bamboo, whoever is out.
+                for scene in [Scene::Dangle, Scene::Trunk, Scene::Bamboo] {
+                    let whose = self
+                        .pets
+                        .iter()
+                        .find(|p| p.species.scenes().contains(&scene));
+                    if let Some(id) = whose.map(|p| p.save.id) {
+                        self.start_scene(el, id, scene, world, now);
+                        diag!("CHONKGENE_STAGE=hold: {scene:?} for pet {id}");
+                    }
+                }
             } else if self.stage_test == "branch" {
                 let panda = self.pets.iter().find(|p| p.species == Species::RedPanda);
                 if let Some(panda) = panda.map(|p| p.save.id) {
@@ -7093,7 +7142,7 @@ mod tests {
     /// The Shiba's scenes, free: its bone, then the shared ones.
     fn free() -> SceneRows {
         let scenes = Species::Shiba.menu_scenes();
-        SceneRows::Free(scenes.into_iter().map(|s| (s, false)).collect())
+        SceneRows::Free(scenes.into_iter().map(|s| (s, None)).collect())
     }
 
     /// Draws the menu's pages as `menu_page` builds them, without a
@@ -7329,9 +7378,9 @@ mod tests {
             Action::Back,
         ];
         let fox = SceneRows::Free(vec![
-            (Scene::Foxfire, false),
-            (Scene::Pond, true),
-            (Scene::Sunbeam, false),
+            (Scene::Foxfire, None),
+            (Scene::Pond, Some(play::NotNow::Up)),
+            (Scene::Sunbeam, None),
         ]);
         let (items, actions) = menu_page(Page::Toys, &facts(false, true, fox));
         let mut want = vec![

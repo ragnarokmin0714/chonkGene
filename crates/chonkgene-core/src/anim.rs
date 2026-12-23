@@ -3,6 +3,7 @@
 //! to a few numbers every renderer understands.
 
 use crate::Zone;
+use crate::hold::Hold;
 use crate::joy::JoyStage;
 use crate::species::{ChinScratch, Fondness};
 use crate::spring::Spring;
@@ -289,6 +290,10 @@ pub enum Act {
     /// up with a start, its teeth in the leaves, pulling (see
     /// [`crate::pastime::gardening`]).
     Garden,
+    /// The giant panda at its bamboo (its scene), flopped back on its
+    /// bottom, a stalk in both front paws: bitten off, munched, another off
+    /// the heap beside it (see [`crate::pastime::bamboo`]).
+    Bamboo,
 }
 
 /// Its part in a hug (see [`Act::Hug`]).
@@ -542,6 +547,7 @@ impl Act {
                 | Act::Paper
                 | Act::Knit
                 | Act::Garden
+                | Act::Bamboo
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -986,6 +992,9 @@ pub struct PoseParams {
     pub lids: f32,
     /// Up on somebody, or hopping there: no floor under it to shade.
     pub aloft: bool,
+    /// Holding on where there is no floor: hanging under an edge, up the
+    /// side of a window (see [`crate::hold`]).
+    pub hold: Hold,
     /// Afloat on its back, a front paw held up to another alongside; sat
     /// against another, holding on to it with a paw over it, 0 … 1.
     pub reach: f32,
@@ -1049,6 +1058,7 @@ impl Default for PoseParams {
             turn: 0.0,
             lids: 0.0,
             aloft: false,
+            hold: Hold::default(),
             reach: 0.0,
             tipsy: 0.0,
             held_snack: false,
@@ -1152,8 +1162,13 @@ pub struct Animator {
     /// How far down its lids are, 0 … 1 (the hot spring; see
     /// [`PoseParams::lids`]). Set by the app.
     pub lids: f32,
+    /// Its eyes wide open, 0 … 1 (started awake, holding on to a window;
+    /// see [`crate::hold::Doze`]). Set by the app.
+    pub stare: f32,
     /// See [`PoseParams::aloft`]. Set by the app.
     pub aloft: bool,
+    /// See [`PoseParams::hold`]. Set by the app.
+    pub hold: Hold,
     /// See [`PoseParams::reach`]. Set by the app.
     pub reach: f32,
     /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
@@ -1239,7 +1254,9 @@ impl Animator {
             hug_lift: 0.0,
             lift: 0.0,
             lids: 0.0,
+            stare: 0.0,
             aloft: false,
+            hold: Hold::default(),
             reach: 0.0,
             tipsy: 0.0,
             held_snack: false,
@@ -1633,6 +1650,13 @@ impl Animator {
         self.start(act);
     }
 
+    /// Leave off `act`, if it is at it.
+    pub fn leave_off(&mut self, act: Act) {
+        if self.doing() == Some(act) {
+            self.gesture = None;
+        }
+    }
+
     /// Eat a snack now: stops whatever gesture was under way. The caller
     /// stops the pet walking first.
     pub fn eat(&mut self) {
@@ -1655,9 +1679,7 @@ impl Animator {
         // Nothing cuts into the 肉肉舞 (a hello wave did, half way), nor
         // into a pastime (under Xvfb the 曼赤肯's laptop was put away for a
         // wash four seconds in); a finger or a walk still ends either.
-        let pastime = self
-            .doing()
-            .is_some_and(|a| crate::pastime::Pastime::of(a).is_some());
+        let pastime = self.doing().is_some_and(crate::pastime::at_it);
         if self.free() && self.doing() != Some(Act::Dance) && !pastime {
             self.start(act);
         }
@@ -1709,10 +1731,7 @@ impl Animator {
     /// end it (the penguin chick turns round to set off to work the way
     /// there is room).
     fn turning_to_its_pastime(&self) -> bool {
-        self.turn_hop
-            && self
-                .doing()
-                .is_some_and(|a| crate::pastime::Pastime::of(a).is_some())
+        self.turn_hop && self.doing().is_some_and(crate::pastime::at_it)
     }
 
     fn start(&mut self, act: Act) {
@@ -2213,7 +2232,7 @@ impl Animator {
             licks: self.licks,
             travelling: false,
             strides,
-            wide: pastime.map_or(0.0, |(act, t)| crate::pastime::wide(act, t)),
+            wide: (pastime.map_or(0.0, |(act, t)| crate::pastime::wide(act, t))).max(self.stare),
             ledge: false,
             // Sealing her charm, the fox's seal glows (the app's spells
             // over it).
@@ -2234,6 +2253,7 @@ impl Animator {
             turn: 0.0,
             lids: self.lids,
             aloft: self.aloft,
+            hold: self.hold,
             reach: self.reach,
             tipsy: self.tipsy,
             held_snack: self.held_snack,

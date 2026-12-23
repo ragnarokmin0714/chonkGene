@@ -663,6 +663,15 @@ impl Renderer {
         }
     }
 
+    /// How much room it takes below what its feet hold on to where there is
+    /// no floor, pixels; `None`: these pictures cannot hold on.
+    pub fn grip_room(&self) -> Option<f32> {
+        match self {
+            Self::Mesh(r) => Some(r.grip_room()),
+            _ => None,
+        }
+    }
+
     /// How far down its window is to go this frame, pixels (draped asleep
     /// over an edge, see `MeshRenderer::raised_px`); sprites never drape.
     pub fn raised_px(&self) -> f32 {
@@ -729,7 +738,7 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // meditating, the koala's coffee, the guinea pig's salad, the sea
         // otter's phone, the sand cat in its sunglasses, the Shiba's
         // newspaper, the long-tailed tit's knitting, the rabbit's
-        // gardening), or on its feet (the
+        // gardening; the giant panda's bamboo), or on its feet (the
         // penguin chick off to work, the chick to school, the duckling in
         // its pool): their props are drawn by the app.
         Act::Read
@@ -748,7 +757,8 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         | Act::Paper
         | Act::Dip
         | Act::Knit
-        | Act::Garden => (PoseId::Sit, eyes),
+        | Act::Garden
+        | Act::Bamboo => (PoseId::Sit, eyes),
         // Up on its hind legs, exercising (the red panda), its 太極 (the
         // giant panda), its barbell (the black bear): a paw up.
         Act::Limber | Act::TaiChi | Act::Lift => (PoseId::Wave, eyes),

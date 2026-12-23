@@ -818,6 +818,7 @@
         "joy_peak": ["Chee-ee! Flappy flaps!", "Chee~ happy enough to fly~"],
     },
     "longtail": {
+        "hang": ["Chee! Upside down~", "The world's flipped!"],
         "hello": ["Chee-ree-ree! Morning~", "Morning, {you}!"],
         "welcome_back": ["Welcome, {you}!"],
         "poke_small": ["Chee?", "Fluffy, right?", "Hehe, tickles~"],
@@ -1054,6 +1055,8 @@
         "joy_peak": ["Mm—... life is complete...", "Mm—... toppling... happy..."],
     },
     "panda": {
+        "bamboo": ["Bamboo time… comfy…", "Let's eat… crunch…"],
+        "bamboo_more": ["…Just one more.", "More? …One more, then."],
         "tai_chi": ["Tai chi... nice and slow...", "(begin...) breathe in..."],
         "tai_chi_tired": ["So tired... that's it for today.", "...Sitting tai chi counts too."],
         "hello": ["Morning, {you}…", "Morning… five more mins…"],
@@ -1212,6 +1215,8 @@
         "lift_gone": ["Huh?! That was HEAVY!", "…Strong butterfly."],
     },
     "koala": {
+        "trunk": ["Nice tall tree… hug…", "Hold tight… little nap…"],
+        "trunk_woke": ["!! …I was slipping…", "Whoa… nearly fell…"],
         "coffee": ["Coffee... to wake me up...", "No sleeping... today..."],
         "coffee_awake": ["AWAKE!! So awake!", "Whoa! So bright!"],
         "hello": ["Morning, {you}…", "Morning… still sleepy…"],

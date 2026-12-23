@@ -1707,6 +1707,9 @@ impl Chipped for Scene {
             Scene::Foxfire => tr("狐火"),
             Scene::Dance => tr("跳舞"),
             Scene::Den => tr("挖沙洞"),
+            Scene::Dangle => tr("倒掛"),
+            Scene::Trunk => tr("爬視窗"),
+            Scene::Bamboo => tr("啃竹子"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {

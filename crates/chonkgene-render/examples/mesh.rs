@@ -18,7 +18,8 @@
 //! down asleep and getting up (`SLEEP=<chin|curl|side|bellyup|drape>`:
 //! that way of sleeping; `FACE=-1`: facing left, as for a gesture); `rest`: lying down awake, tapping along;
 //! `fly`, `swim` (birds); `float`: on its back in the water, cracking a
-//! shell (the sea otter; `WATER=<share>` draws the pond's water over it
+//! shell (the sea otter; `hang`: upside down under an edge (birds),
+//! `climb`: up a wall (on four legs); `WATER=<share>` draws the pond's water over it
 //! from that share of the picture up). `look`: glances while sitting. `fidget`:
 //! sitting a while, then standing, fidgeting all along (each frame's
 //! fidget is printed). `life`: 20 s left alone as the app leaves it, its
@@ -34,7 +35,6 @@
 use std::time::Instant;
 
 use chonkgene_core::anim::{Act, gesture_secs};
-use chonkgene_core::pastime::Pastime;
 use chonkgene_core::species::{Form, HumanLook};
 use chonkgene_render::fidget::Tongue;
 use chonkgene_render::gpu::Gpu;
@@ -129,6 +129,43 @@ fn float() -> (f32, Script) {
                 t: at,
             }));
             (false, 1.0)
+        }),
+    )
+}
+
+/// Holding on where there is no floor: the tit tipping over under an edge,
+/// swinging, flapping, letting go; the koala climbing a wall, dozing off,
+/// slipping and starting awake (both from `chonkgene_core::hold`).
+fn hang() -> (f32, Script) {
+    use chonkgene_core::hold;
+    (
+        12.0,
+        Box::new(|t, w| {
+            w.hold_on(hold::hanging(t, 11.0 - t));
+            let flap = hold::flaps(t).filter(|&(_, ago)| ago < 1.0);
+            w.gesture(flap.map(|(_, ago)| Gesture {
+                act: Act::Flap,
+                e: (std::f32::consts::PI * ago).sin().max(0.0).sqrt(),
+                t: ago,
+            }));
+            (false, facing())
+        }),
+    )
+}
+
+fn climb() -> (f32, Script) {
+    use chonkgene_core::hold::{Grip, Hold};
+    (
+        8.0,
+        Box::new(|t, w| {
+            let over = ((t - 0.3) / 0.5).clamp(0.0, 1.0);
+            w.hold_on(Hold {
+                grip: Grip::Wall,
+                over,
+                swing: 0.0,
+            });
+            w.set_pace(0.55);
+            ((0.8..4.0).contains(&t), facing())
         }),
     )
 }
@@ -371,7 +408,7 @@ fn gesture(act: Act) -> (f32, Script) {
             w.sit(if on { act.seated() } else { true });
             // A pastime (half a minute or so) eases in and out as the app
             // has it; the rest over all their length.
-            let pastime = Pastime::of(act).is_some();
+            let pastime = chonkgene_core::pastime::at_it(act);
             let e = if pastime {
                 (at / 0.4).min((secs - at) / 0.4).clamp(0.0, 1.0)
             } else {
@@ -416,7 +453,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 53] = [
+const GESTURES: [(&str, Act); 54] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -470,6 +507,7 @@ const GESTURES: [(&str, Act); 53] = [
     ("knit", Act::Knit),
     ("lift", Act::Lift),
     ("garden", Act::Garden),
+    ("bamboo", Act::Bamboo),
 ];
 
 fn main() {
@@ -560,6 +598,8 @@ fn main() {
         "fly" => fly_swim(false),
         "swim" => fly_swim(true),
         "float" => float(),
+        "hang" => hang(),
+        "climb" => climb(),
         "look" => look(),
         "fidget" => fidget(),
         // (Her human form lives as the fox does.)

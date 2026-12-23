@@ -16,6 +16,8 @@ use chonkgene_rig::{FLOOR, Model, Part, builtin};
 
 use crate::fidget::{Fidgets, Hold, Kind, Out, ear_flick};
 
+pub(crate) mod hold;
+
 /// A bone's move: a turn about its pivot (degrees, as [`M3::euler`]), then
 /// a shift.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -1348,6 +1350,27 @@ const PLOP_BOW: (f32, f32) = (15.0, 9.0);
 /// The middle of its body from its hips' tops, at rest (world units).
 const PLOP_MIDDLE: V3 = v3(0.0, 0.32, 0.12);
 
+/// The giant panda's bamboo (`Act::Bamboo`): flopped back on its bottom
+/// this far (degrees, as the Fold's 大叔坐), its hind legs out in front and
+/// apart, up this much so they clear the floor, its belly out; its front
+/// paws up before its chest, and further, at its mouth (degrees, and in
+/// toward each other), brought up and forward (world units).
+const CHOMP_BACK: f32 = 30.0;
+const CHOMP_HIND: (f32, f32) = (36.0, 20.0);
+const CHOMP_RISE: f32 = 0.16;
+const CHOMP_BELLY: f32 = 0.08;
+const CHOMP_PAWS: (f32, f32) = (48.0, 26.0);
+const CHOMP_IN: f32 = 16.0;
+const CHOMP_UP: (f32, f32) = (0.12, 0.12);
+/// Over to the heap beside it: leant, its head turned to it, its near paw
+/// down and out (degrees); a tug at the stalk: its head back; munching: its
+/// head and its chin going (degrees, world units); its burp: its head up.
+const CHOMP_LEAN: f32 = 9.0;
+const CHOMP_LOOK: f32 = 34.0;
+const CHOMP_REACH: (f32, f32) = (34.0, 26.0);
+const CHOMP_TUG: f32 = 9.0;
+const CHOMP_MUNCH: (f32, f32) = (3.0, 0.02);
+const CHOMP_BURP: f32 = 14.0;
 /// The koala's coffee (`Act::Coffee`): leant back over its mug this far
 /// (degrees; as far as the fox over her tea, its bottom went off the bottom
 /// of its picture) and sat this much higher (world units: it sits deep);
@@ -1590,7 +1613,7 @@ const LYING_BREATH: f32 = 0.05;
 /// Lying chin on paws, turned this far, so its length shows behind the head.
 pub(crate) const CHIN_YAW: f32 = 30.0;
 /// How far a round part reaches either way from its middle along an axis
-/// (0 across, 1 up), at rest; `None` for the other shapes (locks, legs).
+/// (0 across, 1 up, 2 toward you), at rest; `None` for the other shapes (locks, legs).
 fn reach(p: &Part, axis: usize) -> Option<f32> {
     let a = M3::euler(p.rot).r[axis];
     match p.shape {
@@ -2067,6 +2090,10 @@ pub struct Walk {
     legs: [(usize, f32, bool); 4],
     /// Which side each leg is on (−1 or 1, its pivot's x), in `legs`' order.
     leg_side: [f32; 4],
+    /// Up on a wall (see [`hold`]), and how far behind the spot it turns
+    /// about its bottom is then, world units.
+    aloft_on: chonkgene_core::hold::Hold,
+    behind: f32,
     /// The middle of the hind legs' tops (the hips): rearing, the body
     /// tips back about it, so the legs stay straight over their paws.
     hips_at: V3,
@@ -2333,6 +2360,8 @@ impl Walk {
             curl_tail: (CURL_TAIL_ROOT, CURL_TAIL_WRAP),
             curl_yaw: CURL_YAW,
             ate: false,
+            aloft_on: chonkgene_core::hold::Hold::default(),
+            behind: 0.0,
         })
     }
 
@@ -2343,6 +2372,7 @@ impl Walk {
     /// one) sinks the rest of the way to it, its hind legs drawn up beside
     /// it, or it lay on its folded legs.
     pub fn fit(&mut self, model: &Model) {
+        self.behind = hold::behind(model);
         let of = |bones: &'static [&'static str]| {
             let on: Vec<usize> = bones.iter().filter_map(|b| model.bone(b)).collect();
             model.parts.iter().filter(move |p| on.contains(&p.bone))
@@ -2703,7 +2733,9 @@ impl Walk {
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Push);
         let yaw = self.yaw.step(
             facing
-                * if going || self.travel != Travel::None || picking {
+                * if self.aloft_on.grip != chonkgene_core::hold::Grip::None {
+                    hold::WALL_YAW
+                } else if going || self.travel != Travel::None || picking {
                     WALK_YAW
                 } else if hugging {
                     HUG_YAW
@@ -4434,6 +4466,51 @@ impl Walk {
                         }
                     }
                 }
+                // The giant panda's bamboo: back on its bottom as the
+                // Fold's 大叔坐, both front paws up at its mouth with it.
+                Act::Bamboo => {
+                    let c = chonkgene_core::pastime::bamboo::chomping(g.t);
+                    let k = e * c.slump;
+                    let pitch = -CHOMP_BACK * k;
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+                    j[0].shift.y += CHOMP_RISE * k;
+                    let over = e * c.reach;
+                    let up = e * c.raised;
+                    let paws = k * (1.0 - 0.5 * c.reach);
+                    for (&(leg, phase, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            // The one on the heap's side goes for the next.
+                            let near = (phase < 0.5) != (facing > 0.0);
+                            let out = if near { over } else { 0.0 };
+                            j[leg].rot.x -=
+                                paws * CHOMP_PAWS.0 + up * CHOMP_PAWS.1 - out * CHOMP_REACH.0;
+                            j[leg].rot.z += side * (out * CHOMP_REACH.1 - k * CHOMP_IN);
+                            j[leg].shift.y += up * CHOMP_UP.0;
+                            j[leg].shift.z += up * CHOMP_UP.1;
+                        } else {
+                            j[leg].rot.x += k * CHOMP_HIND.0;
+                            j[leg].rot.z += side * k * CHOMP_HIND.1;
+                        }
+                    }
+                    if let Some(i) = b.belly {
+                        j[i].swell += CHOMP_BELLY * k * (1.0 + 0.6 * c.burp);
+                    }
+                    for tail in &self.tails {
+                        j[tail.bones[0]].rot.x -= pitch;
+                    }
+                    j[b.body].rot.z -= facing * CHOMP_LEAN * over;
+                    j[b.head].rot.x -= pitch * 0.8
+                        + e * (CHOMP_TUG * c.tug + CHOMP_BURP * c.burp + 4.0 * c.bliss
+                            - CHOMP_MUNCH.0 * c.munch
+                            - 8.0 * c.reach);
+                    j[b.head].rot.y += facing * CHOMP_LOOK * over;
+                    if let Some(i) = b.chin {
+                        j[i].shift.y -= e * CHOMP_MUNCH.1 * c.munch;
+                    }
+                }
                 // The guinea pig's salad: sat as a loaf, its head going
                 // out and down to the plate by it, and up again munching;
                 // pleased, its eyes shut, its head up and over.
@@ -4671,7 +4748,9 @@ impl Walk {
         self.react(&mut j, &lv, dt, facing, yaw, lie, &sw);
         self.fidgets(&mut j, &f, &lv, sit, lie, dt);
         self.lively(&mut j, &f, s, sit, facing, dt);
+        self.up_the_wall(&mut j, yaw, facing);
         self.busy = s > 0.0
+            || self.aloft_on.moves()
             || self.gesture.is_some()
             || self.yaw.v.abs() > 1.0
             || self.look.v.abs() > 1.0

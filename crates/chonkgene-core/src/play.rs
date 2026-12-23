@@ -679,6 +679,15 @@ pub enum Scene {
     /// The sand cat digs a hole in the sand and naps in it, the sand over
     /// it like a blanket.
     Den,
+    /// The long-tailed tit hangs upside down from the bottom of a window,
+    /// or from its branch (see [`crate::hold`]).
+    Dangle,
+    /// The koala climbs the side of a window like a tree trunk and dozes
+    /// there (see [`crate::hold`]).
+    Trunk,
+    /// The giant panda sits down with some bamboo (see
+    /// [`crate::pastime::bamboo`]).
+    Bamboo,
 }
 
 impl Scene {
@@ -691,7 +700,7 @@ impl Scene {
     /// (every species' own, see [`Species::scenes`], but her 狐火, one of
     /// her spells; the dance only when asked for or a spotlight is put
     /// down), in the order settings lists them.
-    pub const OWN: [Scene; 8] = [
+    pub const OWN: [Scene; 11] = [
         Scene::Onsen,
         Scene::Pond,
         Scene::Sunbeam,
@@ -700,6 +709,9 @@ impl Scene {
         Scene::Seeds,
         Scene::Bone,
         Scene::Den,
+        Scene::Dangle,
+        Scene::Trunk,
+        Scene::Bamboo,
     ];
 
     /// Its name in the settings file.
@@ -715,6 +727,9 @@ impl Scene {
             Scene::Dance => "dance",
             Scene::Onsen => "onsen",
             Scene::Den => "den",
+            Scene::Dangle => "dangle",
+            Scene::Trunk => "trunk",
+            Scene::Bamboo => "bamboo",
         }
     }
 
@@ -723,7 +738,13 @@ impl Scene {
     pub fn on_floor(self) -> bool {
         matches!(
             self,
-            Scene::Onsen | Scene::Pond | Scene::Sunbeam | Scene::Seeds | Scene::Bone | Scene::Den
+            Scene::Onsen
+                | Scene::Pond
+                | Scene::Sunbeam
+                | Scene::Seeds
+                | Scene::Bone
+                | Scene::Den
+                | Scene::Trunk
         )
     }
 
@@ -742,6 +763,11 @@ impl Scene {
             Scene::Onsen => crate::onsen::POOL_SECS,
             // Over there, dug, a nap, a shake and a stretch.
             Scene::Den => 62.0,
+            // There, the longest hang, and back.
+            Scene::Dangle => crate::hold::hang_secs(1.0) + 8.0,
+            // Over there, up, the longest doze, and down.
+            Scene::Trunk => crate::hold::cling_on_secs(1.0) + 18.0,
+            Scene::Bamboo => f64::from(crate::pastime::bamboo::BAMBOO_SECS) + 2.0,
         }
     }
 
@@ -758,6 +784,7 @@ impl Scene {
             Scene::Dance => Some(Thing::Spotlight),
             Scene::Onsen => Some(Thing::Onsen),
             Scene::Den => Some(Thing::Beach),
+            Scene::Dangle | Scene::Trunk | Scene::Bamboo => None,
         }
     }
 }
@@ -791,17 +818,18 @@ impl Species {
             // duckling's.
             Species::Penguin => &[Scene::Pond, Scene::Onsen],
             // Up on a branch, as the owl (it flies there too).
-            Species::LongTail => &[Scene::Perch, Scene::Onsen],
+            Species::LongTail => &[Scene::Dangle, Scene::Perch, Scene::Onsen],
             // Stretched out in a patch of sun, as the cats.
             Species::GuineaPig => &[Scene::Sunbeam, Scene::Onsen],
             // The hot spring first and last; the pond will do.
             Species::Capybara => &[Scene::Onsen, Scene::Pond],
-            // Flat on its back in a patch of sun.
-            Species::Panda => &[Scene::Sunbeam, Scene::Onsen],
+            // Bamboo, then flat on its back in a patch of sun.
+            Species::Panda => &[Scene::Bamboo, Scene::Sunbeam, Scene::Onsen],
             // In the water, swatting at it as if after a fish.
             Species::BlackBear => &[Scene::Pond, Scene::Onsen],
-            // Up the branch, holding on (it climbs, as the red panda).
-            Species::Koala => &[Scene::Perch, Scene::Onsen],
+            // Up the side of a window; up the branch, holding on (it
+            // climbs, as the red panda).
+            Species::Koala => &[Scene::Trunk, Scene::Perch, Scene::Onsen],
             // Flopped on its side in a patch of sun.
             Species::Rabbit => &[Scene::Sunbeam, Scene::Onsen],
             // The pond is its home: it floats there more than anyone.

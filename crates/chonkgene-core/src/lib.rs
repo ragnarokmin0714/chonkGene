@@ -7,6 +7,7 @@ pub mod activity;
 pub mod anim;
 pub mod chin;
 pub mod company;
+pub mod hold;
 pub mod i18n;
 pub mod joy;
 pub mod mind;

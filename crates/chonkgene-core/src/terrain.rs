@@ -27,6 +27,33 @@ pub enum Support {
     Window(u64),
     /// Something put on the desktop to stand on: the owl's branch.
     Perch(u32),
+    /// The bottom edge of a window, held on to from below (see
+    /// [`crate::hold`]).
+    Under(u64),
+    /// The side of a window, held on to as a tree trunk: its right one, or
+    /// its left.
+    Side(u64, bool),
+}
+
+impl Support {
+    /// The window it belongs to, if it does.
+    pub fn window(self) -> Option<u64> {
+        match self {
+            Support::Window(id) | Support::Under(id) | Support::Side(id, _) => Some(id),
+            Support::Floor(_) | Support::Perch(_) => None,
+        }
+    }
+}
+
+/// A stretch of a window's edge to hold on to, from `a` to `b` along it
+/// (x along its bottom, y down its side), at `at` (that bottom's y, that
+/// side's x).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Edge {
+    pub on: Support,
+    pub at: f32,
+    pub a: f32,
+    pub b: f32,
 }
 
 /// A stretch of edge a pet can stand on: feet at `y`, from `x0` to `x1`.
@@ -48,6 +75,8 @@ impl Ledge {
 const MIN_LEDGE: f32 = 24.0;
 /// Two ledges this close in height are one walkable surface.
 const SAME_HEIGHT: f32 = 2.0;
+/// Holding on, the feet may be this far off the edge, pixels.
+const GRIP_NEAR: f32 = 6.0;
 
 #[derive(Clone, Debug, Default)]
 pub struct Terrain {
@@ -203,6 +232,72 @@ impl Terrain {
             .copied()
     }
 
+    /// The bottom edges of windows with nothing in front of them and `room`
+    /// pixels free under them inside the work area.
+    pub fn undersides(&self, room: f32) -> Vec<Edge> {
+        let mut edges = Vec::new();
+        for (i, w) in self.windows.iter().enumerate() {
+            let y = w.y + w.h;
+            let mut spans: Vec<(f32, f32)> = (self.floors.iter())
+                .filter(|a| y > a.y && y + room <= a.y + a.h)
+                .map(|a| (w.x.max(a.x), (w.x + w.w).min(a.x + a.w)))
+                .filter(|(a, b)| b > a)
+                .collect();
+            for front in &self.windows[..i] {
+                if front.y < y && front.y + front.h > y {
+                    spans = cut(&spans, front.x, front.x + front.w);
+                }
+            }
+            let on = Support::Under(w.id);
+            edges.extend(spans.into_iter().map(|(a, b)| Edge { on, at: y, a, b }));
+        }
+        edges
+    }
+
+    /// The sides of windows with nothing in front of them and `room`
+    /// pixels free beside them inside the work area.
+    pub fn sides(&self, room: f32) -> Vec<Edge> {
+        let mut edges = Vec::new();
+        for (i, w) in self.windows.iter().enumerate() {
+            for right in [false, true] {
+                let x = if right { w.x + w.w } else { w.x };
+                let mut spans: Vec<(f32, f32)> = (self.floors.iter())
+                    .filter(|a| {
+                        let out = if right { x + room } else { x - room };
+                        x >= a.x && x <= a.x + a.w && out >= a.x && out <= a.x + a.w
+                    })
+                    .map(|a| (w.y.max(a.y), (w.y + w.h).min(a.y + a.h)))
+                    .filter(|(a, b)| b > a)
+                    .collect();
+                // (One lying up against it is in the way too.)
+                for front in &self.windows[..i] {
+                    if front.x <= x && front.x + front.w >= x {
+                        spans = cut(&spans, front.y, front.y + front.h);
+                    }
+                }
+                let on = Support::Side(w.id, right);
+                edges.extend(spans.into_iter().map(|(a, b)| Edge { on, at: x, a, b }));
+            }
+        }
+        edges
+    }
+
+    /// Feet at (`x`, `y`) still have hold of `on` (whatever has come in
+    /// front of it since).
+    pub fn grips(&self, on: Support, (x, y): (f32, f32)) -> bool {
+        let near = |d: f32| d.abs() <= GRIP_NEAR;
+        match on {
+            Support::Under(id) => {
+                (self.window(id)).is_some_and(|w| near(y - w.y - w.h) && x >= w.x && x <= w.x + w.w)
+            }
+            Support::Side(id, right) => self.window(id).is_some_and(|w| {
+                let side = if right { w.x + w.w } else { w.x };
+                near(x - side) && y >= w.y && y <= w.y + w.h
+            }),
+            _ => (self.ledge_on(on, x)).is_some_and(|l| near(y - l.y)),
+        }
+    }
+
     /// The nearest ledge above feet at (`x`, `y`) that a pet could hop up
     /// onto: between `low` and `high` pixels higher, within `reach` sideways.
     /// Returns the ledge and the x to land at.
@@ -304,6 +399,46 @@ mod tests {
         // Already below window 1: window 2 is covered there, so the floor.
         let l = t.landing(300.0, 600.0, 2000.0).unwrap();
         assert_eq!(l.on, Support::Floor(0));
+    }
+
+    #[test]
+    fn a_window_has_edges_to_hold_on_to_where_nothing_is_in_front() {
+        // Window 1 in front, over window 2's bottom right corner.
+        let t = Terrain::new(
+            vec![SCREEN],
+            &[
+                win(1, 900.0, 500.0, 400.0, 300.0),
+                win(2, 400.0, 200.0, 700.0, 400.0),
+            ],
+            200.0,
+        );
+        let under: Vec<Edge> = (t.undersides(200.0).into_iter())
+            .filter(|e| e.on == Support::Under(2))
+            .collect();
+        assert_eq!(under.len(), 1);
+        assert_eq!((under[0].at, under[0].a, under[0].b), (600.0, 400.0, 900.0));
+        let side = |right: bool| {
+            let sides = t.sides(150.0);
+            let e = sides.iter().find(|e| e.on == Support::Side(2, right));
+            e.map(|e| (e.at, e.a, e.b))
+        };
+        assert_eq!(side(false), Some((400.0, 200.0, 600.0)));
+        assert_eq!(side(true), Some((1100.0, 200.0, 500.0)));
+        // No room below, or beside it.
+        assert!(t.undersides(450.0).is_empty());
+        assert!((t.sides(450.0).iter()).all(|e| e.on != Support::Side(2, false)));
+        assert!(t.grips(Support::Under(2), (500.0, 603.0)));
+        assert!(!t.grips(Support::Under(2), (500.0, 620.0)));
+        assert!(t.grips(Support::Side(2, false), (399.0, 300.0)));
+        assert!(!t.grips(Support::Side(2, false), (399.0, 700.0)));
+        assert!(!t.grips(Support::Side(3, false), (399.0, 300.0)));
+        assert!(t.grips(Support::Floor(0), (399.0, 1032.0)));
+    }
+
+    #[test]
+    fn a_maximised_window_has_no_edge_to_hold_on_to() {
+        let t = Terrain::new(vec![SCREEN], &[win(1, 0.0, 0.0, 1920.0, 1032.0)], 200.0);
+        assert!(t.undersides(100.0).is_empty() && t.sides(100.0).is_empty());
     }
 
     #[test]
