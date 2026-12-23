@@ -214,8 +214,13 @@ impl Settings {
     /// The language to show: the one chosen, or the computer's.
     pub fn lang(&self) -> chonkgene_core::i18n::Lang {
         use chonkgene_core::i18n::Lang;
-        Lang::from_id(&self.language)
-            .unwrap_or_else(|| Lang::for_locale(&sys_locale::get_locale().unwrap_or_default()))
+        // (The language is one for the whole process: tests run side by side
+        // must not switch it under each other to whatever this box speaks.)
+        let system = || match cfg!(test) {
+            true => Lang::ZhTw,
+            false => Lang::for_locale(&sys_locale::get_locale().unwrap_or_default()),
+        };
+        Lang::from_id(&self.language).unwrap_or_else(system)
     }
 
     /// Bring a file written by an older version up to date; true if it

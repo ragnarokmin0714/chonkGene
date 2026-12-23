@@ -115,6 +115,7 @@ mod tests {
         let lines = Lines::load().unwrap();
         let mut face = chonkgene_render::text::Face::ui();
         let most = face.measure(&"一".repeat(MAX_LINE), 21.0) + 0.5;
+        let mut long = Vec::new();
         for lang in written() {
             // The longest names typed in that language: full-width
             // characters, or wide Latin letters.
@@ -132,15 +133,15 @@ mod tests {
                     for text in choices {
                         let filled = text.replace("{name}", &name).replace("{you}", &you);
                         let width = face.measure(&filled, 21.0);
-                        assert!(
-                            width <= most,
-                            "{}: {species}.{key} \"{text}\" is {width:.0} wide (at most {most:.0})",
-                            lang.id()
-                        );
+                        if width > most {
+                            let lang = lang.id();
+                            long.push(format!("{lang}: {species}.{key} \"{text}\" ({width:.0})"));
+                        }
                     }
                 }
             }
         }
+        assert!(long.is_empty(), "over {most:.0} wide:\n{}", long.join("\n"));
     }
 
     #[test]
