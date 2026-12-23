@@ -214,10 +214,13 @@ fn tub_wide(species: Species) -> f32 {
 }
 
 impl Fun {
-    /// How far up its window goes at the hot spring, pixels (down, deep in
-    /// the water); taken out of it, easing back to the floor.
-    pub fn bath_lift(&self) -> f32 {
-        self.bath.map_or(self.drying, |b| b.lift)
+    /// How far up its window goes where it sits off the floor, pixels: at
+    /// the hot spring (down, deep in the water), on the capybara; taken off
+    /// it, easing back to the floor.
+    pub fn seat_lift(&self) -> f32 {
+        (self.bath.map(|b| b.lift))
+            .or(self.ride_lift())
+            .unwrap_or(self.drying)
     }
 
     /// In the hot spring behind its near stones: how far back in it.
@@ -225,10 +228,13 @@ impl Fun {
         self.bath.filter(|b| b.inside(now)).map(|b| b.up)
     }
 
-    /// Poked in the hot spring: it starts where it sits, the water going up
-    /// round it, and stays in (a startled hop would be out of it). False
-    /// anywhere else.
-    pub fn startled_in_bath(&mut self, now: f64) -> bool {
+    /// Poked in the hot spring or up on the capybara: it starts where it
+    /// sits, the water going up round it, and stays there (a startled hop
+    /// would be out of it). False anywhere else.
+    pub fn startled_in_place(&mut self, now: f64) -> bool {
+        if self.riding() {
+            return true;
+        }
         let Some(b) = self.bath.filter(|b| b.inside(now)) else {
             return false;
         };
@@ -403,19 +409,25 @@ fn taken_out(p: &mut Pet, held: bool) {
     p.fun.hold_until = 0.0;
     p.anim.lids = 0.0;
     p.anim.watch(None);
-    p.fun.drying = 0.0;
+    let_down(p, b.lift, held);
+}
+
+/// No longer sitting where its window was `lift` pixels up off the floor:
+/// from high up it falls, `held` in your hand it stays where it is.
+pub(super) fn let_down(p: &mut Pet, lift: f32, held: bool) {
     if held {
-        // In your hand its window stays where it is (see `Pet::raise`).
-        p.fun.drying = b.lift;
+        // In your hand its window stays where it is (see `Pet::raised`).
+        p.fun.drying = lift;
         return;
     }
+    p.fun.drying = 0.0;
     p.stop();
-    if b.lift > 1.0 && matches!(p.body.motion, Motion::Idle | Motion::Walk) {
-        p.body.pos.1 -= b.lift;
+    if lift > 1.0 && matches!(p.body.motion, Motion::Idle | Motion::Walk) {
+        p.body.pos.1 -= lift;
         p.body.vel = (0.0, 0.0);
         p.body.release();
     } else {
-        p.fun.drying = b.lift;
+        p.fun.drying = lift;
     }
 }
 
@@ -1138,18 +1150,18 @@ mod tests {
     #[test]
     fn poked_in_the_hot_spring_it_stays_in() {
         let mut fun = Fun::new(1.0);
-        assert!(!fun.startled_in_bath(9.0));
+        assert!(!fun.startled_in_place(9.0));
         fun.bath = Some(bath(Way::Soak, Step::Going));
-        assert!(!fun.startled_in_bath(9.0));
+        assert!(!fun.startled_in_place(9.0));
         assert!(fun.fx.is_empty());
         fun.bath = Some(bath(Way::Soak, Step::In));
-        assert!(fun.startled_in_bath(9.0));
+        assert!(fun.startled_in_place(9.0));
         assert!(fun.bath.is_some());
         assert_eq!(fun.fx, [(Fx::Splash, 9.0)]);
         // On a warm rock it is not wet: no splash.
         let mut fun = Fun::new(1.0);
         fun.bath = Some(bath(Way::Rock, Step::In));
-        assert!(fun.startled_in_bath(9.0));
+        assert!(fun.startled_in_place(9.0));
         assert!(fun.fx.is_empty());
     }
 

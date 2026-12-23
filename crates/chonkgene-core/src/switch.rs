@@ -156,6 +156,11 @@ pub enum Together {
     /// drink only makes her tipsy; off for another, she passes it by. The
     /// drink you give her sets her off whether 非理性模式 is on or not.
     Tipsy,
+    /// 坐水豚: the small ones climbing onto the capybara's back (see
+    /// [`crate::company`]). Off for the capybara, nobody does.
+    Ride,
+    /// 擠成一團: pressing together for warmth.
+    Huddle,
 }
 
 impl Switch for Together {
@@ -165,6 +170,8 @@ impl Switch for Together {
         Together::Hug,
         Together::TalkPast,
         Together::Tipsy,
+        Together::Ride,
+        Together::Huddle,
     ];
 
     fn id(self) -> &'static str {
@@ -174,6 +181,8 @@ impl Switch for Together {
             Together::Hug => "hug",
             Together::TalkPast => "talk_past",
             Together::Tipsy => "tipsy",
+            Together::Ride => "ride",
+            Together::Huddle => "huddle",
         }
     }
 

@@ -269,10 +269,16 @@ pub enum Line {
     /// The rabbit sowing its carrot, and seeing how big it is.
     Garden,
     GardenTiny,
+    /// Up on the capybara's back (see [`crate::company`]); the capybara's
+    /// own, with them up there.
+    Ride,
+    Carry,
+    /// Pressed together with the others for warmth.
+    Huddle,
 }
 
 impl Line {
-    pub const ALL: [Line; 129] = [
+    pub const ALL: [Line; 132] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -402,6 +408,9 @@ impl Line {
         Line::LiftGone,
         Line::Garden,
         Line::GardenTiny,
+        Line::Ride,
+        Line::Carry,
+        Line::Huddle,
     ];
 
     /// Key in the line tables.
@@ -536,6 +545,9 @@ impl Line {
             Line::LiftGone => "lift_gone",
             Line::Garden => "garden",
             Line::GardenTiny => "garden_tiny",
+            Line::Ride => "ride",
+            Line::Carry => "carry",
+            Line::Huddle => "huddle",
         }
     }
 
@@ -589,7 +601,16 @@ impl Line {
             // Its barbell, its carrot.
             Line::Lift | Line::LiftGone => Some(Species::BlackBear),
             Line::Garden | Line::GardenTiny => Some(Species::Rabbit),
+            Line::Carry => Some(Species::Capybara),
             _ => None,
+        }
+    }
+
+    /// Whether `species` ever says it.
+    pub fn said_by(self, species: Species) -> bool {
+        match self {
+            Line::Ride => species.rides(),
+            _ => self.only_for().is_none_or(|only| only == species),
         }
     }
 }

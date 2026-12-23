@@ -2854,7 +2854,9 @@ fn actors(pets: &[Pet], settings: &Settings, now: f64) -> Vec<Actor> {
                 && p.struck.is_none()
                 && p.anim.expression != Expression::Sulk
                 // Busy with a toy, a scene, catnip or something asked.
-                && !p.fun.busy(now);
+                && !p.fun.busy(now)
+                // Others are up on its back.
+                && !p.fun.laden();
             let falling = p.body.motion == Motion::Fall;
             Actor {
                 id: p.save.id,
@@ -4218,7 +4220,7 @@ impl Pet {
         let free = out.line == Some(Line::BottomPat)
             && !self.in_skit
             && matches!(self.body.motion, Motion::Idle | Motion::Walk)
-            && !self.fun.startled_in_bath(ctx.world.now);
+            && !self.fun.startled_in_place(ctx.world.now);
         let how = self.species.bottom_pat();
         diag!(
             "{}: patted on the bottom: {}",
@@ -4362,7 +4364,7 @@ impl Pet {
     fn poke_now(&mut self, ctx: &mut Ctx, zone: Zone) {
         if !self.mind.asleep()
             && matches!(self.body.motion, Motion::Idle | Motion::Walk)
-            && !self.fun.startled_in_bath(ctx.world.now)
+            && !self.fun.startled_in_place(ctx.world.now)
         {
             let (w, s) = (self.body.size.0, self.fun.scale);
             let away = if self.cursor.0 < 0.5 * w { 1.0 } else { -1.0 };
@@ -4645,7 +4647,7 @@ impl Pet {
             }
             // Out from under the finger: a hop away, and a word.
             if matches!(self.body.motion, Motion::Idle | Motion::Walk)
-                && !self.fun.startled_in_bath(ctx.world.now)
+                && !self.fun.startled_in_place(ctx.world.now)
             {
                 let (w, s) = (self.body.size.0, self.fun.scale);
                 let away = if self.cursor.0 < 0.5 * w { 1.0 } else { -1.0 };
@@ -5281,12 +5283,15 @@ impl Pet {
                 // Now and then, hop up onto a window nearby (PLAN §1.3).
                 let (fx, fy) = self.body.feet();
                 let (w, h) = self.body.size;
-                let above = (self.body.motion == Motion::Idle && self.rng.f32() < 0.35)
+                // Others up on its back, it only ambles.
+                let laden = self.fun.laden();
+                let above = (self.body.motion == Motion::Idle && !laden && self.rng.f32() < 0.35)
                     .then(|| ctx.terrain.ledge_above(fx, fy, 0.25 * h, 1.6 * h, 1.5 * w))
                     .flatten();
                 let energy = self.mind.personality.energy;
                 let flight = (self.body.motion == Motion::Idle
                     && above.is_none()
+                    && !laden
                     && self.rng.f32() < fly_chance(self.species))
                 .then(|| self.flight_spot(ctx.terrain))
                 .flatten();
@@ -5313,7 +5318,7 @@ impl Pet {
                     } else {
                         0.15 + 0.35 * energy
                     };
-                    if move_test() || self.rng.f32() < run {
+                    if !laden && (move_test() || self.rng.f32() < run) {
                         self.body.pace = RUN_PACE;
                         diag!("{}: runs", self.save.name);
                     }
@@ -5558,6 +5563,7 @@ impl Pet {
         if crate::diag::dumping()
             && (self.fun.pond.lately(t)
                 || self.fun.bathing()
+                || self.fun.in_company()
                 || self.fun.on_sand
                 || matches!(
                     self.anim.doing(),
@@ -5591,7 +5597,7 @@ impl Pet {
     /// in the hot spring or up on one of its rocks, on a dune, held up in
     /// front of you; down by what hangs below an edge.
     fn raised(&self, t: f64) -> f32 {
-        self.fun.pond_lift() + self.fun.bath_lift() + self.fun.hug_lift(t) + self.fun.dune_lift
+        self.fun.pond_lift() + self.fun.seat_lift() + self.fun.hug_lift(t) + self.fun.dune_lift
             - self.renderer.raised_px()
     }
 
@@ -5599,6 +5605,8 @@ impl Pet {
         self.press.as_ref().is_some_and(|p| p.moved)
             || self.travelling()
             || self.fun.hopping_in()
+            || self.fun.ride_moves()
+            || self.fun.snug_moves()
             || self.act.is_some_and(|(k, _)| {
                 matches!(
                     k,
@@ -6534,6 +6542,7 @@ impl ApplicationHandler<UserEvent> for App {
         }
         play.irrational = settings.irrational;
         play.onsen_on = settings.scenes_off.is_on(Scene::Onsen);
+        play.together = settings.together_off.on();
         play::tick(play, pets, &mut ctx, visible, settings.react_to_input);
         for (i, p) in pets.iter_mut().enumerate() {
             if !visible || p.next > now {
@@ -6593,6 +6602,10 @@ impl ApplicationHandler<UserEvent> for App {
                     self.act(el, fox, Action::CallScene(Scene::Onsen));
                 }
                 diag!("CHONKGENE_STAGE={}: 泡溫泉", self.stage_test);
+            } else if matches!(self.stage_test.as_str(), "ride" | "huddle") {
+                // Begun by themselves, only sooner (`play::ride`,
+                // `play::huddle`): nothing to put down.
+                diag!("CHONKGENE_STAGE={}: soon, by themselves", self.stage_test);
             } else if self.stage_test == "hug-asleep" {
                 // Put to sleep, then hugged as 抱抱 would.
                 self.act(el, pet, Action::Sleep);

@@ -1520,6 +1520,8 @@ impl Chipped for Together {
             Together::Hug => tr("互相抱抱"),
             Together::TalkPast => tr("雞同鴨講"),
             Together::Tipsy => tr("九尾酒瘋"),
+            Together::Ride => tr("坐水豚"),
+            Together::Huddle => tr("擠成一團"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1651,11 +1653,15 @@ fn spell_chips(spells: &[Spell], off: &Off, everyone: Option<&Off>) -> ModelRc<C
 }
 
 /// What a pet of `species` may get up to with another: 雞同鴨講 only the
-/// chick and the duckling.
+/// chick and the duckling, 坐水豚 only the capybara and those that climb.
 fn pet_together(species: Species) -> Vec<Together> {
     let talks = matches!(species, Species::Chick | Species::Duck);
     (Together::ALL.iter().copied())
-        .filter(|&t| t != Together::TalkPast || talks)
+        .filter(|&t| match t {
+            Together::TalkPast => talks,
+            Together::Ride => species.carries() || species.rides(),
+            _ => true,
+        })
         .collect()
 }
 

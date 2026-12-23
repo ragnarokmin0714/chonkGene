@@ -19,7 +19,7 @@ use chonkgene_core::play::{
 };
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::Species;
-use chonkgene_core::switch::On;
+use chonkgene_core::switch::{On, Together};
 use chonkgene_core::terrain::Terrain;
 use chonkgene_platform::{Presenter, Shared};
 use chonkgene_render::props::{self, Fx};
@@ -33,7 +33,9 @@ use chonkgene_render::cursor::Hand;
 
 use super::{Ctx, Pet};
 
+mod huddle;
 mod onsen;
+mod ride;
 
 /// A thrown toy stays this long after it comes to rest unplayed with,
 /// seconds; catnip is used up over this long.
@@ -866,6 +868,12 @@ pub(super) struct Fun {
     /// 醉仙桃 it had there has it 微醺.
     pub bath: Option<onsen::Bath>,
     drying: f32,
+    /// Up on the capybara (see `ride.rs`); how many are up on this one, or
+    /// on their way to it.
+    ride: Option<ride::Ride>,
+    riders: u8,
+    /// Pressed together with others for warmth (see `huddle.rs`).
+    snug: Option<huddle::Snug>,
     merry_since: Option<f64>,
     /// Drawn with effects last frame: the plain picture must be shown again
     /// once they are gone.
@@ -907,6 +915,13 @@ impl Fun {
             || self.carry.is_some()
             || self.hide.is_some()
             || self.bury.is_some()
+            || self.ride.is_some()
+            || self.snug.is_some()
+    }
+
+    /// Up on the capybara, carrying others, or pressed together with them.
+    pub fn in_company(&self) -> bool {
+        self.ride.is_some() || self.snug.is_some() || self.laden()
     }
 
     /// Its leisure ends: your hand comes first.
@@ -944,6 +959,8 @@ impl Fun {
             || self.carry.is_some()
             || self.hide.is_some()
             || self.bury.is_some()
+            || self.ride.is_some()
+            || self.snug.is_some()
             || now < self.hold_until
             || now < self.lounge_until
     }
@@ -1005,6 +1022,14 @@ pub(super) struct Playground {
     onsen_next: f64,
     /// 泡溫泉 is switched on for everyone.
     pub onsen_on: bool,
+    /// What they may get up to together, as switched for everyone (each pet
+    /// has its own too).
+    pub together: On<Together>,
+    /// When the next rides on the capybara and the next huddle may come (0:
+    /// not yet picked), and those pressing together just now.
+    ride_next: f64,
+    huddle: Option<huddle::Huddle>,
+    huddle_next: f64,
     /// 非理性模式 is on: pets near a spotlight run into it and join in.
     pub irrational: bool,
     /// The pet whose dance the tune goes with, until when: dancing
@@ -1346,6 +1371,9 @@ impl Pet {
             && self.press.is_none()
             && matches!(self.body.motion, Motion::Idle | Motion::Walk)
             && self.fun.scene.is_none()
+            && self.fun.ride.is_none()
+            && self.fun.snug.is_none()
+            && !self.fun.laden()
             && now >= self.fun.hold_until
     }
 
@@ -1891,6 +1919,8 @@ pub(super) fn tick(
     ground.stage_step(pets, now, dt);
     ground.pond_step(pets, now, dt);
     ground.onsen_step(pets, ctx);
+    ground.ride_step(pets, ctx);
+    ground.huddle_step(pets, ctx);
     water_fight(ground, pets, ctx);
     let mut start_scene = !scene_on;
     let mut singed = 0;
@@ -1985,6 +2015,7 @@ pub(super) fn tick(
             }
         }
         let pond = p.fun.pond.now;
+        p.anim.aloft = p.fun.riding();
         // How the body is held this frame.
         p.anim.posture = if p.body.motion == Motion::Fly {
             Posture::Fly
@@ -1996,6 +2027,10 @@ pub(super) fn tick(
             bathing
         } else if p.fun.bath.is_some() {
             Posture::Free
+        } else if let Some(seated) =
+            (p.fun.ride_posture(p.species)).or_else(|| p.fun.snug_posture(p.species))
+        {
+            seated
         } else if pond.is_some() && p.species == Species::Duck {
             Posture::Swim
         } else if pond.is_some() && floats(p) {
@@ -2109,10 +2144,11 @@ fn stack_key(p: &Pet, now: f64) -> (Rank, f32) {
         p.play_fight && matches!(p.anim.doing(), Some(Act::Swat | Act::Peck | Act::Swish));
     let top =
         p.body.motion == Motion::Held || p.fun.hug_by_you.is_some() || front_in_hug || striking;
+    let depth = p.fun.pond_depth() + p.fun.ride_depth() + p.fun.snug_depth();
     match p.fun.in_bath(now) {
-        _ if top => (Rank::Top, p.fun.pond_depth()),
+        _ if top => (Rank::Top, depth),
         Some(back) => (Rank::Bathing, back),
-        None => (Rank::Standing, p.fun.pond_depth()),
+        None => (Rank::Standing, depth),
     }
 }
 

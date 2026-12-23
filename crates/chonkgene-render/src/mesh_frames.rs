@@ -901,9 +901,10 @@ impl MeshRenderer {
             self.licks = params.licks;
             self.walk.lick();
         }
-        // In the water or the air there is no floor under it to shade, nor
-        // draped over an edge.
-        self.floor_shadow = self.walk.raised() < 0.05 * crate::skin::DRAPE_ROOM
+        // In the water, the air or up on somebody there is no floor under it
+        // to shade, nor draped over an edge.
+        self.floor_shadow = !params.aloft
+            && self.walk.raised() < 0.05 * crate::skin::DRAPE_ROOM
             && !matches!(
                 params.posture,
                 Posture::Swim | Posture::Float | Posture::Fly | Posture::Glide

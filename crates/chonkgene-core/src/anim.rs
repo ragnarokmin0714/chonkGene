@@ -968,6 +968,8 @@ pub struct PoseParams {
     /// the hot spring, see [`crate::onsen::lids`]); in
     /// [`Self::eyes_open`] already.
     pub lids: f32,
+    /// Up on somebody, or hopping there: no floor under it to shade.
+    pub aloft: bool,
     /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
     /// twenty-ninth pass): it sways slow and wide (in [`Self::sway`]
     /// already), its cheeks rosy (in [`Touch::rosy`]); the meshes set its
@@ -1027,6 +1029,7 @@ impl Default for PoseParams {
             soot: 0.0,
             turn: 0.0,
             lids: 0.0,
+            aloft: false,
             tipsy: 0.0,
             held_snack: false,
         }
@@ -1129,6 +1132,8 @@ pub struct Animator {
     /// How far down its lids are, 0 … 1 (the hot spring; see
     /// [`PoseParams::lids`]). Set by the app.
     pub lids: f32,
+    /// See [`PoseParams::aloft`]. Set by the app.
+    pub aloft: bool,
     /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
     /// twenty-ninth pass): set by the app every frame (see
     /// [`PoseParams::tipsy`]).
@@ -1212,6 +1217,7 @@ impl Animator {
             hug_lift: 0.0,
             lift: 0.0,
             lids: 0.0,
+            aloft: false,
             tipsy: 0.0,
             held_snack: false,
             trap_until: 0.0,
@@ -2203,6 +2209,7 @@ impl Animator {
             soot: 0.0,
             turn: 0.0,
             lids: self.lids,
+            aloft: self.aloft,
             tipsy: self.tipsy,
             held_snack: self.held_snack,
         }

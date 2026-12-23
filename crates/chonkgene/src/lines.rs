@@ -95,7 +95,7 @@ mod tests {
         for lang in written() {
             for s in Species::ALL {
                 for l in Line::ALL {
-                    if l.only_for().is_some_and(|only| only != s) {
+                    if !l.said_by(s) {
                         continue;
                     }
                     assert!(

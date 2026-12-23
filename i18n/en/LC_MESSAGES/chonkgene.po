@@ -1520,6 +1520,12 @@ msgstr "Talk past"
 msgid "九尾酒瘋"
 msgstr "Fox's spree"
 
+msgid "坐水豚"
+msgstr "Capybara rides"
+
+msgid "擠成一團"
+msgstr "Huddling"
+
 #: crates/chonkgene/src/settings.rs:1500
 #: crates/chonkgene/ui/settings.slint:2167
 msgid "會被法術影響"

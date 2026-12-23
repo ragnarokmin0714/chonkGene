@@ -1,0 +1,215 @@
+//! What pets do in each other's company without a skit (PLAN §8, "New
+//! species"): the small ones climb onto the capybara's back and are carried
+//! about, and it does not mind; the birds and the small furry ones gather
+//! and press together for warmth, the outer ones pushing in to the middle.
+//!
+//! Who does what, where and when, from numbers alone; the app walks and
+//! draws them (`app/play/ride.rs`, `app/play/huddle.rs`).
+
+use crate::species::Species;
+
+impl Species {
+    /// Has others sitting on its back, and does not mind.
+    pub fn carries(self) -> bool {
+        self == Species::Capybara
+    }
+
+    /// Climbs onto the capybara's back: the birds and the small ones, as
+    /// they do on real ones.
+    pub fn rides(self) -> bool {
+        matches!(
+            self,
+            Species::Chick
+                | Species::Duck
+                | Species::LongTail
+                | Species::Owl
+                | Species::GuineaPig
+                | Species::Rabbit
+                | Species::Munchkin
+                | Species::Fold
+                | Species::SandCat
+                | Species::Koala
+        )
+    }
+
+    /// Calls the others to press together, `cold` (late, or in winter) or
+    /// not: the penguin chick and the long-tailed tit do at any time, as
+    /// real ones live by it.
+    pub fn starts_huddle(self, cold: bool) -> bool {
+        match self {
+            Species::Penguin | Species::LongTail => true,
+            Species::Chick | Species::Duck | Species::GuineaPig | Species::Rabbit => cold,
+            _ => false,
+        }
+    }
+}
+
+/// The most that ride at once: one on its back, the other on top of that
+/// one (side by side they do not fit).
+pub const RIDE_MOST: usize = 2;
+/// Where the first sits along the capybara's back, how far from its middle
+/// in its own widths, toward its head; and the second along the first's.
+pub const RIDE_AT: [f32; RIDE_MOST] = [-0.03, -0.06];
+/// The first ride comes this long after start, seconds, and as much again
+/// at most; the next ones this long after the last one, likewise.
+pub const RIDE_FIRST: f64 = 80.0;
+pub const RIDE_GAP: f64 = 300.0;
+/// Both riders come this often; otherwise one.
+pub const RIDE_TWO: f32 = 0.6;
+
+/// How long a ride lasts, seconds, for `roll` (0 … 1).
+pub fn ride_secs(roll: f32) -> f64 {
+    45.0 + 40.0 * f64::from(roll)
+}
+
+/// How fast they come over from `gap` pixels away at 100%, in usual walks:
+/// running from far, at a stroll the last bit.
+pub fn come_over(gap: f32) -> f32 {
+    (gap / 220.0).clamp(1.2, 2.2)
+}
+
+/// The most that press together.
+pub const HUDDLE_MOST: usize = 5;
+/// How close two press together: the way between their middles, as a share
+/// of their half widths together (their fur gives).
+const SNUG: f32 = 0.62;
+/// The first huddle comes this long after start, seconds, and as much again
+/// at most; the next ones this long after the last one, likewise; not cold,
+/// later still.
+pub const HUDDLE_FIRST: f64 = 140.0;
+pub const HUDDLE_GAP: f64 = 420.0;
+pub const HUDDLE_GAP_WARM: f64 = 900.0;
+/// The one at an end pushes in this often, seconds, and as much again at
+/// most.
+pub const PUSH_EVERY: f64 = 7.0;
+
+/// How long a huddle lasts once it has gathered, seconds.
+pub fn huddle_secs(roll: f32) -> f64 {
+    50.0 + 40.0 * f64::from(roll)
+}
+
+/// Cold enough to press together at local `hour` on local day number `day`
+/// (days since 1970-01-01): late, or in winter.
+pub fn cold(hour: f32, day: i64) -> bool {
+    !(6.5..21.5).contains(&hour) || matches!(month(day), 12 | 1 | 2)
+}
+
+/// The month (1 … 12) of a day number (days since 1970-01-01).
+pub fn month(day: i64) -> u32 {
+    // Years from 1 March, so the leap day comes last (Howard Hinnant's
+    // `civil_from_days`).
+    let z = day + 719_468;
+    let of_era = z.rem_euclid(146_097);
+    let year = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year + year / 4 - year / 100);
+    let from_march = (5 * of_year + 2) / 153;
+    (if from_march < 10 {
+        from_march + 3
+    } else {
+        from_march - 9
+    }) as u32
+}
+
+/// The middles of those pressed together, side by side in order, each this
+/// `wide`, about `at`, kept between `lo` and `hi`.
+pub fn huddle_places(wide: &[f32], at: f32, (lo, hi): (f32, f32)) -> Vec<f32> {
+    let mut x = 0.0;
+    let mut out = Vec::with_capacity(wide.len());
+    for (k, w) in wide.iter().enumerate() {
+        if k > 0 {
+            x += SNUG * 0.5 * (wide[k - 1] + w);
+        }
+        out.push(x);
+    }
+    let Some(last) = out.last().copied() else {
+        return out;
+    };
+    let first_half = 0.5 * wide.first().copied().unwrap_or(0.0);
+    let last_half = 0.5 * wide.last().copied().unwrap_or(0.0);
+    let (lo, hi) = (lo + first_half, hi - last_half - last);
+    let start = (at - 0.5 * last).min(hi).max(lo);
+    out.iter_mut().for_each(|x| *x += start);
+    out
+}
+
+/// The one at an end (the last if `right`) pushes in to the middle.
+pub fn push_in(order: &mut Vec<u64>, right: bool) -> Option<u64> {
+    if order.len() < 3 {
+        return None;
+    }
+    let who = if right { order.pop()? } else { order.remove(0) };
+    order.insert(order.len() / 2, who);
+    Some(who)
+}
+
+/// How far back `k` of `n` stands: the middle ones in front, warm.
+pub fn huddle_depth(k: usize, n: usize) -> f32 {
+    let middle = 0.5 * (n.max(1) - 1) as f32;
+    // (Either side of the middle, one a little before the other.)
+    (k as f32 - middle).abs() + if (k as f32) > middle { 0.1 } else { 0.0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_small_ones_climb_up_and_never_the_capybara_itself() {
+        for s in Species::ALL {
+            assert!(!(s.carries() && s.rides()), "{s:?}");
+        }
+        assert!(Species::Chick.rides() && Species::Koala.rides());
+        assert!(!Species::Panda.rides() && !Species::BlackBear.rides() && !Species::Fox.rides());
+        assert!(RIDE_AT.iter().all(|at| (-0.15..0.0).contains(at)));
+    }
+
+    #[test]
+    fn they_run_over_from_far_and_stroll_the_last_bit() {
+        assert_eq!((come_over(2000.0), come_over(40.0)), (2.2, 1.2));
+        assert!(come_over(400.0) > come_over(300.0));
+    }
+
+    #[test]
+    fn it_is_cold_late_and_in_winter() {
+        // 2026-07-15 and 2026-12-23, days since 1970.
+        let (summer, winter) = (20_649, 20_810);
+        assert_eq!((month(summer), month(winter)), (7, 12));
+        assert_eq!((month(0), month(58), month(59)), (1, 2, 3));
+        // 29 February 2024.
+        assert_eq!((month(19_782), month(19_783)), (2, 3));
+        assert!(!cold(14.0, summer) && cold(23.0, summer) && cold(3.0, summer));
+        assert!(cold(14.0, winter));
+    }
+
+    #[test]
+    fn they_press_together_about_the_middle_and_stay_on_the_screen() {
+        let wide = [150.0, 120.0, 160.0];
+        let at = huddle_places(&wide, 600.0, (0.0, 1600.0));
+        assert!((0.5 * (at[0] + at[2]) - 600.0).abs() < 0.01, "{at:?}");
+        for k in 1..3 {
+            let touch = 0.5 * (wide[k - 1] + wide[k]);
+            let gap = at[k] - at[k - 1];
+            assert!(gap > 0.5 * touch && gap < 0.75 * touch, "{at:?}");
+        }
+        let left = huddle_places(&wide, 10.0, (0.0, 1600.0));
+        assert_eq!(left[0], 75.0);
+        let right = huddle_places(&wide, 1590.0, (0.0, 1600.0));
+        assert!((right[2] - 1520.0).abs() < 0.01, "{right:?}");
+        assert!(huddle_places(&[], 0.0, (0.0, 1.0)).is_empty());
+    }
+
+    #[test]
+    fn the_one_at_an_end_pushes_in_to_the_middle() {
+        let mut order = vec![1, 2, 3, 4, 5];
+        assert_eq!(push_in(&mut order, true), Some(5));
+        assert_eq!(order, [1, 2, 5, 3, 4]);
+        assert_eq!(push_in(&mut order, false), Some(1));
+        assert_eq!(order, [2, 5, 1, 3, 4]);
+        let mut two = vec![1, 2];
+        assert_eq!(push_in(&mut two, true), None);
+        // The middle one in front, the ends furthest back.
+        let depths: Vec<f32> = (0..5).map(|k| huddle_depth(k, 5)).collect();
+        assert!(depths[2] < depths[1] && depths[1] < depths[0]);
+        assert!(depths[2] < depths[3] && depths[3] < depths[4]);
+    }
+}

@@ -1520,6 +1520,12 @@ msgstr "かみあわない会話"
 msgid "九尾酒瘋"
 msgstr "九尾の酔っぱらい"
 
+msgid "坐水豚"
+msgstr "カピバラに乗る"
+
+msgid "擠成一團"
+msgstr "ぎゅうぎゅう"
+
 #: crates/chonkgene/src/settings.rs:1500
 #: crates/chonkgene/ui/settings.slint:2167
 msgid "會被法術影響"
