@@ -83,10 +83,229 @@ pub fn bake(
 ) -> Result<Mesh, String> {
     let rest = Pose::default();
     let scene = Scene::posed(model, coat, chonk, &rest, Look::Open, Layer::All);
+    let parts: Vec<_> = scene.parts().collect();
+    let (eyes, mouth) = scene.face_parts();
+    let radii = |i: Option<usize>| match i.map(|i| parts[i].shape) {
+        Some(Shape::Ellipsoid(r)) => r,
+        _ => V3::ONE,
+    };
+    let local = |i: usize, p: V3| parts[i].a.apply(p) + parts[i].b;
+    let on_face = |i: Option<usize>, p: V3, within: f32| -> [f32; 4] {
+        let Some(i) = i else {
+            return [0.0; 4];
+        };
+        let q = local(i, p);
+        let on = parts[i].shape.distance(q).abs() < within;
+        [q.x, q.y, q.z, if on { 1.0 } else { 0.0 }]
+    };
+    // Under the chin is below the nose (or beak, or bill).
+    let nose_y = parts
+        .iter()
+        .find(|pv| ["nose", "beak", "bill"].contains(&pv.part.name.as_str()))
+        .map(|pv| pv.center.y);
+    let along_tail = tail_places(skeleton);
+    let tails = skeleton.tails();
+    // A pet with several tails (the fox's nine): each is a skin of its own,
+    // the rest of the pet another, so they slide past one another as they
+    // move. One skin over all of them was drawn out between two plumes that
+    // parted, in smears. The bell on its cord is one more, baked finer.
+    let pieces: Vec<(Model, Piece)> = if tails.len() > 1 {
+        let of = |p: &chonkgene_rig::Part| match tails.iter().position(|t| t.contains(&p.bone)) {
+            Some(t) => Piece::Tail(t),
+            None if ["cord", "bell"].iter().any(|n| p.name.starts_with(n)) => Piece::Bell,
+            None => Piece::Body,
+        };
+        [Piece::Body, Piece::Bell]
+            .into_iter()
+            .chain((0..tails.len()).map(Piece::Tail))
+            .map(|piece| (model.only(|p| of(p) == piece), piece))
+            .filter(|(m, _)| !m.parts.is_empty())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut scenes: Vec<(Scene, Piece)> = pieces
+        .iter()
+        .map(|(m, piece)| {
+            let s = Scene::posed(m, coat, chonk, &rest, Look::Open, Layer::All);
+            (s, *piece)
+        })
+        .collect();
+    let several = !scenes.is_empty();
+    if !several {
+        scenes.push((
+            Scene::posed(model, coat, chonk, &rest, Look::Open, Layer::All),
+            Piece::Body,
+        ));
+    }
+    let mut zones = Vec::new();
+    let mut vertices: Vec<Vertex> = Vec::new();
+    let mut indices = Vec::new();
+    for (k, (own, piece)) in scenes.iter().enumerate() {
+        let (points, mut faces) = surface(own, cell * piece.cell());
+        let own_parts: Vec<_> = own.parts().collect();
+        // What of it lies too deep in another piece ever to come out.
+        let deep: Vec<bool> = if several {
+            points
+                .iter()
+                .map(|&p| {
+                    let clear = match piece {
+                        Piece::Body => 0.12,
+                        Piece::Bell => 0.4 * cell,
+                        Piece::Tail(t) => {
+                            BURIED + BURIED_OUT * (p - skeleton.pivots[tails[*t][0]]).length()
+                        }
+                    };
+                    scenes
+                        .iter()
+                        .enumerate()
+                        .any(|(j, (other, _))| j != k && other.distance(p) < -clear)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if several {
+            faces = faces
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|t| !t.iter().all(|&i| deep[i as usize]))
+                .flatten()
+                .copied()
+                .collect();
+        }
+        // Only the points still used, numbered on from the last piece's.
+        let mut used = vec![!several; points.len()];
+        for &i in &faces {
+            used[i as usize] = true;
+        }
+        let mut number = vec![u32::MAX; points.len()];
+        for (i, &p0) in points.iter().enumerate() {
+            if !used[i] {
+                continue;
+            }
+            number[i] = vertices.len() as u32;
+            let mut p = p0;
+            for _ in 0..2 {
+                p = p - own.normal(p) * own.distance(p);
+            }
+            let nrm = own.normal(p);
+            let s = own.coat_at(p);
+            let (bones, weights) = weigh(&own_parts, skeleton, p);
+            zones.push(refine_zone(
+                skeleton, s.zone, p, nrm, &bones, &weights, nose_y,
+            ));
+            // Fluff takes light from all round, and what one piece hides of
+            // the next now shows as they part: only so dark between them.
+            let mut shade = occlusion(&scene, p, nrm);
+            if several {
+                shade = shade.max(FLUFF_SHADE * occlusion(own, p, nrm));
+            }
+            let painted = *piece == Piece::Body;
+            vertices.push(Vertex {
+                pos: [p.x, p.y, p.z, shade],
+                normal: [nrm.x, nrm.y, nrm.z, s.gloss],
+                color: [s.color.x, s.color.y, s.color.z, s.fuzz],
+                eye: on_face(eyes.filter(|_| painted), p, model.face.paint),
+                mouth: {
+                    let mut m = on_face(mouth.filter(|_| painted), p, 0.04);
+                    let tail = tail_mark(&along_tail, &bones, &weights);
+                    if tail < 0.0 && m[3] < 0.5 {
+                        m[3] = tail;
+                    }
+                    m
+                },
+                bones,
+                weights,
+            });
+        }
+        indices.extend(faces.iter().map(|&i| number[i as usize]));
+    }
+    if model.locks > 0.0 {
+        locks::comb(
+            &mut vertices,
+            model,
+            coat,
+            &parts,
+            skeleton,
+            cell * TAIL_CELL,
+        );
+        locks::fluff(&mut vertices, &parts, cell);
+        locks::twine(&mut vertices, model, coat, &parts, skeleton);
+    }
+    let shadow = shadow_of(&vertices, &zones, skeleton);
+    let head = chonkgene_rig::ZONES.iter().position(|z| *z == "head");
+    let crown = (0..vertices.len())
+        .filter(|&i| head.is_some_and(|h| usize::from(zones[i]) == h))
+        .max_by(|&a, &b| vertices[a].pos[1].total_cmp(&vertices[b].pos[1]))
+        .unwrap_or(0);
+    let mut mesh = Mesh {
+        shadow,
+        zones,
+        crown,
+        closed: indices.len(),
+        vertices,
+        indices,
+        eye_r: radii(eyes),
+        mouth_r: radii(mouth),
+    };
+    // What was made elsewhere for this look (the fox's human form: all
+    // but her painted head).
+    for m in model.meshes_on(coat).filter(|m| !m.src.is_empty()) {
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(&m.src[..])
+            .read_to_string(&mut text)
+            .map_err(|e| format!("mesh {:?}: {e}", m.name))?;
+        import(&mut mesh, model, skeleton, coat, "back", &text)
+            .map_err(|e| format!("mesh {:?}: {e}", m.name))?;
+    }
+    limb_zones(&mut mesh, skeleton);
+    Ok(mesh)
+}
+
+/// How deep in another piece of its pet a tail's skin is left out of the
+/// bake (world units), and how much deeper for each unit out from its
+/// root: the further out, the further a swing carries it.
+const BURIED: f32 = 0.05;
+const BURIED_OUT: f32 = 0.14;
+/// Nor is one piece shaded darker than this by the others pressing on it
+/// (as her human form's plumes, assets/species/fox/figure_blend.py).
+const FLUFF_SHADE: f32 = 0.7;
+
+/// A tail's grid cell against the rest of its pet's.
+const TAIL_CELL: f32 = 1.45;
+
+/// What a pet with several tails is baked in: skins of their own.
+#[derive(Clone, Copy, PartialEq)]
+enum Piece {
+    Body,
+    /// The cord round its neck and the bell on it.
+    Bell,
+    Tail(usize),
+}
+
+impl Piece {
+    /// Its grid cell against the pet's own: the tails are big and smooth
+    /// (their locks are shading more than shape) and overlap, so coarser;
+    /// a bell's slit and a cord's twist are small, so finer.
+    fn cell(self) -> f32 {
+        match self {
+            Piece::Body => 1.0,
+            Piece::Bell => 0.8,
+            Piece::Tail(_) => TAIL_CELL,
+        }
+    }
+}
+
+/// The surface of `scene` as points and triangles (surface nets): one point
+/// in each grid cell `cell` across that it passes through, wound
+/// counter-clockwise seen from outside.
+fn surface(scene: &Scene, cell: f32) -> (Vec<V3>, Vec<u32>) {
     let lo = scene.center - V3::ONE * (scene.radius + 2.0 * cell);
     let n = ((2.0 * (scene.radius + 2.0 * cell)) / cell).ceil() as usize + 1;
     let at = |i: usize, j: usize, k: usize| lo + v3(i as f32, j as f32, k as f32) * cell;
-    let field = sample(&scene, n, &at);
+    let field = sample(scene, n, &at);
     let idx = |i: usize, j: usize, k: usize| (k * n + j) * n + i;
 
     // One vertex per cell the surface passes through, where its edges
@@ -180,89 +399,7 @@ pub fn bake(
             }
         }
     }
-
-    let parts: Vec<_> = scene.parts().collect();
-    let (eyes, mouth) = scene.face_parts();
-    let radii = |i: Option<usize>| match i.map(|i| parts[i].shape) {
-        Some(Shape::Ellipsoid(r)) => r,
-        _ => V3::ONE,
-    };
-    let local = |i: usize, p: V3| parts[i].a.apply(p) + parts[i].b;
-    let on_face = |i: Option<usize>, p: V3, within: f32| -> [f32; 4] {
-        let Some(i) = i else {
-            return [0.0; 4];
-        };
-        let q = local(i, p);
-        let on = parts[i].shape.distance(q).abs() < within;
-        [q.x, q.y, q.z, if on { 1.0 } else { 0.0 }]
-    };
-    let mut zones = Vec::with_capacity(points.len());
-    // Under the chin is below the nose (or beak, or bill).
-    let nose_y = parts
-        .iter()
-        .find(|pv| ["nose", "beak", "bill"].contains(&pv.part.name.as_str()))
-        .map(|pv| pv.center.y);
-    let along_tail = tail_places(skeleton);
-    let mut vertices: Vec<Vertex> = points
-        .iter()
-        .map(|&p0| {
-            let mut p = p0;
-            for _ in 0..2 {
-                p = p - scene.normal(p) * scene.distance(p);
-            }
-            let nrm = scene.normal(p);
-            let s = scene.coat_at(p);
-            let (bones, weights) = weigh(&parts, skeleton, p);
-            zones.push(refine_zone(
-                skeleton, s.zone, p, nrm, &bones, &weights, nose_y,
-            ));
-            Vertex {
-                pos: [p.x, p.y, p.z, occlusion(&scene, p, nrm)],
-                normal: [nrm.x, nrm.y, nrm.z, s.gloss],
-                color: [s.color.x, s.color.y, s.color.z, s.fuzz],
-                eye: on_face(eyes, p, model.face.paint),
-                mouth: {
-                    let mut m = on_face(mouth, p, 0.04);
-                    let tail = tail_mark(&along_tail, &bones, &weights);
-                    if tail < 0.0 && m[3] < 0.5 {
-                        m[3] = tail;
-                    }
-                    m
-                },
-                bones,
-                weights,
-            }
-        })
-        .collect();
-    locks::comb(&mut vertices, model, coat, &parts, skeleton, model.locks);
-    let shadow = shadow_of(&vertices, &zones, skeleton);
-    let head = chonkgene_rig::ZONES.iter().position(|z| *z == "head");
-    let crown = (0..vertices.len())
-        .filter(|&i| head.is_some_and(|h| usize::from(zones[i]) == h))
-        .max_by(|&a, &b| vertices[a].pos[1].total_cmp(&vertices[b].pos[1]))
-        .unwrap_or(0);
-    let mut mesh = Mesh {
-        shadow,
-        zones,
-        crown,
-        closed: indices.len(),
-        vertices,
-        indices,
-        eye_r: radii(eyes),
-        mouth_r: radii(mouth),
-    };
-    // What was made elsewhere for this look (the fox's human form: all
-    // but her painted head).
-    for m in model.meshes_on(coat).filter(|m| !m.src.is_empty()) {
-        let mut text = String::new();
-        flate2::read::GzDecoder::new(&m.src[..])
-            .read_to_string(&mut text)
-            .map_err(|e| format!("mesh {:?}: {e}", m.name))?;
-        import(&mut mesh, model, skeleton, coat, "back", &text)
-            .map_err(|e| format!("mesh {:?}: {e}", m.name))?;
-    }
-    limb_zones(&mut mesh, skeleton);
-    Ok(mesh)
+    (points, indices)
 }
 
 /// A front paw's bones (the fox's human form: her arms, her hands).

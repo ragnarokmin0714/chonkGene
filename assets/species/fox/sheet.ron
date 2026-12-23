@@ -209,59 +209,73 @@
                 (at: (0, -0.38, 0.34), radii: (0.8, 0.44, 0.54), color: "light", soft: 0.2),
                 // Her seal is painted: face.rs `seal_marks`.
             ]),
-        // Fluff flaring out from the cheeks, three pointed locks a side
-        // fanned from the ear down to the jaw, flat as fur lies.
-        (name: "cheek_tuft", bone: "head", shape: Cone(r1: 0.26, r2: 0.05, h: 0.36, flat: 1.5), at: (0.6, 0.53, 1.0),
-            rot: (0, 0, -108), blend: 0.12, color: "light", mirror: true, zone: "cheek"),
-        (name: "cheek_tuft_mid", bone: "head", shape: Cone(r1: 0.26, r2: 0.05, h: 0.4, flat: 1.5), at: (0.53, 0.38, 1.03),
-            rot: (0, 0, -124), blend: 0.1, color: "light", mirror: true, zone: "cheek"),
-        (name: "cheek_tuft_low", bone: "head", shape: Cone(r1: 0.24, r2: 0.05, h: 0.36, flat: 1.5), at: (0.42, 0.24, 1.06),
-            rot: (0, 0, -142), blend: 0.1, color: "light", mirror: true, zone: "cheek"),
+        // Fluff flaring out from the cheeks: pointed locks fanned from below
+        // the ear round to under the jaw, flat as fur lies, a parting or two
+        // combed along each in the bake (mesh/locks.rs).
+        (name: "cheek_tuft", bone: "head", shape: Cone(r1: 0.2, r2: 0.148, h: 0.200, flat: 1.5), at: (0.58, 0.57, 0.99),
+            rot: (0, 0, -108), blend: 0.08, color: "light", mirror: true, zone: "cheek"),
+        (name: "cheek_tuft_end", bone: "head", shape: Cone(r1: 0.148, r2: 0.028, h: 0.200, flat: 1.5), at: (0.77, 0.508, 0.99),
+            rot: (0, 0, -118), blend: 0.03, color: "light", mirror: true, zone: "cheek"),
+        (name: "cheek_tuft_mid", bone: "head", shape: Cone(r1: 0.21, r2: 0.155, h: 0.240, flat: 1.5), at: (0.52, 0.42, 1.03),
+            rot: (0, 0, -126), blend: 0.08, color: "light", mirror: true, zone: "cheek"),
+        (name: "cheek_tuft_mid_end", bone: "head", shape: Cone(r1: 0.155, r2: 0.028, h: 0.240, flat: 1.5), at: (0.714, 0.279, 1.03),
+            rot: (0, 0, -136), blend: 0.03, color: "light", mirror: true, zone: "cheek"),
+        (name: "cheek_tuft_low", bone: "head", shape: Cone(r1: 0.2, r2: 0.148, h: 0.220, flat: 1.5), at: (0.37, 0.28, 1.07),
+            rot: (0, 0, -148), blend: 0.08, color: "light", mirror: true, zone: "cheek"),
+        (name: "cheek_tuft_low_end", bone: "head", shape: Cone(r1: 0.148, r2: 0.028, h: 0.220, flat: 1.5), at: (0.487, 0.093, 1.07),
+            rot: (0, 0, -158), blend: 0.03, color: "light", mirror: true, zone: "cheek"),
         // A short muzzle.
         (name: "muzzle", bone: "head", shape: Ellipsoid((0.23, 0.15, 0.2)), at: (0, 0.5, 1.63),
             blend: 0.14, color: "light", zone: "head"),
-        (name: "ear_l", bone: "ear_l", shape: Cone(r1: 0.33, r2: 0.05, h: 0.72, flat: 2.2), at: (0.46, 1.12, 0.95),
-            rot: (-8, 0, -18), blend: 0.12, color: "fur", zone: "head",
+        // Tall ears, hollowed in the bake (mesh/locks.rs `fluff`), coral inside
+        // from the root nearly to the tip, fading into the white rim.
+        (name: "ear_l", bone: "ear_l", shape: Cone(r1: 0.29, r2: 0.035, h: 0.74, flat: 1.7), at: (0.44, 1.14, 0.93),
+            rot: (-6, 0, -18), blend: 0.09, color: "fur", zone: "head",
             marks: [
-                // Coral inside, from the root nearly to the tip, fading
-                // into the white rim; deeper down in the middle.
-                (at: (0, 0.33, 0.13), radii: (0.23, 0.42, 0.1), color: "ear", soft: 0.5),
-                (at: (0, 0.74, 0), radii: (0.3, 0.3, 0.3), color: "tip", soft: 0.6),
+                (at: (0, 0.33, 0.13), radii: (0.2, 0.42, 0.13), color: "ear", soft: 0.35),
+                (at: (0, 0.76, 0), radii: (0.3, 0.2, 0.3), color: "tip", soft: 0.6),
             ]),
-        // Long white fluff inside it, up from the root.
-        (name: "ear_fluff_l1", bone: "ear_l", shape: Cone(r1: 0.09, r2: 0.02, h: 0.24, flat: 1.4), at: (0.370, 1.24, 1.05),
-            rot: (-6, 0, -3), blend: 0.03, color: "light", zone: "head"),
-        (name: "ear_fluff_l2", bone: "ear_l", shape: Cone(r1: 0.09, r2: 0.02, h: 0.34, flat: 1.4), at: (0.470, 1.2, 1.05),
-            rot: (-6, 0, -17), blend: 0.03, color: "light", zone: "head"),
-        (name: "ear_fluff_l3", bone: "ear_l", shape: Cone(r1: 0.09, r2: 0.02, h: 0.24, flat: 1.4), at: (0.570, 1.18, 1.05),
-            rot: (-6, 0, -31), blend: 0.03, color: "light", zone: "head"),
-        (name: "ear_r", bone: "ear_r", shape: Cone(r1: 0.33, r2: 0.05, h: 0.72, flat: 2.2), at: (-0.46, 1.12, 0.95),
-            rot: (-8, 0, 18), blend: 0.12, color: "fur", zone: "head",
+        // Long white fluff in it, fanned up from the root.
+        (name: "ear_fluff_l1", bone: "ear_l", shape: Cone(r1: 0.088, r2: 0.022, h: 0.2, flat: 1.4), at: (0.357, 1.304, 1.02),
+            rot: (-6, 0, -10), blend: 0.03, color: "light", zone: "head"),
+        (name: "ear_fluff_l2", bone: "ear_l", shape: Cone(r1: 0.088, r2: 0.022, h: 0.31, flat: 1.4), at: (0.458, 1.229, 1.02),
+            rot: (-6, 0, -16), blend: 0.03, color: "light", zone: "head"),
+        (name: "ear_fluff_l3", bone: "ear_l", shape: Cone(r1: 0.088, r2: 0.022, h: 0.2, flat: 1.4), at: (0.591, 1.217, 1.02),
+            rot: (-6, 0, -28), blend: 0.03, color: "light", zone: "head"),
+        (name: "ear_r", bone: "ear_r", shape: Cone(r1: 0.29, r2: 0.035, h: 0.74, flat: 1.7), at: (-0.44, 1.14, 0.93),
+            rot: (-6, 0, 18), blend: 0.09, color: "fur", zone: "head",
             marks: [
-                // Coral inside, from the root nearly to the tip, fading
-                // into the white rim; deeper down in the middle.
-                (at: (0, 0.33, 0.13), radii: (0.23, 0.42, 0.1), color: "ear", soft: 0.5),
-                (at: (0, 0.74, 0), radii: (0.3, 0.3, 0.3), color: "tip", soft: 0.6),
+                (at: (0, 0.33, 0.13), radii: (0.2, 0.42, 0.13), color: "ear", soft: 0.35),
+                (at: (0, 0.76, 0), radii: (0.3, 0.2, 0.3), color: "tip", soft: 0.6),
             ]),
-        // Long white fluff inside it, up from the root.
-        (name: "ear_fluff_r1", bone: "ear_r", shape: Cone(r1: 0.09, r2: 0.02, h: 0.24, flat: 1.4), at: (-0.370, 1.24, 1.05),
-            rot: (-6, 0, 3), blend: 0.03, color: "light", zone: "head"),
-        (name: "ear_fluff_r2", bone: "ear_r", shape: Cone(r1: 0.09, r2: 0.02, h: 0.34, flat: 1.4), at: (-0.470, 1.2, 1.05),
-            rot: (-6, 0, 17), blend: 0.03, color: "light", zone: "head"),
-        (name: "ear_fluff_r3", bone: "ear_r", shape: Cone(r1: 0.09, r2: 0.02, h: 0.24, flat: 1.4), at: (-0.570, 1.18, 1.05),
-            rot: (-6, 0, 31), blend: 0.03, color: "light", zone: "head"),
+        (name: "ear_fluff_r1", bone: "ear_r", shape: Cone(r1: 0.088, r2: 0.022, h: 0.2, flat: 1.4), at: (-0.357, 1.304, 1.02),
+            rot: (-6, 0, 10), blend: 0.03, color: "light", zone: "head"),
+        (name: "ear_fluff_r2", bone: "ear_r", shape: Cone(r1: 0.088, r2: 0.022, h: 0.31, flat: 1.4), at: (-0.458, 1.229, 1.02),
+            rot: (-6, 0, 16), blend: 0.03, color: "light", zone: "head"),
+        (name: "ear_fluff_r3", bone: "ear_r", shape: Cone(r1: 0.088, r2: 0.022, h: 0.2, flat: 1.4), at: (-0.591, 1.217, 1.02),
+            rot: (-6, 0, 28), blend: 0.03, color: "light", zone: "head"),
         // The round puff at her tail root the nine plumes grow out of
         // (Roger's picture of her parts: 九尾分件與基部銜接點).
         (name: "rootpuff", bone: "hips", shape: Ellipsoid((0.34, 0.34, 0.28)), at: (0, 0.34, -0.64),
             blend: 0.12, color: "fur", zone: "bottom"),
-        // The bib's fluff: pointed locks hanging down the chest under the
-        // bell, one in the middle, two either side, fanned out.
-        (name: "tuft", bone: "body", shape: Cone(r1: 0.2, r2: 0.05, h: 0.34, flat: 1.3), at: (0, -0.22, 0.93),
-            rot: (172, 0, 0), blend: 0.1, color: "light", zone: "belly"),
-        (name: "tuft_side", bone: "body", shape: Cone(r1: 0.19, r2: 0.05, h: 0.32, flat: 1.3), at: (0.17, -0.18, 0.89),
-            rot: (172, 0, -13), blend: 0.1, color: "light", mirror: true, zone: "belly"),
-        (name: "tuft_out", bone: "body", shape: Cone(r1: 0.18, r2: 0.05, h: 0.3, flat: 1.3), at: (0.32, -0.1, 0.8),
-            rot: (172, 0, -27), blend: 0.1, color: "light", mirror: true, zone: "belly"),
+        // The bib's fluff: two rows of pointed locks down her chest under the
+        // bell, the lower ones showing between the upper.
+        (name: "tuft_under", bone: "body", shape: Cone(r1: 0.17, r2: 0.126, h: 0.210, flat: 1.4), at: (0.12, -0.28, 0.82),
+            rot: (174, 0, -5), blend: 0.08, color: "light", mirror: true, zone: "belly"),
+        (name: "tuft_under_end", bone: "body", shape: Cone(r1: 0.126, r2: 0.028, h: 0.210, flat: 1.4), at: (0.102, -0.488, 0.842),
+            rot: (174, 0, -5), blend: 0.03, color: "light", mirror: true, zone: "belly"),
+        (name: "tuft", bone: "body", shape: Cone(r1: 0.17, r2: 0.126, h: 0.200, flat: 1.4), at: (0, -0.18, 0.93),
+            rot: (174, 0, 0), blend: 0.08, color: "light", zone: "belly"),
+        (name: "tuft_end", bone: "body", shape: Cone(r1: 0.126, r2: 0.028, h: 0.200, flat: 1.4), at: (0, -0.379, 0.951),
+            rot: (174, 0, 0), blend: 0.03, color: "light", zone: "belly"),
+        (name: "tuft_side", bone: "body", shape: Cone(r1: 0.17, r2: 0.126, h: 0.200, flat: 1.4), at: (0.22, -0.14, 0.88),
+            rot: (174, 0, -14), blend: 0.08, color: "light", mirror: true, zone: "belly"),
+        (name: "tuft_side_end", bone: "body", shape: Cone(r1: 0.126, r2: 0.028, h: 0.200, flat: 1.4), at: (0.172, -0.333, 0.901),
+            rot: (174, 0, -14), blend: 0.03, color: "light", mirror: true, zone: "belly"),
+        (name: "tuft_out", bone: "body", shape: Cone(r1: 0.17, r2: 0.126, h: 0.190, flat: 1.4), at: (0.4, -0.05, 0.76),
+            rot: (174, 0, -30), blend: 0.08, color: "light", mirror: true, zone: "belly"),
+        (name: "tuft_out_end", bone: "body", shape: Cone(r1: 0.126, r2: 0.028, h: 0.190, flat: 1.4), at: (0.306, -0.214, 0.78),
+            rot: (174, 0, -30), blend: 0.03, color: "light", mirror: true, zone: "belly"),
         // The red cord round the neck, a short length of it hanging down,
         // and the bell on its end: a gold ball with a cap where the cord
         // meets it, a groove round its middle, a slit and a hole under
@@ -748,16 +762,16 @@
         ink: "ink",
         // Big round eyes with a deep blue iris (the coat's), dark lashes
         // with a flick at each outer corner.
-        eye: (at: (0.37, 0.04), r: (0.165, 0.18), iris: Some(("iris", 0.62))),
+        eye: (at: (0.365, 0.02), r: (0.19, 0.215), iris: Some(("iris", 0.64))),
         liner: Some("ink"),
         forehead: Some("mark"),
         // Her seal is her human form's (Roger's fortieth pass: 「人型與獸
         // 型的咒印要一致，以人型咒印為主」), carried from her face onto this
         // one: its crest up the forehead, its strokes along the cheeks.
-        seal_frame: Some((1.45, 1.1, 0.3)),
+        seal_frame: Some((1.45, 1.24, 0.284)),
         // 麻呂眉: two soft round dots above the eyes (Roger's picture
         // 施法狀態).
-        brows: Some((at: (0.25, 0.34), r: (0.07, 0.045), color: "brow")),
-        blush: (at: (0.52, -0.18), r: (0.13, 0.08), color: "blush"),
+        brows: Some((at: (0.27, 0.345), r: (0.07, 0.045), color: "brow")),
+        blush: (at: (0.6, -0.19), r: (0.13, 0.08), color: "blush"),
     ),
 )

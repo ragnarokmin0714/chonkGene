@@ -4526,10 +4526,45 @@ fn the_fox_human_form_swings_her_arms_and_her_tails_and_hair_flow() {
     }
 }
 
-/// Her human form sits on her heels, her legs folded back either side of
-/// her (女の子座り) and her skirt spread to the floor, all of it above the
-/// floor line (legs out in front lay along it, under the picture's bottom
-/// from the app's camera); asleep curled on her side, she lies along the
+/// Each of the fox's nine tails is a skin of its own, as are her body and
+/// her cord with the bell: where they touch they do not run into each
+/// other (as one skin they were one lump, the partings between the plumes
+/// gone). What is hidden inside another of them is left out, and leaves no
+/// crumbs.
+#[test]
+fn each_of_the_fox_tails_is_a_skin_of_its_own() {
+    fn root(of: &mut [u32], mut i: u32) -> u32 {
+        while of[i as usize] != i {
+            of[i as usize] = of[of[i as usize] as usize];
+            i = of[i as usize];
+        }
+        i
+    }
+    for form in ["fox", "fox-sheet"] {
+        let (model, sk) = quad(form).unwrap();
+        let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
+        let mut of: Vec<u32> = (0..mesh.vertices.len() as u32).collect();
+        for t in mesh.indices.chunks(3) {
+            let a = root(&mut of, t[0]);
+            for &v in &t[1..] {
+                let b = root(&mut of, v);
+                of[b as usize] = a;
+            }
+        }
+        let mut skins = std::collections::BTreeMap::new();
+        for t in mesh.indices.chunks(3) {
+            *skins.entry(root(&mut of, t[0])).or_insert(0) += 1;
+        }
+        let whole = skins.values().filter(|n| **n > 500).count();
+        assert!(whole >= 11, "{form}: {whole} skins");
+        assert_eq!(skins.len(), whole, "{form}: crumbs: {:?}", skins.values());
+    }
+}
+
+/// Her human form sits on her heels, her legs folded back under her and
+/// her skirt spread to the floor over them, all of it above the floor
+/// line (legs out in front lay along it, under the picture's bottom from
+/// the app's camera); asleep curled on her side, she lies along the
 /// floor under her tails, which neither prop her up nor cover her face
 /// (PLAN §8, her human form: sitting and sleeping).
 #[test]
@@ -4575,7 +4610,8 @@ fn the_fox_human_form_sits_on_her_heels_and_curls_up_under_her_tails() {
         (standing_low - FLOOR).abs() < 0.05,
         "stands at {standing_low}"
     );
-    // Sitting: lower, on the floor, her feet out beside her skirt.
+    // Sitting: lower, on the floor, her feet folded back under her skirt
+    // (out beside her, as until 2026-12-23, her legs came through its sides).
     w.sit(true);
     let j = settle(&mut w, 3.0);
     let (_, low, crown) = skin(&j);
@@ -4590,7 +4626,7 @@ fn the_fox_human_form_sits_on_her_heels_and_curls_up_under_her_tails() {
         let b = sk.bone(leg).unwrap();
         let hip = sk.pivots[b];
         let foot = posed[b].apply(v3(hip.x, FLOOR + 0.05, hip.z));
-        assert!(foot.x.abs() > 0.45, "{leg}: foot at x {:.2}", foot.x);
+        assert!(foot.x.abs() < 0.4, "{leg}: foot at x {:.2}", foot.x);
         assert!(foot.z < 0.0, "{leg}: foot in front ({:.2})", foot.z);
         assert!(foot.y > FLOOR - 0.06, "{leg}: foot under the floor");
     }

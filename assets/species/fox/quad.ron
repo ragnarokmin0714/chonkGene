@@ -15,6 +15,8 @@
     // A cell 2.4 pixels across on screen, not 2: a third fewer vertices,
     // the look the same (Roger's forty-third pass, step 6).
     bake_px: 2.4,
+    // Her plumes combed into locks of fur, as her other forms' are.
+    locks: 0.16,
     // The fan of plumes reaches out past the usual picture (4.5 x 3.3).
     canvas: Some((6.2, 4.1)),
     slots: ["fur", "light", "ear", "ink", "blush", "mark", "tip", "tailmid", "tailtip", "sock", "rope", "braid", "bell", "iris", "brow"],

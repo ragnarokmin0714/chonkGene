@@ -2567,6 +2567,16 @@ Also from the new species' "Not yet" lines. Each is an idle habit now and then, 
 - No idle time from the system (some Wayland desktops), no greeting.
 - `CHONKGENE_STAGE=back` has you come back after 3 s and feeds the first pet 10 s later. Picture: `inbox/settings-notice.png`. Code: `app/play/notice.rs`.
 
+### Roger, 2026-12-23: the fox refined again, both forms
+
+Asked: 「那就開一個線程繼續精修」 (her 3D). Done on its own branch by an agent, reviewed and merged.
+
+- **Each tail a skin of its own.** The nine plumes, her body, and her cord with the bell are baked apart (mesh.rs `Piece`), so they no longer melt into one lump; what is hidden inside another is dropped, which keeps the sheet form at 59.5k vertices (57.1k before). Strands run the length of each plume (mesh/locks.rs), and the cord is laid as three strands. Test `each_of_the_fox_tails_is_a_skin_of_its_own`.
+- **Beast form's head.** Layered cheek and chest tufts, tapered hollow ears with fluff in them, larger eyes. The round form's plumes, cord and ears are combed too (`locks` in quad.ron; 49.8k vertices from 44.8k, still under the sheet form's).
+- **Human form.** One combed fringe out of the parting, matt hair, skin and robe, mitten-like hands, thicker ears, a shaggy root to her tails. Her chest is plain and round now: **the modest bust he asked for on 2026-11-25 is gone, his word on it owed.**
+- **Sitting and walking.** On her heels her legs fold under her skirt (`SEAT_TUCK`; they came through its sides), and standing or walking her tails are held higher (`TAIL_STAND_UP`), so their tips are no longer cut off at the bottom of her picture (sat and turned three-quarters away, a little still is).
+- **Her style, three proposals, his pick owed.** For 「很不符合肉肉賴桌的風格」: A round chibi, B plush doll, C fox-fur hood, made of round parts as the animals are (`gen_human_styles.py`; the app uses none of them). All standing pictures only: whichever he picks needs its arms, gestures, tails and hairdos fitted. Pictures: `inbox/fox2-human-styles.png`, `inbox/fox2-beast.png`, `inbox/fox2-human.png`.
+
 ### More of their own: the sand cat's hole, the bear's fish (2026-12-23)
 
 - **挖沙洞, the sand cat's own scene** (`Scene::Den`; the table's signature, from its "Not yet" line): on sand of its own (a beach with no pond, so no damp middle: `Look::dry`), or on a pond's beach already out, it digs for 4.8 s, lies down and draws the sand over its back like a blanket, naps 25–45 s with its eyes shut, then shakes it off and stretches. Sand put down by another's pond draws it over by itself.
