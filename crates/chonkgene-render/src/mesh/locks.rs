@@ -16,9 +16,11 @@ use crate::skin::Skeleton;
 const ROUND: usize = 5;
 /// The rows of locks: where each starts along the tail, and how long its
 /// locks are.
-const ROWS: [(f32, f32); 3] = [(0.1, 0.42), (0.36, 0.38), (0.58, 0.36)];
-/// Strands round a tail, the partings between them running its length.
-const STRANDS: usize = 9;
+const ROWS: [(f32, f32); 3] = [(0.06, 0.56), (0.32, 0.5), (0.58, 0.4)];
+/// Strands round a tail, the partings between them running its length, and
+/// how much of the fur's height is theirs (the rest the locks').
+const STRANDS: usize = 8;
+const STRANDS_SHARE: f32 = 0.6;
 /// The tint climbs from the root colour to the middle colour over this
 /// stretch of the tail, then to the tip colour over the next.
 const TINT_MID: (f32, f32) = (0.5, 0.74);
@@ -26,8 +28,7 @@ const TINT_TIP: (f32, f32) = (0.7, 0.93);
 /// How far a lock's point carries the tint past the fur beside it.
 const TINT_LICK: f32 = 0.09;
 
-/// How near its slope is felt for, and how steep it may get.
-const NEAR: f32 = 0.012;
+/// How steep a lock may get (its slope).
 const STEEP: f32 = 1.1;
 
 /// One tail: its centre line, root to tip, by the joints of the cones it
@@ -158,22 +159,29 @@ fn jitter(tail: usize, row: usize, lock: usize, salt: u32) -> f32 {
     ((h ^ (h >> 15)) & 0xFFFF) as f32 / 65535.0
 }
 
-/// How high the fur stands at a spot, about 0 (deep between two strands)
-/// … 1 (the back of a lock near its point), and how far a lock's point
-/// carries the tint there, 0 … 1.
-fn fur(tail: usize, along: f32, round: f32) -> (f32, f32) {
+/// The fur at a spot on a tail.
+#[derive(Clone, Copy)]
+struct Fur {
+    /// How high it stands: 0 deep in a parting … 1 on the back of a lock.
+    high: f32,
+    /// How far it carries the tint out, 0 … 1: strands' backs and locks'
+    /// points further than the partings beside them.
+    lick: f32,
+    /// How deep in a parting, 0 … 1: it lies in the strands' shade.
+    parting: f32,
+}
+
+fn fur(tail: usize, along: f32, round: f32) -> Fur {
     // Strands from root to tip, turning a little round the tail on the
-    // way: soft backs, narrow partings, each parting deep over a stretch
-    // of its own.
-    let turned = (round + 0.09 * (along * 5.0 + tail as f32).sin()) * STRANDS as f32;
+    // way: full backs, narrow partings, some deeper than others.
+    let sway = 0.1 * (along * 4.0 + 1.7 * tail as f32).sin() + 0.12 * along;
+    let turned = (round + sway) * STRANDS as f32;
     let gap = turned.round();
-    let off = (turned - gap).abs();
     let g = (gap as i32).rem_euclid(STRANDS as i32) as usize;
-    let deep = 0.35 + 0.65 * jitter(tail, 90, g, 1);
-    let from = 0.05 + 0.4 * jitter(tail, 91, g, 2);
-    let deep = deep * smoothstep(from, from + 0.2, along) * (1.0 - smoothstep(0.86, 1.0, along));
-    let strands = 0.42 - 0.42 * deep * (1.0 - smoothstep(0.0, 0.3, off));
-    let (mut top, mut lick) = (strands, 0.0f32);
+    let back = smoothstep(0.0, 0.42, (turned - gap).abs());
+    let deep = (0.45 + 0.55 * jitter(tail, 90, g, 1)) * (1.0 - smoothstep(0.88, 1.0, along));
+    let parting = deep * (1.0 - back);
+    let mut lock_high = 0.0f32;
     for (row, (start, long)) in ROWS.into_iter().enumerate() {
         for lock in 0..ROUND {
             let j = |salt| jitter(tail, row, lock, salt) - 0.5;
@@ -182,39 +190,37 @@ fn fur(tail: usize, along: f32, round: f32) -> (f32, f32) {
             if !(0.0..1.0).contains(&v) {
                 continue;
             }
-            // Leaning a little to one side, as hair does.
-            let mut u = round - middle - 0.5 * j(4) * v * v / ROUND as f32;
+            // Lying along the strands.
+            let mut u = round + sway - middle;
             u -= u.round();
             // Wide at the root, drawn to a point.
-            let wide = 0.62 * (1.0 - v.powf(2.5)).powf(0.8) / ROUND as f32;
+            let wide = 0.66 * (1.0 - v.powf(2.2)) / ROUND as f32;
             let across = (1.0 - (u / wide.max(1e-4)).powi(2)).max(0.0);
-            let high = smoothstep(0.05, 0.8, v) * across * (1.0 - 0.4 * smoothstep(0.8, 1.0, v));
-            top = top.max(strands + (1.0 - strands) * high);
-            lick = lick.max(high);
+            let high = smoothstep(0.05, 0.75, v) * across * (1.0 - 0.6 * smoothstep(0.75, 1.0, v));
+            lock_high = lock_high.max(high);
         }
     }
-    (top, lick)
+    Fur {
+        high: STRANDS_SHARE * (1.0 - parting) + (1.0 - STRANDS_SHARE) * lock_high,
+        lick: 0.6 * back * deep + 0.4 * lock_high,
+        parting,
+    }
 }
 
-/// Give the tails of a pet with several their locks: `tall` the height of
-/// one, a share of the tail's half-width there.
+/// Give the tails of a pet with several their locks ([`Model::locks`]: how
+/// tall one is, a share of the tail's half-width there), baked on grid
+/// cells `cell` across: finer than that, they would show as grain.
 pub(super) fn comb(
     vertices: &mut [Vertex],
     model: &Model,
     coat: usize,
     parts: &[PartView],
     sk: &Skeleton,
-    tall: f32,
+    cell: f32,
 ) {
+    let (tall, near) = (model.locks, 0.8 * cell);
     let tails = plumes(parts, sk);
-    if tall <= 0.0 || tails.is_empty() {
-        return;
-    }
-    let color = |name: &str| -> Option<V3> {
-        let i = model.slots.iter().position(|s| s == name)?;
-        let c = model.coats.get(coat)?.colors.get(i)?;
-        Some(v3(c[0] as f32, c[1] as f32, c[2] as f32) / 255.0)
-    };
+    let color = |name| color(model, coat, name);
     let tints = color("fur").zip(color("tailmid")).zip(color("tailtip"));
     for v in vertices {
         let share = |t: &Plume| -> f32 {
@@ -241,34 +247,28 @@ pub(super) fn comb(
         };
         // From nothing where the tails leave the puff at their root.
         let much = |along: f32| smoothstep(0.3, 0.95, all) * smoothstep(0.04, 0.24, along);
-        let up = |q: V3| {
-            let s = tails[tail].spot(q);
-            let (high, _) = fur(tail, s.along, s.round);
-            tall * s.r.max(0.1) * (high - 0.4) * much(s.along)
-        };
-        let (high, lick) = fur(tail, spot.along, spot.round);
         let n = v3(v.normal[0], v.normal[1], v.normal[2]);
-        // The light follows the locks: the skin's slope there, off the
-        // locks themselves (the mesh is coarser than they are).
-        let here = up(p);
-        let a = cross(
-            n,
-            if n.y.abs() < 0.9 {
-                v3(0.0, 1.0, 0.0)
-            } else {
-                v3(1.0, 0.0, 0.0)
-            },
-        )
-        .normalize();
-        let b = cross(n, a);
-        let slope =
-            |e: V3| ((up(p + e * NEAR) - up(p - e * NEAR)) / (2.0 * NEAR)).clamp(-STEEP, STEEP);
-        let lit = (n - a * slope(a) - b * slope(b)).normalize();
-        let q = p + n * here;
+        let (a, b) = tangents(n);
+        // The fur there, evened out over a cell of the mesh, and which way
+        // it slopes: the light follows the locks.
+        let feel = |q: V3| {
+            let s = tails[tail].spot(q);
+            let fur = fur(tail, s.along, s.round);
+            (tall * s.r.max(0.1) * (fur.high - 0.6) * much(s.along), fur)
+        };
+        let round = [a, a * -1.0, b, b * -1.0].map(|e| feel(p + e * near));
+        let here = feel(p);
+        let even = |of: fn(&(f32, Fur)) -> f32| {
+            (2.0 * of(&here) + round.iter().map(of).sum::<f32>()) / 6.0
+        };
+        let (up, lick, parting) = (even(|f| f.0), even(|f| f.1.lick), even(|f| f.1.parting));
+        let slope = |i: usize| ((round[i].0 - round[i + 1].0) / (2.0 * near)).clamp(-STEEP, STEEP);
+        let lit = (n - a * slope(0) - b * slope(2)).normalize();
+        let q = p + n * up;
         [v.pos[0], v.pos[1], v.pos[2]] = [q.x, q.y, q.z];
         [v.normal[0], v.normal[1], v.normal[2]] = [lit.x, lit.y, lit.z];
         // The partings are in the locks' shade.
-        v.pos[3] *= 1.0 - 0.4 * much(spot.along) * (1.0 - high / 0.42).max(0.0);
+        v.pos[3] *= 1.0 - 0.45 * much(spot.along) * parting;
         if let Some(((fur, mid), tip)) = tints {
             let s = spot.along + TINT_LICK * (lick - 0.5);
             let c = fur
@@ -277,6 +277,169 @@ pub(super) fn comb(
             let was = v3(v.color[0], v.color[1], v.color[2]);
             let c = was.lerp(c, smoothstep(0.3, 0.8, all));
             [v.color[0], v.color[1], v.color[2]] = [c.x, c.y, c.z];
+        }
+    }
+}
+
+/// A coat's colour in slot `name`, if the model has it.
+fn color(model: &Model, coat: usize, name: &str) -> Option<V3> {
+    let i = model.slots.iter().position(|s| s == name)?;
+    let c = model.coats.get(coat)?.colors.get(i)?;
+    Some(v3(c[0] as f32, c[1] as f32, c[2] as f32) / 255.0)
+}
+
+/// Strands twisted round each other in the cord on her neck, how far along
+/// it (a share of its own thickness) one goes for each turn, and how deep
+/// the grooves between them are (a share of its half-width).
+const TWINE: f32 = 3.0;
+const TWINE_PITCH: f32 = 4.2;
+const TWINE_DEEP: f32 = 0.3;
+
+/// Twist the cord round its neck (a ring in the colour slot `rope`), its
+/// second colour, `braid`, down in the grooves.
+pub(super) fn twine(
+    vertices: &mut [Vertex],
+    model: &Model,
+    coat: usize,
+    parts: &[PartView],
+    sk: &Skeleton,
+) {
+    let (Some(rope), Some(braid)) = (color(model, coat, "rope"), color(model, coat, "braid"))
+    else {
+        return;
+    };
+    let ring = parts.iter().find_map(|pv| match pv.shape {
+        Shape::Torus { major, minor } if pv.part.name == "cord" => Some((pv, major, minor)),
+        _ => None,
+    });
+    let Some((pv, major, minor)) = ring else {
+        return;
+    };
+    // A whole number of turns, so it meets itself.
+    let turns = (std::f32::consts::TAU * major / (TWINE_PITCH * minor)).round();
+    let back = pv.a.transpose();
+    for v in vertices {
+        let q = pv.a.apply(v3(v.pos[0], v.pos[1], v.pos[2])) + pv.b;
+        let flat = (q.x * q.x + q.z * q.z).sqrt();
+        let off = (flat - major, q.y);
+        // On the cord itself, not the bell or the fur round it.
+        if ((off.0 * off.0 + off.1 * off.1).sqrt() - minor).abs() > 0.2 * minor
+            || v.bones[0] as usize != pv.part.bone
+            || sk.names[v.bones[0] as usize] == "bell"
+            || v.normal[3] > 0.6
+        {
+            continue;
+        }
+        let (along, round) = (q.z.atan2(q.x), off.1.atan2(off.0));
+        let phase = 0.5 * (TWINE * round + turns * TWINE * along);
+        // 1 on a strand's back, 0 down between two.
+        let (high, slope) = (phase.cos().abs(), -phase.sin() * phase.cos().signum());
+        let out = v3(q.x / flat, 0.0, q.z / flat);
+        let across = v3(-q.z / flat, 0.0, q.x / flat);
+        let about = out * -round.sin() + v3(0.0, round.cos(), 0.0);
+        let n = out * round.cos() + v3(0.0, round.sin(), 0.0);
+        // The slope along the cord and round it (each its own way per unit).
+        let k = TWINE_DEEP * minor * slope * 0.5 * TWINE;
+        let tilt = across * (k * turns / major) + about * (k / minor);
+        let lit = back.apply((n - tilt).normalize());
+        let at = q + n * (TWINE_DEEP * minor * (high - 0.75));
+        let p = back.apply(at - pv.b);
+        [v.pos[0], v.pos[1], v.pos[2]] = [p.x, p.y, p.z];
+        [v.normal[0], v.normal[1], v.normal[2]] = [lit.x, lit.y, lit.z];
+        let groove = 1.0 - smoothstep(0.15, 0.6, high);
+        v.pos[3] *= 1.0 - 0.35 * groove;
+        let c = rope.lerp(braid, 0.85 * groove);
+        [v.color[0], v.color[1], v.color[2]] = [c.x, c.y, c.z];
+    }
+}
+
+/// Raise the skin at `v` by `up` there (world units, at rest) and tilt its
+/// normal to match, felt for over `near`.
+fn emboss(v: &mut Vertex, near: f32, up: impl Fn(V3) -> f32) {
+    let p = v3(v.pos[0], v.pos[1], v.pos[2]);
+    let n = v3(v.normal[0], v.normal[1], v.normal[2]);
+    let (a, b) = tangents(n);
+    let slope = |e: V3| ((up(p + e * near) - up(p - e * near)) / (2.0 * near)).clamp(-STEEP, STEEP);
+    let lit = (n - a * slope(a) - b * slope(b)).normalize();
+    let q = p + n * up(p);
+    [v.pos[0], v.pos[1], v.pos[2]] = [q.x, q.y, q.z];
+    [v.normal[0], v.normal[1], v.normal[2]] = [lit.x, lit.y, lit.z];
+}
+
+/// Two directions along the skin whose normal is `n`, square to each other.
+fn tangents(n: V3) -> (V3, V3) {
+    let up = if n.y.abs() < 0.9 {
+        v3(0.0, 1.0, 0.0)
+    } else {
+        v3(1.0, 0.0, 0.0)
+    };
+    let a = cross(n, up).normalize();
+    (a, cross(n, a))
+}
+
+/// Strands round a tuft of fluff, and how deep the partings between them
+/// are (a share of its half-width there).
+const TUFT_STRANDS: f32 = 4.0;
+const TUFT_DEEP: f32 = 0.08;
+/// How far off a part's own skin (where it melts into the next) it is
+/// still combed or hollowed, less and less.
+const MELTS: f32 = 0.03;
+/// How deep an ear is hollowed, a share of its half-width there.
+const EAR_HOLLOW: f32 = 0.42;
+
+/// Comb the pointed locks on its cheeks and chest (the round cones named
+/// `…tuft…`) into strands, and hollow the fronts of its ears.
+pub(super) fn fluff(vertices: &mut [Vertex], parts: &[PartView], cell: f32) {
+    let near = 0.6 * cell;
+    let named = |keep: fn(&str) -> bool| -> Vec<(&PartView, f32, f32, f32)> {
+        parts
+            .iter()
+            .filter(|pv| keep(&pv.part.name))
+            .filter_map(|pv| match pv.shape {
+                Shape::Cone { r1, r2, h, .. } => Some((pv, r1, r2, h)),
+                _ => None,
+            })
+            .collect()
+    };
+    let tufts = named(|n| n.contains("tuft") && !n.ends_with("_end"));
+    let inside = named(|n| n.starts_with("ear_fluff"));
+    let ears = named(|n| n == "ear_l" || n == "ear_r");
+    for v in vertices {
+        let p = v3(v.pos[0], v.pos[1], v.pos[2]);
+        // The nearest of them, and how far off its skin this is.
+        let near_to = |list: &[(&PartView, f32, f32, f32)]| {
+            list.iter()
+                .map(|(pv, ..)| pv.shape.distance(pv.a.apply(p) + pv.b).abs())
+                .enumerate()
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .filter(|(_, off)| *off < MELTS)
+        };
+        let shown = |off: f32| 1.0 - smoothstep(0.2 * MELTS, MELTS, off);
+        if let Some((i, off)) = near_to(&tufts) {
+            let (pv, r1, r2, h) = tufts[i];
+            let strand = |p: V3| {
+                let q = pv.a.apply(p) + pv.b;
+                let t = clamp01(q.y / h);
+                let back = 0.5 - 0.5 * (TUFT_STRANDS * q.z.atan2(q.x)).cos();
+                let much = shown(off) * smoothstep(0.1, 0.5, t);
+                (TUFT_DEEP * mix(r1, r2, t) * (back - 0.6) * much, back, much)
+            };
+            let (_, back, much) = strand(p);
+            v.pos[3] *= 1.0 - 0.3 * much * (1.0 - back);
+            emboss(v, near, |p| strand(p).0);
+        } else if let Some((i, off)) = near_to(&ears) {
+            let (pv, r1, r2, h) = ears[i];
+            // Not the fluff in it, nor the skin that melts into it.
+            let bare = near_to(&inside).map_or(1.0, |(_, off)| 1.0 - shown(off));
+            emboss(v, near, |p| {
+                let q = pv.a.apply(p) + pv.b;
+                let t = clamp01(q.y / h);
+                let w = mix(r1, r2, t);
+                let across = clamp01(1.0 - (q.x / (0.82 * w)).powi(2));
+                let along = smoothstep(0.02, 0.25, t) * (1.0 - smoothstep(0.7, 0.95, t));
+                let front = smoothstep(0.0, 0.2 * w, q.z);
+                -EAR_HOLLOW * w * across * along * front * bare * shown(off)
+            });
         }
     }
 }
