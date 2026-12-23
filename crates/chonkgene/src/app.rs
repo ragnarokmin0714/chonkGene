@@ -5155,6 +5155,7 @@ impl Pet {
             _ => {}
         }
 
+        let raised = self.raised(t);
         // 抓起來 switched off: a press never lifts it.
         let lift = self.touches(ctx).has(Touch::Lift);
         let floating = self.float(t, dt);
@@ -5165,7 +5166,9 @@ impl Pet {
             self.hide_step(ctx);
         } else if let Some(press) = self.press.as_mut() {
             if let Some((cx, cy)) = cursor {
-                let target = (cx as f32 - press.grab.0, cy as f32 - press.grab.1);
+                // (Its window may stand off its feet's floor: in a pond, on
+                // a dune, up on a rock.)
+                let target = (cx as f32 - press.grab.0, cy as f32 - press.grab.1 + raised);
                 let (dx, dy) = (target.0 - self.body.pos.0, target.1 - self.body.pos.1);
                 let s = self.fun.scale;
                 if !press.moved && lift && (-dy > LIFT_UP * s || dx.hypot(dy) > LIFT_ANY * s) {
