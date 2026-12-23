@@ -37,9 +37,17 @@ use crate::skin::{
 /// they hung in the air behind her.
 const TAIL_BACK: f32 = 0.69;
 const TAIL_LEAN: f32 = -18.0;
-/// Sitting on her heels, her tails set back so are raised this much more
-/// (world units), so the lowest stay over the floor line.
+/// Her tails set back so are raised this much (world units) sitting on her
+/// heels, and standing or walking, so the lowest stay over the floor line
+/// (standing they were not, before 2026-12-23: walking, their tips were
+/// cut off flat at the bottom of her picture).
 const TAIL_SEAT_UP: f32 = 0.12;
+const TAIL_STAND_UP: f32 = 0.16;
+
+/// How much of [`SEAT_SPLAY`] her legs open sitting: folded back under her
+/// skirt, not out beside her (as far as that, they came through the sides
+/// of her robe at her hips).
+const SEAT_TUCK: f32 = 0.12;
 
 /// The middle of her palm lies this far past the elbow, in upper arm
 /// lengths along the arm: the hand carries on along the sleeve's slant
@@ -469,7 +477,7 @@ impl Waddle {
             let upper = (side == 1) == (k.facing > 0.0);
             let curled = CURL_LEGS[usize::from(!upper)];
             j[leg].rot.x += SIT_LEGS * k.sit + SEAT_LEGS * seat - curled * curl;
-            j[leg].rot.z += sign * SEAT_SPLAY * seat;
+            j[leg].rot.z += sign * SEAT_SPLAY * SEAT_TUCK * seat;
         }
         // Rolled onto her side (her left facing right), laid on the floor
         // by the renderer (see `ground`), her head laid over on her arm.
@@ -576,9 +584,10 @@ impl Waddle {
                     + *lap * doze
                     + tail.sit_turn * seat * (1.0 - doze);
                 // Set back behind her and leaning back, out of her hair
-                // and robe (see `TAIL_BACK`); sitting, raised a little, or
+                // and robe (see `TAIL_BACK`); up, raised a little, or
                 // leaning back the lowest went under her picture.
-                j[root].shift = j[root].shift + v3(0.0, TAIL_SEAT_UP * seat, -TAIL_BACK);
+                let up = TAIL_SEAT_UP * seat + TAIL_STAND_UP * (1.0 - seat) * (1.0 - k.lie);
+                j[root].shift = j[root].shift + v3(0.0, up, -TAIL_BACK);
                 j[root].rot.x += TAIL_LEAN;
                 // And the fan drawn in upward a little, so its lowest tails
                 // either side stay off the floor.

@@ -4550,9 +4550,8 @@ fn each_of_the_fox_tails_is_a_skin_of_its_own() {
     }
 }
 
-/// Her human form sits on her heels, her legs folded back either side of
-/// her (女の子座り) and her skirt spread to the floor, all of it above the
-/// floor line (legs out in front lay along it, under the picture's bottom
+/// Her human form sits on her heels, her legs folded back under her and
+/// her skirt spread to the floor over them, all of it above the floor line (legs out in front lay along it, under the picture's bottom
 /// from the app's camera); asleep curled on her side, she lies along the
 /// floor under her tails, which neither prop her up nor cover her face
 /// (PLAN §8, her human form: sitting and sleeping).
@@ -4599,7 +4598,8 @@ fn the_fox_human_form_sits_on_her_heels_and_curls_up_under_her_tails() {
         (standing_low - FLOOR).abs() < 0.05,
         "stands at {standing_low}"
     );
-    // Sitting: lower, on the floor, her feet out beside her skirt.
+    // Sitting: lower, on the floor, her feet folded back under her skirt
+    // (out beside her, as until 2026-12-23, her legs came through its sides).
     w.sit(true);
     let j = settle(&mut w, 3.0);
     let (_, low, crown) = skin(&j);
@@ -4614,7 +4614,7 @@ fn the_fox_human_form_sits_on_her_heels_and_curls_up_under_her_tails() {
         let b = sk.bone(leg).unwrap();
         let hip = sk.pivots[b];
         let foot = posed[b].apply(v3(hip.x, FLOOR + 0.05, hip.z));
-        assert!(foot.x.abs() > 0.45, "{leg}: foot at x {:.2}", foot.x);
+        assert!(foot.x.abs() < 0.4, "{leg}: foot at x {:.2}", foot.x);
         assert!(foot.z < 0.0, "{leg}: foot in front ({:.2})", foot.z);
         assert!(foot.y > FLOOR - 0.06, "{leg}: foot under the floor");
     }
