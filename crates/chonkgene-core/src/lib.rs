@@ -11,6 +11,7 @@ pub mod i18n;
 pub mod joy;
 pub mod mind;
 pub mod motion;
+pub mod moves;
 pub mod onsen;
 pub mod pastime;
 pub mod play;

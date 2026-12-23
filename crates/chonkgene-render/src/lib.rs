@@ -754,6 +754,11 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Crack => (PoseId::BellyUp, Look::Happy),
         // Toppled over flat (the penguin chick).
         Act::Topple => (PoseId::Melt, eyes),
+        // On its back mid-roll, down on its side (the panda, the rabbit).
+        Act::Somersault => (PoseId::BellyUp, Look::Happy),
+        Act::Flop => (PoseId::Melt, eyes),
+        // Sprites have no standing up: a paw up (meshes stand).
+        Act::Lookout => (PoseId::Wave, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;
         // or pouting, rubbing them.

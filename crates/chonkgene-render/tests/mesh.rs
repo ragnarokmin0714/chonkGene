@@ -5577,8 +5577,83 @@ fn at_their_pastimes_the_one_to_one_bears_stay_inside_their_pictures() {
     ]);
 }
 
+/// And at their own moves: the giant panda rolling over its head, the black
+/// bear up on its hind legs to look about, in both their shapes.
+#[test]
+fn at_their_own_moves_the_bears_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("panda", Act::Somersault),
+        ("panda-sheet", Act::Somersault),
+        ("blackbear", Act::Lookout),
+        ("blackbear-sheet", Act::Lookout),
+    ]);
+}
+
+/// And the rabbit up on its hind legs, its ears up over it, and flopped
+/// onto its side, in all its shapes.
+#[test]
+fn at_its_own_moves_the_rabbit_stays_inside_its_picture() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("rabbit", Act::Lookout),
+        ("rabbit-cute", Act::Lookout),
+        ("rabbit-hood", Act::Lookout),
+        ("rabbit", Act::Flop),
+        ("rabbit-cute", Act::Flop),
+        ("rabbit-hood", Act::Flop),
+    ]);
+}
+
+/// Their own moves as poses: the panda's head right under it half way
+/// round and up over its bottom sat down after; the bear's far higher up
+/// than standing; the rabbit's down on the floor within a moment of
+/// letting itself fall.
+#[test]
+fn their_own_moves_go_where_they_should() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::moves::{FLOP_DOWN, ROLL_AT, ROLL_DOWN};
+    use chonkgene_render::skin::Gesture;
+    const DT: f32 = 1.0 / 60.0;
+    // How high its head is over its hips, standing, then so far into it.
+    let over = |id: &str, act: Act, at: &[f32]| -> Vec<f32> {
+        let (model, sk) = mesh_model(id).unwrap();
+        let (head, hips) = (sk.bone("head").unwrap(), sk.bone("hips").unwrap());
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.still();
+        settle(&mut walk, 2.0);
+        let high = |j: &[skin::Joint]| {
+            let bones = sk.pose(j);
+            let y = |b: usize| bones[b].apply(sk.pivots[b]).y;
+            y(head) - y(hips)
+        };
+        let mut out = vec![high(&walk.step(DT, false, 1.0))];
+        let mut t = 0.0;
+        for &until in at {
+            let mut j = Vec::new();
+            while t < until {
+                walk.gesture(Some(Gesture { act, e: 1.0, t }));
+                j = walk.step(DT, false, 1.0);
+                t += DT;
+            }
+            out.push(high(&j));
+        }
+        out
+    };
+    let panda = over(
+        "panda",
+        Act::Somersault,
+        &[0.5 * (ROLL_AT + ROLL_DOWN) - 0.1, ROLL_DOWN + 0.6],
+    );
+    assert!(panda[1] < -0.3 && panda[2] > panda[0] + 0.2, "{panda:?}");
+    let bear = over("blackbear", Act::Lookout, &[2.0]);
+    assert!(bear[1] > bear[0] + 0.3, "{bear:?}");
+    let rabbit = over("rabbit", Act::Flop, &[FLOP_DOWN]);
+    assert!(rabbit[1] < rabbit[0] - 0.15, "{rabbit:?}");
+}
+
 fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
-    use chonkgene_core::anim::{Act, Expression, PoseParams, Posture};
+    use chonkgene_core::anim::{Act, Expression, PoseParams, Posture, gesture_secs};
     use chonkgene_core::pastime;
     // World units, about 7 px at 100%: the 曼赤肯 sitting plainly would
     // need 5 of them, the sea otter, deepest, all of them (0.127, as its
@@ -5596,7 +5671,7 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
             let most = |act: Option<Act>| {
                 let model = mesh_model(id).unwrap().0;
                 let mut r = model_renderer(model, 0.33)?;
-                let secs = act.and_then(pastime::secs).unwrap_or(4.0);
+                let secs = act.and_then(gesture_secs).unwrap_or(4.0);
                 let fps = 15.0;
                 let (mut most, mut lifted, mut top) = ((0, 0.0), (0.0f32, 0.0), 0);
                 for k in 0..((secs + 1.0) * fps) as usize {

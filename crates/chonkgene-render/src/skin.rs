@@ -1389,6 +1389,22 @@ const DINE_REACH: f32 = 0.08;
 const DINE_MUNCH: (f32, f32) = (2.2, 0.03);
 const DINE_BLISS: (f32, f32) = (8.0, 7.0);
 
+/// The giant panda's somersault (`Act::Somersault`): curled up for it, its
+/// chin goes in, its front and its hind legs fold in this far (degrees);
+/// sat down after it, its head goes round this far, giddy.
+const SOMERSAULT_TUCK: (f32, f32, f32) = (42.0, 40.0, -62.0);
+const SOMERSAULT_GIDDY: f32 = 17.0;
+/// Up on its hind legs to look about (`Act::Lookout`): its arms forward and
+/// out this far (degrees; 90 forward is straight ahead); its head turns
+/// this far each way, its nose up this far and working this much.
+const LOOKOUT_ARMS: (f32, f32) = (34.0, 8.0);
+const LOOKOUT_HEAD: (f32, f32, f32) = (42.0, 20.0, 3.0);
+/// The rabbit's flop (`Act::Flop`): over at this many springs a second
+/// (lying down goes at 1.2), its front and hind legs out this far back
+/// (degrees).
+const FLOP_QUICK: f32 = 2.6;
+const SIDE_LEGS: (f32, f32) = (-24.0, 46.0);
+
 /// The threat pose (威嚇站立, `Act::Rear`, the red panda): the body tips
 /// back this far (degrees) about the hind legs' tops (the hips), to near
 /// upright, the hind legs kept straight down under them; the front
@@ -2535,7 +2551,10 @@ impl Walk {
         // Rearing up, it does it at you; its exercises and 太極 too.
         let rearing = self.gesture.is_some_and(|g| {
             use chonkgene_core::anim::Act;
-            matches!(g.act, Act::Rear | Act::Limber | Act::TaiChi | Act::Lift)
+            matches!(
+                g.act,
+                Act::Rear | Act::Limber | Act::TaiChi | Act::Lift | Act::Lookout
+            )
         });
         // Swatting, it turns side-on to the other: sat facing you, its paw
         // came at you, not the other.
@@ -3393,6 +3412,73 @@ impl Walk {
                             j[leg].rot.x += if front { -12.0 } else { 16.0 } * air;
                             j[leg].rot.z += out * 10.0 * air;
                         }
+                    }
+                }
+                // The giant panda's somersault: chin in and paws in, over
+                // it goes about its middle (`react` keeps the floor under
+                // it; the app rolls its window along), down on its
+                // bottom, its hind legs out, its head going round; the
+                // rest of the way over it gets up.
+                Act::Somersault => {
+                    let w = chonkgene_core::moves::somersault(g.t);
+                    j[0].rot.x += w.turn;
+                    let d = self.hips_at + PLOP_MIDDLE - ROOT_PIVOT;
+                    let turned = d - M3::rot_x(w.turn.to_radians()).apply(d);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(turned);
+                    let (chin, fore, hind) = SOMERSAULT_TUCK;
+                    let sat = 360.0 - chonkgene_core::moves::ROLL_SAT;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            j[leg].rot.x += e * (fore * w.tuck + 0.7 * sat * w.sat);
+                            j[leg].rot.z += side * e * 10.0 * w.sat;
+                        } else {
+                            j[leg].rot.x += e * (hind * w.tuck + (sat - PLOP_HIND.0) * w.sat);
+                            j[leg].rot.z += side * e * PLOP_HIND.1 * w.sat;
+                        }
+                    }
+                    j[b.head].rot.x += e * (chin * w.tuck + 0.75 * sat * w.sat);
+                    j[b.head].rot.z += e * SOMERSAULT_GIDDY * w.giddy;
+                    j[b.body].rot.z += e * 0.3 * SOMERSAULT_GIDDY * w.giddy;
+                }
+                // Up on its hind legs as to threaten (see `Act::Rear`), its
+                // arms hanging before it, to look to one side and the
+                // other, then its nose up, sniffing the air.
+                Act::Lookout => {
+                    let w = chonkgene_core::moves::lookout(g.t);
+                    let k = e * w.up;
+                    let pitch = -REAR_PITCH * k;
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            j[leg].rot.x += k * (REAR_PITCH - LOOKOUT_ARMS.0);
+                            j[leg].rot.z += side * k * LOOKOUT_ARMS.1;
+                            j[leg].shift =
+                                j[leg].shift + v3(side * REAR_SHOULDER.1, 0.0, REAR_SHOULDER.0) * k;
+                        } else {
+                            j[leg].rot.x += REAR_PITCH * k;
+                        }
+                    }
+                    let (turn, up, sniff) = LOOKOUT_HEAD;
+                    j[b.head].rot.x += 0.8 * REAR_PITCH * k - k * (up * w.nose + sniff * w.sniff);
+                    j[b.head].rot.y += k * turn * w.look;
+                    j[b.body].rot.z -= k * 3.0 * w.look;
+                    for tail in &self.tails {
+                        if let Some(&root) = tail.bones.first() {
+                            j[root].rot.x += REAR_TAIL * k;
+                        }
+                    }
+                }
+                // The rabbit's flop: its head up a moment, and over it goes
+                // onto its side (the roll below), its hind legs kicked out
+                // behind it, its paws out before it, its head laid down.
+                Act::Flop => {
+                    let (down, wind) = chonkgene_core::moves::flop(g.t);
+                    j[b.head].rot.x -= e * (12.0 * wind * (1.0 - down) + 10.0 * down);
+                    for &(leg, _, front) in &self.legs {
+                        j[leg].rot.x += e * down * if front { SIDE_LEGS.0 } else { SIDE_LEGS.1 };
                     }
                 }
                 // A turn right round on the spot, the legs stepping it round.
@@ -4746,7 +4832,11 @@ impl Walk {
         sw: &[f32; 5],
     ) {
         use std::f32::consts::TAU;
-        self.ground = 0.0;
+        // Turning a somersault, whatever is lowest rolls on the floor.
+        self.ground = self
+            .gesture
+            .filter(|g| g.act == chonkgene_core::anim::Act::Somersault)
+            .map_or(0.0, |g| g.e.min(1.0));
         self.flatten = 0.0;
         let t = lv.t;
         // Rolling over about its length, belly toward you; on its side to
@@ -4766,10 +4856,16 @@ impl Walk {
             Some((ChinScratch::Topple, cb)) => cb.own,
             _ => 0.0,
         };
+        // The rabbit's flop: down all at once, not little by little.
+        let flop = self
+            .gesture
+            .filter(|g| g.act == chonkgene_core::anim::Act::Flop)
+            .map_or(0.0, |g| chonkgene_core::moves::flop(g.t).0);
         let goal = awake_roll
             .max(lie * (SIDE_ROLL * sw[2] + UP_ROLL * sw[3]))
-            .max(SIDE_ROLL * topple);
-        let roll = self.roll.step(goal, 0.0, 1.2, 0.85, dt).max(0.0);
+            .max(SIDE_ROLL * topple.max(flop));
+        let quick = if flop > 0.0 { FLOP_QUICK } else { 1.2 };
+        let roll = self.roll.step(goal, 0.0, quick, 0.85, dt).max(0.0);
         self.lift = if self.low {
             lie.max(self.sit.x.clamp(0.0, 1.0))
                 .max((roll / 80.0).min(1.0))

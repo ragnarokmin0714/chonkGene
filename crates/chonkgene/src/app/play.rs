@@ -8,9 +8,7 @@
 
 use crate::diag::diag;
 use chonkgene_core::activity::{Activity, Watcher};
-use chonkgene_core::anim::{
-    Act, CRACK_SECS, Expression, Hug, PICK_GRAB, PICK_SECS, Posture, TOPPLE_FALL,
-};
+use chonkgene_core::anim::{Act, CRACK_SECS, Expression, Hug, PICK_GRAB, PICK_SECS, Posture};
 use chonkgene_core::mind::Line;
 use chonkgene_core::motion::{Heading, Motion};
 use chonkgene_core::pastime::{self, Pastime, Way};
@@ -34,6 +32,7 @@ use chonkgene_render::cursor::Hand;
 use super::{Ctx, Pet};
 
 mod huddle;
+pub(super) mod moves;
 mod onsen;
 mod ride;
 
@@ -827,8 +826,8 @@ pub(super) struct Fun {
     /// this visit; cracking a shell when it has settled (0: not this time).
     float_rest: f64,
     crack_at: f64,
-    /// Down on its belly, toppled over (the penguin chick, see [`topple`]).
-    toppled: bool,
+    /// Its own moves (see `moves.rs`).
+    moves: moves::Moves,
     /// How far into the pond it stands, as a share of the pond's height up
     /// from its near edge (see [`Fun::pond_lift`]); 0 for the default.
     pond_deep: f32,
@@ -2006,7 +2005,7 @@ pub(super) fn tick(
         };
         p.fun.dune_lift += (dune - p.fun.dune_lift) * (dt * 14.0).min(1.0);
         bury(p, ctx, dt);
-        topple(p, ctx);
+        moves::step(p, ctx);
         // Its pond drying up, the water on it goes too; gone, it is out.
         if let Some(pos) = p.fun.pond.now {
             match ground.pond_left(pos, now) {
@@ -3991,22 +3990,6 @@ fn swim_zoomies(p: &mut Pet, ctx: &mut Ctx, prop: Option<Prop>) -> bool {
         p.fun.effect(Fx::Splash, now);
     }
     true
-}
-
-/// The penguin chick toppling over (`Act::Topple`): a thump and a puff of
-/// dust as it lands on its belly.
-fn topple(p: &mut Pet, ctx: &mut Ctx) {
-    let now = ctx.world.now;
-    let down = matches!(p.anim.doing_for(), Some((Act::Topple, at)) if at >= TOPPLE_FALL);
-    if down && !p.fun.toppled {
-        diag!("{}: topples over", p.save.name);
-        p.fun.effect(Fx::Dust, now);
-        if ctx.sound_on {
-            ctx.sounds
-                .play(p.save.id, p.species, Sound::Land, now, ctx.volume, 1.2);
-        }
-    }
-    p.fun.toppled = down;
 }
 
 /// The sea otter in its pond lies back in the water (PLAN §8): afloat on

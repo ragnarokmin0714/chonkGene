@@ -1760,6 +1760,18 @@ msgstr "Popcorn"
 msgid "開心扭跳"
 msgstr "Binky"
 
+#: crates/chonkgene/src/tryout.rs:194
+msgid "前滾翻"
+msgstr "Somersault"
+
+#: crates/chonkgene/src/tryout.rs:194
+msgid "站起來張望"
+msgstr "Look about"
+
+#: crates/chonkgene/src/tryout.rs:194
+msgid "啪地躺下"
+msgstr "Flop down"
+
 #: crates/chonkgene/src/tryout.rs:206
 msgid "吃點心"
 msgstr "Eat a snack"

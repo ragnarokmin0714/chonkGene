@@ -1760,6 +1760,18 @@ msgstr "ポップコーンジャンプ"
 msgid "開心扭跳"
 msgstr "ビンキー"
 
+#: crates/chonkgene/src/tryout.rs:194
+msgid "前滾翻"
+msgstr "でんぐり返し"
+
+#: crates/chonkgene/src/tryout.rs:194
+msgid "站起來張望"
+msgstr "立って見回す"
+
+#: crates/chonkgene/src/tryout.rs:194
+msgid "啪地躺下"
+msgstr "ぱたんと寝る"
+
 #: crates/chonkgene/src/tryout.rs:206
 msgid "吃點心"
 msgstr "おやつを食べる"

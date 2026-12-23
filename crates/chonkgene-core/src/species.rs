@@ -792,6 +792,7 @@ impl Species {
                 (Act::Chew, 26),
                 (Act::Scratch, 8),
                 (Act::Shake, 4),
+                (Act::Somersault, 8),
             ],
             // The black bear sniffs the air and looks about, scratches,
             // digs and licks its paws.
@@ -805,6 +806,7 @@ impl Species {
                 (Act::Dig, 10),
                 (Act::Groom, 10),
                 (Act::Shake, 8),
+                (Act::Lookout, 12),
             ],
             // The koala chews its eucalyptus very slowly, yawns, scratches
             // with a hind foot, and does little else.
@@ -828,6 +830,8 @@ impl Species {
                 (Act::Groom, 22),
                 (Act::Chew, 12),
                 (Act::Shake, 6),
+                (Act::Lookout, 10),
+                (Act::Flop, 8),
             ],
             // The sea otter rubs its face with its paws more than anyone,
             // shakes the water off, glances about, chews its catch.
@@ -933,9 +937,14 @@ impl Species {
             Species::GuineaPig => &[(Act::Popcorn, 36), (Act::Spin, 18), (Act::Wiggle, 16)],
             // Pleased, a slow contented wiggle and a long stretch.
             Species::Capybara => &[(Act::Wiggle, 30), (Act::Stretch, 20), (Act::Bounce, 6)],
-            // Pleased, it rolls about (a wiggle) and stretches, now and
-            // then a heavy bounce.
-            Species::Panda => &[(Act::Wiggle, 30), (Act::Stretch, 22), (Act::Bounce, 10)],
+            // Pleased, it wiggles, turns a somersault and stretches, now
+            // and then a heavy bounce.
+            Species::Panda => &[
+                (Act::Wiggle, 30),
+                (Act::Stretch, 22),
+                (Act::Somersault, 18),
+                (Act::Bounce, 10),
+            ],
             Species::BlackBear => &[
                 (Act::Wiggle, 26),
                 (Act::Bounce, 22),
@@ -945,8 +954,13 @@ impl Species {
             // Pleased, a slow wiggle and a stretch, a lazy wave.
             Species::Koala => &[(Act::Wiggle, 26), (Act::Stretch, 18), (Act::Wave, 10)],
             // Pleased, it leaps and twists in the air (a binky), now and
-            // then a spin or a wiggle.
-            Species::Rabbit => &[(Act::Binky, 34), (Act::Spin, 22), (Act::Wiggle, 12)],
+            // then a spin or a wiggle, or down on its side it goes.
+            Species::Rabbit => &[
+                (Act::Binky, 34),
+                (Act::Spin, 22),
+                (Act::Wiggle, 12),
+                (Act::Flop, 14),
+            ],
             // Pleased, it rolls over and over (a spin), wriggles, bounces,
             // waves a paw.
             Species::SeaOtter => &[

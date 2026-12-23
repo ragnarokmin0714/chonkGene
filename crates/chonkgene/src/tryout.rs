@@ -199,6 +199,9 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::Topple => mark("跌倒"),
         Act::Popcorn => mark("爆米花跳"),
         Act::Binky => mark("開心扭跳"),
+        Act::Somersault => mark("前滾翻"),
+        Act::Lookout => mark("站起來張望"),
+        Act::Flop => mark("啪地躺下"),
         _ => return None,
     })
 }

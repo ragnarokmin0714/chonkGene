@@ -173,6 +173,15 @@ pub enum Act {
     /// up off the floor [`POPCORN_HOPS`] times in a row, flicking its
     /// rump one way and its head the other in the air, side to side.
     Popcorn,
+    /// A somersault (the giant panda's, PLAN §8): chin in, over it rolls,
+    /// down on its bottom, sat there giddy, and up (see [`crate::moves`]).
+    Somersault,
+    /// Up on its hind legs to look about and sniff the air (the black
+    /// bear's; the rabbit's too, as they do; see [`crate::moves`]).
+    Lookout,
+    /// Flopping onto its side, content, all at once, and lying there (the
+    /// rabbit's, PLAN §8; see [`crate::moves`]).
+    Flop,
     /// A swat in a play-fight (Roger, 2026-11-27: hits that land): the
     /// near front paw drawn up and back, the body rocking back into it,
     /// then brought down and forward fast at the other, landing
@@ -722,6 +731,9 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Crack => Some(CRACK_SECS),
         Act::Topple => Some(TOPPLE_SECS),
         Act::Popcorn => Some(POPCORN_SECS),
+        Act::Somersault => Some(crate::moves::SOMERSAULT_SECS),
+        Act::Lookout => Some(crate::moves::LOOKOUT_SECS),
+        Act::Flop => Some(crate::moves::FLOP_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }
@@ -2087,7 +2099,8 @@ impl Animator {
         // open again as it snaps shut), savouring a sip, laughing at the
         // TV, lying on the keyboard.
         let pastime = self.gesture.map(|(act, since, _)| (act, self.t - since));
-        let dozing = pastime.and_then(|(act, t)| crate::pastime::eyes(act, t));
+        let dozing = pastime
+            .and_then(|(act, t)| crate::pastime::eyes(act, t).or(crate::moves::eyes(act, t)));
         let cradled = cradled.or(dozing);
         // Soaking, its lids are down as far as the warmth has them (its
         // face its own: laughing, cross, asleep).

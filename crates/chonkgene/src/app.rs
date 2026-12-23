@@ -5567,8 +5567,9 @@ impl Pet {
                 || self.fun.on_sand
                 || matches!(
                     self.anim.doing(),
-                    Some(Act::Hug | Act::Topple | Act::Drink)
+                    Some(Act::Hug | Act::Drink)
                 )
+                || play::moves::at_own_move(self)
                 || self.anim.doing().is_some_and(|a| Pastime::of(a).is_some())
                 || self.anim.tipsy > 0.0
                 || self.fun.pat_by_you.is_some()
@@ -5607,6 +5608,7 @@ impl Pet {
             || self.fun.hopping_in()
             || self.fun.ride_moves()
             || self.fun.snug_moves()
+            || self.fun.rolls()
             || self.act.is_some_and(|(k, _)| {
                 matches!(
                     k,
@@ -6602,9 +6604,9 @@ impl ApplicationHandler<UserEvent> for App {
                     self.act(el, fox, Action::CallScene(Scene::Onsen));
                 }
                 diag!("CHONKGENE_STAGE={}: 泡溫泉", self.stage_test);
-            } else if matches!(self.stage_test.as_str(), "ride" | "huddle") {
+            } else if matches!(self.stage_test.as_str(), "ride" | "huddle" | "moves") {
                 // Begun by themselves, only sooner (`play::ride`,
-                // `play::huddle`): nothing to put down.
+                // `play::huddle`, `play::moves`): nothing to put down.
                 diag!("CHONKGENE_STAGE={}: soon, by themselves", self.stage_test);
             } else if self.stage_test == "hug-asleep" {
                 // Put to sleep, then hugged as 抱抱 would.
