@@ -1082,6 +1082,12 @@ impl Playground {
         }
     }
 
+    /// The pets' windows were all shown again, each over the one before it:
+    /// put them back in their order.
+    pub fn pets_shown(&mut self) {
+        self.restack = true;
+    }
+
     /// Throw a ball or a frisbee from `from` (screen pixels) toward the
     /// side with more room; every pet awake goes after it its own way.
     #[allow(clippy::too_many_arguments)]

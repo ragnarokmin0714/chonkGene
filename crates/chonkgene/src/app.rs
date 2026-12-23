@@ -1829,6 +1829,9 @@ impl App {
         }
         let now = self.secs(Instant::now());
         self.play.set_visible(shared, now, visible);
+        if visible {
+            self.play.pets_shown();
+        }
     }
 
     fn handle(&mut self, el: &ActiveEventLoop, msg: Msg) {

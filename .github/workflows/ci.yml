@@ -24,6 +24,14 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # Needs an X server, so the run above skips it.
+      - name: A pet's window comes up on X11
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth libxcursor1 libxi6 libxkbcommon-x11-0
+          xvfb-run -a cargo test -p chonkgene-platform --locked --test shown
 
   deny:
     runs-on: ubuntu-24.04

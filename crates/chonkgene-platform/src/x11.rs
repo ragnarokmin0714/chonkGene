@@ -425,23 +425,28 @@ impl Presenter {
     }
 
     /// Map or unmap the window, its last picture put back when mapped (an
-    /// unmapped window's pixels are lost). On this connection rather than
-    /// winit's, so the picture comes after the map, as on Windows (see
-    /// the Windows `Presenter::set_visible`).
+    /// unmapped window's pixels are lost).
+    ///
+    /// Through winit, which keeps its own idea of it: a window made hidden
+    /// and mapped behind its back is unmapped again at the first
+    /// `VisibilityNotify`, so no pet was ever seen on X11 (2026-12-07 to
+    /// 2026-12-23). Mapped, the window is on top of the others: stack them
+    /// again if that matters.
     pub fn set_visible(
         &mut self,
         shared: &Shared,
-        _window: &Window,
+        window: &Window,
         visible: bool,
     ) -> Result<(), String> {
-        let conn = &shared.conn;
+        window.set_visible(visible);
         if visible {
-            conn.map_window(self.win).map_err(err)?;
+            // winit has a connection of its own, and only an answer on it
+            // says the map is done: the picture must come after it, and so
+            // must any raise.
+            let _ = window.is_minimized();
             self.put(shared)?;
-        } else {
-            conn.unmap_window(self.win).map_err(err)?;
         }
-        conn.flush().map_err(err)
+        shared.conn.flush().map_err(err)
     }
 
     /// Put `buf` into the window, if it holds a picture yet.
