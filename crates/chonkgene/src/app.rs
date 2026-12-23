@@ -647,6 +647,8 @@ struct App {
     hidden: bool,
     fullscreen: bool,
     user_idle: f64,
+    /// You have just come back (see `play::notice`), not greeted yet.
+    back: bool,
     poll_at: Instant,
     save_at: Instant,
     start: Instant,
@@ -771,6 +773,7 @@ impl App {
             hidden: false,
             fullscreen: false,
             user_idle: 0.0,
+            back: false,
             poll_at: now,
             save_at: now + SAVE_EVERY,
             start: now,
@@ -1868,7 +1871,7 @@ impl App {
                         at += 1.2 + 0.8 * self.rng.f64();
                     }
                 }
-                self.settings = s;
+                self.settings = *s;
                 if let Err(e) = store::save(&self.data.settings(), &self.settings) {
                     eprintln!("{e}");
                 }
@@ -2316,6 +2319,10 @@ impl App {
                 return;
             }
             _ => {}
+        }
+        if matches!(action, Action::Feed | Action::FeedWith(_)) {
+            let t = self.secs(now);
+            play::notice::snack_heard(&mut self.pets, pet, &self.settings, t);
         }
         let App {
             pets,
@@ -6395,7 +6402,9 @@ impl ApplicationHandler<UserEvent> for App {
         if now >= self.poll_at {
             self.poll_at = now + POLL_EVERY;
             if let Some(shared) = &self.shared {
+                let was = self.user_idle;
                 self.user_idle = shared.idle_secs().unwrap_or(0.0);
+                self.back |= play::notice::is_back(was, self.user_idle);
                 let ours: Vec<u32> = self.pets.iter().map(|p| p.presenter.id()).collect();
                 let fullscreen =
                     self.settings.hide_in_fullscreen && shared.fullscreen_active(&ours);
@@ -6478,6 +6487,7 @@ impl ApplicationHandler<UserEvent> for App {
             settings,
             rng,
             play,
+            back,
             ..
         } = self;
         let shared = shared.as_ref().expect("checked above");
@@ -6545,6 +6555,9 @@ impl ApplicationHandler<UserEvent> for App {
         play.irrational = settings.irrational;
         play.onsen_on = settings.scenes_off.is_on(Scene::Onsen);
         play.together = settings.together_off.on();
+        if std::mem::take(back) && visible {
+            play.welcome(pets, settings, &mut ctx);
+        }
         play::tick(play, pets, &mut ctx, visible, settings.react_to_input);
         for (i, p) in pets.iter_mut().enumerate() {
             if !visible || p.next > now {
@@ -6608,6 +6621,15 @@ impl ApplicationHandler<UserEvent> for App {
                 // Begun by themselves, only sooner (`play::ride`,
                 // `play::huddle`, `play::moves`): nothing to put down.
                 diag!("CHONKGENE_STAGE={}: soon, by themselves", self.stage_test);
+            } else if self.stage_test == "back" {
+                // You come back; 10 s later the first pet is given a snack.
+                self.back = true;
+                self.stage_test = "back-snack".into();
+                self.stage_at = Some(t + 10.0);
+                diag!("CHONKGENE_STAGE=back: you come back");
+            } else if self.stage_test == "back-snack" {
+                self.act(el, pet, Action::Feed);
+                diag!("CHONKGENE_STAGE=back: the first pet is fed");
             } else if self.stage_test == "hug-asleep" {
                 // Put to sleep, then hugged as 抱抱 would.
                 self.act(el, pet, Action::Sleep);

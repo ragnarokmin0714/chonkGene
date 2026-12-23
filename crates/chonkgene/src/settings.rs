@@ -19,7 +19,7 @@ use chonkgene_core::skit::Spell;
 use chonkgene_core::skit::SpellTime;
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Form, Species};
-use chonkgene_core::switch::{Reach, Switch, Together, Touch};
+use chonkgene_core::switch::{Notice, Reach, Switch, Together, Touch};
 use chonkgene_render::sprites::{Variant, render_one};
 use chonkgene_render::{KEYS, Renderer};
 use chonkgene_rig::{Gaze, Model};
@@ -897,7 +897,7 @@ impl State {
 
     fn send_settings(&mut self) {
         let s = self.settings.clone();
-        self.send(Msg::Settings(s));
+        self.send(Msg::Settings(Box::new(s)));
     }
 }
 
@@ -1551,6 +1551,22 @@ impl Chipped for Spell {
     }
 }
 
+impl Chipped for Notice {
+    const GROUP: &'static str = "notice";
+    fn label(self) -> &'static str {
+        match self {
+            Notice::Welcome => tr("歡迎你回來"),
+            Notice::Snack => tr("聽到點心"),
+        }
+    }
+    fn off(s: &mut Settings) -> &mut Off {
+        &mut s.notice_off
+    }
+    fn pet_off(p: &mut PetSave) -> &mut Off {
+        &mut p.notice_off
+    }
+}
+
 impl Chipped for Reach {
     const GROUP: &'static str = "reach";
     fn label(self) -> &'static str {
@@ -1680,6 +1696,7 @@ fn show_switches(ui: &SettingsWindow, st: &State) {
     let s = &st.settings;
     ui.set_touch_chips(chips(Touch::ALL, &s.touch_off, None));
     ui.set_together_chips(chips(Together::ALL, &s.together_off, None));
+    ui.set_notice_chips(chips(Notice::ALL, &s.notice_off, None));
     ui.set_spell_chips(spell_chips(Spell::ALL, &s.spells_off, None));
     ui.set_scene_chips(chips(Scene::ALL, &s.scenes_off, None));
     ui.set_pastime_chips(chips(&Pastime::ALL, &s.pastimes_off, None));
@@ -1726,6 +1743,12 @@ fn show_pet_switches(ui: &SettingsWindow, s: &Settings, p: &PetSave) {
         .filter(|s| Scene::OWN.contains(s))
         .collect();
     ui.set_pet_scene_chips(chips(&own, &p.scenes_off, Some(&scenes)));
+    // Hearing a snack is the guinea pig's.
+    let notices: &[Notice] = match species {
+        Species::GuineaPig => Notice::ALL,
+        _ => &[Notice::Welcome],
+    };
+    ui.set_pet_notice_chips(chips(notices, &p.notice_off, Some(&s.notice_off)));
     let mine = pet_together(species);
     ui.set_pet_together_chips(chips(&mine, &p.together_off, Some(&together)));
     ui.set_pet_spell_chips(spell_chips(
@@ -1780,6 +1803,8 @@ fn flip_everyone(s: &mut Settings, group: &str, id: &str) -> bool {
         flip::<Touch>(Touch::off(s), id)
     } else if group == Together::GROUP {
         flip::<Together>(Together::off(s), id)
+    } else if group == Notice::GROUP {
+        flip::<Notice>(Notice::off(s), id)
     } else if group == Spell::GROUP {
         flip_spell(Spell::off(s), id)
     } else if group == Scene::GROUP {
@@ -1799,6 +1824,8 @@ fn flip_pet(p: &mut PetSave, group: &str, id: &str) -> bool {
         flip::<Touch>(Touch::pet_off(p), id)
     } else if group == Together::GROUP {
         flip::<Together>(Together::pet_off(p), id)
+    } else if group == Notice::GROUP {
+        flip::<Notice>(Notice::pet_off(p), id)
     } else if group == Spell::GROUP {
         flip_spell(Spell::pet_off(p), id)
     } else if group == Scene::GROUP {

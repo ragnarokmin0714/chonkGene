@@ -1526,6 +1526,26 @@ msgstr "Capybara rides"
 msgid "擠成一團"
 msgstr "Huddling"
 
+#: crates/chonkgene/src/settings.rs:1540
+msgid "歡迎你回來"
+msgstr "Welcome you back"
+
+#: crates/chonkgene/src/settings.rs:1540
+msgid "聽到點心"
+msgstr "Hear a snack"
+
+#: crates/chonkgene/src/settings.rs:1540
+msgid "牠會注意到的事"
+msgstr "What it notices"
+
+#: crates/chonkgene/src/settings.rs:1540
+msgid "牠們會注意到的事"
+msgstr "What they notice"
+
+#: crates/chonkgene/src/settings.rs:1540
+msgid "離開十分鐘以上再回來，牠們會歡迎你；天竺鼠聽到別隻有點心，會叫著要。"
+msgstr "Back after ten minutes, they welcome you; a guinea pig wheeks when it hears a snack."
+
 #: crates/chonkgene/src/settings.rs:1500
 #: crates/chonkgene/ui/settings.slint:2167
 msgid "會被法術影響"

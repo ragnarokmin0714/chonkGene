@@ -33,6 +33,7 @@ use super::{Ctx, Pet};
 
 mod huddle;
 pub(super) mod moves;
+pub(super) mod notice;
 mod onsen;
 mod ride;
 
@@ -826,6 +827,10 @@ pub(super) struct Fun {
     /// this visit; cracking a shell when it has settled (0: not this time).
     float_rest: f64,
     crack_at: f64,
+    /// What it noticed, shown in a moment; it wheeks for a snack again
+    /// only from then on (see `notice.rs`).
+    noticed: Option<notice::Noticed>,
+    hears_again: f64,
     /// Its own moves (see `moves.rs`).
     moves: moves::Moves,
     /// How far into the pond it stands, as a share of the pond's height up
@@ -2006,6 +2011,7 @@ pub(super) fn tick(
         p.fun.dune_lift += (dune - p.fun.dune_lift) * (dt * 14.0).min(1.0);
         bury(p, ctx, dt);
         moves::step(p, ctx);
+        notice::step(p, ctx);
         // Its pond drying up, the water on it goes too; gone, it is out.
         if let Some(pos) = p.fun.pond.now {
             match ground.pond_left(pos, now) {

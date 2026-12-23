@@ -19,8 +19,8 @@ const MAX_MESSAGE: u64 = 64 * 1024;
 pub enum Msg {
     /// A second launch: bring the pets back and open settings.
     Show,
-    /// Replace the settings.
-    Settings(Settings),
+    /// Replace the settings. Boxed as a pet's save is.
+    Settings(Box<Settings>),
     /// Create or update a pet (matched by id). Boxed: a save is big beside
     /// the other messages.
     Pet(Box<PetSave>),
@@ -145,7 +145,7 @@ mod tests {
         pet.name = "湯圓\n第二行".into();
         for msg in [
             Msg::Show,
-            Msg::Settings(Settings::default()),
+            Msg::Settings(Box::default()),
             Msg::Pet(Box::new(pet)),
             Msg::Adopt {
                 species: "owl".into(),

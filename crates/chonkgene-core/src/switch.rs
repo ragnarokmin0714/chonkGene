@@ -215,6 +215,30 @@ impl Switch for Reach {
     }
 }
 
+/// What a pet notices by itself, and lets you know (「牠們會注意到的事」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notice {
+    /// 你回來了: you, back after a while away.
+    Welcome,
+    /// 別隻在吃點心: the guinea pig's, wheeking for some.
+    Snack,
+}
+
+impl Switch for Notice {
+    const ALL: &'static [Self] = &[Notice::Welcome, Notice::Snack];
+
+    fn id(self) -> &'static str {
+        match self {
+            Notice::Welcome => "welcome",
+            Notice::Snack => "snack",
+        }
+    }
+
+    fn bit(self) -> u16 {
+        self as u16
+    }
+}
+
 impl Switch for crate::pastime::Pastime {
     const ALL: &'static [Self] = &crate::pastime::Pastime::ALL;
 

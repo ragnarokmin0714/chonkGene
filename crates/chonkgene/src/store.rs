@@ -15,7 +15,7 @@ use chonkgene_core::mind::Affinity;
 use chonkgene_core::play::{Scene, Scenes};
 use chonkgene_core::skit::{Spell, SpellTime};
 use chonkgene_core::species::{Form, Species};
-use chonkgene_core::switch::{On, Reach, Switch, Together, Touch};
+use chonkgene_core::switch::{Notice, On, Reach, Switch, Together, Touch};
 use chonkgene_rig::Gaze;
 use serde::{Deserialize, Serialize};
 
@@ -137,6 +137,9 @@ pub struct Settings {
     pub touch_off: Off,
     pub together_off: Off,
     pub spells_off: Off,
+    /// What they notice by themselves (「牠們會注意到的事」, [`Notice`]);
+    /// each pet has its own too. Missing from files before 2026-12-23.
+    pub notice_off: Off,
     /// Her spells' reach (「會被法術影響」, [`Reach`]) and how long they
     /// hold a pet (「法術時間」, a [`SpellTime`] id), for everyone (Roger's
     /// forty-second pass, item 3); each pet has its own too. Missing from
@@ -202,6 +205,7 @@ impl Default for Settings {
             scenes_off: Off::default(),
             touch_off: Off::default(),
             together_off: Off::default(),
+            notice_off: Off::default(),
             spells_off: Off::default(),
             reach_off: Off::default(),
             spell_time: SpellTime::Normal.id().to_string(),
@@ -272,6 +276,11 @@ impl Settings {
     /// What `p` may get up to with another by itself.
     pub fn together(&self, p: &PetSave) -> On<Together> {
         self.together_off.on().and(p.together_off.on())
+    }
+
+    /// What `p` notices by itself.
+    pub fn notices(&self, p: &PetSave) -> On<Notice> {
+        self.notice_off.on().and(p.notice_off.on())
     }
 
     /// The spells `p` (a fox) may cast by herself.
@@ -423,6 +432,10 @@ pub struct PetSave {
     pub together_off: Off,
     #[serde(default)]
     pub spells_off: Off,
+    /// What it notices by itself; see [`Settings::notice_off`]. Missing
+    /// from saves before 2026-12-23.
+    #[serde(default)]
+    pub notice_off: Off,
     /// Its own 「會被法術影響」 and 法術時間 (a [`SpellTime`] id; empty,
     /// 「跟大家一樣」); see [`Settings::reach_off`]. Missing from saves
     /// before 2026-12-17.
@@ -479,6 +492,7 @@ impl PetSave {
             touch_off: Off::default(),
             scenes_off: Off::default(),
             together_off: Off::default(),
+            notice_off: Off::default(),
             spells_off: Off::default(),
             reach_off: Off::default(),
             spell_time: String::new(),
@@ -1796,6 +1810,7 @@ mod tests {
             "touch_off",
             "scenes_off",
             "together_off",
+            "notice_off",
             "spells_off",
             "reach_off",
             "pastimes_off",
@@ -1810,6 +1825,7 @@ mod tests {
         assert_eq!(pet.scenes_off.on::<Scene>(), Scenes::ALL);
         assert_eq!(old.together(&pet), On::ALL);
         assert_eq!(old.spells(&pet), On::ALL);
+        assert_eq!(old.notices(&pet), On::ALL);
         assert_eq!(
             old.pastimes_off.on::<chonkgene_core::pastime::Pastime>(),
             On::ALL

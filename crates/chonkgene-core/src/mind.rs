@@ -273,12 +273,14 @@ pub enum Line {
     /// own, with them up there.
     Ride,
     Carry,
+    /// It hears somebody else being given a snack (the guinea pig).
+    Wheek,
     /// Pressed together with the others for warmth.
     Huddle,
 }
 
 impl Line {
-    pub const ALL: [Line; 132] = [
+    pub const ALL: [Line; 133] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -410,6 +412,7 @@ impl Line {
         Line::GardenTiny,
         Line::Ride,
         Line::Carry,
+        Line::Wheek,
         Line::Huddle,
     ];
 
@@ -547,6 +550,7 @@ impl Line {
             Line::GardenTiny => "garden_tiny",
             Line::Ride => "ride",
             Line::Carry => "carry",
+            Line::Wheek => "wheek",
             Line::Huddle => "huddle",
         }
     }
@@ -602,6 +606,7 @@ impl Line {
             Line::Lift | Line::LiftGone => Some(Species::BlackBear),
             Line::Garden | Line::GardenTiny => Some(Species::Rabbit),
             Line::Carry => Some(Species::Capybara),
+            Line::Wheek => Some(Species::GuineaPig),
             _ => None,
         }
     }
@@ -1345,6 +1350,19 @@ impl Mind {
         self.last_touch = self.last_touch.max(now - QUIET_BEFORE_SLEEP);
     }
 
+    /// You are back: if it dozed off with nobody about, it is up, and not
+    /// cross about it. In its sleeping hours, or sleeping a drink off, it
+    /// sleeps on (None).
+    pub fn up_for_you(&mut self, w: &World) -> Option<Out> {
+        let night = in_hours(w.hour, self.sleep_hours);
+        if self.sleep.as_ref()?.tipsy || night {
+            return None;
+        }
+        self.sleep = None;
+        self.last_touch = w.now;
+        Some(Out::default().with(Expression::Neutral))
+    }
+
     /// 「輕輕叫醒牠」 from the menu.
     pub fn wake(&mut self, w: &World) -> Out {
         self.last_touch = w.now;
@@ -1445,6 +1463,25 @@ impl Mind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn back_at_the_desk_a_nap_is_over_but_not_the_night() {
+        let mut rng = fastrand::Rng::with_seed(3);
+        let mut w = World {
+            now: 5000.0,
+            hour: 14.0,
+            day: 20_000,
+            user_idle: 0.0,
+        };
+        let mut m = mind();
+        assert!(m.up_for_you(&w).is_none(), "awake already");
+        m.put_to_sleep(&w, &mut rng);
+        assert!(m.up_for_you(&w).is_some_and(|o| o.line.is_none()));
+        assert!(!m.asleep());
+        m.put_to_sleep(&w, &mut rng);
+        w.hour = 2.0;
+        assert!(m.up_for_you(&w).is_none() && m.asleep());
+    }
 
     fn world(now: f64) -> World {
         World {

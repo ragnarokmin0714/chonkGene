@@ -1334,11 +1334,13 @@ export component SettingsWindow inherits Window {
     // pet's own on its page; a chip clicked, its group and id.
     in property <[Chip]> touch-chips;
     in property <[Chip]> together-chips;
+    in property <[Chip]> notice-chips;
     in property <[Chip]> spell-chips;
     in property <[Chip]> scene-chips;
     in property <[Chip]> pet-touch-chips;
     in property <[Chip]> pet-scene-chips;
     in property <[Chip]> pet-together-chips;
+    in property <[Chip]> pet-notice-chips;
     in property <[Chip]> pet-spell-chips;
     // 「像人一樣」 (Roger's forty-second pass, item 6): each species' own
     // pastimes, everyone's switches and the pet's own.
@@ -2010,6 +2012,15 @@ export component SettingsWindow inherits Window {
                                     toggled(id) => { root.pet-switch-toggled("touch", id); }
                                 }
                             }
+                            VerticalLayout {
+                                spacing: 8px;
+                                Label { text: @tr("牠會注意到的事"); }
+                                ChipGrid {
+                                    chips: root.pet-notice-chips;
+                                    columns: 3;
+                                    toggled(id) => { root.pet-switch-toggled("notice", id); }
+                                }
+                            }
                             if root.pet-scene-chips.length > 0: VerticalLayout {
                                 spacing: 8px;
                                 Label { text: @tr("牠自己會開的場景"); }
@@ -2108,6 +2119,17 @@ export component SettingsWindow inherits Window {
                                     chips: root.touch-chips;
                                     columns: 3;
                                     toggled(id) => { root.switch-toggled("touch", id); }
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 8px;
+                                padding-bottom: 16px;
+                                Label { text: @tr("牠們會注意到的事"); }
+                                Hint { text: @tr("離開十分鐘以上再回來，牠們會歡迎你；天竺鼠聽到別隻有點心，會叫著要。"); }
+                                ChipGrid {
+                                    chips: root.notice-chips;
+                                    columns: 3;
+                                    toggled(id) => { root.switch-toggled("notice", id); }
                                 }
                             }
                         }

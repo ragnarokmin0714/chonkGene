@@ -1526,6 +1526,26 @@ msgstr "カピバラに乗る"
 msgid "擠成一團"
 msgstr "ぎゅうぎゅう"
 
+#: crates/chonkgene/src/settings.rs:1540
+msgid "歡迎你回來"
+msgstr "おかえり"
+
+#: crates/chonkgene/src/settings.rs:1540
+msgid "聽到點心"
+msgstr "おやつの音"
+
+#: crates/chonkgene/src/settings.rs:1540
+msgid "牠會注意到的事"
+msgstr "この子が気づくこと"
+
+#: crates/chonkgene/src/settings.rs:1540
+msgid "牠們會注意到的事"
+msgstr "この子たちが気づくこと"
+
+#: crates/chonkgene/src/settings.rs:1540
+msgid "離開十分鐘以上再回來，牠們會歡迎你；天竺鼠聽到別隻有點心，會叫著要。"
+msgstr "10分以上はなれて戻ると、おかえりを言います。モルモットはおやつの音に鳴きます。"
+
 #: crates/chonkgene/src/settings.rs:1500
 #: crates/chonkgene/ui/settings.slint:2167
 msgid "會被法術影響"
