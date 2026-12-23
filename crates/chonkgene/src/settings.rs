@@ -1600,6 +1600,8 @@ impl Chipped for Together {
             Together::Huddle => tr("擠成一團"),
             Together::Paws => tr("牽手漂漂"),
             Together::Cling => tr("抱著不放"),
+            Together::PushHands => tr("推手"),
+            Together::Afraid => tr("怕九尾"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1635,6 +1637,8 @@ impl Chipped for Notice {
         match self {
             Notice::Welcome => tr("歡迎你回來"),
             Notice::Snack => tr("聽到點心"),
+            Notice::Lazy => tr("叫牠會喊累"),
+            Notice::Autumn => tr("秋天特別餓"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1751,16 +1755,31 @@ fn spell_chips(spells: &[Spell], off: &Off, everyone: Option<&Off>) -> ModelRc<C
 }
 
 /// What a pet of `species` may get up to with another: 雞同鴨講 only the
-/// chick and the duckling, 坐水豚 only the capybara and those that climb.
+/// chick and the duckling, 坐水豚 only the capybara and those that climb,
+/// 推手 all but the fox (it does nothing to her), 怕九尾 only the giant
+/// panda and her.
 fn pet_together(species: Species) -> Vec<Together> {
     let talks = matches!(species, Species::Chick | Species::Duck);
     (Together::ALL.iter().copied())
         .filter(|&t| match t {
             Together::TalkPast => talks,
             Together::Ride => species.carries() || species.rides(),
+            Together::PushHands => species != Species::Fox,
+            Together::Afraid => species.repels() || species == Species::Fox,
             _ => true,
         })
         .collect()
+}
+
+/// What a pet of `species` notices by itself: you, back again, and each
+/// its own besides.
+fn pet_notices(species: Species) -> &'static [Notice] {
+    match species {
+        Species::GuineaPig => &[Notice::Welcome, Notice::Snack],
+        Species::Panda => &[Notice::Welcome, Notice::Lazy],
+        Species::BlackBear => &[Notice::Welcome, Notice::Autumn],
+        _ => &[Notice::Welcome],
+    }
 }
 
 /// The spells a pet of `species` casts by herself: the fox's.
@@ -1825,12 +1844,11 @@ fn show_pet_switches(ui: &SettingsWindow, s: &Settings, p: &PetSave) {
         .filter(|s| Scene::OWN.contains(s))
         .collect();
     ui.set_pet_scene_chips(chips(&own, &p.scenes_off, Some(&scenes)));
-    // Hearing a snack is the guinea pig's.
-    let notices: &[Notice] = match species {
-        Species::GuineaPig => Notice::ALL,
-        _ => &[Notice::Welcome],
-    };
-    ui.set_pet_notice_chips(chips(notices, &p.notice_off, Some(&s.notice_off)));
+    ui.set_pet_notice_chips(chips(
+        pet_notices(species),
+        &p.notice_off,
+        Some(&s.notice_off),
+    ));
     let mine = pet_together(species);
     ui.set_pet_together_chips(chips(&mine, &p.together_off, Some(&together)));
     ui.set_pet_spell_chips(spell_chips(
@@ -3968,6 +3986,21 @@ mod tests {
                 assert_ne!(i18n::tr_in(lang, zh), zh, "{zh} in {lang:?}");
             }
         }
+    }
+
+    /// Each pet's page has only the switches that are about it.
+    #[test]
+    fn a_page_has_the_switches_about_its_pet() {
+        let has = |s: Species, t: Together| pet_together(s).contains(&t);
+        assert!(has(Species::Panda, Together::PushHands) && has(Species::Panda, Together::Afraid));
+        assert!(has(Species::Fox, Together::Afraid) && !has(Species::Fox, Together::PushHands));
+        assert!(has(Species::Shiba, Together::PushHands) && !has(Species::Shiba, Together::Afraid));
+        assert_eq!(pet_notices(Species::Panda), [Notice::Welcome, Notice::Lazy]);
+        assert_eq!(
+            pet_notices(Species::BlackBear),
+            [Notice::Welcome, Notice::Autumn]
+        );
+        assert_eq!(pet_notices(Species::Owl), [Notice::Welcome]);
     }
 
     /// Roger's forty-second pass, item 2: every one of the fox's own

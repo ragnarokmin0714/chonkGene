@@ -1,8 +1,10 @@
 //! What they notice by themselves (「牠們會注意到的事」): you, back after a
-//! while away (PLAN §8: greeted with 「你回來了」), and, the guinea pig, a
-//! snack somebody else is having: it wheeks when it hears one.
+//! while away (PLAN §8: greeted with 「你回來了」); the guinea pig, a snack
+//! somebody else is having: it wheeks when it hears one; and the black
+//! bear, that it is autumn: it asks for more.
 
 use chonkgene_core::anim::Act;
+use chonkgene_core::company;
 use chonkgene_core::mind::Line;
 use chonkgene_core::species::Species;
 use chonkgene_core::switch::Notice;
@@ -119,6 +121,8 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         let line = match n.what {
             Notice::Welcome => Line::WelcomeBack,
             Notice::Snack => Line::Wheek,
+            // (Neither is noticed so: see `play::order`, `autumn`.)
+            Notice::Lazy | Notice::Autumn => return,
         };
         p.say(ctx, line);
     }
@@ -133,6 +137,74 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         Species::GuineaPig => Act::Popcorn,
         _ => greeting(p.species),
     });
+}
+
+/// A day's autumn snacks in it, the black bear is this much fatter (of its
+/// 肉肉程度, 0 … 1).
+const FATTER: f32 = 0.5;
+
+/// The black bear in autumn, `on`: it fattens up, and now and then, while
+/// there is still a snack to be had today, it comes to you and asks.
+pub(super) fn autumn(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>, on: bool) {
+    if p.species != Species::BlackBear {
+        return;
+    }
+    let (now, day) = (ctx.world.now, ctx.world.day);
+    p.mind.fatten(on && (company::autumn(day) || autumn_test()));
+    // Fatter for each snack in it (its mesh is made again off the thread
+    // that draws, and only when that changes).
+    p.renderer
+        .set_chonk((p.save.chonk + FATTER * p.mind.tummy(day)).min(p.save.chonk.max(1.0)));
+    if !p.mind.fattening() {
+        (p.fun.begs, p.fun.begs_at) = (false, 0.0);
+        return;
+    }
+    let (first, gap) = if autumn_test() {
+        (6.0, 30.0)
+    } else {
+        (90.0, 720.0)
+    };
+    if p.fun.begs_at == 0.0 {
+        p.fun.begs_at = now + first;
+    }
+    if p.fun.begs {
+        // There, up on its hind legs.
+        if p.fun.goto.is_some() {
+            return;
+        }
+        // (Too long about it, or something else came up: another time.)
+        if p.fun.busy(now) || !p.free_to_play(now) || now > p.fun.begs_at {
+            p.fun.begs = false;
+        } else if p.try_gesture(Act::Lookout) {
+            p.fun.begs = false;
+            p.say(ctx, Line::AutumnHungry);
+            diag!("{}: asks for a snack", p.save.name);
+        }
+        if !p.fun.begs {
+            p.fun.begs_at = now + gap * (1.0 + 0.7 * f64::from(p.rng.f32()));
+        }
+        return;
+    }
+    if now < p.fun.begs_at {
+        return;
+    }
+    p.fun.begs_at = now + 5.0;
+    let free = p.free_to_play(now) && !p.fun.busy(now) && p.anim.doing().is_none();
+    if let Some((x, _)) = cursor
+        && free
+        && p.leave_at.is_none()
+        && p.mind.snacks_left(day) > 0
+    {
+        p.fun.begs = true;
+        p.fun.begs_at = now + 30.0;
+        p.fun.goto = Some(x as f32);
+    }
+}
+
+/// `CHONKGENE_STAGE=autumn`: autumn all year, and hungry within seconds.
+fn autumn_test() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "autumn"))
 }
 
 /// How it greets you: its favourite of what it does pleased.

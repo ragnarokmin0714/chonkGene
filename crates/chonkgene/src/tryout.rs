@@ -114,6 +114,10 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
             acts.push(act);
         }
     }
+    if species.repels() {
+        // (At others, not by itself.)
+        acts.extend([Act::Repel, Act::Cower]);
+    }
     out.extend(acts.into_iter().map(|a| (Group::Moves, Try::Act(a))));
     out.push((Group::Food, Try::Eat));
     if species == Species::Fox {
@@ -208,6 +212,8 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::Somersault => mark("前滾翻"),
         Act::Lookout => mark("站起來張望"),
         Act::Flop => mark("啪地躺下"),
+        Act::Repel => mark("推手"),
+        Act::Cower => mark("遮住眼睛"),
         _ => return None,
     })
 }
@@ -896,6 +902,8 @@ mod tests {
         // The rabbit binkies, the penguin topples, the otter cracks its shell.
         assert!(list(Species::Rabbit).contains(&(Group::Moves, Try::Act(Act::Binky))));
         assert!(list(Species::Penguin).contains(&(Group::Moves, Try::Act(Act::Topple))));
+        assert!(list(Species::Panda).contains(&(Group::Moves, Try::Act(Act::Repel))));
+        assert!(!list(Species::Koala).contains(&(Group::Moves, Try::Act(Act::Repel))));
         assert!(list(Species::SeaOtter).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
         assert!(!list(Species::Duck).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
         // Its pastimes (「像人一樣」): the owl's book, both ways; the fox's

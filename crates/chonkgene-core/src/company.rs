@@ -64,6 +64,74 @@ impl Species {
     }
 }
 
+/// What the giant panda's 推手 does to another (Roger, 2026-12-03:
+/// 「把牠們推得遠遠或拋高」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sent {
+    /// A small one, tossed up in an arc.
+    Up,
+    /// A bigger one, pushed away along the floor.
+    Away,
+    /// Nothing: she does not budge.
+    Nowhere,
+}
+
+impl Species {
+    /// Does 推手 to one that bothers it, and is afraid of the 九尾.
+    pub fn repels(self) -> bool {
+        self == Species::Panda
+    }
+
+    /// What becomes of it, given a 推手.
+    pub fn sent(self) -> Sent {
+        match self {
+            Species::Fox => Sent::Nowhere,
+            Species::Chick
+            | Species::Duck
+            | Species::LongTail
+            | Species::GuineaPig
+            | Species::Rabbit => Sent::Up,
+            _ => Sent::Away,
+        }
+    }
+}
+
+/// The first pest comes to the giant panda this long after start, seconds,
+/// and as much again at most; the next ones this long after the last one,
+/// likewise. The 九尾 sneaks up on it as rarely, later.
+pub const PEST_FIRST: f64 = 70.0;
+pub const PEST_GAP: f64 = 280.0;
+pub const SNEAK_FIRST: f64 = 170.0;
+pub const SNEAK_GAP: f64 = 480.0;
+/// Frightened by her once, it is again only this long after, seconds, and
+/// as much again at most (it cannot spend its days running).
+pub const FRIGHT_GAP: f64 = 150.0;
+/// She frightens it from this near, pixels at 100% between their sides.
+pub const FRIGHT_NEAR: f32 = 80.0;
+/// Bothered this long, seconds, it has had enough.
+pub const BOTHERED: f64 = 3.0;
+/// Tossed, a small one goes up this high and lands this far off; pushed, a
+/// bigger one slides this far over this long: pixels at 100%, seconds.
+pub const TOSS: (f32, f32) = (190.0, 170.0);
+pub const PUSH_AWAY: (f32, f32) = (270.0, 1.3);
+/// Its head goes round this long after, seconds.
+pub const DIZZY: f64 = 2.2;
+/// Trying it on her comes this often, before it runs.
+pub const TRIES_HER: f32 = 0.45;
+/// Then it lies flat this long, seconds.
+pub const WORN_OUT: f64 = 14.0;
+
+/// How fast the 九尾 sneaks up on it from `gap` pixels away at 100%, in
+/// usual walks: slowly, slower still at the end.
+pub fn sneak(gap: f32) -> f32 {
+    (gap / 260.0).clamp(0.5, 0.95)
+}
+
+/// Autumn, as the black bear knows it: September to November.
+pub fn autumn(day: i64) -> bool {
+    matches!(month(day), 9..=11)
+}
+
 /// The first time the koala takes hold of another comes this long after
 /// start, seconds, and as much again at most; the next ones this long after
 /// the last one, likewise.
@@ -214,6 +282,23 @@ pub fn huddle_depth(k: usize, n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_tosses_the_small_ones_and_pushes_the_big_ones_but_not_her() {
+        assert_eq!(Species::Chick.sent(), Sent::Up);
+        assert_eq!(Species::BlackBear.sent(), Sent::Away);
+        assert_eq!(Species::Fox.sent(), Sent::Nowhere);
+        let only: Vec<Species> = (Species::ALL.into_iter()).filter(|s| s.repels()).collect();
+        assert_eq!(only, [Species::Panda]);
+        assert!(sneak(500.0) > sneak(150.0) && sneak(10.0) == 0.5);
+    }
+
+    #[test]
+    fn autumn_is_september_to_november() {
+        // 2026-12-24 is day 20 811.
+        assert!(!autumn(20_811) && autumn(20_811 - 30) && autumn(20_811 - 100));
+        assert!(!autumn(20_811 - 130));
+    }
 
     #[test]
     fn the_koala_holds_on_to_whoever_is_big_enough_and_dozes() {

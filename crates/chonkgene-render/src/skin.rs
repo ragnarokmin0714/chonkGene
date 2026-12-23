@@ -1371,6 +1371,31 @@ const CHOMP_REACH: (f32, f32) = (34.0, 26.0);
 const CHOMP_TUG: f32 = 9.0;
 const CHOMP_MUNCH: (f32, f32) = (3.0, 0.02);
 const CHOMP_BURP: f32 = 14.0;
+/// The giant panda's 推手 (`Act::Repel`): up as its 太極, side-on to the
+/// other this far (degrees); its weight back as it draws its paws in and
+/// forward behind them as they go out (degrees, world units); its arms
+/// this far up in front, stood there, drawn in and out (degrees), coming
+/// in and going out from its chest this far (world units).
+const REPEL_YAW: f32 = 50.0;
+const REPEL_LEAN: (f32, f32) = (9.0, 17.0);
+const REPEL_STEP: (f32, f32) = (0.07, 0.16);
+const REPEL_ARMS: (f32, f32, f32) = (44.0, 74.0, 98.0);
+const REPEL_REACH: (f32, f32) = (0.1, 0.2);
+/// Its eyes hidden from the 九尾 (`Act::Cower`): sat back this far
+/// (degrees), its hind legs out in front and apart, this much higher
+/// (world units); its front paws up over its eyes (degrees, and in toward
+/// each other), brought up and forward (world units); one of them down
+/// this share of the way, peeking; its head bowed into them (degrees, and
+/// down, world units), all of it trembling this much (degrees).
+const COWER_BACK: f32 = 22.0;
+const COWER_HIND: (f32, f32) = (28.0, 16.0);
+const COWER_RISE: f32 = 0.13;
+const COWER_PAWS: f32 = 84.0;
+const COWER_IN: f32 = 15.0;
+const COWER_UP: (f32, f32) = (0.1, 1.0);
+const COWER_PEEK: f32 = 0.42;
+const COWER_BOW: (f32, f32) = (14.0, 0.12);
+const COWER_SHAKE: f32 = 1.8;
 /// The koala's coffee (`Act::Coffee`): leant back over its mug this far
 /// (degrees; as far as the fox over her tea, its bottom went off the bottom
 /// of its picture) and sat this much higher (world units: it sits deep);
@@ -2731,6 +2756,9 @@ impl Walk {
         let pushing = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Push);
+        let repelling = self
+            .gesture
+            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Repel);
         let yaw = self.yaw.step(
             facing
                 * if self.aloft_on.grip != chonkgene_core::hold::Grip::None {
@@ -2743,6 +2771,8 @@ impl Walk {
                     DRINK_YAW
                 } else if swatting || pushing {
                     SWAT_YAW
+                } else if repelling {
+                    REPEL_YAW
                 } else if rearing {
                     REAR_YAW
                 } else if self.feel.mood == Mood::Sulk {
@@ -4510,6 +4540,74 @@ impl Walk {
                     if let Some(i) = b.chin {
                         j[i].shift.y -= e * CHOMP_MUNCH.1 * c.munch;
                     }
+                }
+                // Its 推手: up on its hind legs, its paws drawn in to its
+                // chest with its weight back, then out at the other with
+                // all of it behind them.
+                Act::Repel => {
+                    let w = chonkgene_core::moves::repel(g.t);
+                    let k = e * w.up;
+                    let sat = REAR_PITCH + REPEL_LEAN.0 * w.gather - REPEL_LEAN.1 * w.push;
+                    let pitch = -k * sat;
+                    let tip = M3::rot_x(pitch.to_radians());
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let mut at = d - tip.apply(d);
+                    at.z += k * (REPEL_STEP.1 * w.push - REPEL_STEP.0 * w.gather);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(at);
+                    let toward = M3::rot_x(-pitch.to_radians()).apply(v3(0.0, 0.0, 1.0));
+                    let rest = 1.0 - w.gather.max(w.push);
+                    let (still, drawn, out) = REPEL_ARMS;
+                    let fwd = still * rest + drawn * w.gather + out * w.push;
+                    let reach = REPEL_REACH.1 * w.push - REPEL_REACH.0 * w.gather;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        j[leg].rot.x += k * sat;
+                        if front {
+                            j[leg].rot.x -= k * fwd;
+                            j[leg].rot.z += side * k * (12.0 * w.gather - 4.0 * w.push);
+                            let up = v3(side * REAR_SHOULDER.1, 0.0, REAR_SHOULDER.0);
+                            j[leg].shift = j[leg].shift + (up + toward * reach) * k;
+                        }
+                    }
+                    j[b.head].rot.x += 0.8 * REAR_PITCH * k + k * (6.0 * w.gather - 9.0 * w.push);
+                    for tail in &self.tails {
+                        if let Some(&root) = tail.bones.first() {
+                            j[root].rot.x += REAR_TAIL * k;
+                        }
+                    }
+                }
+                // Its eyes hidden from the 九尾: sat back, both paws over
+                // them, trembling; one of them down a little to look.
+                Act::Cower => {
+                    let c = chonkgene_core::moves::cower(g.t);
+                    let k = e * c.hide;
+                    let pitch = -COWER_BACK * k;
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+                    j[0].shift.y += COWER_RISE * k;
+                    for (&(leg, phase, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            let near = (phase < 0.5) != (facing > 0.0);
+                            let up = k * (1.0 - if near { COWER_PEEK * c.peek } else { 0.0 });
+                            j[leg].rot.x -= up * COWER_PAWS;
+                            j[leg].rot.z -= side * up * COWER_IN;
+                            j[leg].shift.y += up * COWER_UP.0;
+                            j[leg].shift.z += up * COWER_UP.1;
+                        } else {
+                            j[leg].rot.x += k * COWER_HIND.0;
+                            j[leg].rot.z += side * k * COWER_HIND.1;
+                        }
+                    }
+                    for tail in &self.tails {
+                        j[tail.bones[0]].rot.x -= pitch;
+                    }
+                    let shake = e * COWER_SHAKE * c.shake;
+                    j[b.body].rot.z += shake;
+                    j[b.head].rot.z -= 0.6 * shake;
+                    j[b.head].rot.x += k * COWER_BOW.0 - 0.8 * pitch;
+                    j[b.head].shift.y -= k * COWER_BOW.1;
                 }
                 // The guinea pig's salad: sat as a loaf, its head going
                 // out and down to the plate by it, and up again munching;

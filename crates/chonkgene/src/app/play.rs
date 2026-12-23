@@ -17,7 +17,7 @@ use chonkgene_core::play::{
 };
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::Species;
-use chonkgene_core::switch::{On, Together};
+use chonkgene_core::switch::{Notice, On, Together};
 use chonkgene_core::terrain::Terrain;
 use chonkgene_platform::{Presenter, Shared};
 use chonkgene_render::props::{self, Fx};
@@ -40,6 +40,7 @@ mod huddle;
 pub(super) mod moves;
 pub(super) mod notice;
 mod onsen;
+mod panda;
 mod paws;
 mod ride;
 
@@ -903,6 +904,16 @@ pub(super) struct Fun {
     /// to like that itself.
     cling: Option<cling::Cling>,
     clung: bool,
+    /// Bothering the giant panda, or it bothered or frightened, and what
+    /// that leaves behind (see `panda.rs`).
+    wake: panda::Wake,
+    /// Asked, the giant panda does as it is told without its 「好累喔」
+    /// until then (it has just had it out, or it was a tap on its paw).
+    willing_until: f64,
+    /// When the black bear in autumn next comes and asks for more, and
+    /// that it is on its way to (see `notice.rs`).
+    begs_at: f64,
+    begs: bool,
     merry_since: Option<f64>,
     /// Drawn with effects last frame: the plain picture must be shown again
     /// once they are gone.
@@ -947,12 +958,17 @@ impl Fun {
             || self.ride.is_some()
             || self.snug.is_some()
             || self.cling.is_some()
+            || self.wake_on()
     }
 
     /// Up on the capybara, carrying others, pressed together with them, or
     /// holding on to one.
     pub fn in_company(&self) -> bool {
-        self.ride.is_some() || self.snug.is_some() || self.cling.is_some() || self.laden()
+        self.ride.is_some()
+            || self.snug.is_some()
+            || self.cling.is_some()
+            || self.laden()
+            || self.wake_on()
     }
 
     /// Its leisure ends: your hand comes first.
@@ -993,6 +1009,8 @@ impl Fun {
             || self.ride.is_some()
             || self.snug.is_some()
             || self.cling.is_some()
+            || self.wake_on()
+            || self.dizzy(now)
             || now < self.hold_until
             || now < self.lounge_until
     }
@@ -1005,6 +1023,7 @@ impl Fun {
     /// Asked by a tap (握手 on a front paw): done at once, gladly.
     pub fn ask_now(&mut self, command: Command, now: f64) {
         self.order = Some((command, now, false));
+        self.willing_until = now + 5.0;
         self.hold_until = 0.0;
         self.lounge_until = 0.0;
     }
@@ -1066,6 +1085,15 @@ pub(super) struct Playground {
     paws_next: f64,
     /// When the koala may take hold of another again.
     cling_next: f64,
+    /// The giant panda and one that bothers or frightens it just now; when
+    /// the next pest may come, the 九尾 sneak up on it, and it may be
+    /// frightened of her again.
+    visit: Option<panda::Visit>,
+    pest_next: f64,
+    sneak_next: f64,
+    fright_next: f64,
+    /// What they notice by themselves, as switched for everyone.
+    pub notices: On<Notice>,
     /// 非理性模式 is on: pets near a spotlight run into it and join in.
     pub irrational: bool,
     /// The pet whose dance the tune goes with, until when: dancing
@@ -1410,6 +1438,8 @@ impl Pet {
             && self.fun.ride.is_none()
             && self.fun.snug.is_none()
             && self.fun.cling.is_none()
+            && !self.fun.wake_on()
+            && !self.fun.dizzy(now)
             && !self.fun.laden()
             && now >= self.fun.hold_until
     }
@@ -1981,6 +2011,7 @@ pub(super) fn tick(
     ground.huddle_step(pets, ctx);
     ground.paws_step(pets, ctx);
     ground.cling_step(pets, ctx);
+    ground.panda_step(pets, ctx);
     water_fight(ground, pets, ctx);
     let mut start_scene = !scene_on;
     let mut singed = 0;
@@ -1990,7 +2021,9 @@ pub(super) fn tick(
         chase(ground, pets, i, ctx);
         let p = &mut pets[i];
         tickled_loose(ground, p, ctx);
-        order(p, ctx, cursor);
+        let notices = ground.notices.and(p.save.notice_off.on());
+        order(p, ctx, cursor, notices.has(Notice::Lazy));
+        notice::autumn(p, ctx, cursor, notices.has(Notice::Autumn));
         smell_nip(ground, p, now);
         nip(ground, p, ctx);
         if (swat(p, fire, ctx) || walk_into(p, fire, ctx))
@@ -2208,7 +2241,11 @@ fn stack_key(p: &Pet, now: f64) -> (Rank, f32) {
         p.play_fight && matches!(p.anim.doing(), Some(Act::Swat | Act::Peck | Act::Swish));
     let top =
         p.body.motion == Motion::Held || p.fun.hug_by_you.is_some() || front_in_hug || striking;
-    let depth = p.fun.pond_depth() + p.fun.ride_depth() + p.fun.snug_depth() + p.fun.cling_depth();
+    let depth = p.fun.pond_depth()
+        + p.fun.ride_depth()
+        + p.fun.snug_depth()
+        + p.fun.cling_depth()
+        + p.panda_depth();
     match p.fun.in_bath(now) {
         _ if top => (Rank::Top, depth),
         Some(back) => (Rank::Bathing, back),
@@ -2675,8 +2712,15 @@ fn cheer(p: &mut Pet, ctx: &mut Ctx) {
     p.fun.effect(Fx::Hearts, now);
 }
 
+/// Asked to do something, the giant panda this often first lies flat this
+/// long, then does as it is told for this long, seconds.
+const TOO_TIRED: f32 = 0.75;
+const LIES_FIRST: f64 = 6.0;
+const WILLING: f64 = 25.0;
+
 /// Doing as it was asked, once it gets round to it.
-fn order(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>) {
+/// `lazy`: the giant panda has its 「好累喔」 first.
+fn order(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>, lazy: bool) {
     let now = ctx.world.now;
     if let Some(x) = p.fun.goto {
         if p.walk_to(x, 1.6, ctx.terrain) != Heading::Going || p.mind.asleep() {
@@ -2684,7 +2728,7 @@ fn order(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>) {
             p.stop();
             // There: sits by you.
             p.anim.posture = Posture::Sit;
-            p.fun.hold_until = now + 4.0;
+            p.fun.hold_until = if p.fun.begs { 0.0 } else { now + 4.0 };
             if p.fun.curled {
                 p.fun.hold_until = 0.0;
                 p.fun.lounge_until = now + 30.0;
@@ -2696,11 +2740,27 @@ fn order(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>) {
     let Some((command, due, moody)) = p.fun.order else {
         return;
     };
-    if now < due {
+    if now < due || p.fun.wake_on() {
         return;
     }
     if p.mind.asleep() {
         p.fun.order = None;
+        return;
+    }
+    // Asked, the giant panda is so tired: down it lies first, and gets
+    // round to it after; asked again meanwhile, it does it.
+    if lazy && p.species == Species::Panda && command != Command::Lie && now >= p.fun.willing_until
+    {
+        p.fun.willing_until = now + LIES_FIRST + WILLING;
+        if p.rng.f32() >= TOO_TIRED {
+            return;
+        }
+        p.stop();
+        p.anim.drop_all();
+        p.anim.posture = Posture::Lie;
+        p.fun.hold_until = now + LIES_FIRST;
+        p.fun.order = Some((command, now + LIES_FIRST, false));
+        p.say(ctx, Line::ObeyLater);
         return;
     }
     // A mood passes once it gets round to it.

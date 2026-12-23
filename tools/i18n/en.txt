@@ -662,3 +662,9 @@
 視窗 → window
 附近沒視窗 → no window near
 叫牠下來 → Come down
+推手 → Push hands
+怕九尾 → Fox fright
+叫牠會喊累 → Too tired
+秋天特別餓 → Autumn hunger
+遮住眼睛 → Hide its eyes
+離開十分鐘以上再回來，牠們會歡迎你；天竺鼠聽到別隻有點心，會叫著要；熊貓被叫時先喊累、躺一下才做；黑熊秋天（九到十一月）會來討吃，一天能吃六份點心。 → Back after ten minutes, they welcome you; a guinea pig wheeks when it hears a snack; asked for something, the panda lies down first; in autumn (September to November) the bear begs, and eats six snacks a day.

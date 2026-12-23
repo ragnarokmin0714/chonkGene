@@ -795,6 +795,9 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Flop => (PoseId::Melt, eyes),
         // Sprites have no standing up: a paw up (meshes stand).
         Act::Lookout => (PoseId::Wave, eyes),
+        // Nor of 推手, or of its paws over its eyes.
+        Act::Repel => (PoseId::Wave, eyes),
+        Act::Cower => (PoseId::Sit, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;
         // or pouting, rubbing them.

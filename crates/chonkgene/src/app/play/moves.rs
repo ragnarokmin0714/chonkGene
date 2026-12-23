@@ -22,7 +22,7 @@ fn moves_test() -> bool {
 fn own(act: Act) -> bool {
     matches!(
         act,
-        Act::Somersault | Act::Lookout | Act::Flop | Act::Topple
+        Act::Somersault | Act::Lookout | Act::Flop | Act::Topple | Act::Repel | Act::Cower
     )
 }
 

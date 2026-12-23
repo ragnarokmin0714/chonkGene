@@ -17,6 +17,9 @@ pub const XP_PER_LEVEL: u32 = 100;
 /// Most experience a pet can gain in one day.
 pub const XP_PER_DAY: u32 = 150;
 pub const SNACKS_PER_DAY: u8 = 3;
+/// The black bear's in autumn (PLAN §8: it eats much more then, as real
+/// ones fatten on acorns).
+pub const SNACKS_IN_AUTUMN: u8 = 6;
 /// 親密度 for petting it to high到不行 (a pat on a spot it loves gives 16).
 const JOY_PEAK_XP: u32 = 20;
 /// Flustered on its shy spot, it says so again only after this long,
@@ -252,6 +255,17 @@ pub enum Line {
     /// end of it.
     TaiChi,
     TaiChiTired,
+    /// The giant panda's 推手, and it not working on the fox; what one
+    /// sent flying by it says, and what she says.
+    PushHands,
+    PushFail,
+    Pushed,
+    Unmoved,
+    /// The fox, having sneaked up on it.
+    Boo,
+    /// The black bear asking for a snack in autumn, and for one more.
+    AutumnHungry,
+    AutumnMore,
     /// The koala with its mug of coffee, and as it works.
     Coffee,
     CoffeeAwake,
@@ -301,7 +315,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 144] = [
+    pub const ALL: [Line; 151] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -417,6 +431,13 @@ impl Line {
         Line::CommuteLate,
         Line::TaiChi,
         Line::TaiChiTired,
+        Line::PushHands,
+        Line::PushFail,
+        Line::Pushed,
+        Line::Unmoved,
+        Line::Boo,
+        Line::AutumnHungry,
+        Line::AutumnMore,
         Line::Coffee,
         Line::CoffeeAwake,
         Line::Dine,
@@ -566,6 +587,13 @@ impl Line {
             Line::CommuteLate => "commute_late",
             Line::TaiChi => "tai_chi",
             Line::TaiChiTired => "tai_chi_tired",
+            Line::PushHands => "push_hands",
+            Line::PushFail => "push_fail",
+            Line::Pushed => "pushed",
+            Line::Unmoved => "unmoved",
+            Line::Boo => "boo",
+            Line::AutumnHungry => "autumn_hungry",
+            Line::AutumnMore => "autumn_more",
             Line::Coffee => "coffee",
             Line::CoffeeAwake => "coffee_awake",
             Line::Dine => "dine",
@@ -638,7 +666,11 @@ impl Line {
             Line::Zen | Line::ZenFloat => Some(Species::Capybara),
             Line::Commute | Line::CommuteLate => Some(Species::Penguin),
             // Its 太極, its coffee, its salad.
-            Line::TaiChi | Line::TaiChiTired => Some(Species::Panda),
+            Line::TaiChi | Line::TaiChiTired | Line::PushHands | Line::PushFail => {
+                Some(Species::Panda)
+            }
+            Line::Unmoved | Line::Boo => Some(Species::Fox),
+            Line::AutumnHungry | Line::AutumnMore => Some(Species::BlackBear),
             Line::Coffee | Line::CoffeeAwake => Some(Species::Koala),
             Line::Dine | Line::DineDone => Some(Species::GuineaPig),
             // Its phone, its sunglasses, its school.
@@ -667,6 +699,7 @@ impl Line {
         match self {
             Line::Ride => species.rides(),
             Line::Clung => species.a_trunk(),
+            Line::Pushed => !species.repels() && species.sent() != crate::company::Sent::Nowhere,
             _ => self.only_for().is_none_or(|only| only == species),
         }
     }
@@ -820,6 +853,8 @@ pub struct Mind {
     pub sleep_hours: (f32, f32),
     snack_day: i64,
     snacks: u8,
+    /// Fattening up for the winter (see [`Mind::fatten`]).
+    fattens: bool,
     /// The day it last had its favourite snack (one a day).
     fave_day: i64,
     /// Tipsy (the fox, Roger's twenty-ninth pass): since when, on what;
@@ -855,6 +890,7 @@ impl Mind {
             sleep_hours: species.sleep_hours(),
             snack_day: i64::MIN,
             snacks: 0,
+            fattens: false,
             fave_day: i64::MIN,
             tipsy: None,
             tipsy_day: i64::MIN,
@@ -907,10 +943,42 @@ impl Mind {
     }
 
     pub fn snacks_left(&self, day: i64) -> u8 {
-        if day == self.snack_day {
-            SNACKS_PER_DAY.saturating_sub(self.snacks)
+        self.snacks_a_day() - self.snacks_had(day)
+    }
+
+    fn snacks_a_day(&self) -> u8 {
+        if self.fattens {
+            SNACKS_IN_AUTUMN
         } else {
             SNACKS_PER_DAY
+        }
+    }
+
+    fn snacks_had(&self, day: i64) -> u8 {
+        if day == self.snack_day {
+            self.snacks.min(self.snacks_a_day())
+        } else {
+            0
+        }
+    }
+
+    /// The black bear in autumn, if that is switched on for it: more
+    /// snacks a day. Told every go round by the app.
+    pub fn fatten(&mut self, on: bool) {
+        self.fattens = on && self.species == Species::BlackBear;
+    }
+
+    pub fn fattening(&self) -> bool {
+        self.fattens
+    }
+
+    /// How full of its autumn snacks it is, 0 … 1 (0 the rest of the
+    /// year).
+    pub fn tummy(&self, day: i64) -> f32 {
+        if self.fattens {
+            f32::from(self.snacks_had(day)) / f32::from(SNACKS_IN_AUTUMN)
+        } else {
+            0.0
         }
     }
 
@@ -1222,16 +1290,15 @@ impl Mind {
         if treat == Treat::Favourite && self.fave_day == w.day {
             return Out::say(Line::FaveTomorrow);
         }
-        if w.day != self.snack_day {
-            self.snack_day = w.day;
-            self.snacks = 0;
-        }
-        self.snacks += 1;
+        self.snacks = self.snacks_had(w.day) + 1;
+        self.snack_day = w.day;
         // Food helps a grudge pass (PLAN §1.12).
         if let Some(until) = &mut self.grudge_until {
             *until = until.min(w.now + 3.0);
         }
         let (line, gain) = match treat {
+            // Every other one, one more is what it asks for.
+            _ if self.fattens && self.snacks % 2 == 1 => (Line::AutumnMore, 25),
             Treat::Everyday => (Line::Eat, 12),
             Treat::Liked | Treat::Tipsy(_) => (Line::Eat, 25),
             Treat::Favourite => (Line::EatFave, 40),
@@ -1958,6 +2025,44 @@ mod tests {
             ..world(14.0)
         };
         assert_eq!(m.feed(&tomorrow).line, Some(Line::Eat));
+    }
+
+    #[test]
+    fn the_black_bear_eats_twice_as_much_in_autumn_and_shows_it() {
+        let w = World {
+            now: 10.0,
+            hour: 12.0,
+            day: 100,
+            user_idle: 0.0,
+        };
+        let mut m = Mind::new(
+            Species::BlackBear,
+            Species::BlackBear.personality(),
+            Affinity::default(),
+        );
+        assert_eq!((m.snacks_left(100), m.tummy(100)), (SNACKS_PER_DAY, 0.0));
+        m.fatten(true);
+        let mut more = 0;
+        for k in 0..SNACKS_IN_AUTUMN {
+            assert_eq!(m.snacks_left(100), SNACKS_IN_AUTUMN - k);
+            let line = m.feed(&w).line;
+            assert_ne!(line, Some(Line::Full));
+            more += u8::from(line == Some(Line::AutumnMore));
+        }
+        assert_eq!((more, m.tummy(100)), (3, 1.0));
+        assert_eq!(m.feed(&w).line, Some(Line::Full));
+        // The next day it starts again; switched off, it has had its three.
+        assert_eq!((m.snacks_left(101), m.tummy(101)), (SNACKS_IN_AUTUMN, 0.0));
+        m.fatten(false);
+        assert_eq!((m.snacks_left(100), m.tummy(100)), (0, 0.0));
+        // Nobody else does.
+        let mut shiba = Mind::new(
+            Species::Shiba,
+            Species::BlackBear.personality(),
+            Affinity::default(),
+        );
+        shiba.fatten(true);
+        assert_eq!(shiba.snacks_left(100), SNACKS_PER_DAY);
     }
 
     /// The red panda's three snacks (PLAN §8): bamboo leaves please it a

@@ -1,6 +1,7 @@
 //! Moves of their own (PLAN §8, "New species"): the giant panda's
 //! somersault, the black bear and the rabbit standing up to look about,
-//! the rabbit's flop onto its side. When each part of one comes, for the
+//! the rabbit's flop onto its side, the giant panda's 推手 and how it
+//! hides its eyes from the 九尾. When each part of one comes, for the
 //! renderer that poses it and the app that rolls the window along.
 
 use crate::anim::Act;
@@ -27,6 +28,15 @@ pub const FLOP_AT: f32 = 0.35;
 pub const FLOP_DOWN: f32 = 0.7;
 pub const FLOP_UP: f32 = 6.2;
 pub const FLOP_SECS: f32 = 7.0;
+
+/// 推手 ([`Act::Repel`]): its paws go out this far in, seconds; back down
+/// on all fours by the end.
+pub const REPEL_AT: f32 = 1.45;
+pub const REPEL_SECS: f32 = 3.2;
+
+/// Its eyes hidden ([`Act::Cower`]): it peeks past a paw about this far in.
+pub const PEEK_AT: f32 = 1.7;
+pub const COWER_SECS: f32 = 3.3;
 
 fn ease(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
@@ -91,6 +101,49 @@ pub fn lookout(t: f32) -> Lookout {
     }
 }
 
+/// 推手, this far through.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Repel {
+    /// Up on its hind legs, 0 … 1.
+    pub up: f32,
+    /// Its paws drawn in to its chest, its weight back, 0 … 1.
+    pub gather: f32,
+    /// Its paws out, its weight behind them, 0 … 1.
+    pub push: f32,
+}
+
+pub fn repel(t: f32) -> Repel {
+    let out = ease((t - REPEL_AT + 0.09) / 0.18);
+    let back = ease((t - 2.2) / 0.5);
+    Repel {
+        up: window(t, 0.05, REPEL_SECS - 0.05, 0.6),
+        gather: ease((t - 0.55) / 0.6) * (1.0 - out),
+        push: out * (1.0 - back),
+    }
+}
+
+/// Hiding its eyes, this far through.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Cower {
+    /// Both paws up over its eyes, 0 … 1.
+    pub hide: f32,
+    /// One of them down a little, to look past it, 0 … 1.
+    pub peek: f32,
+    /// Trembling to one side, −1 … 1.
+    pub shake: f32,
+}
+
+pub fn cower(t: f32) -> Cower {
+    let hide = window(t, 0.0, COWER_SECS, 0.28);
+    let peek = window(t, PEEK_AT - 0.45, PEEK_AT + 0.45, 0.2);
+    Cower {
+        hide,
+        peek,
+        // (Seen peeking, it trembles the more.)
+        shake: hide * (0.7 + 0.3 * peek) * (std::f32::consts::TAU * 10.0 * t).sin(),
+    }
+}
+
 /// How far it is down on its side `t` seconds into a flop, 0 … 1, at once
 /// rather than little by little; and how it winds up for it, its head up.
 pub fn flop(t: f32) -> (f32, f32) {
@@ -107,6 +160,10 @@ pub fn flop(t: f32) -> (f32, f32) {
 pub fn eyes(act: Act, t: f32) -> Option<f32> {
     match act {
         Act::Flop if (FLOP_DOWN + 0.9..FLOP_UP - 0.3).contains(&t) => Some(0.12),
+        Act::Cower => {
+            let c = cower(t);
+            Some(1.0 - c.hide * (1.0 - c.peek))
+        }
         _ => None,
     }
 }
@@ -155,6 +212,26 @@ mod tests {
         assert_eq!((flop(0.3).0, flop(0.4).0, flop(6.3).0), (0.0, 1.0, 0.0));
         assert_eq!(eyes(Act::Flop, 1.0), None);
         assert!(eyes(Act::Flop, 3.0).is_some_and(|o| o < 0.2));
+    }
+
+    #[test]
+    fn it_gathers_before_it_pushes_and_comes_down_after() {
+        let before = repel(REPEL_AT - 0.2);
+        assert!(before.gather > 0.9 && before.push == 0.0 && before.up == 1.0);
+        let out = repel(REPEL_AT + 0.15);
+        assert!(out.push > 0.95 && out.gather < 0.05, "{out:?}");
+        let end = repel(REPEL_SECS);
+        assert!(end.up == 0.0 && end.push == 0.0 && end.gather == 0.0);
+    }
+
+    #[test]
+    fn frightened_it_hides_its_eyes_and_peeks_once() {
+        assert!(cower(0.9).hide == 1.0 && cower(0.9).peek == 0.0);
+        assert!(cower(PEEK_AT).peek == 1.0 && cower(2.6).peek == 0.0);
+        assert!(eyes(Act::Cower, 0.9).is_some_and(|o| o < 0.01));
+        assert!(eyes(Act::Cower, PEEK_AT).is_some_and(|o| o > 0.99));
+        let most = (0..330).map(|k| cower(k as f32 / 100.0).shake.abs());
+        assert!(most.fold(0.0, f32::max) > 0.9);
     }
 
     #[test]

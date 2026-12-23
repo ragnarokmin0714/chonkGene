@@ -165,6 +165,12 @@ pub enum Together {
     Paws,
     /// 抱著不放: the koala holding on to another.
     Cling,
+    /// 推手: the giant panda sending off one that bothers it (Roger,
+    /// 2026-12-03). Off for another, that one leaves it alone.
+    PushHands,
+    /// 怕九尾: the giant panda frightened of the fox near it, and she
+    /// sneaking up on it. Off for either, it does not mind her.
+    Afraid,
 }
 
 impl Switch for Together {
@@ -178,6 +184,8 @@ impl Switch for Together {
         Together::Huddle,
         Together::Paws,
         Together::Cling,
+        Together::PushHands,
+        Together::Afraid,
     ];
 
     fn id(self) -> &'static str {
@@ -191,6 +199,8 @@ impl Switch for Together {
             Together::Huddle => "huddle",
             Together::Paws => "paws",
             Together::Cling => "cling",
+            Together::PushHands => "push_hands",
+            Together::Afraid => "afraid",
         }
     }
 
@@ -230,15 +240,23 @@ pub enum Notice {
     Welcome,
     /// 別隻在吃點心: the guinea pig's, wheeking for some.
     Snack,
+    /// 你叫牠: the giant panda's, too tired for it the first time (Roger,
+    /// 2026-12-03: 「動不動就躺平和喊累」). Off, it does as it is asked.
+    Lazy,
+    /// 秋天到了: the black bear's, hungry all autumn: more snacks a day,
+    /// and it comes and asks for them.
+    Autumn,
 }
 
 impl Switch for Notice {
-    const ALL: &'static [Self] = &[Notice::Welcome, Notice::Snack];
+    const ALL: &'static [Self] = &[Notice::Welcome, Notice::Snack, Notice::Lazy, Notice::Autumn];
 
     fn id(self) -> &'static str {
         match self {
             Notice::Welcome => "welcome",
             Notice::Snack => "snack",
+            Notice::Lazy => "lazy",
+            Notice::Autumn => "autumn",
         }
     }
 
@@ -312,6 +330,7 @@ mod tests {
         }
         check::<Touch>();
         check::<Together>();
+        check::<Notice>();
         check::<crate::skit::Spell>();
         check::<crate::play::Scene>();
         check::<crate::pastime::Pastime>();

@@ -183,6 +183,14 @@ pub enum Act {
     /// Flopping onto its side, content, all at once, and lying there (the
     /// rabbit's, PLAN §8; see [`crate::moves`]).
     Flop,
+    /// 推手 (the giant panda's 太極 against a pest, PLAN §8): up on its
+    /// hind legs, its paws drawn in, then out all at once with its weight
+    /// behind them (see [`crate::moves::repel`]).
+    Repel,
+    /// Frightened (the giant panda of the 九尾, PLAN §8): sat back, both
+    /// paws over its eyes, trembling; a peek past one of them, and shut
+    /// again (see [`crate::moves::cower`]).
+    Cower,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -548,6 +556,7 @@ impl Act {
                 | Act::Knit
                 | Act::Garden
                 | Act::Bamboo
+                | Act::Cower
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -744,6 +753,8 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Somersault => Some(crate::moves::SOMERSAULT_SECS),
         Act::Lookout => Some(crate::moves::LOOKOUT_SECS),
         Act::Flop => Some(crate::moves::FLOP_SECS),
+        Act::Repel => Some(crate::moves::REPEL_SECS),
+        Act::Cower => Some(crate::moves::COWER_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }
@@ -1711,6 +1722,11 @@ impl Animator {
     pub fn burst(&mut self, act: Act) {
         self.walking = false;
         self.start(act);
+    }
+
+    /// Whatever it was doing, no longer (startled, or sent flying).
+    pub fn drop_all(&mut self) {
+        self.gesture = None;
     }
 
     /// Free for an idle gesture: sitting about with nothing else going on.

@@ -5531,6 +5531,10 @@ impl Pet {
         let looks = self.struck_looks(t);
         // (Dizzy of itself too: the giant panda, fallen over at its 太極.)
         params.dazed = params.dazed.max(looks.dazed);
+        // (Or sent flying by its 推手.)
+        if self.fun.dizzy(t) {
+            params.dazed = 1.0;
+        }
         (params.frazzle, params.soot) = (looks.frazzle, looks.soot);
         // Its eyes blinking white in the soot.
         if looks.blink {
@@ -6617,6 +6621,7 @@ impl ApplicationHandler<UserEvent> for App {
         play.irrational = settings.irrational;
         play.onsen_on = settings.scenes_off.is_on(Scene::Onsen);
         play.together = settings.together_off.on();
+        play.notices = settings.notice_off.on();
         if std::mem::take(back) && visible {
             play.welcome(pets, settings, &mut ctx);
         }
@@ -6681,12 +6686,26 @@ impl ApplicationHandler<UserEvent> for App {
                 diag!("CHONKGENE_STAGE={}: 泡溫泉", self.stage_test);
             } else if matches!(
                 self.stage_test.as_str(),
-                "ride" | "huddle" | "moves" | "cling"
+                "ride" | "huddle" | "moves" | "cling" | "panda" | "autumn"
             ) {
                 // Begun by themselves, only sooner (`play::ride`,
-                // `play::huddle`, `play::moves`, `play::cling`): nothing to
+                // `play::huddle`, `play::moves`, `play::cling`,
+                // `play::panda`, `play::notice`): nothing to
                 // put down.
                 diag!("CHONKGENE_STAGE={}: soon, by themselves", self.stage_test);
+                // (The bear is fed over and over.)
+                if self.stage_test == "autumn" {
+                    self.act(el, pet, Action::Feed);
+                    self.stage_at = Some(t + 5.0);
+                }
+                // (And the giant panda is asked for a turn: it lies down
+                // first.)
+                if self.stage_test == "panda" {
+                    let panda = self.pets.iter().find(|p| p.species.repels());
+                    if let Some(id) = panda.map(|p| p.save.id) {
+                        self.act(el, id, Action::Command(Ask::Spin));
+                    }
+                }
             } else if self.stage_test == "back" {
                 // You come back; 10 s later the first pet is given a snack.
                 self.back = true;

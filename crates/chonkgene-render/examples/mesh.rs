@@ -8,7 +8,8 @@
 //! the species' own (a form being built), wearing `WEAR=<file>[,<file>…]`
 //! (wearables being made). `FORM=<id>` (`cute`, `hood`…)
 //! draws the species in that 「造型」, as the app has it. `GAZE=<name>`
-//! draws that 眼神 instead of the species' own; `CAST=<0…1>`: `still`
+//! draws that 眼神 instead of the species' own; `CHONK=<0…1>`: that fat;
+//! `CAST=<0…1>`: `still`
 //! with the fox's spell that far on.
 //!
 //! `... -- walk|sit|lie|look|<gesture> <species> <out dir> [scale] [coat]`
@@ -53,6 +54,12 @@ const FPS: f32 = 30.0;
 const WALK_SPEED: f32 = 60.0;
 /// Pixels a world unit at 100% (raymarch.rs).
 const PPU: f32 = 58.0;
+
+/// How fat it is, 0 … 1 (`CHONK`; as a new pet is without it).
+fn chonk() -> f32 {
+    let set = std::env::var("CHONK").ok().and_then(|c| c.parse().ok());
+    set.unwrap_or(0.33)
+}
 
 /// What the pet does at time `t`: whether it walks, which way it faces;
 /// it may also poke or sit the walker.
@@ -453,7 +460,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 54] = [
+const GESTURES: [(&str, Act); 56] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -473,6 +480,8 @@ const GESTURES: [(&str, Act); 54] = [
     ("popcorn", Act::Popcorn),
     ("somersault", Act::Somersault),
     ("lookout", Act::Lookout),
+    ("repel", Act::Repel),
+    ("cower", Act::Cower),
     ("flop", Act::Flop),
     ("munch", Act::Munch),
     ("knead", Act::Knead),
@@ -627,7 +636,7 @@ const HAIR_PARTS: [&str; 9] = [
 /// meshes added to all of it.
 fn baked(model: &Model, sk: &Skeleton, coat: usize, cell: f32) -> Mesh {
     if let Ok(files) = std::env::var("BLEND_MESH") {
-        let mut mesh = bake(model, sk, coat, 0.33, cell).expect("bake");
+        let mut mesh = bake(model, sk, coat, chonk(), cell).expect("bake");
         for file in files.split(',') {
             let src = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
             import(&mut mesh, model, sk, coat, "head", &src)
@@ -636,10 +645,10 @@ fn baked(model: &Model, sk: &Skeleton, coat: usize, cell: f32) -> Mesh {
         return mesh;
     }
     let Ok(file) = std::env::var("HAIR_MESH") else {
-        return bake(model, sk, coat, 0.33, cell).expect("bake");
+        return bake(model, sk, coat, chonk(), cell).expect("bake");
     };
     let bald = model.only(|p| !HAIR_PARTS.iter().any(|h| p.name.starts_with(h)));
-    let mut mesh = bake(&bald, sk, coat, 0.33, cell).expect("bake");
+    let mut mesh = bake(&bald, sk, coat, chonk(), cell).expect("bake");
     let src = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
     import(&mut mesh, model, sk, coat, "head", &src).unwrap_or_else(|e| panic!("{file}: {e}"));
     mesh
@@ -649,7 +658,7 @@ fn peek(model: &Model, out: &str) {
     for yaw in [0.0, 45.0, 90.0, 180.0] {
         let mut pose = model.pose(PoseId::Sit).clone();
         pose.root.rot = v3(0.0, yaw, 0.0);
-        let scene = Scene::posed(model, 0, 0.33, &pose, Look::Open, Layer::All);
+        let scene = Scene::posed(model, 0, chonk(), &pose, Look::Open, Layer::All);
         let s = raymarch::render(&scene, 1.0, 8);
         let size = IntSize::from_wh(s.width, s.height).expect("size");
         let px = Pixmap::from_vec(s.rgba, size).expect("pixmap");
@@ -699,8 +708,15 @@ fn still(model: &Model, sk: &Skeleton, coat: usize, out: &str, scale: f32) {
         canvas.magic = [r, g, b];
         canvas.aura = model.coats[coat].aura.map(|[r, g, b, _]| [r, g, b]);
     }
-    let face = Scene::posed(model, coat, 0.33, &Pose::default(), Look::Open, Layer::All)
-        .with_gaze(gaze(model));
+    let face = Scene::posed(
+        model,
+        coat,
+        chonk(),
+        &Pose::default(),
+        Look::Open,
+        Layer::All,
+    )
+    .with_gaze(gaze(model));
     let yaws = [0.0, 35.0, 90.0, 180.0];
     let mut sheet = Pixmap::new(w * yaws.len() as u32, h).expect("sheet");
     sheet.fill(Color::from_rgba8(236, 236, 240, 255));
@@ -762,7 +778,8 @@ fn run(
         Look::Open
     };
     let face = |look| {
-        Scene::posed(model, coat, 0.33, &Pose::default(), look, Layer::All).with_gaze(gaze(model))
+        Scene::posed(model, coat, chonk(), &Pose::default(), look, Layer::All)
+            .with_gaze(gaze(model))
     };
     let mut frame = Pixmap::new(w, h).expect("frame");
     let mut walker = Mover::new(sk, 1.0, model).expect("walk");

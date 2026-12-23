@@ -5971,6 +5971,19 @@ fn at_their_own_moves_the_bears_stay_inside_their_pictures() {
     ]);
 }
 
+/// And at what it does about others: the giant panda's 推手, its arms out
+/// in front, and its paws over its eyes for the 九尾.
+#[test]
+fn at_its_push_and_its_fright_the_panda_stays_inside_its_picture() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("panda", Act::Repel),
+        ("panda-sheet", Act::Repel),
+        ("panda", Act::Cower),
+        ("panda-sheet", Act::Cower),
+    ]);
+}
+
 /// And the rabbit up on its hind legs, its ears up over it, and flopped
 /// onto its side, in all its shapes.
 #[test]
@@ -6031,6 +6044,73 @@ fn their_own_moves_go_where_they_should() {
     assert!(bear[1] > bear[0] + 0.3, "{bear:?}");
     let rabbit = over("rabbit", Act::Flop, &[FLOP_DOWN]);
     assert!(rabbit[1] < rabbit[0] - 0.15, "{rabbit:?}");
+}
+
+/// The giant panda's paws go where they should: drawn in to it, then out at
+/// the other, well up; and up in front of its eyes, both of them, then one
+/// down a little to look.
+#[test]
+fn the_pandas_paws_go_out_at_the_other_and_up_over_its_eyes() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::moves::{PEEK_AT, REPEL_AT};
+    use chonkgene_render::skin::Gesture;
+    const DT: f32 = 1.0 / 60.0;
+    for id in ["panda", "panda-sheet"] {
+        let (model, sk) = mesh_model(id).unwrap();
+        // Its front paws, its head and its rump, `t` seconds into `act`.
+        let at = |act: Act, t: f32| -> ([V3; 2], V3, V3) {
+            let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+            walk.still();
+            let mut j = settle(&mut walk, 1.0);
+            for k in 0..=(t / DT) as usize {
+                let t = k as f32 * DT;
+                walk.gesture(Some(Gesture { act, e: 1.0, t }));
+                j = walk.step(DT, false, 1.0);
+            }
+            let bones = sk.pose(&j);
+            let part = |name: &str| {
+                let p = &model.parts[model.part(name).unwrap()];
+                bones[p.bone].apply(p.at)
+            };
+            ([part("paw_fl"), part("paw_fr")], part("head"), part("rump"))
+        };
+        // (Over the floor, from its bottom.)
+        let reach = |p: [V3; 2], from: V3| {
+            let off = (p[0] + p[1]) * 0.5 - from;
+            off.x.hypot(off.z)
+        };
+        let (paws, _, rump) = at(Act::Repel, REPEL_AT - 0.2);
+        let drawn = reach(paws, rump);
+        let ([a, b], _, rump) = at(Act::Repel, REPEL_AT + 0.2);
+        let out = reach([a, b], rump);
+        assert!(
+            out > drawn + 0.25,
+            "{id}: {drawn:.2} drawn in, {out:.2} out"
+        );
+        let (sat, ..) = at(Act::Rest, 0.0);
+        let high = |p: &[V3; 2]| 0.5 * (p[0].y + p[1].y);
+        assert!(high(&[a, b]) > high(&sat) + 0.5, "{id}: pushing low down");
+        let (hid, head, _) = at(Act::Cower, 0.9);
+        for p in hid {
+            // At the height of its face, in front of it.
+            let (up, off) = (p.y - head.y, (p - head).length());
+            assert!(
+                (-0.35..0.45).contains(&up),
+                "{id}: paw {up:.2} off its face"
+            );
+            assert!(
+                p.z > head.z && off < 1.2,
+                "{id}: paw {off:.2} from its head"
+            );
+        }
+        let (peeks, ..) = at(Act::Cower, PEEK_AT);
+        let down = |k: usize| hid[k].y - peeks[k].y;
+        let (more, less) = (down(0).max(down(1)), down(0).min(down(1)));
+        assert!(
+            more > 0.15 && less < 0.1,
+            "{id}: {more:.2} and {less:.2} down"
+        );
+    }
 }
 
 /// However fat, the black bear keeps the white crescent on its chest (it
