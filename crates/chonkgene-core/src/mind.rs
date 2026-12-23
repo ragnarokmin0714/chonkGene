@@ -144,6 +144,10 @@ pub enum Line {
     /// Its hole dug, lying down in it for a nap under the sand (the sand
     /// cat).
     SandNap,
+    /// A fish swatted out of the pond and into its mouth; one that jumped
+    /// over its head and got away (the black bear).
+    FishCaught,
+    FishGone,
     /// Eating its favourite snack, in bliss (the red panda's grapes; PLAN
     /// §8, its three snacks).
     EatFave,
@@ -283,7 +287,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 134] = [
+    pub const ALL: [Line; 136] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -350,6 +354,8 @@ impl Line {
         Line::CradleMelt,
         Line::Buried,
         Line::SandNap,
+        Line::FishCaught,
+        Line::FishGone,
         Line::EatFave,
         Line::FaveTomorrow,
         Line::ToDen,
@@ -481,6 +487,8 @@ impl Line {
             Line::Splashed => "splashed",
             Line::Buried => "buried",
             Line::SandNap => "sand_nap",
+            Line::FishCaught => "fish_caught",
+            Line::FishGone => "fish_gone",
             Line::EatFave => "eat_fave",
             Line::FaveTomorrow => "fave_tomorrow",
             Line::PatLove => "pat_love",
@@ -566,6 +574,7 @@ impl Line {
             Line::Trap => Some(Species::Munchkin),
             Line::Buried => Some(Species::Shiba),
             Line::SandNap => Some(Species::SandCat),
+            Line::FishCaught | Line::FishGone => Some(Species::BlackBear),
             // Only a pet with a favourite among its snacks says these.
             Line::EatFave | Line::FaveTomorrow => Some(Species::RedPanda),
             // Only she casts them.

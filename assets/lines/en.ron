@@ -1162,6 +1162,8 @@
         "scene": ["Fishing! Hup!", "Any fish in here?"],
         "scene_water": ["Swim! Catch fish!"],
         "scene_sun": ["Sunbathing… warm."],
+        "fish_caught": ["Got one! A big one!", "Hehe, extra supper!"],
+        "fish_gone": ["Ah… it got away.", "Huh? Where did it go?"],
         "onsen_in": ["Haa… my bones went soft…", "Mm. Just the right heat."],
         "onsen_merry": ["Hic… no workout today…", "Hic! …Tastes like honey."],
         "huddle": ["Mm. Lean on me.", "Winter's for squeezing in."],

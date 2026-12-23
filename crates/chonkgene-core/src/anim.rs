@@ -182,6 +182,9 @@ pub enum Act {
     /// Flopping onto its side, content, all at once, and lying there (the
     /// rabbit's, PLAN §8; see [`crate::moves`]).
     Flop,
+    /// Chewing what it has in its mouth, its head up, not bowed to a snack
+    /// on the floor (the black bear's fish, stood in the pond).
+    Munch,
     /// A swat in a play-fight (Roger, 2026-11-27: hits that land): the
     /// near front paw drawn up and back, the body rocking back into it,
     /// then brought down and forward fast at the other, landing
@@ -697,7 +700,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Stretch => Some(1.9),
         Act::Yawn => Some(1.7),
         Act::Wave => Some(1.6),
-        Act::Eat => Some(EAT_SECS),
+        Act::Eat | Act::Munch => Some(EAT_SECS),
         Act::Dig => Some(2.6),
         Act::Scratch => Some(2.2),
         Act::Groom => Some(3.0),

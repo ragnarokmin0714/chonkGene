@@ -2479,7 +2479,9 @@ impl Walk {
         let eating = self.gesture.is_some_and(|g| {
             matches!(
                 g.act,
-                chonkgene_core::anim::Act::Eat | chonkgene_core::anim::Act::Drink
+                chonkgene_core::anim::Act::Eat
+                    | chonkgene_core::anim::Act::Munch
+                    | chonkgene_core::anim::Act::Drink
             )
         });
         // Drinking, the fox stays turned partly side-on: her muzzle tipped
@@ -3236,6 +3238,19 @@ impl Walk {
                     j[b.body].rot.x += e * (4.0 + 6.0 * dip);
                     j[b.head].rot.x += e * (10.0 + 26.0 * dip - 4.0 * chew.abs());
                     j[b.head].rot.z += e * 4.0 * chew;
+                }
+                // Its mouth full, head up: chewing away, side to side, a
+                // toss of the head to get it down at the end.
+                Act::Munch => {
+                    let chew = (TAU * 2.4 * g.t).sin();
+                    let gulp = chonkgene_core::anim::EAT_SECS - 0.7;
+                    let toss = (1.0 - ((g.t - gulp) / 0.35).powi(2)).max(0.0);
+                    j[b.head].rot.x += e * (3.0 * chew.abs() - 17.0 - 14.0 * toss);
+                    j[b.head].rot.z += e * 5.0 * chew * (1.0 - toss);
+                    j[b.body].rot.z += e * 1.5 * chew;
+                    if chew > 0.3 {
+                        self.chin.v -= 0.25 * e;
+                    }
                 }
                 // Digging: nose down over the hole, bottom up, the front
                 // paws scooping at the floor in turn (each reaches forward

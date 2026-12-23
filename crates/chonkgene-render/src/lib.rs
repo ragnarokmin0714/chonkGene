@@ -696,7 +696,7 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Wave => (PoseId::Wave, Look::Happy),
         // Sprites have no eating pose: a happy sit (meshes bite and chew,
         // and the fox tips her gourd up to her mouth).
-        Act::Eat | Act::Drink => (PoseId::Sit, Look::Happy),
+        Act::Eat | Act::Munch | Act::Drink => (PoseId::Sit, Look::Happy),
         // Its pastimes are done sitting (the owl over its book, its eyes
         // drooping as it nods off; the fox at her charm or her tea; the
         // Fold at its TV, the 曼赤肯 at its laptop, the capybara

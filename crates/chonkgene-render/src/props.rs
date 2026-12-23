@@ -4344,6 +4344,74 @@ pub fn peach(pm: &mut Pixmap, mouth: (f32, f32), facing: f32, left: f32, s: f32)
     );
 }
 
+/// A little silver fish with its middle at `at`, pointing `turn` radians
+/// from level (clockwise, 0: to the right), `left` of it (1 … 0 as it is
+/// eaten): a blue-grey back, a pale belly, a forked tail; `s` the scale.
+pub fn fish(pm: &mut Pixmap, at: (f32, f32), turn: f32, left: f32, s: f32) {
+    let (x, y) = at;
+    let (rx, ry) = (13.0 * s * left, 5.6 * s * (0.6 + 0.4 * left));
+    // Going left it is turned over: its back stays up.
+    let over = if turn.cos() < 0.0 { -1.0 } else { 1.0 };
+    let ts = Transform::from_translate(x, y)
+        .pre_rotate(turn.to_degrees())
+        .pre_scale(1.0, over);
+    let ink = [0x3E, 0x56, 0x70, 255];
+    let tail = |pm: &mut Pixmap, grow: f32, c: [u8; 4]| {
+        let mut pb = PathBuilder::new();
+        pb.move_to(-0.7 * rx + grow, 0.0);
+        pb.line_to(-1.5 * rx - grow, -0.95 * ry - grow);
+        pb.quad_to(-1.22 * rx, 0.0, -1.5 * rx - grow, 0.95 * ry + grow);
+        pb.close();
+        if let Some(p) = pb.finish() {
+            pm.fill_path(&p, &paint(c), FillRule::Winding, ts, None);
+        }
+    };
+    let rim = 1.2 * s;
+    tail(pm, rim, ink);
+    oval(pm, 0.0, 0.0, rx + rim, ry + rim, ink, ts);
+    tail(pm, 0.0, [0x86, 0xA8, 0xC8, 255]);
+    oval(pm, 0.0, 0.0, rx, ry, [0x8F, 0xB2, 0xD2, 255], ts);
+    oval(
+        pm,
+        0.05 * rx,
+        0.36 * ry,
+        0.86 * rx,
+        0.6 * ry,
+        [0xF2, 0xF6, 0xFA, 255],
+        ts,
+    );
+    // A fin, the eye with a glint in it.
+    oval(
+        pm,
+        -0.08 * rx,
+        0.1 * ry,
+        0.24 * rx,
+        0.24 * ry,
+        [0x6E, 0x92, 0xB6, 255],
+        ts,
+    );
+    let eye = 1.5 * s * (0.5 + 0.5 * left);
+    oval(
+        pm,
+        0.62 * rx,
+        -0.2 * ry,
+        eye,
+        eye,
+        [0x22, 0x2A, 0x36, 255],
+        ts,
+    );
+    let glint = 0.4 * eye;
+    oval(
+        pm,
+        0.62 * rx + 0.3 * eye,
+        -0.2 * ry - 0.35 * eye,
+        glint,
+        glint,
+        [255, 255, 255, 255],
+        ts,
+    );
+}
+
 /// How far open the shell the sea otter cracks is (0 … 1), `t` seconds into
 /// cracking it (`Act::Crack`): shut through the knocks, then open.
 pub fn clam_open(t: f32) -> f32 {

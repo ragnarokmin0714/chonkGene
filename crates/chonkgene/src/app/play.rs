@@ -33,6 +33,7 @@ use super::{Ctx, Pet};
 use bury::Bury;
 
 pub(super) mod bury;
+pub(super) mod fish;
 mod huddle;
 pub(super) mod moves;
 pub(super) mod notice;
@@ -826,6 +827,11 @@ pub(super) struct Fun {
     /// before then.
     pub bury: Option<Bury>,
     next_bury: f64,
+    /// Fishing in a pond (the black bear), not again before then, and how
+    /// many it has gone for.
+    fishing: Option<fish::Fishing>,
+    next_fish: f64,
+    fish_seen: u32,
     /// Swimming zoomies in a pond until then, and when the next may come
     /// (0: not yet picked for this visit).
     swim_zoom: Option<f64>,
@@ -1628,6 +1634,18 @@ impl Pet {
             };
             let line = floor + (full - floor) * wet;
             props::pond_front(canvas, at, w / 2.0, line, s, t as f32);
+            if let Some(f) = &self.fun.fishing {
+                let eating = self.anim.doing_for().filter(|&(a, _)| a == Act::Munch);
+                let (mouth, roll) = self.renderer.carry_at(self.anim.facing);
+                let on = fish::Over {
+                    width: w,
+                    line,
+                    head,
+                    mouth,
+                    s,
+                };
+                fish::draw(canvas, f, t, &on, roll, eating.map(|(_, at)| at));
+            }
         }
         // Afloat on its back (the sea otter): its stone in its paws and,
         // cracking a shell, the shell on its chest under them, open at the
@@ -2018,6 +2036,7 @@ pub(super) fn tick(
         };
         p.fun.dune_lift += (dune - p.fun.dune_lift) * (dt * 14.0).min(1.0);
         bury::step(ground, p, ctx, dt);
+        fish::step(p, ctx, dt);
         moves::step(p, ctx);
         notice::step(p, ctx);
         // Its pond drying up, the water on it goes too; gone, it is out.
@@ -3768,6 +3787,8 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
                         float_about(p, ctx, &run, pond);
                     }
                 }
+                // Standing still for a fish.
+                Scene::Pond if p.fun.fishing.is_some() => p.fun.hold_until = 0.0,
                 Scene::Pond if swim_zoomies(p, ctx, prop) => {}
                 Scene::Pond if p.species == Species::SeaOtter => {
                     if let Some(pond) = prop {
@@ -4091,7 +4112,8 @@ fn water_fight(ground: &mut Playground, pets: &mut [Pet], ctx: &mut Ctx) {
                 && p.press.is_none()
                 && p.act.is_none()
                 && !p.in_skit
-                && p.fun.swim_zoom.is_none();
+                && p.fun.swim_zoom.is_none()
+                && p.fun.fishing.is_none();
             free.then_some((i, pond))
         })
         .collect();

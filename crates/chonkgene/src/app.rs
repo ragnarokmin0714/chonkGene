@@ -6776,6 +6776,12 @@ impl ApplicationHandler<UserEvent> for App {
                     self.start_scene(el, otter, Scene::Pond, world, now);
                     diag!("CHONKGENE_STAGE=otter: the sea otter's pond");
                 }
+            } else if self.stage_test == "fish" {
+                let bear = self.pets.iter().find(|p| p.species == Species::BlackBear);
+                if let Some(bear) = bear.map(|p| p.save.id) {
+                    self.start_scene(el, bear, Scene::Pond, world, now);
+                    diag!("CHONKGENE_STAGE=fish: the black bear's pond");
+                }
             } else if self.stage_test == "pond" || self.stage_test == "beach" {
                 let duck = self.pets.iter().find(|p| p.species == Species::Duck);
                 if let Some(duck) = duck.map(|p| p.save.id) {

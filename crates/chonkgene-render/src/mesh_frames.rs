@@ -680,7 +680,7 @@ impl MeshRenderer {
             look = touched_look(&params.touch, dog, self.gaze).unwrap_or(look);
             // The tongue out (a blep, a lick, panting), unless it blinks
             // or has its mouth full (eating, gnawing a bone).
-            let full = matches!(params.act, Act::Eat | Act::Chew);
+            let full = matches!(params.act, Act::Eat | Act::Chew | Act::Munch);
             let tongue = self.walk.fidget().tongue().filter(|_| !full);
             look = match (tongue, look) {
                 (Some(Tongue::Blep), Look::Open) => Look::Blep,
