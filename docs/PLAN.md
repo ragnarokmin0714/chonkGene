@@ -2497,7 +2497,7 @@ His notes (`~/docs/開發記事本.md`, 「回饋報告」), with `inbox/testRep
 - **Found by the edge test**: leaning back to pull turned the rabbit's bottom under the floor, and the whole pet was lifted up to 17 px clear of it; its head pulls now, its body stays. The rabbit's cute shape needs 9 px of lifting just to sit there, so the test allows it that much and no more (`CUTE_LIFT`).
 - **Tests**: core `the_black_bear_lifts_what_a_butterfly_carries_off`, `the_rabbit_grows_a_carrot_and_eats_it`; render `the_seventh_pastimes_pose_each_pet_its_own_way` (the bear in both shapes), `at_the_seventh_pastimes_the_pets_stay_inside_their_pictures`, `at_its_gardening_the_rabbits_other_forms_stay_inside_their_pictures`, `the_props_stay_inside_the_picture` with the two; app: every species has one, on its page and in 試試看.
 - **Pictures**: `inbox/pastime7-moments.png` (every shape), `inbox/pastime7-desktop.png` (the app under Xvfb), `inbox/settings-pastime7.png` (the nineteen chips in zh, ja, en).
-- **Next**: this build plan is done, 1 to 8. Then what it puts after it: the twenty-ninth pass's steps 2 (酒瘋) and 3, the last of the hugs and fights item, the thirtieth pass's hot spring. (All built the same day but the hot spring, which is next.)
+- **Next**: this build plan is done, 1 to 8. Then what it puts after it: the twenty-ninth pass's steps 2 (酒瘋) and 3, the last of the hugs and fights item, the thirtieth pass's hot spring. (All built the same day but the hot spring, built 2026-12-23.)
 
 ### Roger, 2026-12-22: the fox refined, both forms
 
@@ -2509,6 +2509,31 @@ Roger, after the seventh batch: 「目前額度還很多，你要不要一次開
 - **Hair through the tails**: denser hair has more ends to catch in the tails, so the test counts shares now, not vertices: at most 1% of her hair's vertices in a plume (0.65–0.87% on the model before), at most 2% of them resting in the stem's top fluff. The new model went over at first (up to 2.8%) and was changed to pass: the curtain's ends higher over the stem, the fan 0.09 further back (`TAIL_BACK` 0.69).
 - **Mesh against ray marcher** (`the_mesh_draws_the_same_pet_as_the_ray_marcher`): the locks are only in the mesh, so her outline is compared with them and her colours without (3.2 against a limit of 6; 6.3 with them).
 - **Pictures**: `inbox/fox-refine-beast.png`, `inbox/fox-refine-human.png` (before, after), `inbox/fox-refine-coats-beast.png`, `inbox/fox-refine-coats-human.png` (other coats, the other hairdos).
+
+### The hot spring (2026-12-23; the thirtieth pass, item 4, as proposed there)
+
+**Built**: 泡溫泉, a scene of every pet's (♨ on its menu, first of the tray's scenes, a chip under 「讓牠們自己開場景」 for everyone and on each pet's page).
+
+- **The pool**: milky green water with stones round it, a bamboo spout, a stone lantern, warm flat rocks at the ends and along the back, steam; yuzu bob in it when the capybara is there. Two windows, the water behind those in it and the near stones and steam in front, drawn 12 times a second (what does not move is kept). It lasts about 80 s, fades in and out, and closes 8 s after the last one is picked up.
+- **Who comes**: whoever called for it, and in 非理性模式 every free pet with the scene on, one after another, for 45 s. Each hops in over the near stones and out again at the end; the pool is handed on if its host leaves. 「從溫泉起來」 on a joiner's menu gets it out alone.
+- **Each its own way** (`chonkgene_core::onsen`):
+
+| | Who |
+|---|---|
+| Soaks to its shoulders | the Shiba, the fox's beast form (her tails spread), red panda, capybara (a yuzu on its head), penguin (a bag of ice, not a towel: hot water is not its thing), panda, koala (asleep), black bear |
+| On a warm rock, dry | the three cats (the 曼赤肯 dips a paw and shakes it), owl, rabbit, guinea pig: wet through they chill or panic in life, so they get the steam only |
+| In a floating bucket | chick, long-tailed tit |
+| Laps along the back | duckling |
+| Afloat on its back, a shell to crack | sea otter |
+
+  The fox's **human form keeps her robe on and sits on a rock**; she never goes in the water (the content line of the thirtieth pass, item 2). Folded towels drop onto the heads; sprites (no GPU) have none, and there the cats stand on their rocks.
+- **Her tray** floats by the fox with the 醉仙桃: she has the first bite, then it goes round. **微醺** each its own way: she hums a line of a song (♪), the Shiba does zoomies up and down the back, the cats roll and purr, the owl, koala and red panda nod off, the duckling spins, the sea otter and the capybara glow, the rest hiccup. No real alcohol on it for the others. One speaks at a time (3 s apart). `Line::OnsenIn` and `OnsenMerry`, all eighteen, three languages.
+- **Found on the way, and fixed**:
+  - **On Linux no pet had been seen since 2026-12-07.** Windows are made hidden since 7fb50e4, and shown past winit's back on X11; winit, which still thought them hidden, unmapped each again at its first `VisibilityNotify`. Runs under Xvfb were judged by dumped frames, which do not show it; clicks that reached nothing did. They are shown through winit now. `tests/shown.rs` (fails on the old code) needs an X server, so CI has a step of its own for it on ubuntu-24.04. Windows was never affected.
+  - **A pet up in a pond or on a dune was picked up by a mere press**: the press compared the cursor with the window's place without how far the water or sand raised it, so it counted as dragged at once. Seen in both builds with real clicks (`XTest`): a press in the pond was "put down" before, a poke now.
+  - **Poked in the pool it hopped out**: the startled hop took it off the ground, which read as taken away. In the water it starts where it sits, with a splash.
+- **Tests**: who has a place, hops, laps between the stones, nothing over a window's edge, a bather behind the near stones between its two hops, a poke leaves it in. `CHONKGENE_STAGE=onsen` (or `onsen-fox`, from her menu) brings everyone at once, the peach after 4 s. `CHONKGENE_SHOTS=<name>` draws only those settings pictures.
+- **Seen** in the app under Xvfb, all eighteen and her human form: `inbox/onsen-desktop.png` (put together from the frames; bottom left without a GPU), `inbox/settings-onsen.png`. Windows not seen yet.
 
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 

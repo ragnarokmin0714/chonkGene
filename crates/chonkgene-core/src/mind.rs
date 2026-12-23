@@ -89,6 +89,10 @@ pub enum Line {
     SceneWater,
     /// Asked into a sunbeam that is not its own scene.
     SceneSun,
+    /// Settled in the hot spring (on a warm rock by it, in a bucket).
+    OnsenIn,
+    /// 微醺 from a bite of the 醉仙桃 there (the fox: her song).
+    OnsenMerry,
     /// The fox casting its spell (定身術).
     SkitSpell,
     /// Held up in the air by the spell.
@@ -268,7 +272,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 127] = [
+    pub const ALL: [Line; 129] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -309,6 +313,8 @@ impl Line {
         Line::Scene,
         Line::SceneWater,
         Line::SceneSun,
+        Line::OnsenIn,
+        Line::OnsenMerry,
         Line::SkitSpell,
         Line::SkitFloated,
         Line::HideStart,
@@ -441,6 +447,8 @@ impl Line {
             Line::Scene => "scene",
             Line::SceneWater => "scene_water",
             Line::SceneSun => "scene_sun",
+            Line::OnsenIn => "onsen_in",
+            Line::OnsenMerry => "onsen_merry",
             Line::SkitSpell => "skit_spell",
             Line::SkitFloated => "skit_floated",
             Line::HideStart => "hide_start",
@@ -1310,6 +1318,12 @@ impl Mind {
         Out::default().with(Expression::Neutral)
     }
 
+    /// With the others just now (in the hot spring): it does not drop off
+    /// by itself, but may as soon as that is over.
+    pub fn stay_up(&mut self, now: f64) {
+        self.last_touch = self.last_touch.max(now - QUIET_BEFORE_SLEEP);
+    }
+
     /// 「輕輕叫醒牠」 from the menu.
     pub fn wake(&mut self, w: &World) -> Out {
         self.last_touch = w.now;
@@ -1418,6 +1432,26 @@ mod tests {
             day: 100,
             user_idle: 0.0,
         }
+    }
+
+    /// Left alone with you away it drops off, but not in the hot spring:
+    /// asleep it would have to be taken out of the water.
+    #[test]
+    fn kept_up_it_does_not_drop_off_by_itself() {
+        let sleeps = |up: bool| {
+            let (mut m, mut r) = (mind(), rng());
+            (0..60_000).any(|k| {
+                let mut w = world(QUIET_BEFORE_SLEEP + 1.0 + f64::from(k) / 30.0);
+                w.user_idle = USER_AWAY + 1.0;
+                if up {
+                    m.stay_up(w.now);
+                }
+                m.tick(&w, &mut r);
+                m.asleep()
+            })
+        };
+        assert!(sleeps(false));
+        assert!(!sleeps(true));
     }
 
     fn mind() -> Mind {

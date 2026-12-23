@@ -805,7 +805,9 @@ impl MeshRenderer {
         // sitting (a yawn, a scratch, washing, preening: they sit it down
         // at once), the rest standing (a stretch, a wave, a snack, digging).
         let asleep = expression == Expression::Asleep;
-        let standing = self.gesture.is_some_and(|(act, _)| !act.seated());
+        // (Nobody stands up in the hot spring, whatever it does there.)
+        let soaking = params.posture == Posture::Soak;
+        let standing = !soaking && self.gesture.is_some_and(|(act, _)| !act.seated());
         let seated = self.gesture.is_some_and(|(act, _)| act.seated());
         if walking || standing || asleep {
             self.rest_since = None;
@@ -836,7 +838,7 @@ impl MeshRenderer {
                 && (rested
                     || seated
                     || expression == Expression::Happy
-                    || params.posture == Posture::Sit),
+                    || matches!(params.posture, Posture::Sit | Posture::Soak)),
         );
         self.walk.fly(params.posture == Posture::Fly);
         // Sliding, gliding; a four-legged pet flying hangs under its

@@ -56,6 +56,13 @@ pub enum Thing {
     /// Golden sand round a pond, to walk and run on (Roger's eighteenth
     /// pass): it comes and goes with the pond, lying under it.
     Beach,
+    /// The hot spring (Roger's thirtieth pass, item 4; see
+    /// [`crate::onsen`]): the water, the rocks to sit on and the stones
+    /// along the back, behind the pets in it.
+    Onsen,
+    /// What of the hot spring is before them: the stones along its near
+    /// edge, the tray floating by the fox, the steam.
+    OnsenFront,
 }
 
 impl Thing {
@@ -74,6 +81,8 @@ impl Thing {
             Thing::Sunbeam => (400.0, 420.0),
             Thing::Butterfly => (28.0, 24.0),
             Thing::Spotlight => (240.0, 380.0),
+            Thing::Onsen => (900.0, 236.0),
+            Thing::OnsenFront => (900.0, 270.0),
         }
     }
 
@@ -663,19 +672,24 @@ pub enum Scene {
     /// 肉肉舞 in a spotlight (any species; asked for, or a spotlight put
     /// down).
     Dance,
+    /// The hot spring (Roger's thirtieth pass, item 4): whoever starts it,
+    /// everyone about comes and takes the waters its own way (see
+    /// [`crate::onsen`]).
+    Onsen,
 }
 
 impl Scene {
     /// Scenes any pet can be asked into from its menu or the tray (PLAN
-    /// §8, Roger's twentieth pass, item 3): a pond to get into, a
-    /// sunbeam to lie in.
-    pub const SHARED: [Scene; 2] = [Scene::Pond, Scene::Sunbeam];
+    /// §8, Roger's twentieth pass, item 3): a hot spring to soak in, a
+    /// pond to get into, a sunbeam to lie in.
+    pub const SHARED: [Scene; 3] = [Scene::Onsen, Scene::Pond, Scene::Sunbeam];
 
     /// The scenes pets start on their own under 「讓牠們自己開場景」
     /// (every species' own, see [`Species::scenes`], but her 狐火, one of
     /// her spells; the dance only when asked for or a spotlight is put
     /// down), in the order settings lists them.
-    pub const OWN: [Scene; 6] = [
+    pub const OWN: [Scene; 7] = [
+        Scene::Onsen,
         Scene::Pond,
         Scene::Sunbeam,
         Scene::Perch,
@@ -695,6 +709,7 @@ impl Scene {
             Scene::Bone => "bone",
             Scene::Foxfire => "foxfire",
             Scene::Dance => "dance",
+            Scene::Onsen => "onsen",
         }
     }
 
@@ -703,7 +718,7 @@ impl Scene {
     pub fn on_floor(self) -> bool {
         matches!(
             self,
-            Scene::Pond | Scene::Sunbeam | Scene::Seeds | Scene::Bone
+            Scene::Onsen | Scene::Pond | Scene::Sunbeam | Scene::Seeds | Scene::Bone
         )
     }
 
@@ -719,6 +734,7 @@ impl Scene {
             Scene::Foxfire => 10.0,
             // The light comes on, the dance, the light goes out.
             Scene::Dance => f64::from(crate::anim::DANCE_SECS) + 2.0,
+            Scene::Onsen => crate::onsen::POOL_SECS,
         }
     }
 
@@ -733,6 +749,7 @@ impl Scene {
             Scene::Bone => Some(Thing::Bone),
             Scene::Foxfire => None,
             Scene::Dance => Some(Thing::Spotlight),
+            Scene::Onsen => Some(Thing::Onsen),
         }
     }
 }
@@ -746,39 +763,41 @@ pub const SCENE_GAP: f64 = 150.0;
 pub type Scenes = crate::switch::On<Scene>;
 
 impl Species {
-    /// Its scenes.
+    /// Its scenes. The hot spring is everyone's (its switch is on every
+    /// pet's page), though they start one on their own only now and then
+    /// (see [`crate::onsen::POOL_GAP`]).
     pub fn scenes(self) -> &'static [Scene] {
         match self {
-            Species::Shiba => &[Scene::Bone],
+            Species::Shiba => &[Scene::Bone, Scene::Onsen],
             Species::Munchkin | Species::Fold | Species::SandCat => {
-                &[Scene::Sunbeam, Scene::Butterfly]
+                &[Scene::Sunbeam, Scene::Butterfly, Scene::Onsen]
             }
-            Species::Fox => &[Scene::Foxfire],
-            Species::Chick => &[Scene::Seeds],
-            Species::Duck => &[Scene::Pond],
-            Species::Owl => &[Scene::Perch],
+            Species::Fox => &[Scene::Foxfire, Scene::Onsen],
+            Species::Chick => &[Scene::Seeds, Scene::Onsen],
+            Species::Duck => &[Scene::Pond, Scene::Onsen],
+            Species::Owl => &[Scene::Perch, Scene::Onsen],
             // Out along the owl's branch, draped over it (PLAN §8; it
             // climbs, the owl flies).
-            Species::RedPanda => &[Scene::Perch],
+            Species::RedPanda => &[Scene::Perch, Scene::Onsen],
             // Penguins swim: the pond is its own as much as the
             // duckling's.
-            Species::Penguin => &[Scene::Pond],
+            Species::Penguin => &[Scene::Pond, Scene::Onsen],
             // Up on a branch, as the owl (it flies there too).
-            Species::LongTail => &[Scene::Perch],
+            Species::LongTail => &[Scene::Perch, Scene::Onsen],
             // Stretched out in a patch of sun, as the cats.
-            Species::GuineaPig => &[Scene::Sunbeam],
-            // Its hot spring: the pond, eyes half shut.
-            Species::Capybara => &[Scene::Pond],
+            Species::GuineaPig => &[Scene::Sunbeam, Scene::Onsen],
+            // The hot spring first and last; the pond will do.
+            Species::Capybara => &[Scene::Onsen, Scene::Pond],
             // Flat on its back in a patch of sun.
-            Species::Panda => &[Scene::Sunbeam],
+            Species::Panda => &[Scene::Sunbeam, Scene::Onsen],
             // In the water, swatting at it as if after a fish.
-            Species::BlackBear => &[Scene::Pond],
+            Species::BlackBear => &[Scene::Pond, Scene::Onsen],
             // Up the branch, holding on (it climbs, as the red panda).
-            Species::Koala => &[Scene::Perch],
+            Species::Koala => &[Scene::Perch, Scene::Onsen],
             // Flopped on its side in a patch of sun.
-            Species::Rabbit => &[Scene::Sunbeam],
+            Species::Rabbit => &[Scene::Sunbeam, Scene::Onsen],
             // The pond is its home: it floats there more than anyone.
-            Species::SeaOtter => &[Scene::Pond],
+            Species::SeaOtter => &[Scene::Pond, Scene::Onsen],
         }
     }
 
@@ -883,7 +902,8 @@ mod tests {
         assert_eq!(ids.len(), Scene::OWN.len());
         let some = Scenes::ALL.without(Scene::Pond);
         assert!(!some.has(Scene::Pond));
-        assert!(Scene::OWN[1..].iter().all(|&s| some.has(s)));
+        let others = |s: &&Scene| **s != Scene::Pond;
+        assert!(Scene::OWN.iter().filter(others).all(|&s| some.has(s)));
         assert!(!Scenes::NONE.has(Scene::Sunbeam));
     }
 
@@ -1232,7 +1252,7 @@ mod tests {
     }
 
     #[test]
-    fn anyone_can_be_asked_into_a_pond_or_a_sunbeam_and_its_own_come_first() {
+    fn anyone_can_be_asked_into_the_shared_scenes_and_its_own_come_first() {
         for s in Species::ALL {
             let menu = s.menu_scenes();
             assert_eq!(&menu[..s.scenes().len()], s.scenes(), "{s:?}");
@@ -1242,10 +1262,13 @@ mod tests {
             assert!(menu.iter().all(|&m| s.can_call(m)), "{s:?}");
             assert!(!menu.contains(&Scene::Dance), "{s:?}");
         }
-        assert_eq!(Species::Duck.menu_scenes(), [Scene::Pond, Scene::Sunbeam]);
+        assert_eq!(
+            Species::Duck.menu_scenes(),
+            [Scene::Pond, Scene::Onsen, Scene::Sunbeam]
+        );
         assert!(!Species::Shiba.can_call(Scene::Perch));
         // The red panda climbs out along the owl's branch (PLAN §8).
-        assert_eq!(Species::RedPanda.scenes(), [Scene::Perch]);
+        assert_eq!(Species::RedPanda.scenes(), [Scene::Perch, Scene::Onsen]);
         assert!(Species::RedPanda.can_call(Scene::Sunbeam));
     }
 

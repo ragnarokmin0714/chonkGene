@@ -1601,6 +1601,7 @@ impl Chipped for Scene {
     const GROUP: &'static str = "scene";
     fn label(self) -> &'static str {
         match self {
+            Scene::Onsen => tr("泡溫泉"),
             Scene::Pond => tr("玩水池"),
             Scene::Sunbeam => tr("曬太陽"),
             Scene::Perch => tr("上樹枝"),
@@ -5080,7 +5081,8 @@ mod tests {
 
     /// Renders every settings tab to PNG without a display:
     /// `cargo test -p chonkgene -- --ignored settings_screenshots`
-    /// writes target/screens/settings-*.png.
+    /// writes target/screens/settings-*.png (`CHONKGENE_SHOTS=play-scenes`
+    /// only those).
     #[test]
     #[ignore = "writes screenshots; run by hand"]
     fn settings_screenshots() {
@@ -5174,7 +5176,7 @@ mod tests {
             // The fox's colour rows, one opened with its picker (her own
             // colour being made); the rest folded.
             ("pets-fox-open", 0, false),
-            // 互動與聲音 down to 「場景」, 玩水池 and 狐火 turned off.
+            // 互動與聲音 down to 「場景」, two of them turned off.
             ("play-scenes", 1, false),
             // Roger's forty-first pass: 互動與聲音 with some switches off
             // for everyone (抓起來, 吵架, 天雷), down to 「像人一樣」 (the
@@ -5201,6 +5203,8 @@ mod tests {
             // (「像人一樣」), its pages open, a few seconds in.
             ("playroom-owl", 0, false),
         ];
+        // Only those whose name starts so, for a look at one page.
+        let only = std::env::var("CHONKGENE_SHOTS").ok();
         for (lang, pick, (name, tab, adopting)) in [("", 1, ()), ("-ja", 2, ()), ("-en", 3, ())]
             .into_iter()
             .flat_map(|(l, p, ())| shots.into_iter().map(move |s| (l, p, s)))
@@ -5208,12 +5212,15 @@ mod tests {
             if name == "pets" {
                 ui.invoke_language_picked(pick);
             }
-            let tall = name == "pets-fox" || name == "pets-gaze" || name == "play-scenes";
+            if only.as_ref().is_some_and(|o| !name.starts_with(o.as_str())) {
+                continue;
+            }
+            let tall = name == "pets-fox" || name == "pets-gaze";
             let (w, h) = if name == "pets-form" || name == "pets-hood" {
                 (w, 1320)
             } else if name == "pets-fox-open" || name == "pets-scholar" {
                 (w, 1700)
-            } else if name == "play-switches" {
+            } else if name == "play-switches" || name == "play-scenes" {
                 (w, 1640)
             } else if name == "playroom-narrow" {
                 (760, 560)

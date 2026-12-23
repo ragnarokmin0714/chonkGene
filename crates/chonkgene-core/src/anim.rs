@@ -494,6 +494,9 @@ pub enum Posture {
     /// Floating on its back in the water, belly up, its front paws on its
     /// chest (the sea otter in the pond).
     Float,
+    /// Sitting in the hot spring (or by it), staying sat whatever it does
+    /// there and picking nothing to do of its own (see [`crate::onsen`]).
+    Soak,
 }
 
 impl Act {
@@ -961,6 +964,10 @@ pub struct PoseParams {
     /// itself (positive: its front swings to the right): the settings
     /// preview's 360°. Never set by the animator.
     pub turn: f32,
+    /// How far down its lids are, 0 … 1, whatever it is at (soaking in
+    /// the hot spring, see [`crate::onsen::lids`]); in
+    /// [`Self::eyes_open`] already.
+    pub lids: f32,
     /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
     /// twenty-ninth pass): it sways slow and wide (in [`Self::sway`]
     /// already), its cheeks rosy (in [`Touch::rosy`]); the meshes set its
@@ -1019,6 +1026,7 @@ impl Default for PoseParams {
             frazzle: 0.0,
             soot: 0.0,
             turn: 0.0,
+            lids: 0.0,
             tipsy: 0.0,
             held_snack: false,
         }
@@ -1118,6 +1126,9 @@ pub struct Animator {
     /// How far off its feet it is lifted just now (see
     /// [`Animator::hug_lift`]).
     lift: f32,
+    /// How far down its lids are, 0 … 1 (the hot spring; see
+    /// [`PoseParams::lids`]). Set by the app.
+    pub lids: f32,
     /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
     /// twenty-ninth pass): set by the app every frame (see
     /// [`PoseParams::tipsy`]).
@@ -1200,6 +1211,7 @@ impl Animator {
             hug_down: 0.0,
             hug_lift: 0.0,
             lift: 0.0,
+            lids: 0.0,
             tipsy: 0.0,
             held_snack: false,
             trap_until: 0.0,
@@ -2071,6 +2083,11 @@ impl Animator {
         let pastime = self.gesture.map(|(act, since, _)| (act, self.t - since));
         let dozing = pastime.and_then(|(act, t)| crate::pastime::eyes(act, t));
         let cradled = cradled.or(dozing);
+        // Soaking, its lids are down as far as the warmth has them (its
+        // face its own: laughing, cross, asleep).
+        let soaking = (self.lids > 0.0 && self.expression == Expression::Neutral)
+            .then_some(1.0 - 0.9 * self.lids);
+        let cradled = cradled.or(soaking);
         let blinking = blinking && cradled.is_none();
         PoseParams {
             breath: if beat.is_some() {
@@ -2185,6 +2202,7 @@ impl Animator {
             frazzle: 0.0,
             soot: 0.0,
             turn: 0.0,
+            lids: self.lids,
             tipsy: self.tipsy,
             held_snack: self.held_snack,
         }

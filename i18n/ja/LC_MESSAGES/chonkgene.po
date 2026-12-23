@@ -379,6 +379,12 @@ msgstr "スポットライトを置く / しまう"
 msgid "場景"
 msgstr "シーン"
 
+#: crates/chonkgene-platform/src/tray.rs:51
+#: crates/chonkgene/src/app.rs:2782
+#: crates/chonkgene/src/settings.rs:1604
+msgid "泡溫泉"
+msgstr "温泉に入る"
+
 #: crates/chonkgene-platform/src/tray.rs:50
 #: crates/chonkgene/src/app.rs:2714
 #: crates/chonkgene/src/settings.rs:1548
@@ -601,6 +607,10 @@ msgstr "また明日"
 msgid "玩躲貓貓"
 msgstr "かくれんぼ"
 
+#: crates/chonkgene/src/app.rs:2680
+msgid "從溫泉起來"
+msgstr "温泉からあがる"
+
 #: crates/chonkgene/src/app.rs:2612
 msgid "從水池上岸"
 msgstr "池からあがる"
@@ -669,6 +679,10 @@ msgstr "ゆらゆらだっこ"
 #: crates/chonkgene/src/app.rs:7001
 msgid "等一下就做"
 msgstr "あとでやる"
+
+#: crates/chonkgene/src/app.rs:2797
+msgid "溫泉"
+msgstr "温泉"
 
 #: crates/chonkgene/src/app.rs:2727
 msgid "水池"

@@ -99,7 +99,7 @@ impl Frame {
 
     /// Where the spot `x`, `y`, `z` world units from its middle along its
     /// own axes is, pixels.
-    fn p(&self, x: f32, y: f32, z: f32) -> (f32, f32) {
+    pub(super) fn p(&self, x: f32, y: f32, z: f32) -> (f32, f32) {
         (
             self.at.0 + x * self.x.0 + y * self.y.0 + z * self.z.0,
             self.at.1 + x * self.x.1 + y * self.y.1 + z * self.z.1,

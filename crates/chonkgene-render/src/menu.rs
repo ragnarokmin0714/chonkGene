@@ -56,6 +56,8 @@ pub enum Icon {
     Scenery,
     /// Two waves: a pond.
     Pond,
+    /// A bowl of water with steam coming off it (♨): the hot spring.
+    Onsen,
     /// A butterfly.
     Butterfly,
     /// Three seeds on the ground.
@@ -772,6 +774,25 @@ fn icon(pm: &mut Pixmap, icon: Icon, ts: Transform, bg: [u8; 4]) {
                         ('M', &[3.0, y]),
                         ('C', &[6.0, y - 3.0, 9.0, y + 3.0, 12.0, y]),
                         ('C', &[15.0, y - 3.0, 18.0, y + 3.0, 21.0, y]),
+                    ],
+                );
+            }
+        }
+        Icon::Onsen => {
+            stroke(
+                pm,
+                &[
+                    ('M', &[7.0, 12.0]),
+                    ('C', &[1.5, 14.5, 3.0, 20.0, 12.0, 20.0]),
+                    ('C', &[21.0, 20.0, 22.5, 14.5, 17.0, 12.0]),
+                ],
+            );
+            for (x, top) in [(8.5, 6.0), (12.0, 3.5), (15.5, 6.0)] {
+                stroke(
+                    pm,
+                    &[
+                        ('M', &[x, 15.5]),
+                        ('C', &[x - 2.6, 12.0, x + 2.6, top + 4.0, x, top]),
                     ],
                 );
             }

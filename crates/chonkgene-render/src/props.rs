@@ -13,6 +13,7 @@ use std::f32::consts::{PI, TAU};
 
 use chonkgene_core::play::Thing;
 
+pub mod onsen;
 pub mod pastime;
 use tiny_skia::{
     BlendMode, Color, FillRule, GradientStop, LineCap, Mask, Paint, Path, PathBuilder, Pixmap,
@@ -403,10 +404,10 @@ pub fn canvas(thing: Thing, scale: f32) -> ((u32, u32), (f32, f32)) {
         Thing::Pond => SPRAY_ROOM,
         _ => MARGIN,
     };
-    let below = if thing == Thing::Beach {
-        BEACH_BELOW
-    } else {
-        MARGIN
+    let below = match thing {
+        Thing::Beach => BEACH_BELOW,
+        Thing::Onsen | Thing::OnsenFront => onsen::BELOW,
+        _ => MARGIN,
     };
     let size = (
         ((w + 2.0 * MARGIN) * scale).ceil() as u32,
@@ -807,6 +808,21 @@ pub fn draw(pm: &mut Pixmap, thing: Thing, at: (f32, f32), s: f32, look: Look) {
                     splash_arc(pm, (at.0 + sp.from.0, cy), to, sp.p, s, false);
                 }
             }
+        }
+        // The hot spring, as the app draws it but in one go (it keeps what
+        // does not move: see [`onsen::still`]).
+        Thing::Onsen | Thing::OnsenFront => {
+            let layer = if thing == Thing::Onsen {
+                onsen::Layer::Back
+            } else {
+                onsen::Layer::Front
+            };
+            onsen::still(pm, layer, at, s);
+            let look = onsen::Look {
+                t: look.t,
+                ..onsen::Look::default()
+            };
+            onsen::alive(pm, layer, at, s, &look);
         }
         Thing::Beach => {
             // Golden sand round the pond, fading out into the desktop,
@@ -4850,7 +4866,7 @@ mod tests {
         assert!(hug_hands(&body, Build::Dog, HugHold::Wrap, 1.0, 1.0, 3.2, 3.2).is_none());
     }
 
-    const ALL: [Thing; 10] = [
+    const ALL: [Thing; 12] = [
         Thing::Ball,
         Thing::Frisbee,
         Thing::Catnip,
@@ -4861,6 +4877,8 @@ mod tests {
         Thing::Sunbeam,
         Thing::Butterfly,
         Thing::Beach,
+        Thing::Onsen,
+        Thing::OnsenFront,
     ];
 
     fn edges_clear(pm: &Pixmap) -> bool {
@@ -4930,6 +4948,36 @@ mod tests {
                             "{thing:?} at {scale} spin {spin} t {t} touches an edge"
                         );
                     }
+                }
+            }
+        }
+    }
+
+    /// The hot spring with everything out in it at once: yuzu, her tray, a
+    /// bucket and someone at each end of the water, its steam rising.
+    #[test]
+    fn a_full_hot_spring_fits_its_windows() {
+        for (thing, layer) in [
+            (Thing::Onsen, onsen::Layer::Back),
+            (Thing::OnsenFront, onsen::Layer::Front),
+        ] {
+            for scale in [0.6, 1.0, 1.7] {
+                let ((w, h), foot) = canvas(thing, scale);
+                for t in [0.0, 1.3, 7.7, 31.0] {
+                    let mut pm = Pixmap::new(w, h).unwrap();
+                    onsen::still(&mut pm, layer, foot, scale);
+                    let look = onsen::Look {
+                        t,
+                        yuzu: true,
+                        tray: Some((onsen::tray_by(200.0), 80.0)),
+                        stirs: vec![(-300.0, 60.0), (300.0, 60.0)],
+                        tubs: vec![(-260.0, 60.0, 1.0), (260.0, 60.0, 1.0)],
+                    };
+                    onsen::alive(&mut pm, layer, foot, scale, &look);
+                    assert!(
+                        edges_clear(&pm),
+                        "{thing:?} at {scale} t {t} touches an edge"
+                    );
                 }
             }
         }

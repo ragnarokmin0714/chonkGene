@@ -379,6 +379,12 @@ msgstr "Spotlight / put away"
 msgid "場景"
 msgstr "Scenes"
 
+#: crates/chonkgene-platform/src/tray.rs:51
+#: crates/chonkgene/src/app.rs:2782
+#: crates/chonkgene/src/settings.rs:1604
+msgid "泡溫泉"
+msgstr "Hot spring"
+
 #: crates/chonkgene-platform/src/tray.rs:50
 #: crates/chonkgene/src/app.rs:2714
 #: crates/chonkgene/src/settings.rs:1548
@@ -601,6 +607,10 @@ msgstr "tomorrow"
 msgid "玩躲貓貓"
 msgstr "Hide and seek"
 
+#: crates/chonkgene/src/app.rs:2680
+msgid "從溫泉起來"
+msgstr "Get out of the hot spring"
+
 #: crates/chonkgene/src/app.rs:2612
 msgid "從水池上岸"
 msgstr "Get out of the pond"
@@ -669,6 +679,10 @@ msgstr "Cradle"
 #: crates/chonkgene/src/app.rs:7001
 msgid "等一下就做"
 msgstr "In a moment"
+
+#: crates/chonkgene/src/app.rs:2797
+msgid "溫泉"
+msgstr "hot spring"
 
 #: crates/chonkgene/src/app.rs:2727
 msgid "水池"

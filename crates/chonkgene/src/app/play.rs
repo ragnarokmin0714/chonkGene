@@ -33,6 +33,8 @@ use chonkgene_render::cursor::Hand;
 
 use super::{Ctx, Pet};
 
+mod onsen;
+
 /// A thrown toy stays this long after it comes to rest unplayed with,
 /// seconds; catnip is used up over this long.
 const TOY_STAYS: f64 = 60.0;
@@ -140,8 +142,11 @@ pub(super) struct PropWin {
     /// way it goes, for the wake behind it.
     wakes: Vec<(f32, f32)>,
     /// The beach drawn once in full: fading in and out, it is only
-    /// copied, fainter (it is worked out pixel by pixel).
+    /// copied, fainter (it is worked out pixel by pixel). What does not
+    /// move of the hot spring likewise.
     still: Option<Pixmap>,
+    /// The hot spring: what is going on in it.
+    pool: props::onsen::Look,
 }
 
 /// Water thrown in a water fight: scooped up from the pond by a paw, a
@@ -201,6 +206,7 @@ impl PropWin {
             sprays: Vec::new(),
             wakes: Vec::new(),
             still: None,
+            pool: props::onsen::Look::default(),
         })
     }
 
@@ -270,6 +276,8 @@ impl PropWin {
                 self.prop.thing,
                 Thing::Catnip
                     | Thing::Pond
+                    | Thing::Onsen
+                    | Thing::OnsenFront
                     | Thing::Sunbeam
                     | Thing::Butterfly
                     | Thing::Branch
@@ -278,7 +286,10 @@ impl PropWin {
         let grounded = self.prop.resting || (self.prop.vel.1 == 0.0 && self.prop.thing.falls());
         // Water flying about: drawn at twice the rate.
         self.sprays.retain(|s| now - s.since < SPRAY_SECS);
-        let fps = if self.sprays.is_empty() && self.wakes.is_empty() {
+        let layer = onsen::layer(self.prop.thing);
+        let fps = if layer.is_some() {
+            onsen::FPS
+        } else if self.sprays.is_empty() && self.wakes.is_empty() {
             ALIVE_FPS
         } else {
             2.0 * ALIVE_FPS
@@ -308,7 +319,17 @@ impl PropWin {
             sprays,
             ..props::Look::default()
         };
-        if self.prop.thing == Thing::Beach {
+        if let Some(layer) = layer {
+            self.pool.t = look.t;
+            onsen::draw(
+                &mut self.pixmap,
+                &mut self.still,
+                layer,
+                (self.foot, self.prop.scale),
+                &self.pool,
+                onsen::shown(self.born, self.until, now),
+            );
+        } else if self.prop.thing == Thing::Beach {
             let k = self.shown_share(now);
             let (pixmap, foot, scale) = (&mut self.pixmap, self.foot, self.prop.scale);
             let still = self.still.get_or_insert_with(|| {
@@ -359,8 +380,13 @@ impl PropWin {
         if let Err(e) = self.presenter.present(shared, &self.pixmap) {
             eprintln!("present failed: {e}");
         }
-        if matches!(self.prop.thing, Thing::Pond | Thing::Beach) || self.prop.thing.carried() {
+        if matches!(self.prop.thing, Thing::Pond | Thing::Beach)
+            || layer.is_some()
+            || self.prop.thing.carried()
+        {
             let what = match self.prop.thing {
+                Thing::Onsen => "onsen",
+                Thing::OnsenFront => "rim",
                 Thing::Pond => "pond",
                 Thing::Beach => "beach",
                 _ => "thing",
@@ -835,6 +861,12 @@ pub(super) struct Fun {
     pub danced: f64,
     /// When it last went into a pond to join the others.
     bathed: f64,
+    /// At the hot spring (see `onsen.rs`); how far its window is still off
+    /// the floor, taken out of it, pixels, easing back; and since when the
+    /// 醉仙桃 it had there has it 微醺.
+    pub bath: Option<onsen::Bath>,
+    drying: f32,
+    merry_since: Option<f64>,
     /// Drawn with effects last frame: the plain picture must be shown again
     /// once they are gone.
     pub had_overlay: bool,
@@ -947,8 +979,9 @@ pub(super) struct Playground {
     pub activity: Option<Activity>,
     /// Where the cursor was when last looked at (screen pixels).
     pub cursor: Option<(i32, i32)>,
-    /// The clock last go round.
+    /// The clock last go round, and how long that took, seconds.
     last: f64,
+    dt: f32,
     /// The owl's branch to stand on: (id, y, x0, x1).
     pub perch: Option<(u32, f32, f32, f32)>,
     /// The terrain must be read again (a branch came or went).
@@ -966,6 +999,12 @@ pub(super) struct Playground {
     standing: Vec<(u64, f32, f32, f32, bool)>,
     /// The spotlight put down from the menu (「放聚光燈」), if any.
     pub stage: Option<u32>,
+    /// The hot spring, if one is out, and when pets may next start one by
+    /// themselves (0: not yet picked).
+    onsen: Option<onsen::Pool>,
+    onsen_next: f64,
+    /// 泡溫泉 is switched on for everyone.
+    pub onsen_on: bool,
     /// 非理性模式 is on: pets near a spotlight run into it and join in.
     pub irrational: bool,
     /// The pet whose dance the tune goes with, until when: dancing
@@ -1353,6 +1392,8 @@ impl Pet {
     /// false if none are on.
     pub(super) fn compose(&mut self, t: f64) -> bool {
         let s = self.fun.scale;
+        let raise = self.raised(t);
+        let bath = self.fun.bath;
         // Its spell's bubble lasts as long as it floats (its 法術時間): gone
         // when the float is over (see `Pet::float`).
         self.fun.fx.retain(|(fx, since)| {
@@ -1433,6 +1474,7 @@ impl Pet {
             || !self.fun.fx.is_empty()
             || self.fun.carry.is_some()
             || in_pond
+            || bath.is_some()
             || fire
             || vanished
             || hide.is_some()
@@ -1499,7 +1541,8 @@ impl Pet {
             .anim
             .doing_for()
             .filter(|&(act, _)| Pastime::of(act).is_some());
-        let stage = pastime.map(|_| self.renderer.stage(floor, facing, s));
+        let stage =
+            (pastime.is_some() || bath.is_some()).then(|| self.renderer.stage(floor, facing, s));
         if let (Some((act, at)), Some(stage)) = (pastime, &stage) {
             props::pastime::behind(canvas, act, at, stage);
         }
@@ -1510,6 +1553,9 @@ impl Pet {
         if let Some(since) = self.fun.joy_peak {
             props::joy_glow(canvas, middle, round, (t - since) as f32);
         }
+        if let Some(b) = &bath {
+            onsen::behind(canvas, b, self.species, t, floor);
+        }
         canvas.draw_pixmap(
             0,
             0,
@@ -1518,6 +1564,10 @@ impl Pet {
             Transform::identity(),
             None,
         );
+        if let Some(b) = &bath {
+            let head = stage.as_ref().and_then(|s| s.head.as_ref());
+            onsen::over(canvas, b, self.species, t, head, floor, self.placed, raise);
+        }
         if sun > 0.0 && !fire {
             props::sunlit(canvas, sun);
         }
@@ -1673,7 +1723,10 @@ impl Pet {
                 Fx::Impact => (w / 2.0, floor),
                 Fx::Sparkles | Fx::Cough => mouth,
                 Fx::Dust | Fx::Sand => (w / 2.0, floor),
-                Fx::Splash => (w / 2.0, floor - 0.13 * PPU * s),
+                Fx::Splash => {
+                    let water = bath.and_then(|b| onsen::splash_at(&b, t, floor, raise));
+                    (w / 2.0, water.unwrap_or(floor - 0.13 * PPU * s))
+                }
                 Fx::Spell => (w / 2.0, floor),
                 Fx::Bubble | Fx::Dream | Fx::Brawl | Fx::Shed => (w / 2.0, floor - 0.95 * PPU * s),
             };
@@ -1720,6 +1773,7 @@ pub(super) fn tick(
     let now = ctx.world.now;
     let dt = (now - ground.last).clamp(0.0, 0.1) as f32;
     ground.last = now;
+    ground.dt = dt;
     if now >= ground.watch_at {
         ground.watch_at = now + WATCH_EVERY;
         ground.cursor = ctx.shared.cursor();
@@ -1836,6 +1890,7 @@ pub(super) fn tick(
     });
     ground.stage_step(pets, now, dt);
     ground.pond_step(pets, now, dt);
+    ground.onsen_step(pets, ctx);
     water_fight(ground, pets, ctx);
     let mut start_scene = !scene_on;
     let mut singed = 0;
@@ -1885,8 +1940,9 @@ pub(super) fn tick(
             react_to(p, ctx, activity, typing_for, cursor, dt);
         }
         // Busy with something fun, it shows it all the while: the tail,
-        // ears and wings keep going (Roger: scenes looked still).
-        p.anim.lively = p.fun.scene.is_some()
+        // ears and wings keep going (Roger: scenes looked still). Not
+        // soaking in the hot spring: that is for keeping still.
+        p.anim.lively = p.fun.scene.is_some_and(|r| r.scene != Scene::Onsen)
             || p.fun.chase.is_some()
             || p.fun.nip.is_some()
             || p.fun.swat.is_some()
@@ -1895,6 +1951,7 @@ pub(super) fn tick(
         // In a pond: the duckling swims as soon as its feet are over the
         // water, anyone else wades; a splash going in.
         let under = match p.body.motion {
+            _ if p.fun.bath.is_some() => None,
             Motion::Idle | Motion::Walk | Motion::Slide => {
                 ground.pond_under(p.body.feet(), p.fun.pond.now)
             }
@@ -1935,6 +1992,10 @@ pub(super) fn tick(
             Posture::Slide
         } else if p.body.motion == Motion::Glide {
             Posture::Glide
+        } else if let Some(bathing) = p.fun.bath_posture(now, p.anim.doing(), p.species) {
+            bathing
+        } else if p.fun.bath.is_some() {
+            Posture::Free
         } else if pond.is_some() && p.species == Species::Duck {
             Posture::Swim
         } else if pond.is_some() && floats(p) {
@@ -1980,37 +2041,65 @@ pub(super) fn tick(
     // In the same go round as a new thing's first picture, so it never
     // shows over the pets for a tick (a new pond covered the sleeping owl
     // for 0.1 s in Roger's clip).
-    let order: Vec<usize> = stack_order(&pets.iter().map(stack_key).collect::<Vec<_>>());
-    let ids: Vec<u64> = order.iter().map(|&i| pets[i].save.id).collect();
+    // The hot spring's near stones and steam go over those in it, under
+    // everyone else.
+    let keys: Vec<_> = pets.iter().map(|p| stack_key(p, now)).collect();
+    let order = stack_order(&keys);
+    let bathers = keys.iter().filter(|k| k.0 == Rank::Bathing).count();
+    let mut ids: Vec<u64> = order.iter().map(|&i| pets[i].save.id).collect();
+    if ground.has(Thing::OnsenFront) {
+        ids.insert(bathers, RIM);
+    }
     if std::mem::take(&mut ground.restack) || ids != ground.stacked {
         // Further back first, so the nearer cover them (Roger's
         // twenty-first pass: in a pond the one behind lay over the one in
         // front); the bubbles over every pet, a butterfly over it all.
-        for &i in &order {
+        let raise = |thing: Thing, things: &[PropWin]| {
+            for w in things.iter().filter(|w| w.prop.thing == thing && w.shown) {
+                if let Err(e) = w.presenter.raise(ctx.shared) {
+                    eprintln!("raise failed: {e}");
+                }
+            }
+        };
+        for &i in &order[..bathers] {
+            pets[i].raise_window(ctx.shared);
+        }
+        raise(Thing::OnsenFront, &ground.things);
+        for &i in &order[bathers..] {
             pets[i].raise_window(ctx.shared);
         }
         for &i in &order {
             pets[i].raise_bubble(ctx.shared);
         }
-        for w in ground
-            .things
-            .iter()
-            .filter(|w| w.prop.thing == Thing::Butterfly && w.shown)
-        {
-            if let Err(e) = w.presenter.raise(ctx.shared) {
-                eprintln!("raise failed: {e}");
-            }
+        raise(Thing::Butterfly, &ground.things);
+        if crate::diag::dumping() {
+            // To put the dumped frames together as they lay.
+            diag!("stack: {ids:?}");
         }
         ground.stacked = ids;
     }
 }
 
+/// Which part of the stack a pet's window goes in, the lowest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Rank {
+    /// In the hot spring, behind its near stones.
+    Bathing,
+    Standing,
+    /// On top, whatever its depth.
+    Top,
+}
+
+/// The hot spring's near stones among the pets' ids in the stack.
+const RIM: u64 = u64::MAX;
+
 /// Where a pet's window goes in the stack: on top whatever its depth (held
 /// in your hand or hugged by you, the one in front in a hug, or striking
 /// in a play-fight, its paw, beak or tails over the other; the fox with
-/// her paws at another's cheeks), and how far
-/// back it stands (in a pond, see [`Fun::pond_depth`]).
-fn stack_key(p: &Pet) -> (bool, f32) {
+/// her paws at another's cheeks), behind the near stones of the hot spring
+/// in it, and how far back it stands (in a pond, see [`Fun::pond_depth`];
+/// in the hot spring, how far up from its foot).
+fn stack_key(p: &Pet, now: f64) -> (Rank, f32) {
     let front_in_hug = p.anim.doing() == Some(Act::Hug)
         && matches!(
             p.anim.hug,
@@ -2020,14 +2109,18 @@ fn stack_key(p: &Pet) -> (bool, f32) {
         p.play_fight && matches!(p.anim.doing(), Some(Act::Swat | Act::Peck | Act::Swish));
     let top =
         p.body.motion == Motion::Held || p.fun.hug_by_you.is_some() || front_in_hug || striking;
-    (top, p.fun.pond_depth())
+    match p.fun.in_bath(now) {
+        _ if top => (Rank::Top, p.fun.pond_depth()),
+        Some(back) => (Rank::Bathing, back),
+        None => (Rank::Standing, p.fun.pond_depth()),
+    }
 }
 
-/// The order to raise windows in, bottom first, from each one's key (on
-/// top, how far back): the furthest back first, the nearest last, those on
-/// top after all the rest; otherwise as listed, so nothing moves for no
-/// reason.
-fn stack_order(keys: &[(bool, f32)]) -> Vec<usize> {
+/// The order to raise windows in, bottom first, from each one's key (its
+/// part of the stack, how far back): part by part, in each the furthest
+/// back first, the nearest last; otherwise as listed, so nothing moves for
+/// no reason.
+fn stack_order(keys: &[(Rank, f32)]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..keys.len()).collect();
     order.sort_by(|&a, &b| {
         let (ta, da) = keys[a];
@@ -2891,8 +2984,9 @@ fn maybe_scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
     // Those on for everyone and for it (Roger's forty-first pass, item 2);
     // her 狐火 by her spells' switches (the forty-second, item 2).
     let on = ctx.own_scenes.and(p.save.own_scenes());
+    let spring = ground.onsen_due(now);
     let scenes: Vec<Scene> = (p.species.scenes().iter().copied())
-        .filter(|&s| on.has(s))
+        .filter(|&s| on.has(s) && (s != Scene::Onsen || spring))
         .collect();
     if scenes.is_empty() {
         return false;
@@ -3077,6 +3171,9 @@ pub(super) fn start_scene(
     ctx: &mut Ctx,
     scene: Scene,
 ) -> bool {
+    if scene == Scene::Onsen {
+        return onsen::start(ground, p, ctx);
+    }
     let now = ctx.world.now;
     let s = p.fun.scale;
     let (fx, fy) = p.body.feet();
@@ -3256,6 +3353,15 @@ pub(super) fn wind_down(ground: &mut Playground, p: &mut Pet, now: f64) {
         run.phase,
         run.keep
     );
+    if run.scene == Scene::Onsen {
+        // Its own hot spring closes, the others get out too; in another's,
+        // only it does.
+        run.until = run.until.min(now);
+        if !run.keep {
+            ground.close_onsen(now);
+        }
+        return;
+    }
     if run.scene == Scene::Dance && run.keep {
         // In a spotlight put down from the menu, which stays: the dance
         // stops at its next step (its first beat does not wait for time).
@@ -3280,6 +3386,15 @@ pub(super) fn wind_down(ground: &mut Playground, p: &mut Pet, now: f64) {
         return;
     }
     run.until = run.until.min(now);
+}
+
+/// Asked for something else in the middle of its scene: as [`wind_down`],
+/// but it only gets out of the hot spring, and leaves that to the others.
+pub(super) fn step_out(ground: &mut Playground, p: &mut Pet, now: f64) {
+    if let Some(run) = p.fun.scene.as_mut().filter(|r| r.scene == Scene::Onsen) {
+        run.keep = true;
+    }
+    wind_down(ground, p, now);
 }
 
 /// How much of a pet's window its body stands on, each side of its
@@ -3326,6 +3441,9 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
     let Some(mut run) = p.fun.scene else {
         return;
     };
+    if run.scene == Scene::Onsen {
+        return onsen::bathe(ground, p, ctx);
+    }
     // Picked up, or fallen asleep: it ends (a touch or a scratch does
     // not; scratched hard enough, it laughs and drops its bone).
     let lifted = p.press.as_ref().is_some_and(|press| press.moved);
@@ -4762,12 +4880,17 @@ mod tests {
     /// top; equals keep the list's order.
     #[test]
     fn windows_stack_from_the_back_of_the_pond_forward() {
-        let keys = [(false, 0.24), (false, 0.40), (false, 0.0), (false, 0.30)];
+        use Rank::{Bathing, Standing, Top};
+        let stand = |d| (Standing, d);
+        let keys = [stand(0.24), stand(0.40), stand(0.0), stand(0.30)];
         assert_eq!(stack_order(&keys), [1, 3, 0, 2]);
-        let keys = [(true, 0.0), (false, 0.24), (false, 0.36)];
+        let keys = [(Top, 0.0), stand(0.24), stand(0.36)];
         assert_eq!(stack_order(&keys), [2, 1, 0]);
-        let keys = [(false, 0.0), (false, 0.0), (false, 0.0)];
-        assert_eq!(stack_order(&keys), [0, 1, 2]);
+        assert_eq!(stack_order(&[stand(0.0); 3]), [0, 1, 2]);
+        // In the hot spring: under all the rest, the rocks at the back of
+        // it first, the front row of the water last.
+        let keys = [stand(0.0), (Bathing, 32.0), (Top, 0.0), (Bathing, 124.0)];
+        assert_eq!(stack_order(&keys), [3, 1, 0, 2]);
     }
 
     /// Cats and the owl are the most curious about the cursor, the lively

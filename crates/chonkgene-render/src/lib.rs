@@ -432,6 +432,16 @@ impl Renderer {
         (x, y + 0.06 * self.size().1 as f32)
     }
 
+    /// Where the water comes to on it sitting in it to its shoulders,
+    /// pixels down, its floor line at `floor`: just under its chin; on a
+    /// sprite, whose chin is only guessed at, by how tall it is.
+    pub fn shoulders(&self, facing: f32, floor: f32) -> f32 {
+        match self {
+            Self::Mesh(r) if r.chin_at().is_some() => self.chin(facing).1,
+            _ => floor - 0.4 * (floor - self.anchor().1),
+        }
+    }
+
     /// Your hand scratching its chin for `beats`, under its chin as last
     /// shown (to the fox's hooking tail as the beats say); `s` the pet's
     /// scale (see [`props::chin_hand`]).

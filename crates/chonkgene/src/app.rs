@@ -1506,7 +1506,7 @@ impl App {
         }
         p.fun.end_leisure();
         if own.is_some() {
-            play::wind_down(&mut self.play, p, world.now);
+            play::step_out(&mut self.play, p, world.now);
         }
         if self.try_wish(el, pet, action, world, now) {
             if let Some(p) = self.pets.iter_mut().find(|p| p.save.id == pet) {
@@ -2667,6 +2667,7 @@ fn menu_page(page: Page, f: &MenuFacts) -> (Vec<Item>, Vec<Action>) {
                     // Its thing stays for the others when it only joined in
                     // (someone's pond, the spotlight put down from the menu).
                     let (label, icon) = match scene {
+                        Scene::Onsen if *keep => (tr("從溫泉起來").to_string(), Icon::Onsen),
                         Scene::Pond if *keep => (tr("從水池上岸").to_string(), Icon::Pond),
                         Scene::Dance if *keep => (tr("不跳了").to_string(), Icon::Note),
                         &scene => (
@@ -2770,6 +2771,7 @@ fn menu_page(page: Page, f: &MenuFacts) -> (Vec<Item>, Vec<Action>) {
 /// plain label).
 fn scene_label(scene: Scene) -> &'static str {
     match scene {
+        Scene::Onsen => tr("泡溫泉"),
         Scene::Pond => tr("玩水池"),
         Scene::Sunbeam => tr("曬太陽"),
         Scene::Butterfly => tr("追蝴蝶"),
@@ -2784,6 +2786,7 @@ fn scene_label(scene: Scene) -> &'static str {
 /// What 「把…收起來」 puts away.
 fn scene_thing(scene: Scene) -> &'static str {
     match scene {
+        Scene::Onsen => tr("溫泉"),
         Scene::Pond => tr("水池"),
         Scene::Sunbeam => tr("陽光"),
         Scene::Butterfly => tr("蝴蝶"),
@@ -2797,6 +2800,7 @@ fn scene_thing(scene: Scene) -> &'static str {
 
 fn scene_icon(scene: Scene) -> Icon {
     match scene {
+        Scene::Onsen => Icon::Onsen,
         Scene::Pond => Icon::Pond,
         Scene::Sunbeam => Icon::Sun,
         Scene::Butterfly => Icon::Butterfly,
@@ -2810,7 +2814,8 @@ fn scene_icon(scene: Scene) -> Icon {
 
 /// The tray's 「場景」 submenu, in the order of its labels
 /// ([`chonkgene_platform::tray::SCENES`]).
-const TRAY_SCENES: [Scene; 7] = [
+const TRAY_SCENES: [Scene; 8] = [
+    Scene::Onsen,
     Scene::Pond,
     Scene::Sunbeam,
     Scene::Butterfly,
@@ -4209,9 +4214,11 @@ impl Pet {
     fn pat_bottom(&mut self, ctx: &mut Ctx) {
         use chonkgene_core::species::BottomPat;
         let out = self.mind.pat_bottom(&ctx.world);
+        // (In the hot spring it stays where it sits, however it takes it.)
         let free = out.line == Some(Line::BottomPat)
             && !self.in_skit
-            && matches!(self.body.motion, Motion::Idle | Motion::Walk);
+            && matches!(self.body.motion, Motion::Idle | Motion::Walk)
+            && !self.fun.startled_in_bath(ctx.world.now);
         let how = self.species.bottom_pat();
         diag!(
             "{}: patted on the bottom: {}",
@@ -4353,7 +4360,10 @@ impl Pet {
     }
 
     fn poke_now(&mut self, ctx: &mut Ctx, zone: Zone) {
-        if !self.mind.asleep() && matches!(self.body.motion, Motion::Idle | Motion::Walk) {
+        if !self.mind.asleep()
+            && matches!(self.body.motion, Motion::Idle | Motion::Walk)
+            && !self.fun.startled_in_bath(ctx.world.now)
+        {
             let (w, s) = (self.body.size.0, self.fun.scale);
             let away = if self.cursor.0 < 0.5 * w { 1.0 } else { -1.0 };
             let facing = self.body.facing;
@@ -4634,7 +4644,9 @@ impl Pet {
                 p.answered = true;
             }
             // Out from under the finger: a hop away, and a word.
-            if matches!(self.body.motion, Motion::Idle | Motion::Walk) {
+            if matches!(self.body.motion, Motion::Idle | Motion::Walk)
+                && !self.fun.startled_in_bath(ctx.world.now)
+            {
                 let (w, s) = (self.body.size.0, self.fun.scale);
                 let away = if self.cursor.0 < 0.5 * w { 1.0 } else { -1.0 };
                 let facing = self.body.facing;
@@ -5378,7 +5390,8 @@ impl Pet {
             self.apply(ctx, out);
         }
         // Tipsy after her drink: swaying, rosy, lolling, a lurching walk.
-        let tipsy = self.mind.tipsy(t);
+        // (From her peach in the hot spring, anyone.)
+        let tipsy = self.mind.tipsy(t).max(self.fun.merry(t));
         self.anim.tipsy = tipsy;
         self.body.stagger = TIPSY_STAGGER * tipsy;
         if self.mind.asleep() {
@@ -5409,9 +5422,7 @@ impl Pet {
         // as much (as last drawn).
         let placed = (
             (self.body.pos.0 + self.press_shake(t)).round() as i32,
-            (self.body.pos.1 - self.fun.pond_lift() - self.fun.hug_lift(t) - self.fun.dune_lift
-                + self.renderer.raised_px())
-            .round() as i32,
+            (self.body.pos.1 - self.raised(t)).round() as i32,
         );
         if placed != self.placed {
             self.window
@@ -5543,6 +5554,7 @@ impl Pet {
         }
         if crate::diag::dumping()
             && (self.fun.pond.lately(t)
+                || self.fun.bathing()
                 || self.fun.on_sand
                 || matches!(
                     self.anim.doing(),
@@ -5572,9 +5584,18 @@ impl Pet {
         started.elapsed()
     }
 
+    /// How far up from where it stands its window is, pixels: in a pond,
+    /// in the hot spring or up on one of its rocks, on a dune, held up in
+    /// front of you; down by what hangs below an edge.
+    fn raised(&self, t: f64) -> f32 {
+        self.fun.pond_lift() + self.fun.bath_lift() + self.fun.hug_lift(t) + self.fun.dune_lift
+            - self.renderer.raised_px()
+    }
+
     fn moving(&self) -> bool {
         self.press.as_ref().is_some_and(|p| p.moved)
             || self.travelling()
+            || self.fun.hopping_in()
             || self.act.is_some_and(|(k, _)| {
                 matches!(
                     k,
@@ -6509,6 +6530,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
         }
         play.irrational = settings.irrational;
+        play.onsen_on = settings.scenes_off.is_on(Scene::Onsen);
         play::tick(play, pets, &mut ctx, visible, settings.react_to_input);
         for (i, p) in pets.iter_mut().enumerate() {
             if !visible || p.next > now {
@@ -6558,6 +6580,16 @@ impl ApplicationHandler<UserEvent> for App {
             if self.stage_test == "dance" {
                 self.start_scene(el, pet, Scene::Dance, world, now);
                 diag!("CHONKGENE_STAGE=dance: asked to dance");
+            } else if self.stage_test.starts_with("onsen") {
+                // The tray's 泡溫泉 with everyone about (they all come, see
+                // `play::onsen`); `onsen-fox`: hers, called from her menu.
+                if self.stage_test == "onsen" {
+                    self.tray_scene(el, Scene::Onsen);
+                } else if let Some(fox) = self.pets.iter().find(|p| p.species == Species::Fox) {
+                    let fox = fox.save.id;
+                    self.act(el, fox, Action::CallScene(Scene::Onsen));
+                }
+                diag!("CHONKGENE_STAGE={}: 泡溫泉", self.stage_test);
             } else if self.stage_test == "hug-asleep" {
                 // Put to sleep, then hugged as 抱抱 would.
                 self.act(el, pet, Action::Sleep);
@@ -6975,13 +7007,10 @@ mod tests {
         }
     }
 
-    /// The Shiba's scenes, free: its bone, then the shared pond and sun.
+    /// The Shiba's scenes, free: its bone, then the shared ones.
     fn free() -> SceneRows {
-        SceneRows::Free(vec![
-            (Scene::Bone, false),
-            (Scene::Pond, false),
-            (Scene::Sunbeam, false),
-        ])
+        let scenes = Species::Shiba.menu_scenes();
+        SceneRows::Free(scenes.into_iter().map(|s| (s, false)).collect())
     }
 
     /// Draws the menu's pages as `menu_page` builds them, without a
