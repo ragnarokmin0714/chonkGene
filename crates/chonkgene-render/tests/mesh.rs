@@ -4213,6 +4213,7 @@ fn a_scratched_bird_turns_with_its_body_and_settles_softly() {
 #[test]
 fn every_action_asks_for_frames_enough_to_move_smoothly() {
     use chonkgene_core::anim::{Act, Animator, Expression};
+    use chonkgene_core::species::Species;
     const ACTS: [Act; 21] = [
         Act::Stretch,
         Act::Yawn,
@@ -4280,13 +4281,23 @@ fn every_action_asks_for_frames_enough_to_move_smoothly() {
         };
         r.still();
         let mut clock = 0.0_f32;
-        for doing in &all {
+        // Its own moves besides, all of each (down a while, some of them).
+        let own = Species::ALL.into_iter().find(|s| s.id() == *id);
+        let own = own.map_or(Vec::new(), |s| {
+            let habits = s.habits().iter().map(|&(act, _)| act);
+            habits
+                .filter(|a| matches!(a, Act::Somersault | Act::Lookout | Act::Flop))
+                .map(Doing::Gesture)
+                .collect()
+        });
+        let shared = all.iter().map(|d| (d, 4.0_f32));
+        for (doing, secs) in shared.chain(own.iter().map(|d| (d, 7.5))) {
             let mut anim = Animator::new(7, 0.33, 0.0);
             let mut t = -1.5_f32;
             let mut fps = 30;
             let mut jerks = Vec::new();
             let mut was = 0.0_f32;
-            while t < 4.0 {
+            while t < secs {
                 if (0.0..0.05).contains(&t) {
                     match *doing {
                         Doing::Rest => {}
