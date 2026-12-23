@@ -11,7 +11,8 @@ use chonkgene_core::chin::{ChinBeats, ChinScratch};
 use chonkgene_core::joy::JoyStage;
 use chonkgene_core::species::{Fondness, Form};
 use chonkgene_rig::math::{M3, V3, v3};
-use chonkgene_rig::{FLOOR, Model, builtin};
+use chonkgene_rig::sdf::Shape;
+use chonkgene_rig::{FLOOR, Model, Part, builtin};
 
 use crate::fidget::{Fidgets, Hold, Kind, Out, ear_flick};
 
@@ -1189,6 +1190,8 @@ const SWAT_INTO: f32 = 10.0;
 const PUSH_LEAN: (f32, f32) = (7.0, 5.0);
 const PUSH_BOW: f32 = 20.0;
 const PUSH_LEGS: (f32, f32) = (16.0, 26.0);
+/// Its ears laid back shoving, out of the way of the other's head.
+const PUSH_EARS: f32 = 20.0;
 
 /// The fox writing her charm (`Act::Charm`): her near front paw raised
 /// this far (degrees) and out this far toward the slip, to lead the
@@ -1530,6 +1533,17 @@ const DANCE_OUT: f32 = 45.0;
 const LYING_BREATH: f32 = 0.05;
 /// Lying chin on paws, turned this far, so its length shows behind the head.
 pub(crate) const CHIN_YAW: f32 = 30.0;
+/// How far a round part reaches either way from its middle along an axis
+/// (0 across, 1 up), at rest; `None` for the other shapes (locks, legs).
+fn reach(p: &Part, axis: usize) -> Option<f32> {
+    let a = M3::euler(p.rot).r[axis];
+    match p.shape {
+        Shape::Ellipsoid(r) => Some(v3(a.x * r.x, a.y * r.y, a.z * r.z).length()),
+        Shape::Torus { major, minor } => Some(major * (1.0 - a.y * a.y).max(0.0).sqrt() + minor),
+        _ => None,
+    }
+}
+
 /// Rolled over (degrees about its length): on its back laughing or asleep,
 /// for a belly rub nearly so, asleep on its side a quarter turn less.
 const UP_ROLL: f32 = 160.0;
@@ -1537,6 +1551,13 @@ const ROLL_TUCK: f32 = 72.0;
 const ROLL_LIFT: f32 = 0.3;
 const RUB_ROLL: f32 = 145.0;
 const SIDE_ROLL: f32 = 85.0;
+/// How much wider a head than its body lies beside it on the floor, world
+/// units (half widths), and how far a wider one is held up for each unit
+/// past that (see [`Walk::fit`]).
+const SIDE_NECK: (f32, f32) = (0.3, 1.6);
+/// How far off the floor a belly may stay lying down before the body sinks
+/// further (its folded hind legs are about this much lower).
+const LIE_GAP: f32 = 0.06;
 /// Rolled over awake (laughing, a belly rub, cradled): the front paws
 /// held up over its chest beside the chin, and a little apart, degrees
 /// (Roger, 2026-11-27: tickled onto its back, its paws vanished; folded
@@ -2060,6 +2081,11 @@ pub struct Walk {
     hops: bool,
     /// Floor to the middle of the body, world units: what it rolls about.
     body_h: f32,
+    /// How far the head is held up off its shoulder lying on its side
+    /// (see [`Walk::fit`]).
+    side_neck: f32,
+    /// How much further than most a slim body sinks to lie down.
+    lie_more: f32,
     /// Out: how far the renderer should settle the pet onto the floor
     /// (rolled over, melted), and flatten it (melted), this frame.
     ground: f32,
@@ -2230,6 +2256,8 @@ impl Walk {
             kneads: false,
             hops: false,
             body_h: sk.bone("body").map_or(0.8, |b| sk.pivots[b].y - FLOOR),
+            side_neck: 0.0,
+            lie_more: 0.0,
             ground: 0.0,
             flatten: 0.0,
             hook_tip: None,
@@ -2250,6 +2278,31 @@ impl Walk {
             curl_yaw: CURL_YAW,
             ate: false,
         })
+    }
+
+    /// Fits how it lies to the shape of `model`. A head much wider than
+    /// its body (past [`SIDE_NECK`]) is held up off the shoulder on its
+    /// side, or the head on the floor propped the body up in the air (the
+    /// rabbit in its hood); a belly high off the floor (the fox's slim
+    /// one) sinks the rest of the way to it, its hind legs drawn up beside
+    /// it, or it lay on its folded legs.
+    pub fn fit(&mut self, model: &Model) {
+        let of = |bones: &'static [&'static str]| {
+            let on: Vec<usize> = bones.iter().filter_map(|b| model.bone(b)).collect();
+            model.parts.iter().filter(move |p| on.contains(&p.bone))
+        };
+        let wide = |bones| {
+            of(bones)
+                .filter_map(|p| Some(p.at.x.abs() + reach(p, 0)?))
+                .fold(0.0, f32::max)
+        };
+        self.side_neck = SIDE_NECK.1 * (wide(&["head"]) - wide(&["body"]) - SIDE_NECK.0).max(0.0);
+        let low = of(&["body", "hips"])
+            .filter_map(|p| Some(p.at.y - reach(p, 1)?))
+            .fold(f32::MAX, f32::min);
+        if low < f32::MAX {
+            self.lie_more = (low - LIE_DROP * self.leg_len - FLOOR - LIE_GAP).max(0.0);
+        }
     }
 
     /// Where its nose is (rest pose, model space): a paw licked or wiped
@@ -3086,9 +3139,12 @@ impl Walk {
         self.raised = 0.0;
         self.hover = 0.0;
         if lie > 0.0 {
-            j[0].shift.y -= LIE_DROP * self.leg_len * lie;
+            j[0].shift.y -= (LIE_DROP * self.leg_len + self.lie_more) * lie;
             for &(leg, _, front) in &self.legs {
                 j[leg].rot.x += if front { -80.0 } else { SIT_HIND } * lie;
+                if !front {
+                    j[leg].shift.y += self.lie_more * lie;
+                }
             }
             j[b.head].rot.x += 16.0 * lie;
             j[b.head].shift.y -= 0.06 * lie;
@@ -3586,6 +3642,9 @@ impl Walk {
                     j[b.body].rot.x += e * (PUSH_LEAN.0 + PUSH_LEAN.1 * (heave - 0.5 * pushed));
                     j[b.head].rot.x += e * (PUSH_BOW + 5.0 * heave - 4.0 * pushed);
                     j[b.head].rot.z += e * (1.2 * shake + 3.0 * (heave - pushed));
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x -= e * PUSH_EARS * self.ear_k;
+                    }
                     let mut most = 0.0f32;
                     for (k, &(leg, _, front)) in self.legs.iter().enumerate() {
                         let step = pushed * (TAU * 5.0 * g.t + PI * k as f32).sin();
@@ -5030,6 +5089,9 @@ impl Walk {
             }
             // Cracking a shell, it looks down at it.
             j[b.head].rot.x += FLOAT_LOOK * cracking * awake;
+            // On its side, a head much wider than its body held up.
+            let side = (roll / SIDE_ROLL).min(1.0) * (1.0 - up);
+            j[b.head].shift.x -= facing * self.side_neck * side;
             self.ground = (roll / 80.0).min(1.0);
         }
         // Sitting up laughing (several tails): rocking side to side, head

@@ -15,7 +15,7 @@
     species: "rabbit",
     // Wider than its head needs: in its hood, walking left with its head
     // bowed, the hood's little face came to the picture's edge.
-    canvas: Some((4.6, 4.3)),
+    canvas: Some((4.9, 4.3)),
     slots: ["fur", "cream", "ear", "eye", "ink", "nose", "puff", "blush", "pad", "bow"],
     coats: [
         // 奶茶: the usual model's sandy fawn, a touch lighter.

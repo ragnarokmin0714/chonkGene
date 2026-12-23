@@ -105,6 +105,10 @@ pub fn bake(
         .map(|pv| pv.center.y);
     let along_tail = tail_places(skeleton);
     let tails = skeleton.tails();
+    // Threads (whiskers) are too fine for the grid: spun apart, below.
+    let threads = model.parts.iter().any(thread);
+    let woolly = threads.then(|| model.only(|p| !thread(p)));
+    let model_in = woolly.as_ref().unwrap_or(model);
     // A pet with several tails (the fox's nine): each is a skin of its own,
     // the rest of the pet another, so they slide past one another as they
     // move. One skin over all of them was drawn out between two plumes that
@@ -118,7 +122,7 @@ pub fn bake(
         [Piece::Body, Piece::Bell]
             .into_iter()
             .chain((0..tails.len()).map(Piece::Tail))
-            .map(|piece| (model.only(|p| of(p) == piece), piece))
+            .map(|piece| (model_in.only(|p| of(p) == piece), piece))
             .filter(|(m, _)| !m.parts.is_empty())
             .collect()
     } else {
@@ -134,7 +138,7 @@ pub fn bake(
     let several = !scenes.is_empty();
     if !several {
         scenes.push((
-            Scene::posed(model, coat, chonk, &rest, Look::Open, Layer::All),
+            Scene::posed(model_in, coat, chonk, &rest, Look::Open, Layer::All),
             Piece::Body,
         ));
     }
@@ -250,6 +254,9 @@ pub fn bake(
         eye_r: radii(eyes),
         mouth_r: radii(mouth),
     };
+    for pv in parts.iter().filter(|pv| thread(pv.part)) {
+        spin(&mut mesh, model, coat, pv);
+    }
     // What was made elsewhere for this look (the fox's human form: all
     // but her painted head).
     for m in model.meshes_on(coat).filter(|m| !m.src.is_empty()) {
@@ -262,6 +269,84 @@ pub fn bake(
     }
     limb_zones(&mut mesh, skeleton);
     Ok(mesh)
+}
+
+/// A capsule this thin (its radius, world units) is a thread: a whisker.
+const THREAD: f32 = 0.012;
+
+fn thread(p: &chonkgene_rig::Part) -> bool {
+    matches!(p.shape, Shape::Capsule { r, .. } if r <= THREAD)
+}
+
+fn cross(a: V3, b: V3) -> V3 {
+    v3(
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x,
+    )
+}
+
+/// The thread `pv` spun as a fine tube of its own, tapering to its end:
+/// the grid the rest is baked on is coarser than it is thick, and caught
+/// only specks of it.
+fn spin(mesh: &mut Mesh, model: &Model, coat: usize, pv: &chonkgene_rig::PartView) {
+    const RINGS: usize = 5;
+    const SIDES: usize = 5;
+    let Shape::Capsule { to, r } = pv.shape else {
+        return;
+    };
+    let back = pv.a.transpose();
+    let base = mesh.vertices.len() as u32;
+    let c = model.coats[coat].colors[pv.part.slot];
+    let along = to * (1.0 / to.length());
+    let side = {
+        let up = if along.y.abs() < 0.9 {
+            v3(0.0, 1.0, 0.0)
+        } else {
+            v3(1.0, 0.0, 0.0)
+        };
+        let s = cross(along, up);
+        s * (1.0 / s.length())
+    };
+    let over = cross(along, side);
+    for k in 0..RINGS {
+        let t = k as f32 / (RINGS - 1) as f32;
+        let r = r * (1.0 - 0.65 * t);
+        for i in 0..SIDES {
+            let a = std::f32::consts::TAU * i as f32 / SIDES as f32;
+            let out = side * a.cos() + over * a.sin();
+            let p = back.apply(to * t + out * r - pv.b);
+            let n = back.apply(out);
+            let mut bones = [0u32; 4];
+            bones[0] = pv.part.bone as u32;
+            mesh.vertices.push(Vertex {
+                pos: [p.x, p.y, p.z, 1.0],
+                normal: [n.x, n.y, n.z, pv.part.gloss],
+                color: [
+                    f32::from(c[0]) / 255.0,
+                    f32::from(c[1]) / 255.0,
+                    f32::from(c[2]) / 255.0,
+                    0.0,
+                ],
+                eye: [0.0; 4],
+                mouth: [0.0; 4],
+                bones,
+                weights: [1.0, 0.0, 0.0, 0.0],
+            });
+            mesh.zones.push(pv.part.zone);
+            if k + 1 < RINGS {
+                let at = |k: usize, i: usize| base + (k * SIDES + i % SIDES) as u32;
+                mesh.indices.extend([
+                    at(k, i),
+                    at(k, i + 1),
+                    at(k + 1, i),
+                    at(k + 1, i),
+                    at(k, i + 1),
+                    at(k + 1, i + 1),
+                ]);
+            }
+        }
+    }
 }
 
 /// How deep in another piece of its pet a tail's skin is left out of the
@@ -893,6 +978,7 @@ mod tests {
     use super::*;
     use crate::raymarch::PPU;
     use crate::skin::mesh_model;
+    use chonkgene_core::species::Form;
 
     /// Roger's fortieth pass, item 1: a pet is baked about two pixels a
     /// cell for its size on screen, within its model's own cell and twice
@@ -910,6 +996,28 @@ mod tests {
             small * 3 < own,
             "{small} vertices at 70%, {own} on its own cell"
         );
+    }
+
+    /// The whiskers on the rabbit's hood are finer than the grid: each is
+    /// spun as a tube of its own, all of it on its bone, from its root to
+    /// its end; nothing else of the pet is.
+    #[test]
+    fn a_thread_finer_than_the_grid_is_spun_apart() {
+        let (model, sk) = crate::skin::mesh_form("rabbit", Form::Hood).unwrap();
+        let threads = model.parts.iter().filter(|p| thread(p)).count();
+        assert_eq!(threads, 2, "two whiskers, and their mirror images");
+        let mesh = bake(&model, &sk, 0, 0.33, 2.0 * model.bake_cell).unwrap();
+        let spun = 2 * threads * 25;
+        let from = mesh.vertices.len() - spun;
+        let head = model.bone("head").unwrap() as u32;
+        for v in &mesh.vertices[from..] {
+            assert_eq!((v.bones[0], v.weights[0]), (head, 1.0));
+        }
+        let xs = || mesh.vertices[from..].iter().map(|v| v.pos[0]);
+        let (l, r) = (xs().fold(0.0, f32::min), xs().fold(0.0, f32::max));
+        assert!(l < -0.55 && r > 0.55, "{l}..{r}");
+        let (shiba, _) = mesh_model("shiba").unwrap();
+        assert!(!shiba.parts.iter().any(thread));
     }
 
     /// Roger's forty-third pass, step 6: her nine tails make a lot of

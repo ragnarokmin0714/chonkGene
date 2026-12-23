@@ -198,7 +198,10 @@ mod tests {
                 .filter(|n| keep(n))
                 .collect::<Vec<_>>()
         };
-        let own = names(&cute, |n| !n.starts_with("ear_"));
+        // Its cheeks and its bow too: the hood has a bow of its own.
+        let own = names(&cute, |n| {
+            n != "cheek" && !n.starts_with("ear_") && !n.starts_with("bow_")
+        });
         assert_eq!(names(&hood, |n| !n.starts_with("hood")), own);
         // Its colours in every coat, whatever the coat; the shaders take 16.
         let slot = hood.slots.iter().position(|s| s == "hood").unwrap();
@@ -206,7 +209,7 @@ mod tests {
         assert_eq!(hood.coats.len(), cute.coats.len());
         for coat in &hood.coats {
             assert_eq!(coat.colors.len(), hood.slots.len());
-            assert_eq!(coat.colors[slot], [0xF7, 0xC6, 0xCF, 0xFF], "{}", coat.name);
+            assert_eq!(coat.colors[slot], [0xFA, 0xCF, 0xD0, 0xFF], "{}", coat.name);
         }
         // Nothing else of the rabbit changes.
         assert_eq!(hood.bones, cute.bones);
