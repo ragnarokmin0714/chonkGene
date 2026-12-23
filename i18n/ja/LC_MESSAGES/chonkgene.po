@@ -2607,3 +2607,9 @@ msgstr "左の子をマウスでなでてみて。デスクトップと同じで
 #: crates/chonkgene/ui/settings.slint:2526
 msgid "點一下，聽聽牠的聲音；音量照「互動與聲音」裡設的。"
 msgstr "クリックすると声が聞けます。音量は「あそびと音」の設定どおりです。"
+
+msgid "挖沙洞"
+msgstr "砂にもぐる"
+
+msgid "沙洞"
+msgstr "砂場"

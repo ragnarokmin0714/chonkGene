@@ -30,7 +30,9 @@ use winit::window::Window;
 use chonkgene_render::cursor::Hand;
 
 use super::{Ctx, Pet};
+use bury::Bury;
 
+pub(super) mod bury;
 mod huddle;
 pub(super) mod moves;
 pub(super) mod notice;
@@ -130,6 +132,8 @@ pub(super) struct PropWin {
     claimed: Option<u64>,
     /// Branches grow out from the right edge unless flipped.
     flip: bool,
+    /// A beach with no pond in it (see [`props::Look::dry`]).
+    dry: bool,
     born: f64,
     drawn: Option<(f64, (f32, f32), f32, bool)>,
     shown: bool,
@@ -198,6 +202,7 @@ impl PropWin {
             carrier: None,
             claimed: None,
             flip: false,
+            dry: false,
             born: now,
             drawn: None,
             // Made hidden: shown with its first picture (see `show`).
@@ -334,10 +339,12 @@ impl PropWin {
         } else if self.prop.thing == Thing::Beach {
             let k = self.shown_share(now);
             let (pixmap, foot, scale) = (&mut self.pixmap, self.foot, self.prop.scale);
+            let dry = self.dry;
             let still = self.still.get_or_insert_with(|| {
                 let mut pm = pixmap.clone();
                 let full = props::Look {
                     t: 10.0,
+                    dry,
                     ..props::Look::default()
                 };
                 props::draw(&mut pm, Thing::Beach, foot, scale, full);
@@ -815,7 +822,8 @@ pub(super) struct Fun {
     /// How far up its window goes on a dune, pixels (see
     /// [`Playground::dune_under`]), eased.
     pub dune_lift: f32,
-    /// Buried in the beach's sand (the Shiba), and not again before then.
+    /// Buried in the beach's sand (the Shiba, the sand cat), and not again
+    /// before then.
     pub bury: Option<Bury>,
     next_bury: f64,
     /// Swimming zoomies in a pond until then, and when the next may come
@@ -1666,7 +1674,7 @@ impl Pet {
                     self.fun.bury = Some(b);
                 }
                 if let Some(m) = b.mound {
-                    props::sand_mound(canvas, &m, floor, head, rise, burst, s);
+                    props::sand_mound(canvas, &m, floor, head, rise * b.cover(), burst, s);
                 }
             }
         }
@@ -2009,7 +2017,7 @@ pub(super) fn tick(
             _ => 0.0,
         };
         p.fun.dune_lift += (dune - p.fun.dune_lift) * (dt * 14.0).min(1.0);
-        bury(p, ctx, dt);
+        bury::step(ground, p, ctx, dt);
         moves::step(p, ctx);
         notice::step(p, ctx);
         // Its pond drying up, the water on it goes too; gone, it is out.
@@ -3215,6 +3223,9 @@ pub(super) fn start_scene(
     if scene == Scene::Onsen {
         return onsen::start(ground, p, ctx);
     }
+    if scene == Scene::Den {
+        return bury::start(ground, p, ctx);
+    }
     let now = ctx.world.now;
     let s = p.fun.scale;
     let (fx, fy) = p.body.feet();
@@ -3501,7 +3512,11 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
             drop_from_mouth(w, p, 0.0);
             w.until = now + LEFT_LYING;
         } else if let Some(id) = run.prop.filter(|_| !run.keep) {
-            ground.remove(id);
+            if run.scene == Scene::Den {
+                bury::leave_sand(ground, id, now);
+            } else {
+                ground.remove(id);
+            }
         }
         if run.scene == Scene::Dance {
             p.fun.danced = now;
@@ -3656,6 +3671,11 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
                 p.play(at, now, ctx.terrain);
             }
         }
+        (Scene::Den, _) => {
+            if bury::den(p, ctx, &mut run) {
+                return end(ground, p, &run);
+            }
+        }
         (Scene::Dance, phase) => {
             if dance(ground, p, ctx, &mut run, phase) {
                 return end(ground, p, &run);
@@ -3800,144 +3820,11 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
     p.fun.scene = Some(run);
 }
 
-/// The Shiba buries itself in the beach's sand (Roger's twentieth pass,
-/// item 5): standing free on the sand, it starts at this chance a
-/// second, and not again for [`BURY_AGAIN`] after.
-const BURY_CHANCE: f32 = 0.05;
-const BURY_AGAIN: f64 = 75.0;
-/// It digs this long, the sand is piled over it this fast, it stays
-/// under for the first of these and up to the second more, and bursts out
-/// over the last, seconds.
-const BURY_DIG: f64 = 2.4;
-pub(super) const BURY_RISE: f64 = 0.9;
-const BURY_STAYS: (f64, f64) = (7.0, 5.0);
-pub(super) const BURY_BURST: f64 = 0.6;
-
-/// Buried in the sand up to its neck (see [`bury`]).
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Bury {
-    /// Lying in its hole, the sand piling on, from then (digging before).
-    under: f64,
-    /// It bursts out then, or did at `burst`.
-    until: f64,
-    burst: Option<f64>,
-    said: bool,
-    /// The heap over it, found on its picture as it settles (see
-    /// [`props::mound_for`]), then kept.
-    pub mound: Option<props::Mound>,
-}
-
-impl Bury {
-    /// How far the heap is piled on (0 … 1), and how far it has burst
-    /// (0 … 1).
-    pub(super) fn heap(&self, now: f64) -> (f32, f32) {
-        let rise = ((now - self.under) / BURY_RISE).clamp(0.0, 1.0) as f32;
-        let burst = self
-            .burst
-            .map_or(0.0, |b| ((now - b) / BURY_BURST).clamp(0.0, 1.0) as f32);
-        (rise, burst)
-    }
-}
-
 /// `CHONKGENE_STAGE=pastime`: pets take up their pastimes (「像人一樣」)
 /// within seconds of coming out and every half minute or so.
 fn pastime_test() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "pastime"))
-}
-
-/// `CHONKGENE_STAGE=beach`: the Shiba buries itself as soon as it is on
-/// the sand, and pets in the pond do their zoomies soon.
-fn beach_test() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "beach"))
-}
-
-/// The Shiba on the beach digs a hole, lies down in it and is buried up
-/// to its neck, only its head out, grinning at you with its tongue out;
-/// a while later (or picked up, poked, falling asleep, the beach gone) it
-/// bursts out in a shower of sand and shakes it off.
-fn bury(p: &mut Pet, ctx: &mut Ctx, dt: f32) {
-    let now = ctx.world.now;
-    let Some(mut b) = p.fun.bury else {
-        let chance = if beach_test() { 1.0 } else { BURY_CHANCE * dt };
-        let free = p.species == Species::Shiba
-            && p.fun.on_sand
-            && p.fun.pond.now.is_none()
-            && now >= p.fun.next_bury
-            && p.free_to_play(now)
-            && !p.fun.busy(now)
-            && !p.playing
-            && p.body.motion == Motion::Idle
-            && !p.anim.walking
-            && matches!(p.anim.expression, Expression::Neutral | Expression::Happy);
-        if !free || p.rng.f32() >= chance {
-            return;
-        }
-        p.stop();
-        p.anim.gesture(Act::Dig);
-        p.fun.effect(Fx::Sand, now);
-        let stays = BURY_STAYS.0 + BURY_STAYS.1 * f64::from(p.rng.f32());
-        p.fun.bury = Some(Bury {
-            under: now + BURY_DIG,
-            until: now + BURY_DIG + stays,
-            burst: None,
-            said: false,
-            mound: None,
-        });
-        diag!("{}: digs itself into the sand", p.save.name);
-        return;
-    };
-    if b.burst.is_none() {
-        let asleep = p.mind.asleep();
-        let why = if p.press.is_some() {
-            Some("touched")
-        } else if asleep {
-            Some("asleep")
-        } else if p.in_skit || p.act.is_some() || p.fun.hug_by_you.is_some() {
-            Some("busy")
-        } else if !p.fun.on_sand || p.body.motion != Motion::Idle {
-            Some("off the sand")
-        } else if now >= b.until {
-            Some("time")
-        } else {
-            None
-        };
-        if let Some(why) = why {
-            diag!("{}: bursts out of the sand ({why})", p.save.name);
-            b.burst = Some(now);
-            p.anim.grin = false;
-            p.fun.hold_until = 0.0;
-            p.fun.effect(Fx::Sand, now);
-            if b.mound.is_some() && !asleep && p.press.is_none() {
-                p.anim.posture = Posture::Free;
-                p.try_gesture(Act::Shake);
-            }
-        }
-    }
-    if let Some(at) = b.burst {
-        if now - at >= BURY_BURST {
-            p.fun.bury = None;
-            p.fun.next_bury = now + BURY_AGAIN;
-            return;
-        }
-    } else if now >= b.under {
-        // Lying in its hole, the sand piled over it, grinning.
-        p.stop();
-        p.fun.hold_until = now + 0.5;
-        p.anim.posture = Posture::Lie;
-        p.anim.grin = true;
-        if !b.said {
-            b.said = true;
-            p.fun.effect(Fx::Sand, now);
-            p.say(ctx, Line::Buried);
-        }
-    } else if p.anim.doing().is_none() {
-        // Still digging.
-        p.anim.gesture(Act::Dig);
-        p.fun.effect(Fx::Sand, now);
-    }
-    p.fun.bury = Some(b);
 }
 
 /// Swimming zoomies (Roger's twentieth pass, item 5: 「突然游泳暴走」):
@@ -3953,7 +3840,7 @@ fn swim_zoomies(p: &mut Pet, ctx: &mut Ctx, prop: Option<Prop>) -> bool {
         if p.fun.next_zoom == 0.0 {
             // Not every visit: about half of them, some way in.
             let roll = p.rng.f32();
-            p.fun.next_zoom = if beach_test() {
+            p.fun.next_zoom = if bury::beach_test() {
                 now + 2.0
             } else if roll < 0.55 {
                 now + 5.0 + 10.0 * f64::from(p.rng.f32())
@@ -4726,26 +4613,6 @@ fn react_to(
 mod tests {
     use super::*;
 
-    /// Lounging, sitting by you or coming to you, it is busy for its own
-    /// wandering but free for your hug, and the hug ends that leisure.
-    #[test]
-    fn a_buried_pet_has_the_sand_piled_on_then_bursts_out() {
-        let mut b = Bury {
-            under: 10.0,
-            until: 20.0,
-            burst: None,
-            said: false,
-            mound: None,
-        };
-        // Digging: nothing on it yet.
-        assert_eq!(b.heap(9.0), (0.0, 0.0));
-        assert_eq!(b.heap(10.0 + BURY_RISE / 2.0), (0.5, 0.0));
-        assert_eq!(b.heap(15.0), (1.0, 0.0));
-        b.burst = Some(20.0);
-        assert_eq!(b.heap(20.0 + BURY_BURST / 2.0), (1.0, 0.5));
-        assert_eq!(b.heap(30.0), (1.0, 1.0));
-    }
-
     /// Her 狐火 singes one walking into it (Roger's forty-second pass,
     /// item 3): across her side, a little past it, on her floor; not one
     /// passing beyond her nor on another floor.
@@ -4882,6 +4749,8 @@ mod tests {
         assert_eq!(fun.pastime_until, start + 5.0);
     }
 
+    /// Lounging, sitting by you or coming to you, it is busy for its own
+    /// wandering but free for your hug, and the hug ends that leisure.
     #[test]
     fn leisure_is_busy_for_wandering_but_free_for_a_hug() {
         let now = 100.0;

@@ -51,6 +51,7 @@ use crate::touch::{self, Held, LetGo, QUICK_SECS, TapAction, tap_on};
 use chonkgene_render::props::{self, Fx};
 
 mod play;
+pub(crate) use play::bury::DEN_COVER;
 
 const STATS_EVERY: Duration = Duration::from_secs(5);
 const SAVE_EVERY: Duration = Duration::from_secs(5);
@@ -2787,6 +2788,7 @@ fn scene_label(scene: Scene) -> &'static str {
         Scene::Perch => tr("上樹枝"),
         Scene::Foxfire => tr("狐火"),
         Scene::Dance => tr("跳舞"),
+        Scene::Den => tr("挖沙洞"),
     }
 }
 
@@ -2802,6 +2804,7 @@ fn scene_thing(scene: Scene) -> &'static str {
         Scene::Perch => tr("樹枝"),
         Scene::Foxfire => tr("狐火"),
         Scene::Dance => tr("聚光燈"),
+        Scene::Den => tr("沙洞"),
     }
 }
 
@@ -2816,12 +2819,13 @@ fn scene_icon(scene: Scene) -> Icon {
         Scene::Perch => Icon::Branch,
         Scene::Foxfire => Icon::Flame,
         Scene::Dance => Icon::Note,
+        Scene::Den => Icon::Den,
     }
 }
 
 /// The tray's 「場景」 submenu, in the order of its labels
 /// ([`chonkgene_platform::tray::SCENES`]).
-const TRAY_SCENES: [Scene; 8] = [
+const TRAY_SCENES: [Scene; 9] = [
     Scene::Onsen,
     Scene::Pond,
     Scene::Sunbeam,
@@ -2830,6 +2834,7 @@ const TRAY_SCENES: [Scene; 8] = [
     Scene::Seeds,
     Scene::Perch,
     Scene::Foxfire,
+    Scene::Den,
 ];
 
 /// Whom the tray asks into `scene`: the pet already in it (to put it
@@ -6776,9 +6781,16 @@ impl ApplicationHandler<UserEvent> for App {
                 if let Some(duck) = duck.map(|p| p.save.id) {
                     self.start_scene(el, duck, Scene::Pond, world, now);
                     diag!("CHONKGENE_STAGE={}: the duckling's pond", self.stage_test);
+                } else if let Some(cat) = (self.pets.iter())
+                    .find(|p| p.species == Species::SandCat)
+                    .map(|p| p.save.id)
+                {
+                    // No pond: the sand cat on sand of its own.
+                    self.start_scene(el, cat, Scene::Den, world, now);
+                    diag!("CHONKGENE_STAGE={}: the sand cat's hole", self.stage_test);
                 }
                 // The beach: the Shiba put on the near slope of a dune,
-                // where it buries itself (see `play::beach_test`).
+                // where it buries itself (see `play::bury`).
                 let beach = self
                     .play
                     .things

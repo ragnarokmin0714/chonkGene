@@ -25,8 +25,8 @@ use chonkgene_render::skin::SleepPose;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::app::{
-    ACT_SECS, COUGH_AT, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING, SPELL_GLOW_SECS, ZAP_SWAY,
-    ZAP_SWAY_HZ, glow, puff_up, singed_hold, singed_looks,
+    ACT_SECS, COUGH_AT, DEN_COVER, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING, SPELL_GLOW_SECS,
+    ZAP_SWAY, ZAP_SWAY_HZ, glow, puff_up, singed_hold, singed_looks,
 };
 
 /// Something to try out on the preview.
@@ -138,7 +138,7 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
     out.push((Group::Struck, Try::Singed));
     for &scene in species.scenes() {
         let shown = match scene {
-            Scene::Bone | Scene::Sunbeam => true,
+            Scene::Bone | Scene::Sunbeam | Scene::Den => true,
             Scene::Pond => species == Species::SeaOtter,
             _ => false,
         };
@@ -235,6 +235,7 @@ fn zh(t: Try) -> &'static str {
         Try::Scene(Scene::Sunbeam) => mark("曬太陽"),
         Try::Scene(Scene::Pond) => mark("敲貝殼"),
         Try::Scene(Scene::Foxfire) => mark("狐火"),
+        Try::Scene(Scene::Den) => mark("挖沙洞"),
         Try::Scene(_) => "？",
         Try::Pastime(Act::Read) => mark("看書"),
         Try::Pastime(Act::NodOff) => mark("看書看到睡著"),
@@ -424,7 +425,7 @@ impl Playing {
                 renderer.set_holding(true);
                 LOLL_SECS
             }
-            Try::Scene(Scene::Sunbeam) => {
+            Try::Scene(Scene::Sunbeam | Scene::Den) => {
                 anim.posture = Posture::Lie;
                 LOLL_SECS
             }
@@ -597,6 +598,7 @@ impl Playing {
             Try::Cast => {
                 params.glow = glow(0.0, SPELL_GLOW_SECS, f64::from(t));
             }
+            Try::Scene(Scene::Den) => params.eyes_open = 0.0,
             Try::Scene(Scene::Foxfire) => {
                 params.glow = glow(0.0, f64::from(self.secs), f64::from(t));
             }
@@ -680,6 +682,13 @@ impl Playing {
         }
         match self.what {
             Try::Scene(Scene::Sunbeam) => props::sunlit(canvas, (t / 1.5).min(1.0)),
+            Try::Scene(Scene::Den) => {
+                let round = props::head_round(head, renderer.mouth(facing));
+                if let Some(m) = props::mound_for(base, floor, round) {
+                    let rise = (t / 1.5).min(1.0) * DEN_COVER;
+                    props::sand_mound(canvas, &m, floor, round, rise, 0.0, s);
+                }
+            }
             Try::Drink if t < DRINK_SECS => {
                 let up = swig(t);
                 props::gourd(canvas, renderer.mouth(facing), facing, up, false, s);

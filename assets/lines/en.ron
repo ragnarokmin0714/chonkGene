@@ -615,6 +615,7 @@
         "scene": ["This spot is mine."],
         "scene_water": ["...W-water? Not scared."],
         "scene_sun": ["Warm as the desert."],
+        "sand_nap": ["All dug. Nap time…", "The king naps. Shh."],
         "onsen_in": ["Water? I'll take the rock.", "Hot rock. Just like home."],
         "onsen_merry": ["Purr... the desert's swaying...", "Hehe... belly up."],
         "ride": ["This is MY steed!", "Make way for the king!"],

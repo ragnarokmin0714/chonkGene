@@ -1628,6 +1628,7 @@ impl Chipped for Scene {
             Scene::Bone => tr("啃骨頭"),
             Scene::Foxfire => tr("狐火"),
             Scene::Dance => tr("跳舞"),
+            Scene::Den => tr("挖沙洞"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {

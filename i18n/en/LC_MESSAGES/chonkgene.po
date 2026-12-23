@@ -2607,3 +2607,9 @@ msgstr "Touch the pet on the left with your mouse, just as on the desktop, or cl
 #: crates/chonkgene/ui/settings.slint:2526
 msgid "點一下，聽聽牠的聲音；音量照「互動與聲音」裡設的。"
 msgstr "Click one to hear it, at the volume set in Play & sound."
+
+msgid "挖沙洞"
+msgstr "Dig in the sand"
+
+msgid "沙洞"
+msgstr "sand"

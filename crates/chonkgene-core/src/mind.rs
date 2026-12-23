@@ -141,6 +141,9 @@ pub enum Line {
     /// Buried in the beach's sand up to its neck, grinning at you (the
     /// Shiba, Roger's twentieth pass, item 5).
     Buried,
+    /// Its hole dug, lying down in it for a nap under the sand (the sand
+    /// cat).
+    SandNap,
     /// Eating its favourite snack, in bliss (the red panda's grapes; PLAN
     /// §8, its three snacks).
     EatFave,
@@ -280,7 +283,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 133] = [
+    pub const ALL: [Line; 134] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -346,6 +349,7 @@ impl Line {
         Line::Cradled,
         Line::CradleMelt,
         Line::Buried,
+        Line::SandNap,
         Line::EatFave,
         Line::FaveTomorrow,
         Line::ToDen,
@@ -476,6 +480,7 @@ impl Line {
             Line::Splash => "splash",
             Line::Splashed => "splashed",
             Line::Buried => "buried",
+            Line::SandNap => "sand_nap",
             Line::EatFave => "eat_fave",
             Line::FaveTomorrow => "fave_tomorrow",
             Line::PatLove => "pat_love",
@@ -560,6 +565,7 @@ impl Line {
         match self {
             Line::Trap => Some(Species::Munchkin),
             Line::Buried => Some(Species::Shiba),
+            Line::SandNap => Some(Species::SandCat),
             // Only a pet with a favourite among its snacks says these.
             Line::EatFave | Line::FaveTomorrow => Some(Species::RedPanda),
             // Only she casts them.

@@ -437,6 +437,8 @@ pub struct Look {
     pub turn: f32,
     /// Held by its rim in a mouth: a frisbee shows more of its face.
     pub held: bool,
+    /// A beach with no pond in it: no damp sand in its middle.
+    pub dry: bool,
     /// A pond: water thrown in a water fight (see [`Spray`]).
     pub sprays: [Option<Spray>; 4],
 }
@@ -828,7 +830,7 @@ pub fn draw(pm: &mut Pixmap, thing: Thing, at: (f32, f32), s: f32, look: Look) {
             // Golden sand round the pond, fading out into the desktop,
             // damp and darker along the water; shells and a starfish.
             let fade = (look.t / 1.0).min(1.0) * (1.0 - look.used).clamp(0.0, 1.0);
-            beach(pm, (x, y), s, fade);
+            beach(pm, (x, y), s, fade, look.dry);
         }
         Thing::Sunbeam => {
             // A warm slanting shaft of light down to the floor, a bright
@@ -1879,8 +1881,8 @@ fn lay(data: &mut [u8], i: usize, c: [f32; 3], a: f32) {
 /// the pond's water; a dune either side of the pond (see
 /// [`chonkgene_core::play::DUNES`]), lit on the slope toward the sun (up
 /// to the right, as the sunbeam), in shade on the other; two shells and a
-/// starfish on it. `fade` 0 … 1.
-fn beach(pm: &mut Pixmap, at: (f32, f32), s: f32, fade: f32) {
+/// starfish on it. `fade` 0 … 1; `dry` with no pond in it.
+fn beach(pm: &mut Pixmap, at: (f32, f32), s: f32, fade: f32, dry: bool) {
     use chonkgene_core::play::dune_height;
     if fade <= 0.0 {
         return;
@@ -1911,7 +1913,11 @@ fn beach(pm: &mut Pixmap, at: (f32, f32), s: f32, fade: f32) {
             // Damp by the water: within a little of the pond's edge.
             let qx = (px as f32 + 0.5 - px0) / (1.12 * prx);
             let qy = (py as f32 + 0.5 - py0) / (1.25 * pry);
-            let damp = smooth(1.0, 0.86, (qx * qx + qy * qy).sqrt());
+            let damp = if dry {
+                0.0
+            } else {
+                smooth(1.0, 0.86, (qx * qx + qy * qy).sqrt())
+            };
             let light = 1.0 + 0.22 * grain(px, py) - 0.18 * damp + 0.06 * (-fy).max(0.0);
             let a = 0.97 * smooth(1.0, 0.78, d) * fade;
             lay(data, 4 * (py * pw + px), SAND.map(|c| c * light), a);

@@ -676,6 +676,9 @@ pub enum Scene {
     /// everyone about comes and takes the waters its own way (see
     /// [`crate::onsen`]).
     Onsen,
+    /// The sand cat digs a hole in the sand and naps in it, the sand over
+    /// it like a blanket.
+    Den,
 }
 
 impl Scene {
@@ -688,7 +691,7 @@ impl Scene {
     /// (every species' own, see [`Species::scenes`], but her 狐火, one of
     /// her spells; the dance only when asked for or a spotlight is put
     /// down), in the order settings lists them.
-    pub const OWN: [Scene; 7] = [
+    pub const OWN: [Scene; 8] = [
         Scene::Onsen,
         Scene::Pond,
         Scene::Sunbeam,
@@ -696,6 +699,7 @@ impl Scene {
         Scene::Butterfly,
         Scene::Seeds,
         Scene::Bone,
+        Scene::Den,
     ];
 
     /// Its name in the settings file.
@@ -710,6 +714,7 @@ impl Scene {
             Scene::Foxfire => "foxfire",
             Scene::Dance => "dance",
             Scene::Onsen => "onsen",
+            Scene::Den => "den",
         }
     }
 
@@ -718,7 +723,7 @@ impl Scene {
     pub fn on_floor(self) -> bool {
         matches!(
             self,
-            Scene::Onsen | Scene::Pond | Scene::Sunbeam | Scene::Seeds | Scene::Bone
+            Scene::Onsen | Scene::Pond | Scene::Sunbeam | Scene::Seeds | Scene::Bone | Scene::Den
         )
     }
 
@@ -735,6 +740,8 @@ impl Scene {
             // The light comes on, the dance, the light goes out.
             Scene::Dance => f64::from(crate::anim::DANCE_SECS) + 2.0,
             Scene::Onsen => crate::onsen::POOL_SECS,
+            // Over there, dug, a nap, a shake and a stretch.
+            Scene::Den => 62.0,
         }
     }
 
@@ -750,6 +757,7 @@ impl Scene {
             Scene::Foxfire => None,
             Scene::Dance => Some(Thing::Spotlight),
             Scene::Onsen => Some(Thing::Onsen),
+            Scene::Den => Some(Thing::Beach),
         }
     }
 }
@@ -769,9 +777,9 @@ impl Species {
     pub fn scenes(self) -> &'static [Scene] {
         match self {
             Species::Shiba => &[Scene::Bone, Scene::Onsen],
-            Species::Munchkin | Species::Fold | Species::SandCat => {
-                &[Scene::Sunbeam, Scene::Butterfly, Scene::Onsen]
-            }
+            Species::Munchkin | Species::Fold => &[Scene::Sunbeam, Scene::Butterfly, Scene::Onsen],
+            // Its hole in the sand before anything.
+            Species::SandCat => &[Scene::Den, Scene::Sunbeam, Scene::Butterfly, Scene::Onsen],
             Species::Fox => &[Scene::Foxfire, Scene::Onsen],
             Species::Chick => &[Scene::Seeds, Scene::Onsen],
             Species::Duck => &[Scene::Pond, Scene::Onsen],

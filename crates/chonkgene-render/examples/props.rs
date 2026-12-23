@@ -74,6 +74,7 @@ fn main() {
                 flip: false,
                 turn: 0.0,
                 held: false,
+                dry: false,
                 // The pond: water thrown from one side to the other.
                 sprays: [
                     Some(props::Spray {
