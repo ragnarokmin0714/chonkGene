@@ -50,8 +50,21 @@ import sys
 PRESETS = {
     "quad": dict(base=(0.0, 0.1, -0.88), length=1.9, wide=1.0, spread=112.0),
     "human": dict(base=(0.0, -0.3, -0.3), length=1.55, wide=0.8, spread=96.0),
-    "sheet": dict(base=(0.0, 0.34, -0.64), length=2.35, wide=1.02, spread=120.0, tinted=True, lean=0.9, fan=2.1, trail=0.3, curl=0.15),
 }
+
+# Her one-to-one form's, drawn instead of worked out: each plume's middle
+# line as measured on the front and side views of his 三視圖 (2026-12-23),
+# from the root through four places to the tip, on her left side (x > 0;
+# the other side mirrored), lowest pair first, the ninth upright in the
+# middle, its tip over to one side.
+SHEET_ROOT = (0.0, 0.26, -0.82)
+SHEET = [
+    [(0.55, -0.05, -1.05), (1.12, -0.42, -1.4), (1.62, -0.5, -1.75), (1.9, -0.36, -1.95), (2.0, -0.08, -2.05)],
+    [(0.62, 0.28, -1.1), (1.24, 0.12, -1.5), (1.74, 0.1, -1.85), (2.04, 0.28, -2.05), (2.14, 0.62, -2.15)],
+    [(0.52, 0.52, -1.1), (1.0, 0.62, -1.5), (1.36, 0.8, -1.85), (1.52, 1.08, -2.05), (1.5, 1.44, -2.2)],
+    [(0.32, 0.72, -1.08), (0.66, 1.02, -1.4), (0.92, 1.3, -1.7), (0.98, 1.58, -1.9), (0.86, 1.92, -2.05)],
+]
+SHEET_MIDDLE = [(0.0, 0.76, -1.02), (-0.04, 1.2, -1.25), (-0.02, 1.62, -1.45), (0.1, 1.96, -1.62), (0.36, 2.24, -1.8)]
 BONES = 5
 PER = 3  # cones to a bone
 CONES = BONES * PER
@@ -109,16 +122,63 @@ def line(i, base, length, spread, steps=CONES, lean=1.0, fan=1.15, trail=0.0, cu
         d = norm(add(add(d, out, o * step * 0.5), [0, 1, 0], up * step * 0.5))
 
 
-def ron(base, length, wide, spread, tinted=False, lean=1.0, fan=1.15, trail=0.0, curl=1.0):
-    """The nine plumes as round cones for a model file, and their lowest
-    point; `tinted`: white but for the outer third, the middle colour
-    there and the tip colour over the last part (the one-to-one form)."""
+def drawn(places, steps=CONES):
+    """As `line`, along a smooth curve through `places`, in `steps` equal
+    steps."""
+    pts = [places[0]] + list(places) + [add(places[-1], [a - b for a, b in zip(places[-1], places[-2])])]
+    curve = []
+    for a, b, c, d in zip(pts, pts[1:], pts[2:], pts[3:]):
+        for j in range(40):
+            t = j / 40
+            curve.append([
+                0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - w) * t * t + (3 * q - p - 3 * r + w) * t ** 3)
+                for p, q, r, w in zip(a, b, c, d)
+            ])
+    curve.append(list(places[-1]))
+    along = [0.0]
+    for a, b in zip(curve, curve[1:]):
+        along.append(along[-1] + math.dist(a, b))
+    at = []
+    for k in range(steps + 1):
+        want = along[-1] * k / steps
+        j = next((j for j in range(1, len(along)) if along[j] >= want - 1e-9), len(along) - 1)
+        t = (want - along[j - 1]) / max(1e-9, along[j] - along[j - 1])
+        at.append([a + (b - a) * t for a, b in zip(curve[j - 1], curve[j])])
+    for k, (a, b) in enumerate(zip(at, at[1:])):
+        yield a, norm([y - x for x, y in zip(a, b)]), math.dist(a, b), k / steps, (k + 1) / steps
+
+
+def sheet_line(i):
+    """Tail `i` (0 the lowest out to her right … 8 her left) of her
+    one-to-one form."""
+    if i == 4:
+        return drawn([SHEET_ROOT] + SHEET_MIDDLE)
+    side, pair = (-1, i) if i < 4 else (1, 8 - i)
+    # No two quite alike, nor the two sides.
+    off = 0.04 * math.sin(i * 2.3)
+    return drawn([SHEET_ROOT] + [(side * x, y + off * k / 4, z) for k, (x, y, z) in enumerate(SHEET[pair])])
+
+
+def sheet_radius(s):
+    """Slimmer than the other forms' plumes, fullest half way out, drawn to
+    a fine point (his 三視圖)."""
+    if s < 0.5:
+        return 0.11 + 0.23 * math.sin(math.pi * s) ** 1.2
+    return 0.016 + 0.324 * max(0.0, math.cos(math.pi * (s - 0.5))) ** 1.15
+
+
+def ron(lines, radius, tinted=False):
+    """The nine plumes (`lines(i)`: the middle line of tail `i`; `radius`:
+    how fat it is along it) as round cones for a model file, and their
+    lowest point; `tinted`: white but for the outer third, the middle
+    colour there and the tip colour over the last part (the one-to-one
+    form)."""
     pivots, parents, parts = [], [], []
     lowest = 0.0
     reach = [0.0, 0.0, 0.0]
     for i in range(9):
         names = [f"tail{i + 1}{s}" for s in SEG]
-        for k, (p, d, step, s0, s1) in enumerate(line(i, base, length, spread, lean=lean, fan=fan, trail=trail, curl=curl)):
+        for k, (p, d, step, s0, s1) in enumerate(lines(i)):
             bone = names[k // PER]
             if k % PER == 0:
                 pivots.append(f'        "{bone}": {f(p)},')
@@ -155,22 +215,29 @@ def ron(base, length, wide, spread, tinted=False, lean=1.0, fan=1.15, trail=0.0,
                     f'\n                (at: (0, {step:.3f}, 0), radii: (0.3, {step * 1.6:.3f}, 0.3), color: "tailtip", soft: 0.7)]'
                 )
             name = bone if k % PER == 0 else f"{bone}_{k % PER + 1}"
+            # Finer fur on the slim ones: the full grain mottled their shade.
+            fuzz = "fuzz: 0.45, " if tinted else ""
             parts.append(
-                f'        (name: "{name}", bone: "{bone}", shape: Cone(r1: {radius(s0, wide):.3f}, r2: {radius(s1, wide):.3f}, h: {step:.3f}, flat: {FLAT}), at: {f(p)},\n'
-                f'            rot: {f([a, 0, g])}, blend: {0.1 if k == 0 else 0.02}, color: "fur", zone: "bottom"{marks}),'
+                f'        (name: "{name}", bone: "{bone}", shape: Cone(r1: {radius(s0):.3f}, r2: {radius(s1):.3f}, h: {step:.3f}, flat: {FLAT}), at: {f(p)},\n'
+                f'            rot: {f([a, 0, g])}, blend: {0.1 if k == 0 else 0.02}, color: "fur", {fuzz}zone: "bottom"{marks}),'
             )
             end = add(p, [x * step for x in d])
-            lowest = min(lowest, end[1] - radius(s1, wide))
+            lowest = min(lowest, end[1] - radius(s1))
             for a in range(3):
-                reach[a] = max(reach[a], abs(end[a]) + radius(s1, wide))
+                reach[a] = max(reach[a], abs(end[a]) + radius(s1))
     if tinted:
         print(f"reach of the tails: x {reach[0]:.3f} y {reach[1]:.3f} z {reach[2]:.3f}", file=sys.stderr)
     return pivots, parents, parts, lowest
 
 
 if __name__ == "__main__":
-    preset = PRESETS[sys.argv[1] if sys.argv[1:] in (["human"], ["sheet"]) else "quad"]
-    pivots, parents, parts, lowest = ron(**preset)
+    if sys.argv[1:] == ["sheet"]:
+        pivots, parents, parts, lowest = ron(sheet_line, sheet_radius, tinted=True)
+    else:
+        p = PRESETS["human" if sys.argv[1:] == ["human"] else "quad"]
+        pivots, parents, parts, lowest = ron(
+            lambda i: line(i, p["base"], p["length"], p["spread"]), lambda s: radius(s, p["wide"])
+        )
     print(f"lowest point of the tails: y {lowest:.3f}", file=sys.stderr)
     print("PIVOTS")
     print("\n".join(pivots))

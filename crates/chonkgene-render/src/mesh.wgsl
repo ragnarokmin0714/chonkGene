@@ -182,7 +182,9 @@ fn light() -> vec3<f32> {
 fn light_tone(n: vec3<f32>) -> vec3<f32> {
     let wrap = clamp01((dot(n, light()) + 0.35) / 1.35);
     let band = ss(0.28, 0.66, wrap);
-    return mix(vec3<f32>(0.76, 0.64, 0.66), vec3<f32>(1.04, 1.0, 0.97), band);
+    // A model's own shadow (model.rs `Model::shadow`), or the usual rose.
+    let dark = unpack_rgb(u.gaze.w, vec3<f32>(0.76, 0.64, 0.66));
+    return mix(dark, vec3<f32>(1.04, 1.0, 0.97), band);
 }
 
 fn plain_lit(albedo: vec3<f32>, n: vec3<f32>, ao: f32) -> vec3<f32> {
@@ -356,7 +358,9 @@ fn shade(i: Out) -> vec3<f32> {
     let v = -u.fwd.xyz;
     let ao = i.shade.x;
     var col = alb * light_tone(n) * (0.70 + 0.30 * ao);
-    col += alb * vec3<f32>(1.0, 0.85, 0.75) * (0.10 * clamp01(-n.y));
+    // Light thrown back up from the floor, warm but for a cool pet's.
+    let up = select(vec3<f32>(1.0, 0.85, 0.75), vec3<f32>(0.85, 0.92, 1.0), u.gaze.w > 0.0);
+    col += alb * up * (0.10 * clamp01(-n.y));
     let fres = pow(clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0), 2.5);
     col += mix(vec3<f32>(1.0, 0.96, 0.92), alb, 0.3) * (fres * 0.28 * (0.5 + 0.5 * ao));
     let hv = normalize(l + v);

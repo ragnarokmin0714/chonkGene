@@ -702,13 +702,14 @@ fn the_one_to_one_fox_fans_her_plumes_standing_and_gathers_them_sitting() {
         "standing, {} out wide: {stand:?}",
         wide(&stand)
     );
-    // Sitting, each nearer the middle than it stood, all rising (none
-    // lying out low), the fan narrowed by a third or so.
+    // Sitting, each nearer the middle than it stood (or upright, the one
+    // in the middle), all rising (none lying out low), the fan narrowed by
+    // a third or so.
     walk.sit(true);
     let sat = settle(&mut walk);
     for (k, (a, b)) in stand.iter().zip(&sat).enumerate() {
         assert!(
-            b.x.abs() < a.x.abs().max(0.05) && b.x.abs() < 0.75 && b.y > -0.05,
+            b.x.abs() < a.x.abs().max(0.1) && b.x.abs() < 0.75 && b.y > -0.05,
             "tail {k}: {a:?} standing, {b:?} sitting"
         );
     }
@@ -2511,9 +2512,13 @@ fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
             a.poke(zone);
             run(&mut r, &mut a, 1.0, "let go", Expression::Neutral);
         }
-        for pose in SleepPose::ALL {
-            // Draped over an edge: only those that drape (the red panda).
-            if pose == SleepPose::Drape && !SleepPose::drapes(species_of(id)) {
+        let weights = SleepPose::weights(species_of(id));
+        for (k, pose) in SleepPose::ALL.into_iter().enumerate() {
+            // Only as it ever sleeps (the fox never on her side or back,
+            // her tails fanned out flat); draped over an edge, those that
+            // drape (the red panda).
+            let drapes = pose == SleepPose::Drape && SleepPose::drapes(species_of(id));
+            if weights[k] == 0 && !drapes {
                 continue;
             }
             r.sleep_in(Some(pose));

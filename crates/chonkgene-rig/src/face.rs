@@ -35,53 +35,75 @@ fn tapered(uv: P, a: P, b: P, r1: f32, r2: f32) -> f32 {
     len((pa.0 - ba.0 * h, pa.1 - ba.1 * h)) - (r1 + (r2 - r1) * h)
 }
 
-/// Distance to a leaf from `a` to `b`, `w` wide at its middle and coming
-/// to a point at both ends: not exact, but fine for painting.
-fn leaf(uv: P, a: P, b: P, w: f32) -> f32 {
+/// A petal from `a` to `b`: pointed at both ends, `w` wide (half) where it
+/// is widest, `skew` of the way along being later the bigger it is over 1,
+/// its middle bowed out by `bend` to the left of the way it goes. The same
+/// in paint.wgsl.
+fn petal(uv: P, a: P, b: P, w: f32, bend: f32, skew: f32) -> f32 {
+    use std::f32::consts::PI;
     let (pa, ba) = (sub(uv, a), sub(b, a));
-    let h = ((pa.0 * ba.0 + pa.1 * ba.1) / (ba.0 * ba.0 + ba.1 * ba.1)).clamp(0.0, 1.0);
-    let r = w * (std::f32::consts::PI * h).sin().max(0.0).powf(0.7) + 0.003;
-    len((pa.0 - ba.0 * h, pa.1 - ba.1 * h)) - r
+    let l = len(ba).max(1e-4);
+    let h = ((pa.0 * ba.0 + pa.1 * ba.1) / (l * l)).clamp(0.0, 1.0);
+    let bow = bend * (PI * h).sin();
+    let r = w * (PI * h.powf(skew)).sin().max(0.0).powf(0.8) + 0.002;
+    let at = (ba.0 * h - ba.1 / l * bow, ba.1 * h + ba.0 / l * bow);
+    len(sub(pa, at)) - r
 }
 
-/// The fox's seal at rest, in both her forms (Roger's fortieth pass:
-/// 「人型與獸型的咒印要一致，以人型咒印為主」), the same in paint.wgsl
-/// `seal_marks` (which also grows it as she casts), placed from the eyes
-/// (`eye`: their middle x, y and radii), after Roger's 平常 picture
-/// (2026-11-25: 「平時、施法時的咒印，還是和預計有點差距」): between the
-/// upper halves of her eyes three leaves, the middle one tallest, the
-/// others fanned up and out from its foot; on each cheek, under the eye
-/// and out past it, three fine strokes fanned like whiskers (the top one
-/// rising outward, the bottom one falling), each tapering outward.
-pub(crate) fn seal_marks(uv: P, aa: f32, eye: (f32, f32, f32, f32)) -> f32 {
-    // At rest, Roger's reference (the thirty-fourth pass): a thin outlined
-    // V between her brows, a pale leaf over the inner end of each brow, a
-    // small pale crescent under each eye toward the cheek; as paint.wgsl
-    // `seal_marks` with nothing cast (casting grows the lotus out of the V
-    // there).
-    let (ex, ey, rx, ry) = eye;
-    let vt = (0.0, ey + 0.8 * ry);
-    let vfill = tapered(uv, vt, (-0.095, ey + 1.42 * ry), 0.026, 0.012).min(tapered(
-        uv,
-        vt,
-        (0.095, ey + 1.42 * ry),
-        0.026,
-        0.012,
-    ));
-    let d = (vfill + 0.005).abs() - 0.0055;
-    let mut pale = f32::MAX;
+/// The fox's seal at rest, the same in paint.wgsl `seal_marks` (which also
+/// grows it as she casts), after Roger's 平常 picture (2026-12-23: 「咒印還
+/// 是有差距」), measured on it in halves of the way between her eyes and
+/// placed from them (`eye`: their middle x, y and radii): on her forehead
+/// three leaves, the middle one tallest, a shorter one fanned out from its
+/// foot either side; on each cheek strokes like a brush's, broad at their
+/// outer end, swept in to a point, two on her beast form (`beast`), three
+/// fanned on her human one, as he drew them. How much of it covers the
+/// face, and how much of that is its lighter inside (the rest its rim).
+pub(crate) fn seal_marks(uv: P, aa: f32, eye: (f32, f32, f32, f32), beast: bool) -> (f32, f32) {
+    let (ex, ey, _, ry) = eye;
+    let up = |x: f32, y: f32| (x * ex, ey + y * ex);
+    let low = |x: f32, y: f32| (x * ex, ey - ry - y * ex);
+    let c = if beast { CREST_BEAST } else { CREST_HUMAN };
+    let mut d = petal(uv, up(0.0, c[0]), up(0.0, c[1]), c[2] * ex, 0.0, 1.0);
     for side in [-1.0, 1.0] {
-        pale = pale.min(leaf(
-            uv,
-            ((ex - 0.05 * rx) * side, ey + 1.1 * ry),
-            ((ex - 1.0 * rx) * side, ey + 1.4 * ry),
-            0.045,
-        ));
-        let cc = ((ex + 0.2 * rx) * side, ey - 1.3 * ry);
-        pale =
-            pale.min((len(sub(uv, cc)) - 0.075).max(-(len(sub(uv, (cc.0, cc.1 + 0.03))) - 0.072)));
+        let (a, b) = (up(c[3] * side, c[4]), up(c[5] * side, c[6]));
+        d = d.min(petal(uv, a, b, c[7] * ex, -0.04 * side * ex, 1.0));
+        let strokes: &[[f32; 6]] = if beast {
+            &STROKES_BEAST
+        } else {
+            &STROKES_HUMAN
+        };
+        for &[ax, ay, bx, by, w, bend] in strokes {
+            let (a, b) = (low(ax * side, ay), low(bx * side, by));
+            d = d.min(petal(uv, a, b, w * ex, -bend * side * ex, 1.6));
+        }
     }
-    ink(d, aa).max(0.75 * ink(pale, aa))
+    (ink(d, aa), ink(d + SEAL_RIM, aa))
+}
+
+/// How broad the seal's rim is, face units (as in paint.wgsl).
+const SEAL_RIM: f32 = 0.009;
+/// The seal's crest: the middle leaf's foot, tip and half width; a side
+/// leaf's foot (x, y), tip (x, y) and half width. All in halves of the way
+/// between her eyes, up from their middle (as in paint.wgsl).
+const CREST_HUMAN: [f32; 8] = [0.88, 1.45, 0.085, 0.055, 0.72, 0.3, 1.13, 0.075];
+const CREST_BEAST: [f32; 8] = [0.62, 1.46, 0.1, 0.08, 0.58, 0.4, 1.2, 0.085];
+/// Its cheek strokes: the inner end (x out, y down from under the eye), the
+/// outer end the same, the half width, the bow downward (as in paint.wgsl).
+const STROKES_HUMAN: [[f32; 6]; 3] = [
+    [1.03, 0.09, 1.58, -0.04, 0.05, 0.05],
+    [1.07, 0.24, 1.6, 0.2, 0.045, 0.045],
+    [1.14, 0.36, 1.55, 0.44, 0.04, 0.03],
+];
+const STROKES_BEAST: [[f32; 6]; 2] = [
+    [1.3, 0.2, 1.93, -0.18, 0.06, 0.08],
+    [1.31, 0.51, 1.96, 0.32, 0.07, 0.09],
+];
+
+/// The seal's rim and its inside, from its colour `mark` (at rest, as in
+/// paint.wgsl).
+fn seal_tones(mark: V3) -> (V3, V3) {
+    (mark * 0.78, mark.lerp(v3(1.0, 1.0, 1.0), 0.28))
 }
 
 /// A big chibi eye (the fox's human form), the same in paint.wgsl
@@ -89,7 +111,17 @@ pub(crate) fn seal_marks(uv: P, aa: f32, eye: (f32, f32, f32, f32)) -> f32 {
 /// bottom) with a darker rim, a big pupil, a heavy upper lash line that
 /// flicks up and out at the outer corner, two highlights (the same way on
 /// both eyes, as one light makes them).
-fn chibi_eye(c: V3, uv: P, ec: P, r: P, side: f32, (iris, ink_c): (V3, V3), aa: f32) -> V3 {
+/// `full`: her one-to-one human form's (his 三視圖), the iris filling more
+/// of the opening, the lash thinner.
+fn chibi_eye(
+    c: V3,
+    uv: P,
+    (ec, r): (P, P),
+    side: f32,
+    (iris, ink_c): (V3, V3),
+    full: bool,
+    aa: f32,
+) -> V3 {
     let (rx, ry) = r;
     let white = v3(1.0, 1.0, 1.0);
     let open = ell(uv, ec, r);
@@ -97,7 +129,11 @@ fn chibi_eye(c: V3, uv: P, ec: P, r: P, side: f32, (iris, ink_c): (V3, V3), aa: 
     // White either side of the iris, the iris lighter in its middle
     // (Roger's reference, the thirty-fourth pass).
     let ic = (ec.0, ec.1 - 0.06 * ry);
-    let ir = (0.64 * rx, 0.86 * ry);
+    let ir = if full {
+        (0.74 * rx, 0.96 * ry)
+    } else {
+        (0.64 * rx, 0.86 * ry)
+    };
     let di = ell(uv, ic, ir).max(open);
     let t = smoothstep(-ir.1, ir.1, uv.1 - ic.1);
     let glow = 1.0 - smoothstep(0.0, 0.8, len(((uv.0 - ic.0) / ir.0, (uv.1 - ic.1) / ir.1)));
@@ -115,7 +151,8 @@ fn chibi_eye(c: V3, uv: P, ec: P, r: P, side: f32, (iris, ink_c): (V3, V3), aa: 
     // The lash line: thick along the top of the opening, thinning down
     // its sides, and the flick out of the outer corner.
     let top = smoothstep(ec.1 - 0.35 * ry, ec.1 + 0.7 * ry, uv.1);
-    let lash = (open.abs() * rx - (0.004 + 0.03 * top)).max(ec.1 - 0.2 * ry - uv.1);
+    let thick = if full { 0.022 } else { 0.03 };
+    let lash = (open.abs() * rx - (0.004 + thick * top)).max(ec.1 - 0.2 * ry - uv.1);
     let flick = tapered(
         uv,
         (ec.0 + 0.8 * rx * side, ec.1 + 0.45 * ry),
@@ -226,6 +263,47 @@ fn lid_y(uv: P, e: &Eye, l: Lid) -> f32 {
     let t = ((uv.0 - e.at.0) / e.r.0 * e.side).clamp(-1.0, 1.0);
     e.at.1 + e.r.1 * (l.0 + l.1 * t + l.2 * (1.0 - t * t))
 }
+
+/// An almond eye (the fox's one-to-one beast form, after his 三視圖): the
+/// open eye tipped up at its outer corner, the white showing either side
+/// of the iris, a dark line along its upper lid, thicker outward and
+/// flicking out past the corner. Under a gaze's lids it is the plain eye,
+/// tipped. The same in paint.wgsl.
+fn almond_eye(c: V3, uv: P, e: &Eye, k: &Cut, aa: f32) -> V3 {
+    let (sn, cs) = (ALMOND_TIP * e.side).sin_cos();
+    let (dx, dy) = sub(uv, e.at);
+    let q = (dx * cs + dy * sn, dy * cs - dx * sn);
+    let uv = (e.at.0 + q.0, e.at.1 + q.1);
+    if k.top.0 < 1.5 || k.low.0 > -1.5 {
+        return open_eye(c, uv, e, k, aa);
+    }
+    let (rx, ry) = e.r;
+    let open = ell(uv, e.at, e.r);
+    let mut c = c.lerp(v3(0.96, 0.96, 0.98), ink(open * ry, aa));
+    let iris = Eye {
+        r: (0.74 * rx, 1.04 * ry),
+        ..*e
+    };
+    // (Cut off where the eye ends: the iris is taller than it.)
+    let seen = open_eye(c, uv, &iris, k, aa);
+    c = c.lerp(seen, ink(open * ry, aa));
+    let out = q.0 * e.side;
+    let thick = 0.008 + 0.03 * smoothstep(-rx, rx, out);
+    let lid = (open.abs() * ry - thick).max(0.12 * ry - q.1);
+    let flick = tapered(
+        (out, q.1),
+        (0.84 * rx, 0.46 * ry),
+        (rx + 0.1, 0.86 * ry),
+        0.03,
+        0.003,
+    );
+    let under = open.abs() * ry - 0.005;
+    c = c.lerp(e.ink, 0.6 * ink(under, aa));
+    c.lerp(e.ink, ink(lid.min(flick), aa))
+}
+
+/// How far an almond eye is tipped, radians (as in paint.wgsl).
+const ALMOND_TIP: f32 = 0.13;
 
 /// An open eye cut by `k`'s lids: the iris (lighter toward the bottom for
 /// a glossy one), the pupil, the highlights, a line along each lid there is.
@@ -420,9 +498,10 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
                 c = c.lerp(ink_c, 0.45 * ink(segment(uv, a, b, 0.007), aa));
             }
         }
-        if let Some(slot) = face.liner {
+        if let Some(slot) = face.liner.filter(|_| !face.almond) {
             // A flick out of the outer corner, up and away, under the eye
-            // so the eye covers where it starts.
+            // so the eye covers where it starts (an almond eye draws its
+            // own with its lid, and has none shut).
             let (a, b) = liner(ec, (rx, ry), side);
             c = c.lerp(scene.color(slot), ink(segment(uv, a, b, 0.018), aa));
         }
@@ -444,8 +523,17 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
         let lidded = gaze.is_some_and(Gaze::lidded);
         match scene.look() {
             Look::Open | Look::Blep if face.chibi => {
-                c = chibi_eye(c, uv, ec, (rx, ry), side, (iris_c, ink_c), aa);
+                c = chibi_eye(
+                    c,
+                    uv,
+                    (ec, (rx, ry)),
+                    side,
+                    (iris_c, ink_c),
+                    face.almond,
+                    aa,
+                );
             }
+            Look::Open | Look::Blep if face.almond => c = almond_eye(c, uv, &eye, &k, aa),
             Look::Open | Look::Blep => c = open_eye(c, uv, &eye, &k, aa),
             Look::Half | Look::FedUp => {
                 // The lid comes down: to the middle of the eye for a wide
@@ -508,19 +596,10 @@ pub fn eyes(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
     }
     if let Some(slot) = face.forehead {
         let mark = scene.color(slot);
-        let seal = match face.seal_frame {
-            Some((sx, sy, lift)) => seal_marks(
-                (uv.0 / sx, (uv.1 - lift) / sy),
-                aa / sx.min(sy),
-                crate::SEAL_EYE,
-            ),
-            None => seal_marks(
-                uv,
-                aa,
-                (face.eye_at.0, face.eye_at.1, face.eye_r.0, face.eye_r.1),
-            ),
-        };
-        c = c.lerp(mark, seal);
+        let eye = (face.eye_at.0, face.eye_at.1, face.eye_r.0, face.eye_r.1);
+        let (cover, inside) = seal_marks(uv, aa, eye, face.beast_seal);
+        let (rim, fill) = seal_tones(mark);
+        c = c.lerp(rim, cover).lerp(fill, inside);
     }
     c
 }
@@ -588,7 +667,9 @@ pub fn mouth(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
         }
         Look::Dizzy => c = c.lerp(ink_c, ink(wobble(uv, 0.0), aa)),
         Look::Squashed => c = grimace(c, uv, aa),
-        _ if scene.model().face.chibi => return chibi_smile(c, uv, ink_c, aa),
+        _ if scene.model().face.chibi => {
+            return chibi_smile(c, uv, ink_c, scene.model().face.almond, aa);
+        }
         look @ (Look::Open | Look::Half | Look::Shut | Look::Happy) => {
             c = match scene.gaze() {
                 // 厭世 at rest: a flat line (as fed up).
@@ -597,6 +678,7 @@ pub fn mouth(scene: &Scene, shape: Shape, q: V3, base: V3, px: f32) -> V3 {
                     c.lerp(ink_c, ink(d, aa))
                 }
                 Gaze::Sly => c.lerp(ink_c, ink(smirk(uv), aa)),
+                _ if scene.model().face.almond => wide_omega(c, uv, ink_c, aa),
                 _ => omega(c, uv, ink_c, aa),
             };
         }
@@ -637,6 +719,18 @@ fn omega(c: V3, uv: P, ink_c: V3, aa: f32) -> V3 {
     c
 }
 
+/// The ω drawn wide, its corners curling up out on the cheeks (the fox's
+/// one-to-one form, after his 三視圖), as in paint.wgsl.
+fn wide_omega(c: V3, uv: P, ink_c: V3, aa: f32) -> V3 {
+    let mut c = c;
+    for s in [-1.0, 1.0] {
+        let q = ((uv.0 - 0.33 * s) / 0.33, (uv.1 + 0.12) / 0.24);
+        let d = ((len(q) - 1.0).abs() * 0.27 - 0.032).max(uv.1 + 0.12);
+        c = c.lerp(ink_c, ink(d, aa));
+    }
+    c
+}
+
 /// 奸詐's smirk, as paint.wgsl `smirk`: flat on one side, curling up at
 /// the other corner. Its signed distance.
 fn smirk(uv: P) -> f32 {
@@ -650,7 +744,16 @@ fn smirk(uv: P) -> f32 {
 /// Her human form's mouth at rest (the fox's, Roger's sheet): a wide,
 /// shallow closed smile (the ends just turned up), a blush of pink lip
 /// under it; no line up to the nose. The same in paint.wgsl `chibi_smile`.
-fn chibi_smile(c: V3, uv: P, ink_c: V3, aa: f32) -> V3 {
+/// `gentle`: her one-to-one human form's (his 三視圖), the ends turned up.
+fn chibi_smile(c: V3, uv: P, ink_c: V3, gentle: bool, aa: f32) -> V3 {
+    if gentle {
+        let lip = ell(uv, (0.0, -0.3), (0.2, 0.07));
+        let c = c.lerp(v3(0.94, 0.5, 0.52), 0.4 * ink(lip, aa * 4.0));
+        let line = arc(uv, (0.0, 0.12), 0.38, 0.022)
+            .max(uv.0.abs() - 0.25)
+            .max(uv.1);
+        return c.lerp(ink_c.lerp(v3(0.75, 0.35, 0.35), 0.45), ink(line, aa));
+    }
     // A short small line (Roger's reference, the thirty-fourth pass).
     let lip = ell(uv, (0.0, -0.3), (0.2, 0.12));
     let c = c.lerp(v3(0.96, 0.62, 0.62), 0.25 * ink(lip, aa * 6.0));

@@ -592,10 +592,9 @@
         eye: (at: (0.36, 0.03), r: (0.13, 0.15), iris: Some(("iris", 0.55))),
         liner: Some("mark"),
         forehead: Some("mark"),
-        // Her seal is her human form's (Roger's fortieth pass: 「人型與獸
-        // 型的咒印要一致，以人型咒印為主」), carried from her face onto this
-        // one: its crest up the forehead, its strokes along the cheeks.
-        seal_frame: Some((1.45, 1.1, 0.3)),
+        // Her seal, the same crest as her human form's, with the two broad
+        // strokes on each cheek his 平常 picture gives this form.
+        beast_seal: true,
         // 麻呂眉: two soft round dots above the eyes (Roger's picture
         // 施法狀態).
         brows: Some((at: (0.26, 0.31), r: (0.07, 0.045), color: "brow")),

@@ -921,7 +921,7 @@ const PICK_LEGS: f32 = 16.0;
 /// [`Walk::set_mouth`]).
 const PICK_REACH: f32 = 0.08;
 const MOUTH_BELOW_NOSE: f32 = 0.12;
-const PICK_CROUCH_MAX: f32 = 0.45;
+const PICK_CROUCH_MAX: f32 = 0.5;
 
 /// Held by you (Roger, 2026-11-20: the fox's lower tails were cut off by
 /// her window's bottom in all three holds; the renderer now holds every
@@ -5539,8 +5539,10 @@ fn gather(sk: &Skeleton, chains: &[Vec<usize>], gather: f32) -> Vec<V3> {
     chains
         .iter()
         .map(|c| match c[..] {
-            [_, b, n, ..] if chains.len() > 1 && gather > 0.0 => {
-                let d = (sk.pivots[n] - sk.pivots[b]).normalize();
+            // By the whole of the rest: a plume curved like an S leans one
+            // way at its root and the other further on.
+            [_, b, .., tip] if chains.len() > 1 && gather > 0.0 => {
+                let d = (sk.pivots[tip] - sk.pivots[b]).normalize();
                 let moved = gather * d.x.abs();
                 let want = v3(
                     d.x * (1.0 - gather),

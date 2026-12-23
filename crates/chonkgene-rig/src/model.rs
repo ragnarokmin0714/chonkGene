@@ -207,6 +207,9 @@ struct ModelFile {
     /// [`Model::locks`]).
     #[serde(default)]
     locks: f32,
+    /// What its shadows take of its colour (see [`Model::shadow`]).
+    #[serde(default)]
+    shadow: Option<String>,
     /// The skinned mesh's picture, world units (see [`Model::canvas`]).
     #[serde(default)]
     canvas: Option<(f32, f32)>,
@@ -443,14 +446,17 @@ struct FaceFile {
     /// A colour slot for the seal painted on the face (the fox's 咒印).
     #[serde(default)]
     forehead: Option<String>,
-    /// Where the seal lands on this face (see [`Face::seal_frame`]).
+    /// The seal as her beast form wears it (see [`Face::beast_seal`]).
     #[serde(default)]
-    seal_frame: Option<(f32, f32, f32)>,
+    beast_seal: bool,
     /// Big chibi eyes: a heavy upper lash line flicking up at the outer
     /// corner, the white showing, a gradient iris with a dark rim, a big
     /// pupil, two highlights (the fox's human form).
     #[serde(default)]
     chibi: bool,
+    /// Almond eyes (see [`Face::almond`]).
+    #[serde(default)]
+    almond: bool,
     /// How far off the `on` part's surface its paint still lands (world
     /// units; 0.05 if not given): her human form's cheeks and chin are
     /// parts of their own, standing out further than that.
@@ -546,11 +552,6 @@ pub struct Coat {
 /// pale blue the fox-fire always was.
 pub const MAGIC: [u8; 4] = [0xA8, 0xD4, 0xFF, 255];
 
-/// The eyes the fox's seal is laid out on where a face has its own
-/// [`Face::seal_frame`] (the same in paint.wgsl `SEAL_EYE`): her human
-/// form's (`human.ron`), their middle x, y and radii.
-pub const SEAL_EYE: (f32, f32, f32, f32) = (0.34, -0.09, 0.205, 0.25);
-
 impl Coat {
     /// The two colours that stand for this coat in menus and settings.
     pub fn swatch(&self) -> ([u8; 4], [u8; 4]) {
@@ -610,17 +611,18 @@ pub struct Face {
     /// Eyeliner colour slot.
     pub liner: Option<usize>,
     /// The fox's seal's colour slot (咒印, face.rs `seal_marks`), placed
-    /// from her eyes, the same in both her forms (Roger's fortieth pass:
-    /// 「人型與獸型的咒印要一致，以人型咒印為主」).
+    /// from her eyes, the same crest in both her forms (Roger's fortieth
+    /// pass: 「人型與獸型的咒印要一致，以人型咒印為主」).
     pub forehead: Option<usize>,
-    /// The seal is laid out on her human form's face (its eyes at
-    /// [`SEAL_EYE`]); on another face (her beast form's) it lands with x
-    /// times `.0`, y times `.1` and then raised by `.2`, its crest on the
-    /// forehead and its strokes on the cheeks. None: laid out on this
-    /// face's own eyes (her human forms).
-    pub seal_frame: Option<(f32, f32, f32)>,
+    /// Two broad strokes on each cheek and a taller crest, as his 平常
+    /// picture has her beast form; else three fine ones, her human form's.
+    pub beast_seal: bool,
     /// Big chibi eyes (face.rs `chibi_eye`).
     pub chibi: bool,
+    /// Almond eyes: tipped up at the outer corner, the white showing
+    /// beside the iris, a heavy upper lid line flicking out (face.rs
+    /// `almond_eye`; the fox's one-to-one beast form).
+    pub almond: bool,
     /// How far off the face part's surface its paint still lands.
     pub paint: f32,
 }
@@ -820,6 +822,11 @@ pub struct Model {
     /// above 0, the cord round its neck is twisted, the tufts on its cheeks
     /// and chest combed and its ears hollowed too.
     pub locks: f32,
+    /// What its shadows take of its colour, where the light does not
+    /// reach (mesh.wgsl `light_tone`); none: the warm rose every pet's
+    /// have. White fur in it looked pink (the fox's one-to-one form has
+    /// a cool one, as his pictures).
+    pub shadow: Option<[u8; 3]>,
     /// How big the skinned mesh's picture is, world units (width, height
     /// above the floor line), for a pet that reaches further than most
     /// (the fox's fan of tails); none for the usual size.
@@ -1320,8 +1327,9 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
         whiskers: f.whiskers,
         liner: f.liner.as_deref().map(slot).transpose()?,
         forehead: f.forehead.as_deref().map(slot).transpose()?,
-        seal_frame: f.seal_frame.filter(|&(x, y, _)| x > 0.0 && y > 0.0),
+        beast_seal: f.beast_seal,
         chibi: f.chibi,
+        almond: f.almond,
         paint: f.paint,
     };
 
@@ -1450,6 +1458,14 @@ fn resolve(file: ModelFile, shared: HashMap<String, PoseFile>) -> Result<Model, 
         bake_cell: file.bake_cell.clamp(0.015, 0.06),
         bake_px: file.bake_px.clamp(1.0, 4.0),
         locks: file.locks.clamp(0.0, 0.5),
+        shadow: match &file.shadow {
+            Some(hex) => {
+                let [r, g, b, _] = parse_hex(hex)
+                    .ok_or_else(|| Error::Invalid(format!("bad shadow colour {hex:?}")))?;
+                Some([r, g, b])
+            }
+            None => None,
+        },
         canvas: file
             .canvas
             .map(|(w, h)| (w.clamp(2.0, 12.0), h.clamp(2.0, 12.0))),

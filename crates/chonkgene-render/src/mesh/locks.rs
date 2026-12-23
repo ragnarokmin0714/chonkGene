@@ -28,6 +28,10 @@ const TINT_TIP: (f32, f32) = (0.7, 0.93);
 /// How far a lock's point carries the tint past the fur beside it.
 const TINT_LICK: f32 = 0.09;
 
+/// How far the skin baked off the cones is moved onto the smooth plume,
+/// world units; further off than that, it is something else's.
+const SMOOTHS: f32 = 0.04;
+
 /// How steep a lock may get (its slope).
 const STEEP: f32 = 1.1;
 
@@ -48,6 +52,12 @@ struct Joint {
     /// Square to `dir`, turning with the line as little as it can: where
     /// an angle round the tail is measured from.
     side: V3,
+    /// Its flat side's way (square to `dir`), and how many times narrower
+    /// it is that way.
+    depth: V3,
+    flat: f32,
+    /// How fast it widens along the line there.
+    widens: f32,
 }
 
 fn cross(a: V3, b: V3) -> V3 {
@@ -68,27 +78,38 @@ fn plumes(parts: &[PartView], sk: &Skeleton) -> Vec<Plume> {
         .into_iter()
         .map(|bones| {
             // Each cone's start, and the last one's end.
-            let mut line: Vec<(V3, V3, f32)> = Vec::new();
+            let mut line: Vec<(V3, V3, f32, V3, f32)> = Vec::new();
             let mut end = None;
             for b in &bones {
                 for pv in parts.iter().filter(|pv| pv.part.bone == *b) {
-                    let Shape::Cone { r1, r2, h, .. } = pv.shape else {
+                    let Shape::Cone { r1, r2, h, flat } = pv.shape else {
                         continue;
                     };
-                    let dir = pv.a.transpose().apply(v3(0.0, 1.0, 0.0)).normalize();
-                    line.push((pv.center, dir, r1));
-                    end = Some((pv.center + dir * h, dir, r2));
+                    let turn = pv.a.transpose();
+                    let dir = turn.apply(v3(0.0, 1.0, 0.0)).normalize();
+                    let depth = turn.apply(v3(0.0, 0.0, 1.0)).normalize();
+                    line.push((pv.center, dir, r1, depth, flat));
+                    end = Some((pv.center + dir * h, dir, r2, depth, flat));
                 }
             }
             line.extend(end);
             let mut side = v3(0.3, 0.2, 1.0);
             let joints = (0..line.len())
                 .map(|k| {
-                    let (at, dir, r) = line[k];
-                    let before = line[k.saturating_sub(1)].1;
-                    let dir = (before + dir).normalize();
+                    let (at, dir, r, depth, flat) = line[k];
+                    let (from, to) = (line[k.saturating_sub(1)], line[(k + 1).min(line.len() - 1)]);
+                    let dir = (from.1 + dir).normalize();
                     side = (side - dir * side.dot(dir)).normalize();
-                    Joint { at, dir, r, side }
+                    let depth = from.3 + depth;
+                    Joint {
+                        at,
+                        dir,
+                        r,
+                        side,
+                        depth: (depth - dir * depth.dot(dir)).normalize(),
+                        flat,
+                        widens: (to.2 - from.2) / (to.0 - from.0).length().max(1e-6),
+                    }
                 })
                 .collect();
             Plume { joints, bones }
@@ -106,6 +127,19 @@ struct Spot {
     r: f32,
     /// How far off its skin, in half-widths.
     off: f32,
+    /// The place on the skin of one smooth plume run along the joints, and
+    /// which way it faces there: the cones it is made of meet in ridges.
+    skin: V3,
+    faces: V3,
+}
+
+impl Spot {
+    /// How much of the smooth plume's skin `p` takes: none at its rounded
+    /// end, or far off it.
+    fn smooth(&self, p: V3) -> f32 {
+        (1.0 - smoothstep(0.9, 0.97, self.along))
+            * (1.0 - smoothstep(SMOOTHS, 2.0 * SMOOTHS, (self.skin - p).length()))
+    }
 }
 
 impl Plume {
@@ -123,7 +157,13 @@ impl Plume {
                 continue;
             }
             let t = clamp01(past.max(0.0) / (past.max(0.0) + short.max(0.0)).max(1e-6));
-            let out = p - a.at.lerp(b.at, t);
+            // The line bends on smoothly through the joints.
+            let long = (b.at - a.at).length();
+            let (t2, t3) = (t * t, t * t * t);
+            let middle = a.at.lerp(b.at, 3.0 * t2 - 2.0 * t3)
+                + a.dir * (long * (t3 - 2.0 * t2 + t))
+                + b.dir * (long * (t3 - t2));
+            let out = p - middle;
             let r = mix(a.r, b.r, t).max(1e-3);
             let off = out.length() / r;
             if best.as_ref().is_some_and(|b| b.off <= off) {
@@ -131,11 +171,19 @@ impl Plume {
             }
             let (dir, side) = (a.dir.lerp(b.dir, t).normalize(), a.side.lerp(b.side, t));
             let round = out.dot(cross(dir, side)).atan2(out.dot(side));
+            let depth = a.depth.lerp(b.depth, t);
+            let depth = (depth - dir * depth.dot(dir)).normalize();
+            let across = cross(dir, depth);
+            let (x, z) = (out.dot(across), out.dot(depth) * a.flat);
+            let wide = (x * x + z * z).sqrt().max(1e-6);
+            let faces = (across * x + depth * (z * a.flat)).normalize();
             best = Some(Spot {
                 along: (k as f32 + t) / (last + 1) as f32,
                 round: (round / std::f32::consts::TAU).rem_euclid(1.0),
                 r,
                 off,
+                skin: middle + (across * x + depth * (z / a.flat)) * (r / wide),
+                faces: (faces - dir * mix(a.widens, b.widens, t)).normalize(),
             });
         }
         best.unwrap_or(Spot {
@@ -143,6 +191,8 @@ impl Plume {
             round: 0.0,
             r: self.joints[0].r,
             off: f32::MAX,
+            skin: p,
+            faces: v3(0.0, 1.0, 0.0),
         })
     }
 }
@@ -222,6 +272,27 @@ pub(super) fn comb(
     let tails = plumes(parts, sk);
     let color = |name| color(model, coat, name);
     let tints = color("fur").zip(color("tailmid")).zip(color("tailtip"));
+    // How far the cones, blended into one another, stand out of the smooth
+    // plume on the whole: it keeps as full as they are.
+    let swell: Vec<f32> = tails
+        .iter()
+        .map(|t| {
+            let (mut sum, mut of) = (0.0, 1e-3);
+            for v in vertices.iter() {
+                let own = v.bones.iter().zip(&v.weights);
+                let own = own.filter(|(b, _)| t.bones.contains(&(**b as usize)));
+                if own.map(|(_, w)| *w).sum::<f32>() < 0.95 {
+                    continue;
+                }
+                let p = v3(v.pos[0], v.pos[1], v.pos[2]);
+                let spot = t.spot(p);
+                let k = spot.smooth(p) * smoothstep(0.04, 0.24, spot.along);
+                sum += k * (p - spot.skin).dot(spot.faces);
+                of += k;
+            }
+            sum / of
+        })
+        .collect();
     for v in vertices {
         let share = |t: &Plume| -> f32 {
             v.bones
@@ -248,6 +319,11 @@ pub(super) fn comb(
         // From nothing where the tails leave the puff at their root.
         let much = |along: f32| smoothstep(0.3, 0.95, all) * smoothstep(0.04, 0.24, along);
         let n = v3(v.normal[0], v.normal[1], v.normal[2]);
+        // On the smooth plume, but for its rounded end and where it leaves
+        // the puff.
+        let smooth = much(spot.along) * spot.smooth(p);
+        let p = p.lerp(spot.skin + spot.faces * swell[tail], smooth);
+        let n = n.lerp(spot.faces, smooth).normalize();
         let (a, b) = tangents(n);
         // The fur there, evened out over a cell of the mesh, and which way
         // it slopes: the light follows the locks.

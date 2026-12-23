@@ -211,10 +211,18 @@ fn shade(scene: &Scene, cam: &Camera, x: f32, y: f32) -> Sample {
     let wrap = clamp01((n.dot(l) + 0.35) / 1.35);
     let band = smoothstep(0.28, 0.66, wrap);
     let ao = occlusion(scene, p, n);
-    let tone = v3(0.76, 0.64, 0.66).lerp(v3(1.04, 1.0, 0.97), band);
+    // (A model's own shadow, and the floor's light with it: as mesh.wgsl.)
+    let (dark, up) = match scene.model().shadow {
+        Some(c) => {
+            let [r, g, b] = c.map(|c| f32::from(c) / 255.0);
+            (v3(r, g, b), v3(0.85, 0.92, 1.0))
+        }
+        None => (v3(0.76, 0.64, 0.66), v3(1.0, 0.85, 0.75)),
+    };
+    let tone = dark.lerp(v3(1.04, 1.0, 0.97), band);
     let mut col = alb.mul_elem(tone) * (0.70 + 0.30 * ao);
     // Bounce light from below and a soft fuzzy rim: the plush look.
-    col = col + alb.mul_elem(v3(1.0, 0.85, 0.75)) * (0.10 * clamp01(-n.y));
+    col = col + alb.mul_elem(up) * (0.10 * clamp01(-n.y));
     let fres = (1.0 - n.dot(v).max(0.0)).max(0.0).powf(2.5);
     col = col + v3(1.0, 0.96, 0.92).lerp(alb, 0.3) * (fres * 0.28 * (0.5 + 0.5 * ao));
     let h = (l + v).normalize();

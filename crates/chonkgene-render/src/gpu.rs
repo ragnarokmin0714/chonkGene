@@ -1187,10 +1187,13 @@ pub(crate) fn uniforms(
         },
         [if face.chibi { 1.0 } else { 0.0 }, frame.spin, 0.0, 0.0],
         {
-            // Where the seal lands (paint.wgsl `seal_at`; x 0: on the
-            // face's own eyes).
-            let (sx, sy, lift) = face.seal_frame.unwrap_or((0.0, 1.0, 0.0));
-            [f32::from(scene.gaze().index()), sx, sy, lift]
+            // Whose seal (paint.wgsl `seal_at`): her beast form's or not;
+            // almond eyes or not; the tone its shadows take (mesh.wgsl
+            // `light_tone`; 0: the usual).
+            let on = |b: bool| if b { 1.0 } else { 0.0 };
+            let gaze = f32::from(scene.gaze().index());
+            let shadow = scene.model().shadow.map_or(0.0, crate::mesh_gpu::pack_rgb);
+            [gaze, on(face.beast_seal), on(face.almond), shadow]
         },
     ];
     // Each slot's colour with its opacity (a clear one's marks are not

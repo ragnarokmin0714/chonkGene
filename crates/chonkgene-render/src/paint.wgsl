@@ -29,110 +29,117 @@ fn tapered(uv: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r1: f32, r2: f32) -> f32 {
     return length(pa - ba * h) - (r1 + (r2 - r1) * h);
 }
 
-// A leaf from `a` to `b`, `w` wide at its middle, pointed at both ends, as
-// face.rs `leaf`.
-fn leaf(uv: vec2<f32>, a: vec2<f32>, b: vec2<f32>, w: f32) -> f32 {
+// A petal from `a` to `b`: pointed at both ends, `w` wide (half), widest
+// later along the bigger `skew` is over 1, its middle bowed out by `bend`
+// to the left of the way it goes, as face.rs `petal`.
+fn petal(uv: vec2<f32>, a: vec2<f32>, b: vec2<f32>, w: f32, bend: f32, skew: f32) -> f32 {
     let pa = uv - a;
     let ba = b - a;
-    let h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    let l = max(length(ba), 1e-4);
+    let h = clamp(dot(pa, ba) / (l * l), 0.0, 1.0);
+    let bow = bend * sin(3.14159265 * h);
     // (Past its ends sin(π h) comes out a hair under 0, and pow of that is
-    // NaN: on some GPUs the whole half plane past a leaf's tip took its
-    // colour.)
-    let r = w * pow(max(sin(3.14159265 * h), 0.0), 0.7) + 0.003;
-    return length(pa - ba * h) - r;
+    // NaN: on some GPUs the whole half plane past a tip took its colour.)
+    let r = w * pow(max(sin(3.14159265 * pow(h, skew)), 0.0), 0.8) + 0.002;
+    return length(pa - ba * h - vec2<f32>(-ba.y, ba.x) / l * bow) - r;
 }
 
-// The fox's seal (咒印), in both her forms (Roger's fortieth pass: 「人型與
-// 獸型的咒印要一致，以人型咒印為主」), as face.rs `seal_marks` at rest,
-// placed from the eyes (`eye`: their middle x, y and radii): three leaves
-// between the upper halves of her eyes, three fine strokes fanned on each
-// cheek. Casting (`g`, 0 … 1; Roger's 拆解圖2 faces), it grows from that
-// into the lotus crest: the middle leaf a tall flame drop with a hollow in
-// it, a wing curling up out of its foot either side; the cheek strokes
-// longer and bolder; a flick of eyeliner at each eye's outer corner, all
-// in the mark's colour (no rings round the eyes: 「這樣很像被揍過」; her
-// eyes glow instead, `spell_glow`). x: coverage; y: a soft halo round
-// them.
-fn seal_marks(uv: vec2<f32>, aa: f32, eye: vec4<f32>, g: f32, grow: f32, flick: f32) -> vec2<f32> {
+// The fox's seal (咒印), as face.rs `seal_marks` at rest (after Roger's
+// 平常 picture, placed from her eyes, `eye`: their middle x, y and radii):
+// three leaves on her forehead, strokes on her cheeks broad at their outer
+// end, two on her beast form (`beast`), three fanned on her human one.
+// Casting (`g`, 0 … 1), it grows from that into the lotus of his 拆解圖2:
+// the leaves taller, the middle one with a hollow in it, a petal opening
+// out and up under them either side; the strokes longer and bolder; on her
+// human face a flick of eyeliner at each eye's outer corner (no rings
+// round the eyes: 「這樣很像被揍過」; her eyes glow instead, `spell_glow`).
+// `grow`: all of it that much wider. x: coverage; y: a soft halo round it;
+// z: its lighter inside, the rest of x its rim.
+fn seal_marks(uv: vec2<f32>, aa: f32, eye: vec4<f32>, beast: bool, g: f32, grow: f32) -> vec3<f32> {
     let ex = eye.x;
     let ey = eye.y;
     let rx = eye.z;
     let ry = eye.w;
-    // At rest, Roger's reference (2026-12-03, the thirty-fourth pass): a
-    // thin outlined V between her brows, a pale leaf over the inner end of
-    // each brow, a small pale crescent under each eye toward the cheek, as
-    // face.rs `seal_marks`. Casting (`g`), the lotus grows out of the V,
-    // its wings and the cheek strokes after it.
-    let vt = vec2<f32>(0.0, ey + 0.8 * ry);
-    let vfill = min(
-        tapered(uv, vt, vec2<f32>(-0.095, ey + 1.42 * ry), 0.026, 0.012),
-        tapered(uv, vt, vec2<f32>(0.095, ey + 1.42 * ry), 0.026, 0.012),
-    );
-    var d = abs(vfill + 0.005) - 0.0055;
     let rise = ss(0.0, 0.6, g);
-    let foot = vt.y;
-    let top = foot + (0.85 + 0.45 * rise) * ry;
-    let lotus = leaf(uv, vec2<f32>(0.0, foot), vec2<f32>(0.0, mix(foot, top, rise)), (0.045 + 0.02 * rise) * rise + 0.0005);
-    d = min(d, max(lotus, -(length(uv - vec2<f32>(0.0, foot + 0.6 * (top - foot))) - 0.02 * ss(0.3, 0.7, g))));
-    var pale = 1e9;
     let wing = ss(0.25, 0.8, g);
+    let mid = select(CREST_HUMAN_MID, CREST_BEAST_MID, beast);
+    let leafy = select(CREST_HUMAN_SIDE, CREST_BEAST_SIDE, beast);
+    let base = vec2<f32>(0.0, ey);
+    let foot = leafy.y;
+    // Casting, the crest grows up from its foot.
+    let tall = 1.0 + 0.3 * rise;
+    let m0 = base + vec2<f32>(0.0, foot + (mid.x - foot) * tall) * ex;
+    let m1 = base + vec2<f32>(0.0, foot + (mid.y - foot) * tall) * ex;
+    let wide = 1.0 + 0.45 * rise;
+    var d = petal(uv, m0, m1, mid.z * wide * ex, 0.0, 1.0);
+    let hollow = length((uv - mix(m0, m1, 0.45)) / vec2<f32>(1.0, 2.0)) - 0.05 * ex * ss(0.3, 0.7, g);
+    if g > 0.3 {
+        d = max(d, -hollow);
+    }
     for (var k = 0; k < 2; k++) {
         let side = select(-1.0, 1.0, k == 1);
-        pale = min(pale, leaf(
-            uv,
-            vec2<f32>((ex - 0.05 * rx) * side, ey + 1.1 * ry),
-            vec2<f32>((ex - 1.0 * rx) * side, ey + 1.4 * ry),
-            0.045,
-        ));
-        let cc = vec2<f32>((ex + 0.2 * rx) * side, ey - 1.3 * ry);
-        pale = min(pale, max(length(uv - cc) - 0.075, -(length(uv - cc - vec2<f32>(0.0, 0.03)) - 0.072)));
-        d = min(d, leaf(uv, vec2<f32>(0.02 * side, foot), mix(vec2<f32>(0.02 * side, foot), vec2<f32>(0.12 * side, foot + 0.5 * ry), rise), 0.032 * rise + 0.0005));
-        let w0 = vec2<f32>(0.03 * side, foot + 0.03);
-        let w1 = vec2<f32>(0.2 * side, foot + 0.45 * ry);
-        let w2 = vec2<f32>(0.15 * side, foot + 0.85 * ry);
-        d = min(d, leaf(uv, w0, mix(w0, w1, wing), 0.035 * wing + 0.001));
-        d = min(d, tapered(uv, w1, mix(w1, w2, ss(0.5, 0.9, g)), 0.02 * wing, 0.003));
-        let strokes = ss(0.15, 0.6, g);
-        for (var i = 0; i < 3; i++) {
-            let ab = whisker(ex, ey, rx, ry, f32(i), side);
-            let a = ab.xy;
-            let b = a + (ab.zw - a) * (1.0 + 0.35 * g) * strokes;
-            d = min(d, tapered(uv, a, b, (0.02 + 0.012 * g) * strokes + 0.0005, 0.004 * strokes + 0.0003));
+        let out = vec2<f32>(side, 1.0);
+        let a = base + leafy.xy * out * ex;
+        let tip = vec2<f32>(leafy.z * wide, foot + (leafy.w - foot) * tall);
+        let b = base + tip * out * ex;
+        let lw = select(0.075, 0.085, beast) * (1.0 + 0.2 * rise) * ex;
+        d = min(d, petal(uv, a, b, lw, -(0.04 + 0.05 * rise) * side * ex, 1.0));
+        if wing > 0.0 {
+            let w0 = base + vec2<f32>(leafy.x + 0.08, foot - 0.06) * out * ex;
+            let w1 = base + vec2<f32>(leafy.z * 1.9, foot + 0.62 * (leafy.w - foot)) * out * ex;
+            d = min(d, petal(uv, w0, mix(w0, w1, wing), 0.07 * wing * ex, -0.12 * wing * side * ex, 1.3));
         }
-        let f0 = vec2<f32>((ex + 0.9 * rx) * side, ey + 0.35 * ry);
-        let f1 = vec2<f32>((ex + (0.9 + 0.5 * ss(0.3, 1.0, g)) * rx) * side, ey + 0.75 * ry);
-        if flick > 0.0 {
+        for (var i = 0; i < select(3, 2, beast); i++) {
+            let s = stroke(i, beast);
+            let bow = stroke_bow(i, beast);
+            let from_eye = vec2<f32>(0.0, ey - ry);
+            let q0 = from_eye + s.xy * vec2<f32>(side, -1.0) * ex;
+            var q1 = from_eye + s.zw * vec2<f32>(side, -1.0) * ex;
+            q1 = q0 + (q1 - q0) * (1.0 + 0.22 * g);
+            d = min(d, petal(uv, q0, q1, bow.x * (1.0 + 0.35 * g) * ex, -bow.y * side * ex, 1.6));
+        }
+        if g > 0.0 && !beast {
+            let f0 = vec2<f32>((ex + 0.9 * rx) * side, ey + 0.35 * ry);
+            let f1 = vec2<f32>((ex + (0.9 + 0.5 * ss(0.3, 1.0, g)) * rx) * side, ey + 0.75 * ry);
             d = min(d, tapered(uv, f0, f1, 0.016 * ss(0.2, 0.5, g), 0.002));
         }
     }
-    let main = max(ink(d - grow, aa), 0.75 * ink(pale - grow, aa));
-    return vec2<f32>(main, ink(min(d, pale) - 0.04, aa * 6.0));
+    return vec3<f32>(ink(d - grow, aa), ink(d - 0.04, aa * 6.0), ink(d + SEAL_RIM, aa));
 }
 
-// The eyes her seal is laid out on where a face has a frame of its own,
-// as model.rs `SEAL_EYE` (her human form's).
-const SEAL_EYE: vec4<f32> = vec4<f32>(0.34, -0.09, 0.205, 0.25);
+// The seal's figures, as face.rs `SEAL_RIM`, `CREST_*` and `STROKES_*`: the
+// middle leaf's foot, tip and half width; a side leaf's foot and tip.
+const SEAL_RIM: f32 = 0.009;
+const CREST_HUMAN_MID: vec3<f32> = vec3<f32>(0.88, 1.45, 0.085);
+const CREST_HUMAN_SIDE: vec4<f32> = vec4<f32>(0.055, 0.72, 0.3, 1.13);
+const CREST_BEAST_MID: vec3<f32> = vec3<f32>(0.62, 1.46, 0.1);
+const CREST_BEAST_SIDE: vec4<f32> = vec4<f32>(0.08, 0.58, 0.4, 1.2);
 
-// Her seal on this face (`seal_marks`): on its own eyes (her human forms),
-// or, where the face has a frame (u.gaze.yzw: x and y scales, a lift; her
-// beast form's), laid out on `SEAL_EYE` and carried there: its crest on
-// the forehead, its strokes on the cheeks, without the corner flicks (the
-// beast has eyeliner of its own).
-fn seal_at(uv: vec2<f32>, aa: f32, g: f32, grow: f32) -> vec2<f32> {
-    let f = u.gaze.yzw;
-    if f.x <= 0.0 {
-        return seal_marks(uv, aa, u.eye, g, grow, 1.0);
+// Cheek stroke `i` (0 the top): its inner end in xy, its outer one in zw.
+fn stroke(i: i32, beast: bool) -> vec4<f32> {
+    if beast {
+        return select(vec4<f32>(1.31, 0.51, 1.96, 0.32), vec4<f32>(1.3, 0.2, 1.93, -0.18), i == 0);
     }
-    let q = vec2<f32>(uv.x / f.x, (uv.y - f.z) / f.y);
-    return seal_marks(q, aa / min(f.x, f.y), SEAL_EYE, g, grow / min(f.x, f.y), 0.0);
+    if i == 0 {
+        return vec4<f32>(1.03, 0.09, 1.58, -0.04);
+    }
+    return select(vec4<f32>(1.14, 0.36, 1.55, 0.44), vec4<f32>(1.07, 0.24, 1.6, 0.2), i == 1);
 }
 
-// Her cheek stroke `i` (0 the top) on side `side`, cast (the CPU's face
-// draws her at rest only): inner end in xy, outer end in zw.
-fn whisker(ex: f32, ey: f32, rx: f32, ry: f32, i: f32, side: f32) -> vec4<f32> {
-    let a = vec2<f32>(ex * side, ey - (1.2 + 0.3 * i) * ry);
-    let b = vec2<f32>((ex + rx) * side, ey - (1.08 + 0.4 * i) * ry);
-    return vec4<f32>(a, b);
+// Its half width and how far it bows downward.
+fn stroke_bow(i: i32, beast: bool) -> vec2<f32> {
+    if beast {
+        return select(vec2<f32>(0.07, 0.09), vec2<f32>(0.06, 0.08), i == 0);
+    }
+    if i == 0 {
+        return vec2<f32>(0.05, 0.05);
+    }
+    return select(vec2<f32>(0.04, 0.03), vec2<f32>(0.045, 0.045), i == 1);
+}
+
+// Her seal on this face (`seal_marks`), her beast form's or her human's.
+fn seal_at(uv: vec2<f32>, aa: f32, g: f32, grow: f32) -> vec3<f32> {
+    return seal_marks(uv, aa, u.eye, u.gaze.y > 0.5, g, grow);
 }
 
 // A big chibi eye, as face.rs `chibi_eye`.
@@ -145,7 +152,9 @@ fn chibi_eye(c0: vec3<f32>, uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f3
     // White either side of the iris, the iris lighter in its middle
     // (Roger's reference, the thirty-fourth pass).
     let ic = vec2<f32>(ec.x, ec.y - 0.06 * ry);
-    let ir = vec2<f32>(0.64 * rx, 0.86 * ry);
+    // Her one-to-one human form's: the iris fuller, the lash thinner.
+    let full = u.gaze.z > 0.5;
+    let ir = select(vec2<f32>(0.64, 0.86), vec2<f32>(0.74, 0.96), full) * r;
     let di = max(ell(uv, ic, ir), open);
     let t = ss(-ir.y, ir.y, uv.y - ic.y);
     let glow = 1.0 - ss(0.0, 0.8, length((uv - ic) / ir));
@@ -155,7 +164,7 @@ fn chibi_eye(c0: vec3<f32>, uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f3
     c = mix(c, iris * 0.35, ink(rim, aa));
     c = mix(c, mix(iris * 0.18, ink_c, 0.5), ink(max(ell(uv, ic, vec2<f32>(0.36 * rx, 0.46 * ry)), open), aa));
     let top = ss(ec.y - 0.35 * ry, ec.y + 0.7 * ry, uv.y);
-    let lash = max(abs(open) * rx - (0.004 + 0.03 * top), ec.y - 0.2 * ry - uv.y);
+    let lash = max(abs(open) * rx - (0.004 + select(0.03, 0.022, full) * top), ec.y - 0.2 * ry - uv.y);
     let flick = tapered(
         uv,
         vec2<f32>(ec.x + 0.8 * rx * side, ec.y + 0.45 * ry),
@@ -273,6 +282,39 @@ fn lid_y(uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, l: vec3<f32>) ->
 // The open part of an eye cut by `k`'s lids: its signed distance.
 fn eye_open(uv: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, k: Cut) -> f32 {
     return max(max(ell(uv, ec, r), uv.y - lid_y(uv, ec, r, side, k.top)), lid_y(uv, ec, r, side, k.low) - uv.y);
+}
+
+// An almond eye, as face.rs `almond_eye`: tipped up at its outer corner,
+// the white showing either side of the iris, a heavy upper lid line
+// flicking out.
+fn almond_eye(c0: vec3<f32>, uv0: vec2<f32>, ec: vec2<f32>, r: vec2<f32>, side: f32, k: Cut, iris: vec3<f32>, ink_c: vec3<f32>, pupil: f32, aa: f32) -> vec3<f32> {
+    let sn = sin(ALMOND_TIP * side);
+    let cs = cos(ALMOND_TIP * side);
+    let d = uv0 - ec;
+    let q = vec2<f32>(d.x * cs + d.y * sn, d.y * cs - d.x * sn);
+    let uv = ec + q;
+    if !wide_open(k) {
+        return open_eye(c0, uv, ec, r, side, k, iris, ink_c, pupil, aa);
+    }
+    let open = ell(uv, ec, r);
+    var c = mix(c0, vec3<f32>(0.96, 0.96, 0.98), ink(open * r.y, aa));
+    // (Cut off where the eye ends: the iris is taller than it.)
+    let seen = open_eye(c, uv, ec, r * vec2<f32>(0.74, 1.04), side, k, iris, ink_c, pupil, aa);
+    c = mix(c, seen, ink(open * r.y, aa));
+    let out = q.x * side;
+    let thick = 0.008 + 0.03 * ss(-r.x, r.x, out);
+    let lid = max(abs(open) * r.y - thick, 0.12 * r.y - q.y);
+    let flick = tapered(vec2<f32>(out, q.y), vec2<f32>(0.84 * r.x, 0.46 * r.y), vec2<f32>(r.x + 0.1, 0.86 * r.y), 0.03, 0.003);
+    c = mix(c, ink_c, 0.6 * ink(abs(open) * r.y - 0.005, aa));
+    return mix(c, ink_c, ink(min(lid, flick), aa));
+}
+
+// How far an almond eye is tipped, radians (as face.rs).
+const ALMOND_TIP: f32 = 0.13;
+
+// No lid of the gaze's over the eye, above or below.
+fn wide_open(k: Cut) -> bool {
+    return k.top.x >= 1.5 && k.low.x <= -1.5;
 }
 
 // An open eye cut by `k`'s lids, as face.rs `open_eye`.
@@ -414,9 +456,9 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
                 c = mix(c, ink_c, 0.45 * ink(segment(uv, a, b, 0.007), aa));
             }
         }
-        if u.spots.z >= 0.0 {
+        if u.spots.z >= 0.0 && u.gaze.z < 0.5 {
             // Eyeliner: a flick out of the outer corner, under the eye
-            // (face.rs `liner`).
+            // (face.rs `liner`); an almond eye draws its own.
             let la = vec2<f32>(ec.x + 0.85 * rx * side, ec.y + 0.1 * ry);
             let lb = vec2<f32>(ec.x + (rx + 0.13) * side, ec.y + 0.55 * ry + 0.05);
             c = mix(c, u.palette[u32(u.spots.z)].rgb, ink(segment(uv, la, lb, 0.018), aa));
@@ -436,6 +478,8 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
             c = soot_eye(c, uv, ec, r, look == HALF || look == FED_UP, aa);
         } else if (look == OPEN || look == BLEP) && u.style.x > 0.5 {
             c = chibi_eye(c, uv, ec, r, side, iris_c, ink_c, aa);
+        } else if (look == OPEN || look == BLEP) && u.gaze.z > 0.5 {
+            c = almond_eye(c, uv, ec, r, side, k, iris_c, ink_c, pupil, aa);
         } else if look == OPEN || look == BLEP {
             c = open_eye(c, uv, ec, r, side, k, iris_c, ink_c, pupil, aa);
         } else if look == HALF || look == FED_UP {
@@ -499,7 +543,11 @@ fn paint_eyes(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32>
         if edge.a > 0.0 {
             c = mix(c, edge.rgb, edge.a * seal_at(uv, aa, g, SEAL_EDGE).x);
         }
-        c = mix(c, mix(mark, mark * 0.85, g), seal_at(uv, aa, g, 0.0).x);
+        // A deeper rim round a lighter inside (face.rs `seal_tones`), all
+        // of it the mark's own deep colour once she casts.
+        let m = seal_at(uv, aa, g, 0.0);
+        c = mix(c, mark * 0.78, m.x);
+        c = mix(c, mix(mix(mark, vec3<f32>(1.0), 0.28), mark * 0.9, g), m.z);
     }
     return c;
 }
@@ -584,14 +632,9 @@ fn spell_glow(q: vec3<f32>, r: vec3<f32>, lit: vec3<f32>, px: f32, hot: vec3<f32
         c = mix(c, eye_c, g * 0.8 * ring);
     }
     let m = seal_at(uv, aa, g, 0.0);
-    // Its crest between her eyes (on the beast's forehead, carried there).
-    var crest = vec2<f32>(0.0, u.eye.y + 1.0 * u.eye.w);
-    var crest_r = vec2<f32>(0.18, 0.22);
-    let f = u.gaze.yzw;
-    if f.x > 0.0 {
-        crest = vec2<f32>(0.0, (SEAL_EYE.y + SEAL_EYE.w) * f.y + f.z);
-        crest_r = crest_r * f.xy;
-    }
+    // Its crest on her forehead.
+    let crest = vec2<f32>(0.0, u.eye.y + 1.1 * u.eye.x);
+    let crest_r = vec2<f32>(0.55, 0.65) * u.eye.x;
     // A soft glow round the seal, not over it: the seal itself stays the
     // mark's deep colour (Roger's picture).
     c = mix(c, mix(hot, white, 0.4), g * 0.22 * m.y * (1.0 - m.x));
@@ -641,6 +684,13 @@ fn grimace(c0: vec3<f32>, uv: vec2<f32>, aa: f32) -> vec3<f32> {
 // Her human form's mouth at rest, as face.rs `chibi_smile`: a wide, shallow closed
 // smile, a blush of pink lip under it, no line up to the nose.
 fn chibi_smile(c0: vec3<f32>, uv: vec2<f32>, ink_c: vec3<f32>, aa: f32) -> vec3<f32> {
+    if u.gaze.z > 0.5 {
+        // Her one-to-one human form's: the ends turned up.
+        let lip = ell(uv, vec2<f32>(0.0, -0.3), vec2<f32>(0.2, 0.07));
+        let c = mix(c0, vec3<f32>(0.94, 0.5, 0.52), 0.4 * ink(lip, aa * 4.0));
+        let line = max(max(arc(uv, vec2<f32>(0.0, 0.12), 0.38, 0.022), abs(uv.x) - 0.25), uv.y);
+        return mix(c, mix(ink_c, vec3<f32>(0.75, 0.35, 0.35), 0.45), ink(line, aa));
+    }
     // A short small line (Roger's reference, the thirty-fourth pass).
     let lip = ell(uv, vec2<f32>(0.0, -0.3), vec2<f32>(0.2, 0.12));
     let c = mix(c0, vec3<f32>(0.96, 0.62, 0.62), 0.25 * ink(lip, aa * 6.0));
@@ -690,6 +740,14 @@ fn paint_mouth(q: vec3<f32>, r: vec3<f32>, base: vec3<f32>, px: f32) -> vec3<f32
         c = mix(c, ink_c, ink(d, aa));
     } else if u.gaze.x == f32(SLY) && (look == OPEN || look == HALF || look == SHUT || look == HAPPY) {
         c = mix(c, ink_c, ink(smirk(uv), aa));
+    } else if u.gaze.z > 0.5 && look != BLEP && look != ASLEEP {
+        // Wide, its corners curling up (face.rs `wide_omega`).
+        for (var k = 0; k < 2; k++) {
+            let s = select(-1.0, 1.0, k == 1);
+            let q = (uv - vec2<f32>(0.33 * s, -0.12)) / vec2<f32>(0.33, 0.24);
+            let d = max(abs(length(q) - 1.0) * 0.27 - 0.032, uv.y + 0.12);
+            c = mix(c, ink_c, ink(d, aa));
+        }
     } else {
         for (var k = 0; k < 2; k++) {
             let s = select(-1.0, 1.0, k == 1);
