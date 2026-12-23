@@ -5621,6 +5621,7 @@ impl Pet {
             || self.fun.ride_moves()
             || self.fun.snug_moves()
             || self.fun.rolls()
+            || self.fun.drifts()
             || self.act.is_some_and(|(k, _)| {
                 matches!(
                     k,
@@ -6770,11 +6771,11 @@ impl ApplicationHandler<UserEvent> for App {
                     self.start_scene(el, panda, Scene::Perch, world, now);
                     diag!("CHONKGENE_STAGE=branch: the red panda up its branch");
                 }
-            } else if self.stage_test == "otter" {
+            } else if matches!(self.stage_test.as_str(), "otter" | "paws") {
                 let otter = self.pets.iter().find(|p| p.species == Species::SeaOtter);
                 if let Some(otter) = otter.map(|p| p.save.id) {
                     self.start_scene(el, otter, Scene::Pond, world, now);
-                    diag!("CHONKGENE_STAGE=otter: the sea otter's pond");
+                    diag!("CHONKGENE_STAGE={}: the sea otter's pond", self.stage_test);
                 }
             } else if self.stage_test == "fish" {
                 let bear = self.pets.iter().find(|p| p.species == Species::BlackBear);

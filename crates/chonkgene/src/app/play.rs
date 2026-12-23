@@ -38,6 +38,7 @@ mod huddle;
 pub(super) mod moves;
 pub(super) mod notice;
 mod onsen;
+mod paws;
 mod ride;
 
 /// A thrown toy stays this long after it comes to rest unplayed with,
@@ -830,6 +831,8 @@ pub(super) struct Fun {
     /// Fishing in a pond (the black bear), not again before then, and how
     /// many it has gone for.
     fishing: Option<fish::Fishing>,
+    /// Paw in paw with another in a pond.
+    paws: Option<paws::Paws>,
     next_fish: f64,
     fish_seen: u32,
     /// Swimming zoomies in a pond until then, and when the next may come
@@ -1048,6 +1051,8 @@ pub(super) struct Playground {
     ride_next: f64,
     huddle: Option<huddle::Huddle>,
     huddle_next: f64,
+    /// When an otter may take hold of a paw again.
+    paws_next: f64,
     /// 非理性模式 is on: pets near a spotlight run into it and join in.
     pub irrational: bool,
     /// The pet whose dance the tune goes with, until when: dancing
@@ -1656,7 +1661,10 @@ impl Pet {
             if let Some((Act::Crack, at)) = self.anim.doing_for() {
                 props::otter_clam(canvas, chest, s, props::clam_open(at));
             }
-            props::otter_stone(canvas, paws, s, 0.3 * self.anim.facing);
+            // (Paw in paw it has its paws full.)
+            if !self.fun.paws.is_some_and(|p| p.together()) {
+                props::otter_stone(canvas, paws, s, 0.3 * self.anim.facing);
+            }
         }
         // The fox's drink (Roger's twenty-ninth pass): her gourd tipped
         // up to her mouth; her 醉仙桃 at it as she eats.
@@ -1951,6 +1959,7 @@ pub(super) fn tick(
     ground.onsen_step(pets, ctx);
     ground.ride_step(pets, ctx);
     ground.huddle_step(pets, ctx);
+    ground.paws_step(pets, ctx);
     water_fight(ground, pets, ctx);
     let mut start_scene = !scene_on;
     let mut singed = 0;
@@ -3787,8 +3796,10 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
                         float_about(p, ctx, &run, pond);
                     }
                 }
-                // Standing still for a fish.
-                Scene::Pond if p.fun.fishing.is_some() => p.fun.hold_until = 0.0,
+                // Standing still for a fish; paw in paw.
+                Scene::Pond if p.fun.fishing.is_some() || p.fun.paws.is_some() => {
+                    p.fun.hold_until = 0.0;
+                }
                 Scene::Pond if swim_zoomies(p, ctx, prop) => {}
                 Scene::Pond if p.species == Species::SeaOtter => {
                     if let Some(pond) = prop {
@@ -4019,7 +4030,7 @@ impl Playground {
                 if (fy - py).abs() > 30.0 * s || (fx - px).abs() > 700.0 * s {
                     continue;
                 }
-                if self.roll() >= 0.25 * dt {
+                if self.roll() >= 0.25 * dt && !paws::paws_test() {
                     continue;
                 }
                 // Places along the water, apart, some further in.
@@ -4113,7 +4124,8 @@ fn water_fight(ground: &mut Playground, pets: &mut [Pet], ctx: &mut Ctx) {
                 && p.act.is_none()
                 && !p.in_skit
                 && p.fun.swim_zoom.is_none()
-                && p.fun.fishing.is_none();
+                && p.fun.fishing.is_none()
+                && p.fun.paws.is_none();
             free.then_some((i, pond))
         })
         .collect();

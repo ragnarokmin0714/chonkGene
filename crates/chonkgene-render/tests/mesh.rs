@@ -889,6 +889,18 @@ fn a_floating_otter_lies_on_its_back_and_cracks_a_shell() {
         up > down + 0.15,
         "paws {up:.2} off the chest raised, {down:.2} on the knock"
     );
+    // A paw held up to another alongside: one of them, well up; not before
+    // it lies back.
+    walk.gesture(None);
+    settle(&mut walk, 60);
+    walk.reach(1.0);
+    let holding = settle(&mut walk, 120);
+    let rose = |paw: &str| at(&holding, paw, 0.0).y - at(&afloat, paw, 0.0).y;
+    let (l, r) = (rose("paw_fl"), rose("paw_fr"));
+    assert!(
+        l.max(r) > 0.1 && l.min(r) < 0.05,
+        "front paws up {l:.2} and {r:.2}"
+    );
 }
 
 /// The penguin chick's step 2 (PLAN §8): it topples over flat on its

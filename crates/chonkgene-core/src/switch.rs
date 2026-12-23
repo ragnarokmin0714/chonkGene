@@ -161,6 +161,8 @@ pub enum Together {
     Ride,
     /// 擠成一團: pressing together for warmth.
     Huddle,
+    /// 牽手漂漂: a sea otter afloat taking hold of another in its pond.
+    Paws,
 }
 
 impl Switch for Together {
@@ -172,6 +174,7 @@ impl Switch for Together {
         Together::Tipsy,
         Together::Ride,
         Together::Huddle,
+        Together::Paws,
     ];
 
     fn id(self) -> &'static str {
@@ -183,6 +186,7 @@ impl Switch for Together {
             Together::Tipsy => "tipsy",
             Together::Ride => "ride",
             Together::Huddle => "huddle",
+            Together::Paws => "paws",
         }
     }
 

@@ -68,6 +68,21 @@ pub fn come_over(gap: f32) -> f32 {
     (gap / 220.0).clamp(1.2, 2.2)
 }
 
+/// A sea otter holding another's paw in the pond holds it this long,
+/// seconds, for `roll` (0 … 1); and the next time comes this long after
+/// at the soonest, and as much again at most.
+pub fn paws_secs(roll: f32) -> f64 {
+    18.0 + 12.0 * f64::from(roll)
+}
+pub const PAWS_AGAIN: f64 = 60.0;
+
+/// How far the water has carried the two of them, pixels at 100%, `t`
+/// seconds after they took hold: slowly out one way, back and out the
+/// other.
+pub fn paws_drift(t: f64) -> f32 {
+    14.0 * (std::f64::consts::TAU * t / 13.0).sin() as f32
+}
+
 /// The most that press together.
 pub const HUDDLE_MOST: usize = 5;
 /// How close two press together: the way between their middles, as a share
@@ -152,6 +167,17 @@ pub fn huddle_depth(k: usize, n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paw_in_paw_the_water_carries_them_slowly_from_where_they_met() {
+        assert_eq!(paws_drift(0.0), 0.0);
+        let mut last = 0.0;
+        for k in 1..=(paws_secs(1.0) * 60.0) as usize {
+            let at = paws_drift(k as f64 / 60.0);
+            assert!((at - last).abs() < 0.2 && at.abs() <= 14.0, "{at} at {k}");
+            last = at;
+        }
+    }
 
     #[test]
     fn only_the_small_ones_climb_up_and_never_the_capybara_itself() {

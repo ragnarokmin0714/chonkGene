@@ -851,6 +851,7 @@ impl MeshRenderer {
         });
         self.walk.swim(params.posture == Posture::Swim);
         self.walk.float(params.posture == Posture::Float);
+        self.walk.reach(params.reach);
         self.sleep_pose(asleep, params.ledge, params.clock);
         if resting {
             // Lying awake on a narrow edge (the branch), one that drapes

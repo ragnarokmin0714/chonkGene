@@ -816,7 +816,9 @@ pub struct Model {
     /// Locks of fur on its tails, if it has several (the fox's nine): how
     /// tall one is, a share of the tail's half-width there; 0 for smooth
     /// plumes. Made in the bake (`chonkgene_render::mesh`), where the tint
-    /// climbs the tail through the slots `fur`, `tailmid` and `tailtip`.
+    /// climbs the tail through the slots `fur`, `tailmid` and `tailtip`;
+    /// above 0, the cord round its neck is twisted, the tufts on its cheeks
+    /// and chest combed and its ears hollowed too.
     pub locks: f32,
     /// How big the skinned mesh's picture is, world units (width, height
     /// above the floor line), for a pet that reaches further than most

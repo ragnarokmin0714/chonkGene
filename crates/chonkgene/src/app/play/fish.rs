@@ -128,6 +128,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx, dt: f32) {
             && !taken
             && now >= p.fun.next_fish
             && p.fun.swim_zoom.is_none()
+            && p.fun.paws.is_none()
             && p.anim.doing().is_none();
         if ready && (fish_test() || p.rng.f32() < CHANCE * dt) {
             p.stop();

@@ -2613,3 +2613,6 @@ msgstr "砂にもぐる"
 
 msgid "沙洞"
 msgstr "砂場"
+
+msgid "牽手漂漂"
+msgstr "手つなぎ"

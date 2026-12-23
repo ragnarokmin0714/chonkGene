@@ -1557,6 +1557,9 @@ const FLOAT_BOB: f32 = 0.025;
 const FLOAT_FRONT: (f32, f32) = (40.0, -25.0);
 const FLOAT_CRACK: f32 = 75.0;
 const FLOAT_LOOK: f32 = 18.0;
+/// The paw held up to another alongside ([`Walk::reach`]), degrees, and
+/// stretched out that far (world units; its arms are short).
+const FLOAT_REACH: (f32, f32) = (95.0, 0.26);
 const FLOAT_HIND: (f32, f32) = (-20.0, 12.0);
 
 /// How far its paws are raised with the stone (0 … 1), `t` seconds into
@@ -2035,6 +2038,10 @@ pub struct Walk {
     /// Floating on its back in the water (the sea otter, see
     /// [`Walk::float`]): asked for, and how far into it, 0 … 1, eased.
     floats: bool,
+    /// See [`Walk::reach`]: asked for, eased.
+    reach_to: f32,
+    reach_w: Spring,
+    reach: f32,
     float_w: Spring,
     float: f32,
     /// A dog: a good scratch sets a hind leg kicking.
@@ -2206,6 +2213,9 @@ impl Walk {
             cradle_w: Spring::default(),
             cradle: 0.0,
             floats: false,
+            reach_to: 0.0,
+            reach_w: Spring::default(),
+            reach: 0.0,
             float_w: Spring::default(),
             float: 0.0,
             kicks: false,
@@ -2355,6 +2365,12 @@ impl Walk {
     /// water paddling slowly, bobbing; set every frame.
     pub fn float(&mut self, on: bool) {
         self.floats = on;
+    }
+
+    /// Afloat, a front paw held up to another alongside, 0 … 1; set every
+    /// frame.
+    pub fn reach(&mut self, to: f32) {
+        self.reach_to = to;
     }
 
     /// How far over onto its back it has lain in the water, 0 … 1 (see
@@ -2534,6 +2550,7 @@ impl Walk {
             .float_w
             .step(if self.floats { 1.0 } else { 0.0 }, 0.0, 1.0, 1.0, dt)
             .clamp(0.0, 1.0);
+        self.reach = (self.reach_w.step(self.reach_to, 0.0, 1.2, 0.9, dt)).max(0.0);
         let up = self.feel.mood == Mood::Laugh || lv.rub > 0.3 || cradled || self.floats;
         // Lifted up high under its front legs it does not sit: it hangs.
         let lifted = self
@@ -4933,6 +4950,13 @@ impl Walk {
                         + FLOAT_HIND.1 * (TAU * 0.7 * t + std::f32::consts::PI * k as f32).sin()
                 };
                 j[leg].rot.x += awake * (usual + (afloat - usual) * fl);
+                // The paw held up to one alongside, further from you.
+                if front && (self.legs[k].1 < 0.5) != (facing > 0.0) {
+                    let k = awake * fl * self.reach;
+                    j[leg].rot.x -= k * FLOAT_REACH.0;
+                    // (On its back: down its own back is up.)
+                    j[leg].shift.y -= k * FLOAT_REACH.1;
+                }
                 if front {
                     let out = if self.legs[k].1 < 0.5 { 1.0 } else { -1.0 };
                     let spread = ROLL_FRONT_OUT + (FLOAT_FRONT.1 - ROLL_FRONT_OUT) * fl;

@@ -507,6 +507,13 @@ impl Mover {
         }
     }
 
+    /// See [`Walk::reach`].
+    pub fn reach(&mut self, to: f32) {
+        if let Self::Quad(w) = self {
+            w.reach(to);
+        }
+    }
+
     /// How far over onto its back it has lain in the water, 0 … 1.
     pub fn afloat(&self) -> f32 {
         match self {

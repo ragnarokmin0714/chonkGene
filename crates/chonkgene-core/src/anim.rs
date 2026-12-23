@@ -985,6 +985,8 @@ pub struct PoseParams {
     pub lids: f32,
     /// Up on somebody, or hopping there: no floor under it to shade.
     pub aloft: bool,
+    /// Afloat on its back, a front paw held up to another alongside, 0 … 1.
+    pub reach: f32,
     /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
     /// twenty-ninth pass): it sways slow and wide (in [`Self::sway`]
     /// already), its cheeks rosy (in [`Touch::rosy`]); the meshes set its
@@ -1045,6 +1047,7 @@ impl Default for PoseParams {
             turn: 0.0,
             lids: 0.0,
             aloft: false,
+            reach: 0.0,
             tipsy: 0.0,
             held_snack: false,
         }
@@ -1149,6 +1152,8 @@ pub struct Animator {
     pub lids: f32,
     /// See [`PoseParams::aloft`]. Set by the app.
     pub aloft: bool,
+    /// See [`PoseParams::reach`]. Set by the app.
+    pub reach: f32,
     /// How tipsy it is, 0 … 1 (the fox after her drink, Roger's
     /// twenty-ninth pass): set by the app every frame (see
     /// [`PoseParams::tipsy`]).
@@ -1233,6 +1238,7 @@ impl Animator {
             lift: 0.0,
             lids: 0.0,
             aloft: false,
+            reach: 0.0,
             tipsy: 0.0,
             held_snack: false,
             trap_until: 0.0,
@@ -2226,6 +2232,7 @@ impl Animator {
             turn: 0.0,
             lids: self.lids,
             aloft: self.aloft,
+            reach: self.reach,
             tipsy: self.tipsy,
             held_snack: self.held_snack,
         }

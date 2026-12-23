@@ -2613,3 +2613,6 @@ msgstr "Dig in the sand"
 
 msgid "沙洞"
 msgstr "sand"
+
+msgid "牽手漂漂"
+msgstr "Holding paws"

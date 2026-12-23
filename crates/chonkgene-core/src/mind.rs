@@ -148,6 +148,8 @@ pub enum Line {
     /// over its head and got away (the black bear).
     FishCaught,
     FishGone,
+    /// Taking hold of another's paw in the water (the sea otter).
+    HoldPaws,
     /// Eating its favourite snack, in bliss (the red panda's grapes; PLAN
     /// §8, its three snacks).
     EatFave,
@@ -287,7 +289,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 136] = [
+    pub const ALL: [Line; 137] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -356,6 +358,7 @@ impl Line {
         Line::SandNap,
         Line::FishCaught,
         Line::FishGone,
+        Line::HoldPaws,
         Line::EatFave,
         Line::FaveTomorrow,
         Line::ToDen,
@@ -489,6 +492,7 @@ impl Line {
             Line::SandNap => "sand_nap",
             Line::FishCaught => "fish_caught",
             Line::FishGone => "fish_gone",
+            Line::HoldPaws => "hold_paws",
             Line::EatFave => "eat_fave",
             Line::FaveTomorrow => "fave_tomorrow",
             Line::PatLove => "pat_love",
@@ -575,6 +579,7 @@ impl Line {
             Line::Buried => Some(Species::Shiba),
             Line::SandNap => Some(Species::SandCat),
             Line::FishCaught | Line::FishGone => Some(Species::BlackBear),
+            Line::HoldPaws => Some(Species::SeaOtter),
             // Only a pet with a favourite among its snacks says these.
             Line::EatFave | Line::FaveTomorrow => Some(Species::RedPanda),
             // Only she casts them.

@@ -1522,6 +1522,7 @@ impl Chipped for Together {
             Together::Tipsy => tr("九尾酒瘋"),
             Together::Ride => tr("坐水豚"),
             Together::Huddle => tr("擠成一團"),
+            Together::Paws => tr("牽手漂漂"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
