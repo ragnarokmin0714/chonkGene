@@ -6033,6 +6033,41 @@ fn their_own_moves_go_where_they_should() {
     assert!(rabbit[1] < rabbit[0] - 0.15, "{rabbit:?}");
 }
 
+/// However fat, the black bear keeps the white crescent on its chest (it
+/// was grown over: gone altogether at its fattest).
+#[test]
+fn a_fat_bear_keeps_its_crescent() {
+    use chonkgene_core::anim::{Act, Expression, PoseParams};
+    for id in ["blackbear", "blackbear-sheet"] {
+        let white = |chonk: f32| -> Option<usize> {
+            let mut r = chubby_renderer(id, chonk)?;
+            for k in 0..45 {
+                let p = PoseParams {
+                    clock: k as f32 / 15.0,
+                    act: if k < 15 { Act::Rest } else { Act::Lookout },
+                    ..Default::default()
+                };
+                r.render(&p, Expression::Neutral);
+                r.finish();
+            }
+            let pixels = r.pixmap().data().as_chunks::<4>().0;
+            let light = |p: &&[u8; 4]| p[3] > 200 && p[..3].iter().all(|&c| c > 118);
+            Some(pixels.iter().filter(light).count())
+        };
+        let Some(plain) = white(0.33) else {
+            eprintln!("no GPU: skipped");
+            return;
+        };
+        for chonk in [0.66, 1.0] {
+            let fat = white(chonk).unwrap();
+            assert!(
+                plain > 60 && 3 * fat > plain,
+                "{id} {chonk}: {fat} of {plain}"
+            );
+        }
+    }
+}
+
 fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     use chonkgene_core::anim::{Act, Expression, PoseParams, Posture, gesture_secs};
     use chonkgene_core::pastime;

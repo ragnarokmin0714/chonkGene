@@ -59,9 +59,9 @@
             marks: [
                 // Low on the chest, under the chin: a V, its tips rising
                 // towards the shoulders.
-                (at: (0, -0.31, 0.56), radii: (0.2, 0.085, 0.24), color: "moon", soft: 0.1),
-                (at: (0.18, -0.26, 0.54), radii: (0.16, 0.08, 0.24), color: "moon", soft: 0.1, mirror: true),
-                (at: (0.32, -0.17, 0.48), radii: (0.12, 0.075, 0.24), color: "moon", soft: 0.15, mirror: true),
+                (at: (0, -0.33, 0.7), radii: (0.2, 0.092, 0.42), color: "moon", soft: 0.1),
+                (at: (0.18, -0.27, 0.68), radii: (0.16, 0.084, 0.42), color: "moon", soft: 0.1, mirror: true),
+                (at: (0.33, -0.17, 0.62), radii: (0.125, 0.078, 0.42), color: "moon", soft: 0.15, mirror: true),
             ]),
         (name: "rump", bone: "hips", shape: Ellipsoid((0.76, 0.62, 0.68)), at: (0, -0.3, -0.5),
             blend: 0.4, color: "fur", chonk: 1.0, zone: "bottom",
