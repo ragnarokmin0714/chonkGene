@@ -1,7 +1,8 @@
 //! Moves of their own (PLAN §8, "New species"): the giant panda's
 //! somersault, the black bear and the rabbit standing up to look about,
 //! the rabbit's flop onto its side, the giant panda's 推手 and how it
-//! hides its eyes from the 九尾. When each part of one comes, for the
+//! hides its eyes from the 九尾, the Shiba's play bow, a cat's pounce and
+//! the fox's on a mouse under the snow. When each part of one comes, for the
 //! renderer that poses it and the app that rolls the window along.
 
 use crate::anim::Act;
@@ -37,6 +38,88 @@ pub const REPEL_SECS: f32 = 3.2;
 /// Its eyes hidden ([`Act::Cower`]): it peeks past a paw about this far in.
 pub const PEEK_AT: f32 = 1.7;
 pub const COWER_SECS: f32 = 3.3;
+
+/// A play bow ([`Act::PlayBow`]): down this far in, up again by the end;
+/// in between it springs to one side and the other this often.
+pub const BOW_SECS: f32 = 3.4;
+const BOW_SPRINGS: [f32; 3] = [0.9, 1.6, 2.3];
+
+/// A pounce: how long it gathers for it, seconds; off the floor at `off`
+/// this fast (picture pixels a second), landing [`Leap::down`]; held there
+/// until `hold`, up again by `secs`; and how far along the floor it goes,
+/// pixels at 100%.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leap {
+    pub off: f32,
+    pub speed: f32,
+    pub hold: f32,
+    pub secs: f32,
+    pub way: f32,
+}
+
+impl Leap {
+    /// Seconds in the air.
+    pub const fn air(&self) -> f32 {
+        2.0 * self.speed / crate::anim::HOP_GRAVITY
+    }
+
+    /// Back down on the floor, seconds in.
+    pub const fn down(&self) -> f32 {
+        self.off + self.air()
+    }
+
+    /// How high off the floor `t` seconds in, picture pixels.
+    pub fn height(&self, t: f32) -> f32 {
+        let s = (t - self.off).max(0.0);
+        (self.speed * s - 0.5 * crate::anim::HOP_GRAVITY * s * s).max(0.0)
+    }
+
+    /// How far through its leap, 0 … 1 (`None` on the floor).
+    pub fn through(&self, t: f32) -> Option<f32> {
+        let u = (t - self.off) / self.air();
+        (0.0..=1.0).contains(&u).then_some(u)
+    }
+}
+
+/// A cat's, low and long, and the fox's, high.
+pub const POUNCE: Leap = Leap {
+    off: 1.9,
+    speed: 235.0,
+    hold: 3.2,
+    secs: 3.8,
+    way: 105.0,
+};
+pub const MOUSE_DIVE: Leap = Leap {
+    off: 2.1,
+    speed: 400.0,
+    hold: 3.5,
+    secs: 4.3,
+    way: 85.0,
+};
+
+/// The leap in `act`, if it is a pounce.
+pub fn leap(act: Act) -> Option<&'static Leap> {
+    match act {
+        Act::Pounce => Some(&POUNCE),
+        Act::MouseDive => Some(&MOUSE_DIVE),
+        _ => None,
+    }
+}
+
+/// How far along the floor `t` seconds into `act`, 0 … 1, and how far that
+/// is in all (pixels at 100%): a somersault and a pounce take it along.
+pub fn along(act: Act, t: f32) -> Option<(f32, f32)> {
+    if act == Act::Somersault {
+        return Some((rolled(t), ROLL_WAY));
+    }
+    let l = leap(act)?;
+    Some((((t - l.off) / l.air()).clamp(0.0, 1.0), l.way))
+}
+
+/// When it sets off along the floor in `act`, seconds in.
+pub fn sets_off(act: Act) -> f32 {
+    leap(act).map_or(ROLL_AT, |l| l.off)
+}
 
 fn ease(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
@@ -98,6 +181,80 @@ pub fn lookout(t: f32) -> Lookout {
         look: window(t, 0.8, 1.9, 0.3) - window(t, 1.85, 3.0, 0.3),
         nose,
         sniff: nose * (std::f32::consts::TAU * 3.2 * t).sin(),
+    }
+}
+
+/// A play bow, this far through.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Bow {
+    /// Down in front, 0 … 1.
+    pub down: f32,
+    /// Sprung to one side, −1 … 1, and off the floor for it, 0 … 1.
+    pub side: f32,
+    pub up: f32,
+}
+
+pub fn bow(t: f32) -> Bow {
+    let mut side = 0.0;
+    let mut up = 0.0f32;
+    for (k, at) in BOW_SPRINGS.into_iter().enumerate() {
+        // From the side it is on to the other; the last back to the middle.
+        let to = [1.0, -1.0, 0.0][k];
+        side += (to - side) * ease((t - at) / 0.22);
+        up = up.max(window(t, at, at + 0.24, 0.12));
+    }
+    Bow {
+        down: window(t, 0.0, BOW_SECS, 0.4),
+        side,
+        up,
+    }
+}
+
+/// A pounce, this far through.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pounce {
+    /// Gathered for it, low to the floor, 0 … 1.
+    pub low: f32,
+    /// Its bottom wriggling, to a side, −1 … 1.
+    pub wriggle: f32,
+    /// Its head over to one side, listening, −1 … 1.
+    pub listen: f32,
+    /// In the air, 0 … 1 up and down again; and its nose up as it leaves
+    /// (1) and down to land (−1).
+    pub air: f32,
+    pub nose: f32,
+    /// Holding it under its front paws, its nose to it, 0 … 1.
+    pub hold: f32,
+}
+
+pub fn pounce(act: Act, t: f32) -> Pounce {
+    let Some(l) = leap(act) else {
+        return Pounce::default();
+    };
+    let tau = std::f32::consts::TAU;
+    let through = l.through(t);
+    let low = ease((t - 0.1) / 0.45) * (1.0 - ease((t - l.off + 0.05) / 0.1));
+    let listens = act == Act::MouseDive;
+    Pounce {
+        low,
+        wriggle: if listens {
+            0.0
+        } else {
+            window(t, 0.65, l.off - 0.05, 0.3) * (tau * 3.4 * t).sin()
+        },
+        listen: if listens {
+            window(t, 0.35, 1.05, 0.2) - window(t, 1.05, 1.8, 0.2)
+        } else {
+            0.0
+        },
+        air: through.map_or(0.0, |u| (std::f32::consts::PI * u).sin()),
+        // Up already as it pushes off, and come level once it is down.
+        nose: match through {
+            Some(u) => (std::f32::consts::PI * u).cos(),
+            None if t < l.off => ease((t - l.off + 0.16) / 0.16),
+            None => ease((t - l.down()) / 0.18) - 1.0,
+        },
+        hold: window(t, l.down() - 0.12, l.hold + 0.3, 0.14),
     }
 }
 
@@ -174,6 +331,8 @@ pub fn bump_at(act: Act) -> Option<f32> {
         Act::Topple => Some(crate::anim::TOPPLE_FALL),
         Act::Somersault => Some(ROLL_DOWN - 0.1),
         Act::Flop => Some(FLOP_DOWN),
+        // (A cat lands without a sound.)
+        Act::MouseDive => Some(MOUSE_DIVE.down()),
         _ => None,
     }
 }
@@ -214,6 +373,62 @@ mod tests {
         assert!(eyes(Act::Flop, 3.0).is_some_and(|o| o < 0.2));
     }
 
+    /// Nothing about it jumps from one frame to the next: its nose went
+    /// from level to 40° up as it left the floor, and back as it landed.
+    #[test]
+    fn a_pounce_moves_smoothly() {
+        const DT: f32 = 1.0 / 60.0;
+        for act in [Act::Pounce, Act::MouseDive] {
+            let frames = (crate::anim::gesture_secs(act).unwrap() / DT) as usize;
+            let all = |t: f32| {
+                let p = pounce(act, t);
+                [p.low, p.wriggle, p.listen, p.air, p.nose, p.hold]
+            };
+            for k in 0..=frames {
+                let t = k as f32 * DT;
+                let (a, b) = (all(t), all(t + DT));
+                for (i, (a, b)) in a.iter().zip(b).enumerate() {
+                    assert!((a - b).abs() < 0.36, "{act:?} {t:.2} s, {i}: {a} to {b}");
+                }
+            }
+            let end = all(crate::anim::gesture_secs(act).unwrap());
+            assert!(end.iter().all(|v| v.abs() < 0.05), "{act:?}: {end:?}");
+        }
+    }
+
+    #[test]
+    fn a_pounce_gathers_leaps_and_holds() {
+        for act in [Act::Pounce, Act::MouseDive] {
+            let l = leap(act).unwrap();
+            assert!(pounce(act, 1.0).low > 0.9);
+            let mid = pounce(act, l.off + 0.5 * l.air());
+            assert!(mid.air > 0.99 && mid.low < 0.05 && mid.nose.abs() < 0.01);
+            assert!(pounce(act, l.off + 0.02).nose > 0.8, "{act:?}: nose up");
+            assert!(pounce(act, l.down() - 0.02).nose < -0.8, "{act:?}");
+            let held = pounce(act, l.down() + 0.3);
+            assert!(held.hold == 1.0 && held.air == 0.0);
+            let end = pounce(act, l.secs);
+            assert!(end.hold < 0.01 && end.low < 0.01);
+            // Along the floor in the air and only then.
+            let way = |t| along(act, t).unwrap().0;
+            assert_eq!((way(l.off), way(l.down() + 0.01)), (0.0, 1.0));
+        }
+        // The fox goes higher; a cat wriggles, the fox listens.
+        const { assert!(MOUSE_DIVE.speed > 1.5 * POUNCE.speed) };
+        let most = |f: fn(Pounce) -> f32, act| {
+            (0..190).fold(0.0f32, |m, k| m.max(f(pounce(act, k as f32 / 100.0)).abs()))
+        };
+        assert!(most(|p| p.wriggle, Act::Pounce) > 0.9);
+        assert!(most(|p| p.listen, Act::MouseDive) > 0.9);
+    }
+
+    #[test]
+    fn a_play_bow_springs_to_both_sides() {
+        assert!(bow(1.3).side > 0.99 && bow(2.1).side < -0.99);
+        assert!(bow(1.4).down == 1.0 && bow(BOW_SECS).down < 0.01);
+        assert!(bow(BOW_SECS).side.abs() < 0.01 && bow(1.02).up > 0.9);
+    }
+
     #[test]
     fn it_gathers_before_it_pushes_and_comes_down_after() {
         let before = repel(REPEL_AT - 0.2);
@@ -245,7 +460,12 @@ mod tests {
         };
         assert_eq!(does(Act::Somersault), [Species::Panda]);
         assert_eq!(does(Act::Flop), [Species::Rabbit]);
-        assert_eq!(does(Act::Lookout).len(), 2);
+        assert_eq!(does(Act::Lookout).len(), 3);
+        assert!(does(Act::Lookout).contains(&Species::Munchkin));
+        assert_eq!(does(Act::PlayBow), [Species::Shiba]);
+        assert_eq!(does(Act::MouseDive), [Species::Fox]);
+        let cats = does(Act::Pounce);
+        assert!(cats.len() == 3 && cats.iter().all(|c| c.id() != "fox"));
         assert!(does(Act::Lookout).contains(&Species::BlackBear));
         assert!(does(Act::Lookout).contains(&Species::Rabbit));
     }

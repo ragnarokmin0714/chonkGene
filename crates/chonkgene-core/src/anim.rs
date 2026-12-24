@@ -183,6 +183,18 @@ pub enum Act {
     /// Flopping onto its side, content, all at once, and lying there (the
     /// rabbit's, PLAN §8; see [`crate::moves`]).
     Flop,
+    /// Asking you to play (the Shiba's; dogs do it to each other): chest
+    /// and elbows down on the floor, its bottom up, its tail going, a
+    /// spring to one side and to the other (see [`crate::moves::bow`]).
+    PlayBow,
+    /// A cat's pounce: flat to the floor, its bottom wriggling, and it
+    /// springs along the floor onto what it saw, and holds it under its
+    /// paws (see [`crate::moves::pounce`]).
+    Pounce,
+    /// The fox's pounce on a mouse under the snow: its head to one side
+    /// and the other, listening, then high up and nose first down on it
+    /// (see [`crate::moves::pounce`]).
+    MouseDive,
     /// 推手 (the giant panda's 太極 against a pest, PLAN §8): up on its
     /// hind legs, its paws drawn in, then out all at once with its weight
     /// behind them (see [`crate::moves::repel`]).
@@ -753,6 +765,9 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Somersault => Some(crate::moves::SOMERSAULT_SECS),
         Act::Lookout => Some(crate::moves::LOOKOUT_SECS),
         Act::Flop => Some(crate::moves::FLOP_SECS),
+        Act::PlayBow => Some(crate::moves::BOW_SECS),
+        Act::Pounce => Some(crate::moves::POUNCE.secs),
+        Act::MouseDive => Some(crate::moves::MOUSE_DIVE.secs),
         Act::Repel => Some(crate::moves::REPEL_SECS),
         Act::Cower => Some(crate::moves::COWER_SECS),
         Act::Drink => Some(DRINK_SECS),
@@ -1736,11 +1751,27 @@ impl Animator {
 
     /// As [`Self::free`], walking or not.
     fn unhindered(&self) -> bool {
+        self.at_ease() && (!self.hopping() || self.turning_to_its_pastime())
+    }
+
+    /// As [`Self::unhindered`], in the air or not.
+    fn at_ease(&self) -> bool {
         !self.pressed
             && !self.flattened()
             && self.flat.is_resting()
-            && (!self.hopping() || self.turning_to_its_pastime())
             && matches!(self.expression, Expression::Neutral | Expression::Happy)
+    }
+
+    /// In the air as part of what it is doing: its leap, or the hop of
+    /// turning round to where there is room for it. That does not end it.
+    fn leaping_at_it(&self) -> bool {
+        self.hopping()
+            && self.doing().is_some_and(|act| {
+                matches!(
+                    act,
+                    Act::Bounce | Act::Binky | Act::Popcorn | Act::Somersault
+                ) || crate::moves::leap(act).is_some()
+            })
     }
 
     /// In the little hop of turning round, at a pastime: that does not
@@ -1963,6 +1994,16 @@ impl Animator {
             }
         }
 
+        // Springing at something, off the floor as its paws leave it.
+        if let Some((act, since, _)) = self.gesture
+            && let Some(leap) = crate::moves::leap(act)
+        {
+            let at = self.t - since;
+            if at >= leap.off && at - dt < leap.off {
+                self.jump(leap.speed, 0);
+            }
+        }
+
         // Idle gestures: now and then, while nothing else is going on. A
         // pet that has just stopped walking soon finds something to do.
         if self.was_walking && !self.walking {
@@ -1987,6 +2028,7 @@ impl Animator {
                 && !self.walking
                 && !self.pressed)
                 || (act == Act::Rear && !self.walking)
+                || (!self.walking && self.at_ease() && self.leaping_at_it())
                 || (self.walking && self.unhindered() && self.on_its_way());
             if !(self.free() || dancing) || self.t >= until {
                 self.gesture = None;
@@ -2488,6 +2530,52 @@ mod tests {
         a.walking = true;
         run(&mut a, 0.1, |_| {});
         assert_eq!(a.doing(), None, "walking off ends it");
+    }
+
+    /// Leaping off the floor is part of these, not the end of them (the
+    /// binky, the popcorn hops and the bounce ended on the frame they
+    /// began: only a plain hop was ever seen in the app).
+    #[test]
+    fn a_leap_does_not_cut_its_own_gesture_short() {
+        for act in [
+            Act::Binky,
+            Act::Popcorn,
+            Act::Bounce,
+            Act::Pounce,
+            Act::MouseDive,
+        ] {
+            let mut a = Animator::new(3, 0.33, 0.0);
+            for _ in 0..30 {
+                a.step(1.0 / 60.0);
+            }
+            a.gesture(act);
+            let secs = gesture_secs(act).unwrap();
+            let (mut held, mut high) = (0.0f32, 0.0f32);
+            while a.doing() == Some(act) && held < 10.0 {
+                a.step(1.0 / 60.0);
+                held += 1.0 / 60.0;
+                high = high.max(-a.params().bob);
+            }
+            assert!(held > secs - 0.1, "{act:?}: {held:.2} s of {secs}");
+            assert!(high > 5.0, "{act:?}: only {high:.0} px up");
+        }
+    }
+
+    /// Nor is turning round to where there is room for it.
+    #[test]
+    fn turning_round_to_roll_or_pounce_does_not_end_it() {
+        for act in [Act::Somersault, Act::Pounce, Act::MouseDive] {
+            let mut a = Animator::new(3, 0.33, 0.0);
+            run(&mut a, 0.5, |_| {});
+            a.gesture(act);
+            run(&mut a, 0.1, |_| {});
+            a.facing = -a.facing;
+            run(&mut a, 0.2, |_| {});
+            assert_eq!(a.doing(), Some(act));
+            let secs = gesture_secs(act).unwrap();
+            run(&mut a, secs - 0.5, |_| {});
+            assert_eq!(a.doing(), Some(act), "to its end");
+        }
     }
 
     /// The rabbit's binky (PLAN §8): a leap far higher than a pleased

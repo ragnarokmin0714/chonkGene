@@ -5,325 +5,325 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Language: en\n"
 
-#: crates/chonkgene-core/src/species.rs:1003
+#: crates/chonkgene-core/src/species.rs:1022
 msgid "柴犬"
 msgstr "Shiba Inu"
 
-#: crates/chonkgene-core/src/species.rs:1004
+#: crates/chonkgene-core/src/species.rs:1023
 msgid "曼赤肯貓"
 msgstr "Munchkin cat"
 
-#: crates/chonkgene-core/src/species.rs:1005
+#: crates/chonkgene-core/src/species.rs:1024
 msgid "蘇格蘭折耳貓"
 msgstr "Scottish Fold"
 
-#: crates/chonkgene-core/src/species.rs:1006
+#: crates/chonkgene-core/src/species.rs:1025
 msgid "貓頭鷹"
 msgstr "Owl"
 
-#: crates/chonkgene-core/src/species.rs:1007
+#: crates/chonkgene-core/src/species.rs:1026
 msgid "小雞"
 msgstr "Chick"
 
-#: crates/chonkgene-core/src/species.rs:1008
+#: crates/chonkgene-core/src/species.rs:1027
 msgid "小鴨"
 msgstr "Duckling"
 
-#: crates/chonkgene-core/src/species.rs:1009
+#: crates/chonkgene-core/src/species.rs:1028
 msgid "九尾狐"
 msgstr "Nine-tailed fox"
 
-#: crates/chonkgene-core/src/species.rs:1010
+#: crates/chonkgene-core/src/species.rs:1029
 msgid "沙漠貓"
 msgstr "Sand cat"
 
-#: crates/chonkgene-core/src/species.rs:1011
+#: crates/chonkgene-core/src/species.rs:1030
 msgid "小貓熊"
 msgstr "Red panda"
 
-#: crates/chonkgene-core/src/species.rs:1012
+#: crates/chonkgene-core/src/species.rs:1031
 msgid "企鵝寶寶"
 msgstr "Penguin chick"
 
-#: crates/chonkgene-core/src/species.rs:1013
+#: crates/chonkgene-core/src/species.rs:1032
 msgid "銀喉長尾山雀"
 msgstr "Long-tailed tit"
 
-#: crates/chonkgene-core/src/species.rs:1014
+#: crates/chonkgene-core/src/species.rs:1033
 msgid "天竺鼠"
 msgstr "Guinea pig"
 
-#: crates/chonkgene-core/src/species.rs:1015
+#: crates/chonkgene-core/src/species.rs:1034
 msgid "水豚"
 msgstr "Capybara"
 
-#: crates/chonkgene-core/src/species.rs:1016
+#: crates/chonkgene-core/src/species.rs:1035
 msgid "熊貓"
 msgstr "Panda"
 
-#: crates/chonkgene-core/src/species.rs:1017
+#: crates/chonkgene-core/src/species.rs:1036
 msgid "台灣黑熊"
 msgstr "Formosan black bear"
 
-#: crates/chonkgene-core/src/species.rs:1018
+#: crates/chonkgene-core/src/species.rs:1037
 msgid "無尾熊"
 msgstr "Koala"
 
-#: crates/chonkgene-core/src/species.rs:1019
+#: crates/chonkgene-core/src/species.rs:1038
 msgid "侏儒兔"
 msgstr "Dwarf rabbit"
 
-#: crates/chonkgene-core/src/species.rs:1020
+#: crates/chonkgene-core/src/species.rs:1039
 msgid "海獺"
 msgstr "Sea otter"
 
-#: crates/chonkgene-core/src/species.rs:1032
+#: crates/chonkgene-core/src/species.rs:1051
 msgid "阿柴"
 msgstr "Shibby"
 
-#: crates/chonkgene-core/src/species.rs:1033
+#: crates/chonkgene-core/src/species.rs:1052
 #: crates/chonkgene/src/settings.rs:91
 #: crates/chonkgene/src/settings.rs:92
 msgid "奶茶"
 msgstr "Chai"
 
-#: crates/chonkgene-core/src/species.rs:1034
+#: crates/chonkgene-core/src/species.rs:1053
 msgid "芋圓"
 msgstr "Taro"
 
-#: crates/chonkgene-core/src/species.rs:1035
+#: crates/chonkgene-core/src/species.rs:1054
 msgid "咕咕"
 msgstr "Hoot"
 
-#: crates/chonkgene-core/src/species.rs:1036
+#: crates/chonkgene-core/src/species.rs:1055
 msgid "蛋黃"
 msgstr "Yolky"
 
-#: crates/chonkgene-core/src/species.rs:1037
+#: crates/chonkgene-core/src/species.rs:1056
 msgid "湯圓"
 msgstr "Dumpling"
 
-#: crates/chonkgene-core/src/species.rs:1038
+#: crates/chonkgene-core/src/species.rs:1057
 #: crates/chonkgene/src/store.rs:1210
 #: crates/chonkgene/src/store.rs:1212
 msgid "藻藻"
 msgstr "Momo"
 
-#: crates/chonkgene-core/src/species.rs:1039
+#: crates/chonkgene-core/src/species.rs:1058
 msgid "沙琪瑪"
 msgstr "Sachi"
 
-#: crates/chonkgene-core/src/species.rs:1040
+#: crates/chonkgene-core/src/species.rs:1059
 msgid "楓糖"
 msgstr "Maple"
 
-#: crates/chonkgene-core/src/species.rs:1041
+#: crates/chonkgene-core/src/species.rs:1060
 msgid "芝麻"
 msgstr "Sesame"
 
-#: crates/chonkgene-core/src/species.rs:1042
+#: crates/chonkgene-core/src/species.rs:1061
 msgid "大福"
 msgstr "Daifuku"
 
-#: crates/chonkgene-core/src/species.rs:1043
+#: crates/chonkgene-core/src/species.rs:1062
 msgid "布丁"
 msgstr "Pudding"
 
-#: crates/chonkgene-core/src/species.rs:1044
+#: crates/chonkgene-core/src/species.rs:1063
 msgid "柚子"
 msgstr "Yuzu"
 
-#: crates/chonkgene-core/src/species.rs:1045
+#: crates/chonkgene-core/src/species.rs:1064
 msgid "竹筍"
 msgstr "Bamboo Shoot"
 
-#: crates/chonkgene-core/src/species.rs:1046
+#: crates/chonkgene-core/src/species.rs:1065
 msgid "黑糖"
 msgstr "Brown Sugar"
 
-#: crates/chonkgene-core/src/species.rs:1047
+#: crates/chonkgene-core/src/species.rs:1066
 #: crates/chonkgene/src/settings.rs:89
 msgid "芋泥"
 msgstr "Taro"
 
-#: crates/chonkgene-core/src/species.rs:1048
+#: crates/chonkgene-core/src/species.rs:1067
 #: crates/chonkgene/ui/settings.slint:1890
 msgid "麻糬"
 msgstr "Mochi"
 
-#: crates/chonkgene-core/src/species.rs:1049
+#: crates/chonkgene-core/src/species.rs:1068
 msgid "貝果"
 msgstr "Bagel"
 
-#: crates/chonkgene-core/src/species.rs:1058
+#: crates/chonkgene-core/src/species.rs:1077
 #: crates/chonkgene/src/store.rs:1251
 #: crates/chonkgene/src/store.rs:1252
 msgid "小九"
 msgstr "Kyu"
 
-#: crates/chonkgene-core/src/species.rs:1071
+#: crates/chonkgene-core/src/species.rs:1090
 msgid "主人"
 msgstr "my human"
 
-#: crates/chonkgene-core/src/species.rs:1072
+#: crates/chonkgene-core/src/species.rs:1091
 #: crates/chonkgene/src/store.rs:1152
 msgid "好朋友"
 msgstr "buddy"
 
-#: crates/chonkgene-core/src/species.rs:1073
+#: crates/chonkgene-core/src/species.rs:1092
 msgid "奴才"
 msgstr "servant"
 
-#: crates/chonkgene-core/src/species.rs:1074
+#: crates/chonkgene-core/src/species.rs:1093
 msgid "同學"
 msgstr "student"
 
-#: crates/chonkgene-core/src/species.rs:1075
+#: crates/chonkgene-core/src/species.rs:1094
 msgid "老大"
 msgstr "boss"
 
-#: crates/chonkgene-core/src/species.rs:1076
+#: crates/chonkgene-core/src/species.rs:1095
 msgid "領隊"
 msgstr "leader"
 
-#: crates/chonkgene-core/src/species.rs:1077
+#: crates/chonkgene-core/src/species.rs:1096
 msgid "小主人"
 msgstr "master"
 
-#: crates/chonkgene-core/src/species.rs:1079
+#: crates/chonkgene-core/src/species.rs:1098
 msgid "大個子"
 msgstr "big guy"
 
-#: crates/chonkgene-core/src/species.rs:1081
+#: crates/chonkgene-core/src/species.rs:1100
 msgid "大樹"
 msgstr "Big Tree"
 
-#: crates/chonkgene-core/src/species.rs:1083
+#: crates/chonkgene-core/src/species.rs:1102
 msgid "大企鵝"
 msgstr "Big Penguin"
 
-#: crates/chonkgene-core/src/species.rs:1085
+#: crates/chonkgene-core/src/species.rs:1104
 msgid "暖暖包"
 msgstr "Hand Warmer"
 
-#: crates/chonkgene-core/src/species.rs:1087
+#: crates/chonkgene-core/src/species.rs:1106
 msgid "蔬菜大人"
 msgstr "Veggie Boss"
 
-#: crates/chonkgene-core/src/species.rs:1089
+#: crates/chonkgene-core/src/species.rs:1108
 msgid "湯友"
 msgstr "Bath Buddy"
 
-#: crates/chonkgene-core/src/species.rs:1091
+#: crates/chonkgene-core/src/species.rs:1110
 msgid "飼育員"
 msgstr "Keeper"
 
-#: crates/chonkgene-core/src/species.rs:1093
+#: crates/chonkgene-core/src/species.rs:1112
 msgid "山友"
 msgstr "Trail Buddy"
 
-#: crates/chonkgene-core/src/species.rs:1095
+#: crates/chonkgene-core/src/species.rs:1114
 msgid "抱抱樹"
 msgstr "Hug Tree"
 
-#: crates/chonkgene-core/src/species.rs:1097
+#: crates/chonkgene-core/src/species.rs:1116
 msgid "月亮"
 msgstr "Moon"
 
-#: crates/chonkgene-core/src/species.rs:1099
+#: crates/chonkgene-core/src/species.rs:1118
 msgid "寶貝石"
 msgstr "Treasure Stone"
 
-#: crates/chonkgene-core/src/species.rs:1204
-#: crates/chonkgene-core/src/species.rs:1334
+#: crates/chonkgene-core/src/species.rs:1223
+#: crates/chonkgene-core/src/species.rs:1353
 msgid "肉乾"
 msgstr "jerky"
 
-#: crates/chonkgene-core/src/species.rs:1205
+#: crates/chonkgene-core/src/species.rs:1224
 msgid "罐罐"
 msgstr "tuna"
 
-#: crates/chonkgene-core/src/species.rs:1206
+#: crates/chonkgene-core/src/species.rs:1225
 msgid "小餅乾"
 msgstr "cookies"
 
-#: crates/chonkgene-core/src/species.rs:1207
+#: crates/chonkgene-core/src/species.rs:1226
 msgid "玉米粒"
 msgstr "corn"
 
-#: crates/chonkgene-core/src/species.rs:1208
+#: crates/chonkgene-core/src/species.rs:1227
 msgid "豌豆"
 msgstr "peas"
 
-#: crates/chonkgene-core/src/species.rs:1212
+#: crates/chonkgene-core/src/species.rs:1231
 #: crates/chonkgene/src/app.rs:7329
 #: crates/chonkgene/src/app.rs:7342
 msgid "豆皮壽司"
 msgstr "inari sushi"
 
-#: crates/chonkgene-core/src/species.rs:1214
+#: crates/chonkgene-core/src/species.rs:1233
 #: crates/chonkgene/src/app.rs:7329
 msgid "一口酒"
 msgstr "a sip of wine"
 
-#: crates/chonkgene-core/src/species.rs:1218
+#: crates/chonkgene-core/src/species.rs:1237
 #: crates/chonkgene/src/app.rs:7329
 msgid "醉仙桃"
 msgstr "drunken peach"
 
-#: crates/chonkgene-core/src/species.rs:1222
+#: crates/chonkgene-core/src/species.rs:1241
 msgid "小魚乾"
 msgstr "dried fish"
 
-#: crates/chonkgene-core/src/species.rs:1223
+#: crates/chonkgene-core/src/species.rs:1242
 msgid "磷蝦"
 msgstr "krill"
 
-#: crates/chonkgene-core/src/species.rs:1225
+#: crates/chonkgene-core/src/species.rs:1244
 msgid "樹液冰柱"
 msgstr "sap icicle"
 
-#: crates/chonkgene-core/src/species.rs:1227
+#: crates/chonkgene-core/src/species.rs:1246
 msgid "甜椒"
 msgstr "bell pepper"
 
-#: crates/chonkgene-core/src/species.rs:1229
+#: crates/chonkgene-core/src/species.rs:1248
 msgid "西瓜"
 msgstr "watermelon"
 
-#: crates/chonkgene-core/src/species.rs:1231
+#: crates/chonkgene-core/src/species.rs:1250
 #: crates/chonkgene/src/app.rs:2765
 msgid "竹子"
 msgstr "bamboo"
 
-#: crates/chonkgene-core/src/species.rs:1232
+#: crates/chonkgene-core/src/species.rs:1251
 msgid "蜂蜜"
 msgstr "honey"
 
-#: crates/chonkgene-core/src/species.rs:1233
+#: crates/chonkgene-core/src/species.rs:1252
 msgid "尤加利葉"
 msgstr "eucalyptus leaves"
 
-#: crates/chonkgene-core/src/species.rs:1234
+#: crates/chonkgene-core/src/species.rs:1253
 msgid "胡蘿蔔"
 msgstr "carrot"
 
-#: crates/chonkgene-core/src/species.rs:1236
+#: crates/chonkgene-core/src/species.rs:1255
 msgid "蛤蜊"
 msgstr "clams"
 
-#: crates/chonkgene-core/src/species.rs:1239
+#: crates/chonkgene-core/src/species.rs:1258
 #: crates/chonkgene/src/app.rs:7301
 msgid "竹葉"
 msgstr "bamboo leaves"
 
-#: crates/chonkgene-core/src/species.rs:1242
+#: crates/chonkgene-core/src/species.rs:1261
 #: crates/chonkgene/src/app.rs:7301
 msgid "蘋果"
 msgstr "apple"
 
-#: crates/chonkgene-core/src/species.rs:1244
-#: crates/chonkgene-core/src/species.rs:1333
+#: crates/chonkgene-core/src/species.rs:1263
+#: crates/chonkgene-core/src/species.rs:1352
 #: crates/chonkgene/src/app.rs:7301
 msgid "葡萄"
 msgstr "grapes"
@@ -1592,7 +1592,7 @@ msgid "抱著不放"
 msgstr "Clinging on"
 
 #: crates/chonkgene/src/settings.rs:1543
-#: crates/chonkgene/src/tryout.rs:208
+#: crates/chonkgene/src/tryout.rs:211
 msgid "推手"
 msgstr "Push hands"
 
@@ -1697,31 +1697,31 @@ msgstr "Bear's barbell"
 msgid "兔子種蘿蔔"
 msgstr "Rabbit's carrot"
 
-#: crates/chonkgene/src/settings.rs:1928
+#: crates/chonkgene/src/settings.rs:1935
 msgid "親密度 Lv.{level}（{progress}%）"
 msgstr "Bond Lv.{level} ({progress}%)"
 
-#: crates/chonkgene/src/settings.rs:2712
+#: crates/chonkgene/src/settings.rs:2719
 msgid "可攜模式：{path}"
 msgstr "Portable: {path}"
 
-#: crates/chonkgene/src/settings.rs:2842
+#: crates/chonkgene/src/settings.rs:2849
 msgid "你已經有{name}了，還要再帶一隻{species}回家嗎？"
 msgstr "You already have {name}. Bring home another {species}?"
 
-#: crates/chonkgene/src/settings.rs:2848
+#: crates/chonkgene/src/settings.rs:2855
 msgid "家裡已經有{species}了，還要再各帶一隻回家嗎？"
 msgstr "You already have: {species}. Bring home one more of each?"
 
-#: crates/chonkgene/src/settings.rs:2850
+#: crates/chonkgene/src/settings.rs:2857
 msgid "、"
 msgstr ", "
 
-#: crates/chonkgene/src/settings.rs:3472
+#: crates/chonkgene/src/settings.rs:3479
 msgid "已移除開機自動啟動和應用程式選單的捷徑。要完全移除，請結束肉肉賴桌，再刪除這個資料夾：{path}"
 msgstr "Removed the start-up entry and the app menu shortcut. To remove it completely, quit chonkGene, then delete this folder: {path}"
 
-#: crates/chonkgene/src/settings.rs:3517
+#: crates/chonkgene/src/settings.rs:3524
 msgid "肉肉賴桌目前沒有在執行。改動已經存起來，下次開啟時套用。"
 msgstr "chonkGene isn't running. Your changes are saved and apply next time it starts."
 
@@ -1862,159 +1862,171 @@ msgstr "Look about"
 msgid "啪地躺下"
 msgstr "Flop down"
 
+#: crates/chonkgene/src/tryout.rs:208
+msgid "邀你玩"
+msgstr "Play bow"
+
 #: crates/chonkgene/src/tryout.rs:209
+msgid "撲過去"
+msgstr "Pounce"
+
+#: crates/chonkgene/src/tryout.rs:210
+msgid "撲雪"
+msgstr "Snow pounce"
+
+#: crates/chonkgene/src/tryout.rs:212
 msgid "遮住眼睛"
 msgstr "Hide its eyes"
 
-#: crates/chonkgene/src/tryout.rs:221
+#: crates/chonkgene/src/tryout.rs:224
 msgid "吃點心"
 msgstr "Eat a snack"
 
-#: crates/chonkgene/src/tryout.rs:222
+#: crates/chonkgene/src/tryout.rs:225
 msgid "吃醉仙桃"
 msgstr "Drunken peach"
 
-#: crates/chonkgene/src/tryout.rs:223
+#: crates/chonkgene/src/tryout.rs:226
 msgid "喝酒"
 msgstr "Have a drink"
 
-#: crates/chonkgene/src/tryout.rs:224
+#: crates/chonkgene/src/tryout.rs:227
 msgid "趴著睡"
 msgstr "Sleep chin down"
 
-#: crates/chonkgene/src/tryout.rs:225
+#: crates/chonkgene/src/tryout.rs:228
 msgid "捲成一團睡"
 msgstr "Sleep curled up"
 
-#: crates/chonkgene/src/tryout.rs:226
+#: crates/chonkgene/src/tryout.rs:229
 msgid "側躺睡"
 msgstr "Sleep on its side"
 
-#: crates/chonkgene/src/tryout.rs:227
+#: crates/chonkgene/src/tryout.rs:230
 msgid "翻肚睡"
 msgstr "Sleep belly up"
 
-#: crates/chonkgene/src/tryout.rs:228
+#: crates/chonkgene/src/tryout.rs:231
 msgid "掛著睡"
 msgstr "Sleep draped"
 
-#: crates/chonkgene/src/tryout.rs:229
+#: crates/chonkgene/src/tryout.rs:232
 msgid "起床氣"
 msgstr "Grumpy"
 
-#: crates/chonkgene/src/tryout.rs:230
+#: crates/chonkgene/src/tryout.rs:233
 msgid "開心到極點"
 msgstr "Happiest ever"
 
-#: crates/chonkgene/src/tryout.rs:231
+#: crates/chonkgene/src/tryout.rs:234
 msgid "施展法術"
 msgstr "Cast a spell"
 
-#: crates/chonkgene/src/tryout.rs:232
+#: crates/chonkgene/src/tryout.rs:235
 msgid "被定身"
 msgstr "Frozen"
 
-#: crates/chonkgene/src/tryout.rs:233
+#: crates/chonkgene/src/tryout.rs:236
 msgid "被天雷劈"
 msgstr "Thunderstruck"
 
-#: crates/chonkgene/src/tryout.rs:234
+#: crates/chonkgene/src/tryout.rs:237
 msgid "被重力壓"
 msgstr "Pressed flat"
 
-#: crates/chonkgene/src/tryout.rs:235
+#: crates/chonkgene/src/tryout.rs:238
 msgid "被祝福"
 msgstr "Blessed"
 
-#: crates/chonkgene/src/tryout.rs:236
+#: crates/chonkgene/src/tryout.rs:239
 msgid "被招喚"
 msgstr "Summoned"
 
-#: crates/chonkgene/src/tryout.rs:237
+#: crates/chonkgene/src/tryout.rs:240
 msgid "被狐火燒到"
 msgstr "Singed by fox-fire"
 
-#: crates/chonkgene/src/tryout.rs:240
+#: crates/chonkgene/src/tryout.rs:243
 msgid "敲貝殼"
 msgstr "Crack a shell"
 
-#: crates/chonkgene/src/tryout.rs:247
+#: crates/chonkgene/src/tryout.rs:250
 msgid "看書"
 msgstr "Read a book"
 
-#: crates/chonkgene/src/tryout.rs:248
+#: crates/chonkgene/src/tryout.rs:251
 msgid "看書看到睡著"
 msgstr "Doze off reading"
 
-#: crates/chonkgene/src/tryout.rs:249
+#: crates/chonkgene/src/tryout.rs:252
 msgid "畫符"
 msgstr "Write a charm"
 
-#: crates/chonkgene/src/tryout.rs:250
+#: crates/chonkgene/src/tryout.rs:253
 msgid "泡茶"
 msgstr "Brew tea"
 
-#: crates/chonkgene/src/tryout.rs:251
+#: crates/chonkgene/src/tryout.rs:254
 msgid "看電視"
 msgstr "Watch TV"
 
-#: crates/chonkgene/src/tryout.rs:252
+#: crates/chonkgene/src/tryout.rs:255
 msgid "打電腦"
 msgstr "Type away"
 
-#: crates/chonkgene/src/tryout.rs:253
+#: crates/chonkgene/src/tryout.rs:256
 msgid "做早操"
 msgstr "Morning exercises"
 
-#: crates/chonkgene/src/tryout.rs:254
+#: crates/chonkgene/src/tryout.rs:257
 msgid "打坐"
 msgstr "Meditate"
 
-#: crates/chonkgene/src/tryout.rs:255
+#: crates/chonkgene/src/tryout.rs:258
 msgid "去上班"
 msgstr "Off to work"
 
-#: crates/chonkgene/src/tryout.rs:256
+#: crates/chonkgene/src/tryout.rs:259
 msgid "打太極"
 msgstr "Do tai chi"
 
-#: crates/chonkgene/src/tryout.rs:257
+#: crates/chonkgene/src/tryout.rs:260
 msgid "喝咖啡"
 msgstr "Drink coffee"
 
-#: crates/chonkgene/src/tryout.rs:258
+#: crates/chonkgene/src/tryout.rs:261
 msgid "吃沙拉"
 msgstr "Eat salad"
 
-#: crates/chonkgene/src/tryout.rs:259
+#: crates/chonkgene/src/tryout.rs:262
 msgid "滑手機"
 msgstr "Scroll a phone"
 
-#: crates/chonkgene/src/tryout.rs:260
+#: crates/chonkgene/src/tryout.rs:263
 msgid "戴墨鏡"
 msgstr "Wear shades"
 
-#: crates/chonkgene/src/tryout.rs:261
+#: crates/chonkgene/src/tryout.rs:264
 msgid "去上學"
 msgstr "Go to school"
 
-#: crates/chonkgene/src/tryout.rs:262
+#: crates/chonkgene/src/tryout.rs:265
 msgid "看報紙"
 msgstr "Read the paper"
 
-#: crates/chonkgene/src/tryout.rs:263
+#: crates/chonkgene/src/tryout.rs:266
 msgid "游泳"
 msgstr "Go for a swim"
 
-#: crates/chonkgene/src/tryout.rs:264
+#: crates/chonkgene/src/tryout.rs:267
 msgid "織毛線"
 msgstr "Knit"
 
-#: crates/chonkgene/src/tryout.rs:265
+#: crates/chonkgene/src/tryout.rs:268
 msgid "舉槓鈴"
 msgstr "Lift a barbell"
 
-#: crates/chonkgene/src/tryout.rs:266
+#: crates/chonkgene/src/tryout.rs:269
 msgid "種胡蘿蔔"
 msgstr "Grow a carrot"
 

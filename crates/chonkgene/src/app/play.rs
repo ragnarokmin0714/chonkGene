@@ -3137,6 +3137,9 @@ fn maybe_scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) -> bool {
         || p.anim.expression != Expression::Neutral
         || p.body.motion != Motion::Idle
         || p.body.on_window()
+        // (Not cutting short a move of its own: a scene came on just as the
+        // 曼赤肯 sat up.)
+        || moves::at_own_move(p)
     {
         return false;
     }

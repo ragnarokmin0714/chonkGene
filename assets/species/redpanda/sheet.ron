@@ -18,7 +18,7 @@
     species: "redpanda",
     // Its long tail, held out low behind, needs more room than the usual
     // picture (4.5 x 3.3), more than its 「肉肉」 form's.
-    canvas: Some((5.6, 3.8)),
+    canvas: Some((5.8, 3.8)),
     slots: ["fur", "light", "dark", "ring", "tip", "tear", "ear", "eye", "ink", "nose", "blush"],
     coats: [
         // 楓紅, the sheet's.

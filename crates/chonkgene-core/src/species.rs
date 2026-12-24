@@ -714,8 +714,11 @@ impl Species {
                 (Act::Dig, 18),
                 (Act::Scratch, 18),
                 (Act::Shake, 12),
+                (Act::PlayBow, 10),
             ],
-            Species::Munchkin | Species::Fold => &[
+            // (The 曼赤肯 sits up on its haunches like a kangaroo, to see
+            // over what its short legs do not.)
+            Species::Munchkin => &[
                 (Act::LookLeft, 13),
                 (Act::LookRight, 13),
                 (Act::Stretch, 12),
@@ -724,6 +727,19 @@ impl Species {
                 (Act::Scratch, 14),
                 (Act::Groom, 24),
                 (Act::Shake, 6),
+                (Act::Pounce, 10),
+                (Act::Lookout, 12),
+            ],
+            Species::Fold => &[
+                (Act::LookLeft, 13),
+                (Act::LookRight, 13),
+                (Act::Stretch, 12),
+                (Act::Yawn, 10),
+                (Act::Wave, 6),
+                (Act::Scratch, 14),
+                (Act::Groom, 24),
+                (Act::Shake, 6),
+                (Act::Pounce, 6),
             ],
             // The red panda washes its face with its paws more than anyone,
             // glances about from its tree, and dozes off (yawns).
@@ -749,6 +765,7 @@ impl Species {
                 (Act::Scratch, 10),
                 (Act::Groom, 16),
                 (Act::Shake, 8),
+                (Act::Pounce, 14),
             ],
             Species::Fox => &[
                 (Act::LookLeft, 12),
@@ -760,6 +777,7 @@ impl Species {
                 (Act::Scratch, 12),
                 (Act::Groom, 18),
                 (Act::Shake, 10),
+                (Act::MouseDive, 10),
             ],
             Species::Chick => &[
                 (Act::LookLeft, 12),
@@ -920,6 +938,7 @@ impl Species {
                 (Act::Spin, 18),
                 (Act::Wave, 12),
                 (Act::Stretch, 8),
+                (Act::PlayBow, 20),
             ],
             Species::Fox => &[
                 (Act::Wiggle, 22),

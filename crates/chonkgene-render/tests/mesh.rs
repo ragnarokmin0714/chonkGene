@@ -2238,7 +2238,8 @@ fn a_planted_bird_foot_stays_put_while_the_body_waddles_over_it() {
 
 #[test]
 fn a_bird_waddles_rolling_onto_each_planted_leg() {
-    for id in BIPED_SPECIES {
+    // (The long-tailed tit hops: `the_tit_hops_and_the_sea_otter_lopes`.)
+    for id in BIPED_SPECIES.into_iter().filter(|&id| id != "longtail") {
         let (model, sk) = mesh_model(id).unwrap();
         let body = sk.bone("body").unwrap();
         let head = sk.bone("head").unwrap();
@@ -2265,6 +2266,67 @@ fn a_bird_waddles_rolling_onto_each_planted_leg() {
             "{id}: the head rolls as much as the body"
         );
     }
+}
+
+/// PLAN §8: the long-tailed tit hops along on both feet at once, off the
+/// floor in each hop and not rolling from foot to foot (the chick waddles,
+/// a foot always down); the sea otter lopes, its front paws together and
+/// its hind feet together, its back humping up and flattening between.
+#[test]
+fn the_tit_hops_and_the_sea_otter_lopes() {
+    // How far apart along its way the feet of each pair ever are (hind,
+    // front; a bird's one pair twice), how high the lowest foot rises, how
+    // far the body rolls, and how far the hips bend against the body.
+    let gait = |id: &str| -> [f32; 5] {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        let legs: Vec<usize> = ["leg_bl", "leg_br", "leg_fl", "leg_fr", "leg_l", "leg_r"]
+            .iter()
+            .filter_map(|n| sk.bone(n))
+            .collect();
+        let body = sk.bone("body").unwrap();
+        let hips = sk.bone("hips").unwrap_or(body);
+        let (mut hind, mut front) = (0.0f32, 0.0f32);
+        let mut range = [(f32::MAX, f32::MIN); 3];
+        for f in 0..300 {
+            let joints = walk.step(1.0 / 60.0, true, 1.0);
+            if f < 120 {
+                continue;
+            }
+            let pose = sk.pose(&joints);
+            let unturn = M3::rot_y(-walk.yaw().to_radians());
+            let foot: Vec<V3> = legs
+                .iter()
+                .map(|&b| unturn.apply(pose[b].apply(sk.pivots[b] + v3(0.0, -0.3, 0.0))))
+                .collect();
+            hind = hind.max((foot[0].z - foot[1].z).abs());
+            let n = foot.len();
+            front = front.max((foot[n - 2].z - foot[n - 1].z).abs());
+            let lowest = foot.iter().map(|f| f.y).fold(f32::MAX, f32::min);
+            for (r, v) in range
+                .iter_mut()
+                .zip([lowest, joints[body].rot.z, joints[hips].rot.x])
+            {
+                *r = (r.0.min(v), r.1.max(v));
+            }
+        }
+        let [air, roll, hump] = range.map(|(lo, hi)| hi - lo);
+        [hind, front, air, roll, hump]
+    };
+    let [feet, _, air, roll, _] = gait("longtail");
+    eprintln!("tit: feet {feet:.2} apart, {air:.2} up, rolls {roll:.1}°");
+    assert!(feet < 0.08, "tit: feet {feet:.2} apart");
+    assert!(air > 0.15, "tit: both feet up only {air:.2}");
+    assert!(roll < 0.5, "tit: rolls {roll:.1}°");
+    let [feet, _, air, roll, _] = gait("penguin");
+    assert!(feet > 0.1 && roll > 4.0, "chick: {feet:.2}, {roll:.1}°");
+    assert!(air < 0.1, "chick: both feet up {air:.2}");
+    let [hind, front, _, _, hump] = gait("seaotter");
+    eprintln!("otter: hind {hind:.2}, front {front:.2} apart, humps {hump:.1}°");
+    assert!(hind < 0.12 && front < 0.12, "otter: {hind:.2}, {front:.2}");
+    assert!(hump > 15.0, "otter: its back humps only {hump:.1}°");
+    let [hind, .., hump] = gait("shiba");
+    assert!(hind > 0.1 && hump < 8.0, "shiba: {hind:.2}, {hump:.1}°");
 }
 
 #[test]
@@ -2432,15 +2494,35 @@ fn margins(pm: &Pixmap) -> [u32; 4] {
 /// Roger saw the fox's tails cut off at the edge of its window: no pet
 /// reaches the left, top or right edge of its picture, whatever it does.
 /// (Along the bottom the faint edge of the shadow may touch.)
-#[test]
-fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
-    for id in quads().iter().chain(birds()) {
+/// (In four parts, side by side: one after the other they take minutes.)
+fn no_mesh_pet_is_cut_off(part: usize) {
+    for id in quads().iter().chain(birds()).skip(part).step_by(4) {
         let Some(r) = app_renderer(id) else {
             eprintln!("skipped: no GPU");
             return;
         };
         stays_in_its_picture(id, species_of(id), r);
     }
+}
+
+#[test]
+fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture() {
+    no_mesh_pet_is_cut_off(0);
+}
+
+#[test]
+fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture_2() {
+    no_mesh_pet_is_cut_off(1);
+}
+
+#[test]
+fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture_3() {
+    no_mesh_pet_is_cut_off(2);
+}
+
+#[test]
+fn no_mesh_pet_is_cut_off_by_the_edge_of_its_picture_4() {
+    no_mesh_pet_is_cut_off(3);
 }
 
 /// Nor is the fox's human form, in any of her 「人型造型」 and hairdos that
@@ -6147,6 +6229,104 @@ fn at_its_own_moves_the_rabbit_stays_inside_its_picture() {
     ]);
 }
 
+/// Tipped nose down, or sat up, they stand on the floor: short-legged as
+/// they are, tipping about the hind legs alone put the Shiba's chest and
+/// front paws 0.3 units through it as it bowed, and the cats' as they
+/// gathered for a pounce. Every paw on the floor is on it, the body over it.
+#[test]
+fn bowing_and_pouncing_their_paws_are_on_the_floor() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_render::skin::Gesture;
+    const DT: f32 = 1.0 / 60.0;
+    const FLOOR: f32 = -1.1;
+    // Bowed; gathered, then held; sat up (only its hind paws are down).
+    let gathered: &[f32] = &[1.0, 1.6, 2.5, 2.9];
+    let listened: &[f32] = &[1.0, 1.9, 2.9, 3.2];
+    for (id, act, at) in [
+        ("shiba", Act::PlayBow, &[0.7f32, 1.6, 2.6][..]),
+        ("munchkin", Act::Pounce, gathered),
+        ("munchkin-sheet", Act::Pounce, gathered),
+        ("fold", Act::Pounce, gathered),
+        ("sandcat", Act::Pounce, gathered),
+        ("sandcat-sheet", Act::Pounce, gathered),
+        ("fox", Act::MouseDive, listened),
+        ("fox-sheet", Act::MouseDive, listened),
+        ("munchkin", Act::Lookout, &[1.2, 2.0]),
+        ("munchkin-sheet", Act::Lookout, &[1.2, 2.0]),
+    ] {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mesh = bake(&model, &sk, 0, 0.33, 2.0 * model.bake_cell).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.still();
+        let mut j = settle(&mut walk, 1.0);
+        let mut t = 0.0;
+        for &until in at {
+            while t < until {
+                walk.gesture(Some(Gesture { act, e: 1.0, t }));
+                j = walk.step(DT, false, 1.0);
+                t += DT;
+            }
+            // The lowest of its front legs, its hind legs and its body.
+            let bones = sk.pose(&j);
+            let mut low = [f32::MAX; 3];
+            for v in &mesh.vertices {
+                let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
+                let (mut p, mut main) = (V3::ZERO, (0, 0.0));
+                for (&b, w) in v.bones.iter().zip(v.weights) {
+                    p = p + bones[b as usize].apply(rest) * w;
+                    if w > main.1 {
+                        main = (b as usize, w);
+                    }
+                }
+                let k = match sk.names[main.0].as_str() {
+                    "leg_fl" | "leg_fr" => 0,
+                    "leg_bl" | "leg_br" => 1,
+                    "body" | "hips" => 2,
+                    _ => continue,
+                };
+                low[k] = low[k].min(p.y - FLOOR);
+            }
+            let [front, hind, body] = low;
+            eprintln!("{id} {act:?} {t:.1} s: front {front:.2}, hind {hind:.2}, body {body:.2}");
+            let sat = act == Act::Lookout;
+            assert!(hind.abs() < 0.07, "{id} {act:?} {t:.1}: hind {hind:.2}");
+            assert!(
+                sat || front.abs() < 0.07,
+                "{id} {act:?} {t:.1}: front {front:.2}"
+            );
+            assert!(body > -0.06, "{id} {act:?} {t:.1}: body {body:.2}");
+            assert!(!sat || body < 0.05, "{id}: sat {body:.2} over the floor");
+        }
+    }
+}
+
+/// And bowing to play (the Shiba), and leaping on something: the cats'
+/// pounce, both paws out and down, in all their shapes.
+#[test]
+fn bowing_and_pouncing_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("shiba", Act::PlayBow),
+        ("munchkin", Act::Pounce),
+        ("munchkin-sheet", Act::Pounce),
+        ("fold", Act::Pounce),
+        ("sandcat", Act::Pounce),
+        ("sandcat-sheet", Act::Pounce),
+    ]);
+}
+
+/// And the fox's leap onto the snow, and the 曼赤肯 sat up like a kangaroo.
+#[test]
+fn diving_and_sitting_up_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("fox", Act::MouseDive),
+        ("fox-sheet", Act::MouseDive),
+        ("munchkin", Act::Lookout),
+        ("munchkin-sheet", Act::Lookout),
+    ]);
+}
+
 /// Their own moves as poses: the panda's head right under it half way
 /// round and up over its bottom sat down after; the bear's far higher up
 /// than standing; the rabbit's down on the floor within a moment of
@@ -6320,6 +6500,8 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
                 let secs = act.and_then(gesture_secs).unwrap_or(4.0);
                 let fps = 15.0;
                 let (mut most, mut lifted, mut top) = ((0, 0.0), (0.0f32, 0.0), 0);
+                // The closest it comes to either side, pixels, and when.
+                let mut side = (u32::MAX, 0.0);
                 for k in 0..((secs + 1.0) * fps) as usize {
                     let clock = k as f32 / fps;
                     let p = PoseParams {
@@ -6332,6 +6514,10 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
                         },
                         act: act.filter(|_| clock >= 1.0).unwrap_or(Act::Rest),
                         strides: act.is_some_and(|a| pastime::strides(a, clock - 1.0)),
+                        // Its own leap, as the animator takes it up.
+                        bob: act
+                            .and_then(chonkgene_core::moves::leap)
+                            .map_or(0.0, |l| -l.height(clock - 1.0)),
                         ..Default::default()
                     };
                     r.render(&p, Expression::Neutral);
@@ -6351,11 +6537,15 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
                     };
                     let n = along(h - 2..h);
                     top = top.max(along(0..2));
+                    let [left, _, right, _] = margins(&pm);
+                    if left.min(right) < side.0 {
+                        side = (left.min(right), clock - 1.0);
+                    }
                     if n > most.0 {
                         most = (n, clock - 1.0);
                     }
                 }
-                Some((most, lifted, top))
+                Some((most, lifted, top, side))
             };
             let Some((sat, ..)) = most(None) else {
                 eprintln!("no GPU: skipped");
@@ -6368,14 +6558,20 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
                 _ => (0, 0.0),
             };
             let plain = sat.0.max(walked.0);
-            let (at, lifted, top) = most(Some(act)).unwrap();
+            let (at, lifted, top, side) = most(Some(act)).unwrap();
+            if side.0 < 2 {
+                cut.push(format!(
+                    "{id} {act:?} {facing}: {} px from a side at {:.1} s",
+                    side.0, side.1
+                ));
+            }
             if top > 0 {
                 cut.push(format!("{id} {act:?} {facing}: {top} along the top"));
             }
             eprintln!(
                 "{id} {act:?} {facing}: {} along the bottom ({:.1} s in), plainly {plain}; \
-                 lifted {:.3} ({:.1} s in)",
-                at.0, at.1, lifted.0, lifted.1
+                 lifted {:.3} ({:.1} s in), {} px from a side ({:.1} s in)",
+                at.0, at.1, lifted.0, lifted.1, side.0, side.1
             );
             // Lifted clear of the bottom no more than a few pixels: further,
             // it would sit in the air over its floor (and its TV's). (The

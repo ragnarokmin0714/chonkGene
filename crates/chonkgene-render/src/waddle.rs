@@ -193,6 +193,15 @@ const DIP_UP: V3 = v3(1.18, 0.66, 0.1);
 const DIP_SHOULDER: f32 = 0.12;
 const DIP_BEND: (f32, f32) = (13.0, 9.0);
 const DIP_HOP: f32 = 0.42;
+/// A small songbird (the long-tailed tit) hops along the ground on both
+/// feet at once, as they do, where the round ones waddle (PLAN §8): its
+/// feet are down for this much of each hop; how high it goes, world units;
+/// how far it leans into it as it pushes off and back as it lands
+/// (degrees); and its wings flick out this far.
+const TIT_DUTY: f32 = 0.42;
+const TIT_LIFT: f32 = 0.24;
+const TIT_LEAN: f32 = 9.0;
+const TIT_WINGS: f32 = 24.0;
 const DIP_FLOAT: (f32, f32) = (0.09, 0.025);
 const DIP_LOOK: f32 = 50.0;
 const DIP_PADDLE: f32 = 16.0;
@@ -727,6 +736,8 @@ pub struct Waddle {
     breath: f32,
     /// The owl: it dances bobbing and tilting its head, not foot to foot.
     owl: bool,
+    /// The long-tailed tit: it hops (see [`TIT_DUTY`]).
+    hops: bool,
     /// Several tails (the fox's human form: nine), or one long one over
     /// several bones (the long-tailed tit's): they flow as the
     /// four-legged fox's do (see [`Tail::wave`]); the body's turn speed
@@ -861,6 +872,7 @@ impl Waddle {
             fidget: Out::default(),
             breath: 0.0,
             owl: model.species == "owl",
+            hops: model.species == "longtail",
             // A bird's one short tail wags its own way (`tail`).
             tails: Some(Tail::chains(sk))
                 .filter(|t| t.len() > 1 || t.iter().any(|c| c.bones.len() > 1))
@@ -1105,13 +1117,15 @@ impl Waddle {
             .is_some_and(|g| g.act == Act::Hug && !matches!(self.hug, Hug::ByYou(_)));
         // Shoving head to head too, up on its feet.
         let pushing = self.gesture.is_some_and(|g| g.act == Act::Push);
+        // (The fox's human form at her pounce: side-on, the way it goes.)
+        let dives = self.gesture.is_some_and(|g| g.act == Act::MouseDive);
         // Picking a thing up it stays side-on, the beak over it.
         let picking = self.gesture.is_some_and(|g| g.act == Act::Pick);
         let yaw = self.yaw.step(
             facing
                 * if self.aloft_on.over > 0.0 {
                     crate::skin::hold::UNDER_YAW
-                } else if going || self.flying || self.travel != Travel::None || picking {
+                } else if going || self.flying || self.travel != Travel::None || picking || dives {
                     WALK_YAW
                 } else if hugging || pushing {
                     HUG_YAW
@@ -1164,19 +1178,23 @@ impl Waddle {
         // eased swing forward with the foot lifted. Sitting folds them
         // forward under the body.
         let mut strides = [0.0f32; 2];
+        let duty = if self.hops { TIT_DUTY } else { DUTY };
+        let reach = duty / DUTY;
         for (k, &leg) in self.legs.iter().enumerate() {
-            let psi = (ph + 0.5 * k as f32).fract();
-            let (fwd, up) = if psi < DUTY {
-                (1.0 - 2.0 * psi / DUTY, 0.0)
+            // (Hopping, both feet at once, one a touch behind.)
+            let apart = if self.hops { 0.03 } else { 0.5 };
+            let psi = (ph + apart * k as f32).fract();
+            let (fwd, up) = if psi < duty {
+                (1.0 - 2.0 * psi / duty, 0.0)
             } else {
-                let t = (psi - DUTY) / (1.0 - DUTY);
+                let t = (psi - duty) / (1.0 - duty);
                 let e = t * t * (3.0 - 2.0 * t);
                 (-1.0 + 2.0 * e, (PI * t).sin())
             };
             strides[k] = fwd;
             j[leg] = Joint {
                 rot: v3(
-                    -(self.swing * longer).min(MAX_SWING) * s * fwd - SIT_LEGS * sit,
+                    -(self.swing * longer).min(MAX_SWING) * s * reach * fwd - SIT_LEGS * sit,
                     0.0,
                     0.0,
                 ),
@@ -1187,16 +1205,29 @@ impl Waddle {
 
         // The body: onto the planted leg (the left, +x, while ph is in the
         // first half), up over it twice a cycle, a little forward.
-        let side = (TAU * ph).sin();
+        // (Hopping, up off both feet instead, nothing to either side.)
+        let waddles = if self.hops { 0.0 } else { 1.0 };
+        let side = waddles * (TAU * ph).sin();
         let roll = -self.roll * s * side;
-        let bob = BOB * s * (0.5 - 0.5 * (2.0 * TAU * ph).cos());
+        let bob = waddles * BOB * s * (0.5 - 0.5 * (2.0 * TAU * ph).cos());
+        let air = if self.hops && ph > duty {
+            (ph - duty) / (1.0 - duty)
+        } else {
+            0.0
+        };
+        let up = s * (PI * air).sin();
+        let lean = s * TIT_LEAN * (TAU * air).sin();
         j[0] = Joint {
             rot: v3(0.0, yaw, 0.0),
-            shift: v3(0.0, -(SIT_DROP + TUCK_DROP * self.tuck * lie) * sit, 0.0),
+            shift: v3(
+                0.0,
+                TIT_LIFT * up - (SIT_DROP + TUCK_DROP * self.tuck * lie) * sit,
+                0.0,
+            ),
             swell: 0.0,
         };
         j[self.body] = Joint {
-            rot: v3(3.0 * s, 0.0, roll),
+            rot: v3(3.0 * s + lean, 0.0, roll),
             shift: v3(SLIDE * s * side, bob, 0.0),
             swell: 0.0,
         };
@@ -1213,7 +1244,7 @@ impl Waddle {
         let tuck = self.tuck * lie;
         j[self.head] = Joint {
             rot: v3(
-                nod + 18.0 * lie + 6.0 * tuck,
+                nod - 0.8 * lean + 18.0 * lie + 6.0 * tuck,
                 self.neck * turn - facing * TUCK_TURN * tuck,
                 -0.7 * roll + facing * TUCK_LEAN * tuck,
             ),
@@ -1223,8 +1254,8 @@ impl Waddle {
 
         // Wings: out a little, more with each step, puffed up sitting.
         // Asleep, the wings fold in close.
-        let flap = (5.0 + 12.0 * s * (0.5 + 0.5 * (2.0 * TAU * ph + 1.0).sin()) + 8.0 * sit)
-            * (1.0 - 0.8 * lie);
+        let beat = 12.0 * waddles * s * (0.5 + 0.5 * (2.0 * TAU * ph + 1.0).sin());
+        let flap = (5.0 + beat + TIT_WINGS * up + 8.0 * sit) * (1.0 - 0.8 * lie);
         for (side, wing) in self.wings.iter().enumerate() {
             if let Some(w) = *wing {
                 let sign = if side == 0 { 1.0 } else { -1.0 };

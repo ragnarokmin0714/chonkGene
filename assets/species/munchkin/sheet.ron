@@ -14,7 +14,7 @@
     species: "munchkin",
     // Its ears stand up higher than the 肉肉's: held up in 舉高高 they
     // need a little more room above than the usual picture (4.5 x 3.3).
-    canvas: Some((4.5, 3.6)),
+    canvas: Some((4.6, 3.9)),
     slots: ["fur", "light", "stripe", "ear", "eye", "ink", "nose", "blush", "blaze", "sock"],
     coats: [
         // 橘白 after Roger's concept sheet (the thirty-second pass): orange

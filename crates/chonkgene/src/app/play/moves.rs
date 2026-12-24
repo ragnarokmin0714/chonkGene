@@ -1,10 +1,11 @@
 //! The pets' own moves where the window has a part in them (PLAN §8,
 //! "New species"; their beats in `chonkgene_core::moves`): the giant
-//! panda's somersault rolls it along, and whoever comes down with a bump
-//! (it, the toppling penguin chick, the flopping rabbit) raises dust.
+//! panda's somersault rolls it along, a cat and the fox pounce, and
+//! whoever comes down with a bump (the panda, the toppling penguin chick,
+//! the flopping rabbit, the fox) raises dust.
 
 use chonkgene_core::anim::Act;
-use chonkgene_core::moves::{ROLL_AT, ROLL_WAY, bump_at, rolled};
+use chonkgene_core::moves::{along, bump_at, sets_off};
 use chonkgene_core::sound::Sound;
 use chonkgene_render::props::Fx;
 
@@ -22,13 +23,22 @@ fn moves_test() -> bool {
 fn own(act: Act) -> bool {
     matches!(
         act,
-        Act::Somersault | Act::Lookout | Act::Flop | Act::Topple | Act::Repel | Act::Cower
+        Act::Somersault
+            | Act::Lookout
+            | Act::Flop
+            | Act::Topple
+            | Act::PlayBow
+            | Act::Pounce
+            | Act::MouseDive
+            | Act::Repel
+            | Act::Cower
     )
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::app) struct Moves {
-    /// How far through its roll it was, 0 … 1; its window goes along.
+    /// How far through its roll or its leap it was, 0 … 1; its window goes
+    /// along.
     rolled: f32,
     rolls: bool,
     /// It has come down.
@@ -39,7 +49,7 @@ pub(in crate::app) struct Moves {
 }
 
 impl Fun {
-    /// Rolling along: its window moves.
+    /// Rolling or leaping along: its window moves.
     pub fn rolls(&self) -> bool {
         self.moves.rolls
     }
@@ -81,20 +91,20 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
     p.fun.moves.down = down;
 }
 
-/// The somersault takes it along the floor, the way there is room to, as
-/// far as there is.
+/// A somersault or a pounce takes it along the floor, the way there is
+/// room to, as far as there is.
 fn roll_along(p: &mut Pet, ctx: &Ctx, doing: Option<(Act, f32)>) {
-    let way = ROLL_WAY * p.fun.scale;
-    let Some((_, at)) = doing.filter(|&(act, _)| act == Act::Somersault) else {
+    let going = doing.and_then(|(act, at)| Some((act, at, along(act, at)?)));
+    let Some((act, at, (through, way))) = going else {
         p.fun.moves.rolled = 0.0;
         p.fun.moves.rolls = false;
         return;
     };
     let reach = p.body.reach(ctx.terrain);
-    if at < 0.5 * ROLL_AT {
+    let way = way * p.fun.scale;
+    if at < 0.5 * sets_off(act).min(0.5) {
         p.body.facing = way_to_go(p.body.feet().0, p.body.facing, reach, way);
     }
-    let through = rolled(at);
     let on = (through - p.fun.moves.rolled).max(0.0);
     p.fun.moves.rolled = through;
     p.fun.moves.rolls = on > 0.0;

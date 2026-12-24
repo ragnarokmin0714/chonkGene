@@ -18,7 +18,7 @@
     species: "sandcat",
     // Its wide ears, squeezed up in a hug, need a little more room above
     // than the usual picture (4.5 x 3.3).
-    canvas: Some((4.6, 3.9)),
+    canvas: Some((4.9, 3.9)),
     slots: ["fur", "light", "stripe", "streak", "tip", "ear", "eye", "ink", "nose", "blush"],
     coats: [
         (name: "sand", colors: {

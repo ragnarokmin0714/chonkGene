@@ -1091,18 +1091,52 @@ const RUN_PACES: (f32, f32) = (1.3, 2.0);
 /// swing forward under it and land as the front ones lift, to push off
 /// again (Roger's fortieth pass: 「兔子應該是用跳的吧」: until then its
 /// feet never left the floor).
-const HOP: [f32; 4] = [0.0, 0.65, 0.03, 0.7];
-/// Hopping, each foot is down for this much of its step: the hind feet's
-/// push, then the air until the front paws land (`HOP[1]`).
-const HOP_DUTY: f32 = 0.35;
-/// How high the rabbit leaves the floor in a hop at the usual pace, world
-/// units (its hips nearly half their height), and how it tilts in
-/// the air: nose up as it leaves, nose down to land (degrees).
-const HOP_LIFT: f32 = 0.42;
-const HOP_TILT: f32 = 5.0;
-/// Hopping, its steps come this much slower than a walk's: fewer, longer
-/// bounds.
-const HOP_CADENCE: f32 = 0.75;
+const HOP: Bound = Bound {
+    at: [0.0, 0.65, 0.03, 0.7],
+    duty: 0.35,
+    lift: 0.42,
+    tilt: 5.0,
+    cadence: 0.75,
+    pitch: 24.0,
+    hump: 0.0,
+};
+
+/// The sea otter's gait on land (PLAN §8; it is made for the water): the
+/// front paws together, then the hind feet together up behind them, the
+/// back humping up between, hardly off the floor: a lope that rocks and
+/// ripples from end to end.
+const LOPE: Bound = Bound {
+    at: [0.0, 0.5, 0.05, 0.55],
+    duty: 0.5,
+    lift: 0.1,
+    tilt: 3.0,
+    cadence: 0.85,
+    pitch: 12.0,
+    hump: 22.0,
+};
+
+/// A gait in bounds, both feet of a pair at once.
+#[derive(Clone, Copy, Debug)]
+struct Bound {
+    /// Where each leg is in its step, in [`LEGS`]' order.
+    at: [f32; 4],
+    /// Each foot is down for this much of its step: the hind feet's push,
+    /// then (the rabbit) the air until the front paws land (`at[1]`).
+    duty: f32,
+    /// How high it leaves the floor at the usual pace, world units (the
+    /// rabbit's hips nearly half their height), and how it tilts in the
+    /// air: nose up as it leaves, nose down to land (degrees).
+    lift: f32,
+    tilt: f32,
+    /// Its steps come this much slower than a walk's: fewer, longer bounds.
+    cadence: f32,
+    /// At the usual pace, as the hind feet swing forward under it the body
+    /// tips nose down this far (degrees) over the planted front paws, the
+    /// rump coming up; and the back humps this far each side of its middle.
+    pitch: f32,
+    hump: f32,
+}
+
 /// A binky (see `Act::Binky`): seconds in the air (from the animator's
 /// `BINKY_JUMP`: twice its speed over the fall's), the twist at its height
 /// (the head's turn, the rump's turn the other way and its roll, degrees)
@@ -1114,10 +1148,6 @@ const BINKY_TWIST: (f32, f32, f32) = (40.0, 45.0, 26.0);
 /// the other way (degrees), side to side from one hop to the next.
 const POPCORN_FLICK: (f32, f32, f32) = (30.0, 18.0, 22.0);
 const BINKY_KICK: (f32, f32) = (40.0, 40.0);
-/// Hopping at the usual pace, as the hind feet swing forward under it the
-/// body tips nose down this far (degrees) over the planted front paws, the
-/// rump coming up.
-const HOP_PITCH: f32 = 24.0;
 
 /// Where a leg is in its step, `run` (0 walking … 1 galloping) of the way
 /// from its place in the walk to its place in the gallop, the short way
@@ -1514,10 +1544,46 @@ const SOMERSAULT_GIDDY: f32 = 17.0;
 /// this far each way, its nose up this far and working this much.
 const LOOKOUT_ARMS: (f32, f32) = (34.0, 8.0);
 const LOOKOUT_HEAD: (f32, f32, f32) = (42.0, 20.0, 3.0);
+/// The 曼赤肯's 袋鼠坐 (PLAN §8): down on its bottom by this much (world
+/// units), its short hind legs out ahead of it along the floor this far.
+const KANGAROO: (f32, f32) = (0.08, 66.0);
 /// The rabbit's flop (`Act::Flop`): over at this many springs a second
 /// (lying down goes at 1.2), its front and hind legs out this far back
 /// (degrees).
 const FLOP_QUICK: f32 = 2.6;
+/// A play bow (`Act::PlayBow`, the Shiba): the whole of it tipped nose
+/// down this far about its hind legs' tops (degrees), the front legs laid
+/// out ahead along the floor this far, the head kept up to look at you;
+/// springing to a side it turns this far and its front leaves the floor
+/// this high (world units).
+const BOW_PITCH: f32 = 27.0;
+const BOW_ARMS: f32 = 58.0;
+const BOW_SPRING: (f32, f32) = (13.0, 0.1);
+/// A pounce (`Act::Pounce`, the cats; `Act::MouseDive`, the fox): gathered
+/// for it the body sinks this share of its legs' length, the chest lower
+/// than the rump (degrees); the bottom wriggles this far (degrees).
+const POUNCE_LOW: (f32, f32) = (0.42, 9.0);
+const POUNCE_WRIGGLE: (f32, f32) = (13.0, 6.0);
+/// Leaping, nose up as it leaves and down as it lands this far (degrees):
+/// a cat stays low; the fox dives, going up a little less steeply. The
+/// front legs reach ahead, the hind legs trail (degrees).
+const POUNCE_PITCH: (f32, f32) = (16.0, 40.0);
+const MOUSE_RISE: f32 = 24.0;
+const POUNCE_REACH: (f32, f32) = (48.0, 52.0);
+/// Its nose up, the tails swing up this much for each degree of it, off
+/// the floor behind it; and down low, a fan of them this far (degrees).
+const POUNCE_TAIL: (f32, f32) = (1.2, 20.0);
+/// Holding it: the chest down over it and the nose to it (degrees), and
+/// the fox's head on one side as it listens; its nose in the snow, it
+/// holds that much further down.
+const POUNCE_HOLD: (f32, f32) = (13.0, 20.0);
+const MOUSE_HOLD: f32 = 1.7;
+const MOUSE_LISTEN: f32 = 24.0;
+/// Tipped nose down ([`Walk::tip`]), its chest is this far ahead of its
+/// front legs' tops; and a sole ([`Walk::plant`]): the middle of the paw
+/// this high over it and this far ahead of the leg, world units.
+const CHEST_AHEAD: f32 = 0.1;
+const SOLE: (f32, f32) = (0.14, 0.04);
 const SIDE_LEGS: (f32, f32) = (-24.0, 46.0);
 
 /// The threat pose (威嚇站立, `Act::Rear`, the red panda): the body tips
@@ -2198,8 +2264,12 @@ pub struct Walk {
     kicks: bool,
     /// A cat: scratched, its front paws knead (and lifted, it hangs long).
     kneads: bool,
-    /// The rabbit: it hops (see [`HOP`]) rather than walking.
-    hops: bool,
+    /// The rabbit and the sea otter: they go in bounds (see [`HOP`],
+    /// [`LOPE`]) rather than walking.
+    bound: Option<Bound>,
+    /// Looking about it sits up on its bottom like a kangaroo, not up on
+    /// its hind legs (the 曼赤肯; see [`KANGAROO`]).
+    kangaroo: bool,
     /// Floor to the middle of the body, world units: what it rolls about.
     body_h: f32,
     /// How far the head is held up off its shoulder lying on its side
@@ -2207,6 +2277,8 @@ pub struct Walk {
     side_neck: f32,
     /// How much further than most a slim body sinks to lie down.
     lie_more: f32,
+    /// How high its belly is over the floor, standing.
+    belly_up: f32,
     /// Out: how far the renderer should settle the pet onto the floor
     /// (rolled over, melted), and flatten it (melted), this frame.
     ground: f32,
@@ -2226,6 +2298,7 @@ pub struct Walk {
     /// Each bone's parent: the head and the tails asleep on its back are
     /// set by where they should end up (see [`Walk::turn_above`]).
     parents: Vec<Option<usize>>,
+    pivots: Vec<V3>,
     /// Cross or shy, the ears flatten out to the sides, wide and low (the
     /// sand cat), rather than lying back.
     ears_flat: bool,
@@ -2379,10 +2452,12 @@ impl Walk {
             float: 0.0,
             kicks: false,
             kneads: false,
-            hops: false,
+            bound: None,
+            kangaroo: false,
             body_h: sk.bone("body").map_or(0.8, |b| sk.pivots[b].y - FLOOR),
             side_neck: 0.0,
             lie_more: 0.0,
+            belly_up: 0.15,
             ground: 0.0,
             head_down: (0.0, 0.0),
             flatten: 0.0,
@@ -2391,6 +2466,7 @@ impl Walk {
             fidget: Out::default(),
             ear_k: 1.0,
             parents: sk.parents.clone(),
+            pivots: sk.pivots.clone(),
             ears_flat: false,
             low: false,
             lift: 0.0,
@@ -2431,6 +2507,7 @@ impl Walk {
             .fold(f32::MAX, f32::min);
         if low < f32::MAX {
             self.lie_more = (low - LIE_DROP * self.leg_len - FLOOR - LIE_GAP).max(0.0);
+            self.belly_up = (low - FLOOR).max(0.0);
         }
     }
 
@@ -2481,7 +2558,12 @@ impl Walk {
         self.kicks = matches!(id, "shiba" | "fox");
         self.jiggle = if id == "fox" { 1.0 } else { JIGGLE };
         self.kneads = matches!(id, "fold" | "munchkin" | "sandcat");
-        self.hops = id == "rabbit";
+        self.bound = match id {
+            "rabbit" => Some(HOP),
+            "seaotter" => Some(LOPE),
+            _ => None,
+        };
+        self.kangaroo = id == "munchkin";
         self.fidgets = Fidgets::new(id, 1);
         self.ear_k = match id {
             "fold" => 0.45,
@@ -2681,7 +2763,7 @@ impl Walk {
         // Faster walking takes both quicker and longer steps.
         let (quicker, longer) = tempo_split(self.tempo);
         if s > 0.0 {
-            let cadence = if self.hops { HOP_CADENCE } else { 1.0 };
+            let cadence = self.bound.map_or(1.0, |b| b.cadence);
             self.phase = (self.phase + dt * STEP_HZ * (0.4 + 0.6 * s) * quicker * cadence).fract();
         }
         let going = walking || s > STILL_GOING;
@@ -2780,14 +2862,20 @@ impl Walk {
         let pushing = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Push);
-        let repelling = self
+        // (Bowing to play as well: its bottom up behind it shows.)
+        let repelling = self.gesture.is_some_and(|g| {
+            use chonkgene_core::anim::Act;
+            matches!(g.act, Act::Repel | Act::PlayBow)
+        });
+        // Springing at something: side-on, along the way it goes.
+        let pouncing = self
             .gesture
-            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Repel);
+            .is_some_and(|g| chonkgene_core::moves::leap(g.act).is_some());
         let yaw = self.yaw.step(
             facing
                 * if self.aloft_on.grip != chonkgene_core::hold::Grip::None {
                     hold::WALL_YAW
-                } else if going || self.travel != Travel::None || picking {
+                } else if going || self.travel != Travel::None || picking || pouncing {
                     WALK_YAW
                 } else if hugging {
                     HUG_YAW
@@ -2880,8 +2968,8 @@ impl Walk {
         // gallop (see [`GALLOP`]): the back flexing and stretching, the
         // whole body bouncing, the feet down for less of each step and
         // lifted higher.
-        // (The rabbit never gallops: it hops quicker.)
-        let run = if self.hops {
+        // (The rabbit never gallops: it hops quicker; nor the otter.)
+        let run = if self.bound.is_some() {
             0.0
         } else {
             chonkgene_rig::math::smoothstep(RUN_PACES.0, RUN_PACES.1, self.tempo) * s
@@ -2890,20 +2978,14 @@ impl Walk {
         // timing all the way (eased in from a walk's, a planted paw was
         // pushed along as the timing changed under it, starting or
         // stopping); its hops grow with its pace (`hop`).
-        let hop = if self.hops { s } else { 0.0 };
-        let duty = if self.hops {
-            HOP_DUTY
-        } else {
-            DUTY + (RUN_DUTY - DUTY) * run
-        };
-        let (gait, mix) = if self.hops { (HOP, 1.0) } else { (GALLOP, run) };
+        let hop = if self.bound.is_some() { s } else { 0.0 };
+        let duty = self
+            .bound
+            .map_or(DUTY + (RUN_DUTY - DUTY) * run, |b| b.duty);
+        let (gait, mix) = self.bound.map_or((GALLOP, run), |b| (b.at, 1.0));
         // Hopping, a foot is down for less of a slower step: it sweeps back
         // through less, or it would slide on the floor under the window.
-        let reach = if self.hops {
-            HOP_DUTY / (DUTY * HOP_CADENCE)
-        } else {
-            1.0
-        };
+        let reach = self.bound.map_or(1.0, |b| b.duty / (DUTY * b.cadence));
         for (&(leg, offset, _), at) in self.legs.iter().zip(gait) {
             let psi = leg_phase(ph, offset, at, mix);
             let (fwd, lift) = if psi < duty {
@@ -2954,11 +3036,11 @@ impl Walk {
         // those paws, the rump coming up (tipped about the paws, as sitting
         // is). The head keeps level, taking back half.
         let mut hop_pitch = 0.0;
-        if hop > 0.0 {
+        if let Some(bound) = self.bound.filter(|_| hop > 0.0) {
             for bone in [b.body, b.hips] {
                 j[bone].rot = j[bone].rot * (1.0 - hop);
             }
-            let psi = [0, 1, 2, 3].map(|k| leg_phase(ph, LEGS[k].1, HOP[k], 1.0));
+            let psi = [0, 1, 2, 3].map(|k| leg_phase(ph, LEGS[k].1, bound.at[k], 1.0));
             let front = psi[1];
             // In the air only while no foot is down (starting or stopping,
             // a front paw may still be): from the last foot up to the
@@ -2968,19 +3050,25 @@ impl Walk {
             });
             let up_at = (gone >= 0.0).then(|| gone / (gone + left).max(1e-4));
             let up = up_at.map_or(0.0, |a| (PI * a).sin());
-            let tilt = up_at.map_or(0.0, |a| -HOP_TILT * (TAU * a).sin());
+            let tilt = up_at.map_or(0.0, |a| -bound.tilt * (TAU * a).sin());
             let rump = if front < duty {
                 (PI * front / duty).sin()
             } else {
                 0.0
             };
-            let pitch = hop * (HOP_PITCH * rump + tilt);
+            let pitch = hop * (bound.pitch * rump + tilt);
             hop_pitch = pitch;
             j[0].rot.x += pitch;
             let d = FRONT_PAWS - ROOT_PIVOT;
             let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
             j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
-            j[0].shift.y += HOP_LIFT * hop * up;
+            j[0].shift.y += bound.lift * hop * up;
+            // The back humps as the hind feet come up behind the front
+            // ones, and stretches out flat again as they push off.
+            let hump = hop * bound.hump * (TAU * (front / duty - 0.25)).sin();
+            j[b.body].rot.x += hump;
+            j[b.hips].rot.x -= hump;
+            j[b.head].rot.x -= hump;
         }
         // The head stays steadier than the body (a little nod, a beat
         // late) and turns toward you, more so at rest.
@@ -3023,7 +3111,13 @@ impl Walk {
                 use chonkgene_core::anim::Act;
                 matches!(
                     g.act,
-                    Act::Wiggle | Act::Bounce | Act::Binky | Act::Popcorn | Act::Spin | Act::Dance
+                    Act::Wiggle
+                        | Act::Bounce
+                        | Act::Binky
+                        | Act::Popcorn
+                        | Act::Spin
+                        | Act::Dance
+                        | Act::PlayBow
                 )
             })
             .map_or(0.0, |g| g.e);
@@ -3697,7 +3791,15 @@ impl Walk {
                                 j[leg].shift + v3(side * REAR_SHOULDER.1, 0.0, REAR_SHOULDER.0) * k;
                         } else {
                             j[leg].rot.x += REAR_PITCH * k;
+                            if self.kangaroo {
+                                j[leg].rot.x -= KANGAROO.1 * k;
+                                j[leg].rot.z += side * 14.0 * k;
+                            }
                         }
+                    }
+                    if self.kangaroo {
+                        j[0].shift.y -= KANGAROO.0 * k;
+                        self.plant(&mut j, (k, 0.0));
                     }
                     let (turn, up, sniff) = LOOKOUT_HEAD;
                     j[b.head].rot.x += 0.8 * REAR_PITCH * k - k * (up * w.nose + sniff * w.sniff);
@@ -3718,6 +3820,68 @@ impl Walk {
                     for &(leg, _, front) in &self.legs {
                         j[leg].rot.x += e * down * if front { SIDE_LEGS.0 } else { SIDE_LEGS.1 };
                     }
+                }
+                // Asking you to play: its chest and elbows down on the
+                // floor, its bottom up, its head up and its tail going
+                // (`joy`); a spring to one side and the other.
+                Act::PlayBow => {
+                    let w = chonkgene_core::moves::bow(g.t);
+                    let k = e * w.down;
+                    let pitch = BOW_PITCH * k * (1.0 - 0.3 * w.up);
+                    self.tip(&mut j, yaw, pitch, 0.0);
+                    j[0].shift.y += e * BOW_SPRING.1 * w.up;
+                    j[0].rot.y += k * BOW_SPRING.0 * w.side;
+                    for &(leg, _, front) in &self.legs {
+                        j[leg].rot.x -= if front { pitch + BOW_ARMS * k } else { pitch };
+                    }
+                    self.plant(&mut j, (1.0 - w.up, 1.0 - w.up));
+                    j[b.head].rot.x -= 0.85 * pitch;
+                    j[b.head].rot.z += k * 9.0 * w.side;
+                }
+                // A cat's pounce, and the fox's on a mouse under the snow:
+                // low to the floor, a wriggle or a listen, the leap (the
+                // animator takes it off the floor, the app along it), and
+                // down on it with both front paws, its nose to them.
+                Act::Pounce | Act::MouseDive => {
+                    let w = chonkgene_core::moves::pounce(g.act, g.t);
+                    let dives = g.act == Act::MouseDive;
+                    let most = match (dives, w.nose > 0.0) {
+                        (true, true) => MOUSE_RISE,
+                        (true, false) => POUNCE_PITCH.1,
+                        (false, _) => POUNCE_PITCH.0,
+                    };
+                    let hold = w.hold * if dives { MOUSE_HOLD } else { 1.0 };
+                    // (Coming down, on into holding it: the one or the
+                    // other, not both.)
+                    let dive = (most * (-w.nose).max(0.0)).max(POUNCE_HOLD.0 * hold);
+                    let pitch = e * (POUNCE_LOW.1 * w.low - most * w.nose.max(0.0) + dive);
+                    self.tip(&mut j, yaw, pitch, e * POUNCE_LOW.0 * self.leg_len * w.low);
+                    for &(leg, _, front) in &self.legs {
+                        let (reach, trail) = POUNCE_REACH;
+                        j[leg].rot.x -= pitch * (1.0 - w.air);
+                        j[leg].rot.x += e * if front {
+                            -reach * w.air.max(0.55 * w.hold) - 34.0 * w.low
+                        } else {
+                            trail * w.air + 20.0 * w.low
+                        };
+                    }
+                    j[b.hips].rot.y += e * POUNCE_WRIGGLE.0 * w.wriggle;
+                    j[b.hips].rot.z += e * POUNCE_WRIGGLE.1 * w.wriggle;
+                    // Folded under it, its feet on the floor; coming down,
+                    // the front ones first.
+                    // The tails keep off the floor behind it.
+                    let fan = if self.tails.len() > 1 { w.low } else { 0.0 };
+                    for tail in &self.tails {
+                        if let Some(&root) = tail.bones.first() {
+                            j[root].rot.x +=
+                                POUNCE_TAIL.0 * (-pitch).max(0.0) + e * POUNCE_TAIL.1 * fan;
+                        }
+                    }
+                    let down = w.low.max(w.hold * (1.0 - w.air));
+                    self.plant(&mut j, (down, down * (1.0 - w.nose.max(0.0))));
+                    j[b.head].rot.x += e
+                        * (0.5 * most * w.nose - 0.7 * POUNCE_LOW.1 * w.low + POUNCE_HOLD.1 * hold);
+                    j[b.head].rot.z += e * MOUSE_LISTEN * w.listen;
                 }
                 // A turn right round on the spot, the legs stepping it round.
                 Act::Spin => {
@@ -5192,6 +5356,41 @@ impl Walk {
             up = self.parents[p];
         }
         turn
+    }
+
+    /// Tips the whole of it nose down by `pitch` degrees about the tops of
+    /// its hind legs and lets it down by `sink`, its chest no lower than
+    /// the floor: short-legged, it would go through it, so all of it comes
+    /// up as far as that takes, its bottom with it ([`Walk::plant`] brings
+    /// its feet back down).
+    fn tip(&self, j: &mut [Joint], yaw: f32, pitch: f32, sink: f32) {
+        j[0].rot.x += pitch;
+        let d = self.hips_at - ROOT_PIVOT;
+        let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+        let ahead = self.shoulders.z - self.hips_at.z + CHEST_AHEAD;
+        let drop = sink + ahead * pitch.to_radians().sin().max(0.0);
+        let up = (drop - self.belly_up).max(0.0) - sink;
+        j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped) + v3(0.0, up, 0.0);
+    }
+
+    /// Moves each leg's top, swung as it is, so its sole comes to the
+    /// floor: up from under it, and by `down` (0 … 1; the hind legs, the
+    /// front) from over it.
+    fn plant(&self, j: &mut [Joint], down: (f32, f32)) {
+        for &(leg, _, front) in &self.legs {
+            let down = if front { down.1 } else { down.0 };
+            let turn = self.turn_above(j, leg);
+            let sole = v3(0.0, SOLE.0 - (self.pivots[leg].y - FLOOR), SOLE.1);
+            let mut at = self.pivots[leg] + j[leg].shift + M3::euler(j[leg].rot).apply(sole);
+            let mut up = self.parents[leg];
+            while let Some(p) = up {
+                at = self.pivots[p] + j[p].shift + M3::euler(j[p].rot).apply(at - self.pivots[p]);
+                up = self.parents[p];
+            }
+            let off = FLOOR + SOLE.0 - at.y;
+            let off = off.max(0.0) + off.min(0.0) * down;
+            j[leg].shift = j[leg].shift + turn.transpose().apply(v3(0.0, off, 0.0));
+        }
     }
 
     /// The whole body's answer to a feeling or a touch: rolled over

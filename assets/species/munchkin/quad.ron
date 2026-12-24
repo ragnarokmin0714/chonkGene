@@ -7,6 +7,7 @@
 // back in (python3 gen_tail.py | python3 ../splice.py quad.ron).
 (
     species: "munchkin",
+    canvas: Some((4.6, 3.8)),
     slots: ["fur", "light", "stripe", "ear", "eye", "ink", "nose", "blush", "blaze", "sock"],
     coats: [
         // 橘白 after Roger's concept sheet (the thirty-second pass): orange

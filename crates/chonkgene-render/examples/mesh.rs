@@ -449,6 +449,11 @@ fn gesture(act: Act) -> (f32, Script) {
                 let px = chonkgene_core::anim::popcorn_hop(at).map_or(0.0, |(.., px)| px);
                 HOP.with(|h| h.set(if on { px / PPU } else { 0.0 }));
             }
+            // A pounce's leap.
+            if let Some(leap) = chonkgene_core::moves::leap(act) {
+                let px = if on { leap.height(at) } else { 0.0 };
+                HOP.with(|h| h.set(px / PPU));
+            }
             // On its way to work, to school, it walks (on the spot here).
             let strides = on && chonkgene_core::pastime::strides(act, at);
             w.set_pace(match chonkgene_core::pastime::way(act) {
@@ -460,7 +465,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 56] = [
+const GESTURES: [(&str, Act); 59] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -483,6 +488,9 @@ const GESTURES: [(&str, Act); 56] = [
     ("repel", Act::Repel),
     ("cower", Act::Cower),
     ("flop", Act::Flop),
+    ("bow", Act::PlayBow),
+    ("pounce", Act::Pounce),
+    ("mousedive", Act::MouseDive),
     ("munch", Act::Munch),
     ("knead", Act::Knead),
     ("paw", Act::Paw),

@@ -1582,9 +1582,12 @@ impl MeshRenderer {
         // picture's bottom edge, sitting as it sits (tails may well dip
         // under the floor behind it).
         // Shoving head to head as well: leaning into it, its front feet
-        // went under.
-        let pastime = matches!(params.act, Act::Push | Act::Cower | Act::Repel)
-            || chonkgene_core::pastime::at_it(params.act);
+        // went under. And bowing to play, its elbows down, or coming down
+        // from a pounce with its front paws out.
+        let pastime = matches!(
+            params.act,
+            Act::Push | Act::Cower | Act::Repel | Act::PlayBow | Act::Pounce | Act::MouseDive
+        ) || chonkgene_core::pastime::at_it(params.act);
         // (Not on its way to work: it walks there as it walks anywhere,
         // its feet on the floor.)
         // Holding on to another as well (the koala), sat leaning back.

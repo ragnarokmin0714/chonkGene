@@ -561,6 +561,11 @@ impl Waddle {
         let kneel = gesture.map_or(0.0, |g| match g.act {
             Act::Dig | Act::Pick => g.e,
             Act::Sniff | Act::Peck => 0.7 * g.e,
+            // (Low before she springs, and down on her hands after.)
+            Act::MouseDive => {
+                let w = chonkgene_core::moves::pounce(g.act, g.t);
+                g.e * w.low.max(w.hold)
+            }
             _ => 0.0,
         });
         let kneel = self.kneel.step(kneel, 0.0, 3.0, 1.0, dt).clamp(0.0, 1.0);
@@ -1030,6 +1035,15 @@ impl Waddle {
                 }
                 j[self.body].rot.x += 18.0 * e;
                 j[self.head].rot.x += 10.0 * e;
+            }
+            // Her pounce, as her beast form's: listening, and after the
+            // leap both hands down on it.
+            Act::MouseDive => {
+                let w = chonkgene_core::moves::pounce(Act::MouseDive, t);
+                both(&mut layer, FLOOR_FRONT, e * w.low.max(w.air).max(w.hold));
+                j[self.body].rot.x += e * (8.0 * w.low + 14.0 * w.hold);
+                j[self.head].rot.x += e * 10.0 * w.hold;
+                j[self.head].rot.z += e * 14.0 * w.listen;
             }
             Act::Pick => {
                 both(&mut layer, FLOOR_FRONT.plus(v3(-0.03, 0.01, 0.0)), e);
