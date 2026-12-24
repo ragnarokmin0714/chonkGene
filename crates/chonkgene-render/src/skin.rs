@@ -1672,16 +1672,24 @@ const LIE_GAP: f32 = 0.06;
 /// (Roger, 2026-11-27: tickled onto its back, its paws vanished; folded
 /// toward its head, -55°, they hid behind it).
 const ROLL_FRONT: f32 = 15.0;
-/// Asleep on its back, its head upright beside it (not upside down with
-/// the body, its ears or crown propping it up off the floor; Roger's
-/// thirty-seventh pass, the koala): turned toward you, degrees, and
-/// leaning over onto its cheek.
-const SLEEP_UP_HEAD: (f32, f32) = (50.0, 25.0);
+/// Asleep on its side and on its back, its head lies on its cheek on the
+/// floor, the crown away from the body and the face to you, turned with
+/// the body and no further than a neck goes (Roger, 2026-12-24: 「這個仰睡
+/// 是不是違反生物的身體力學？」; upright beside a body on its back, the neck
+/// was wrung 160 degrees): how far over onto its cheek (0 the crown
+/// straight down as on its back, 90 flat on the cheek), and how far the
+/// chin is tucked, degrees. See [`cheek_down`].
+const SLEEP_SIDE_HEAD: (f32, f32) = (85.0, 50.0);
+const SLEEP_UP_HEAD: (f32, f32) = (70.0, 56.0);
 /// Asleep on its back, its tail laid out flat behind it: rising this much
 /// for each unit back, and so much of the bends it rests in (a Shiba's
 /// curl, a cat's) taken out.
 const SLEEP_UP_TAIL: (f32, f32) = (0.12, 0.85);
 const ROLL_FRONT_OUT: f32 = 10.0;
+/// Awake on its back, its tail lies curved round toward you by this much
+/// (straight out behind, the munchkin's long one reached the edge of its
+/// picture), degrees; laughing, it thrashes this far either way.
+const LAUGH_TAIL: (f32, f32) = (62.0, 16.0);
 /// Floating on its back in the water (the sea otter, [`Walk::float`]):
 /// rolled over this far (degrees), rocked by the water this much either
 /// way and bobbing this high (world units); the front paws folded back
@@ -5310,30 +5318,39 @@ impl Walk {
             j[b.head].rot.x += ROLL_TUCK * awake;
             j[b.head].shift.y -= ROLL_LIFT * over;
             j[b.head].rot.z += facing * 45.0 * awake;
-            // Asleep on its back, the head does not go over with the body
-            // (Roger's thirty-seventh pass: upside down, its ears or the
-            // top of its head propped the koala, the cats, the bears up off
-            // the floor): upright, turned to you, lying on its cheek. Set
-            // by where it should end up, whatever the body under it does.
+            // Asleep, the head lies on its cheek beside the body (upside
+            // down with it, its ears or the top of its head propped the
+            // koala, the cats, the bears up off the floor; Roger's
+            // thirty-seventh pass). Set by where it should end up,
+            // whatever the body under it does.
             let asleep = up * lie;
-            if asleep > 0.0 {
-                let goal = M3::euler(v3(
-                    0.0,
-                    yaw - facing * SLEEP_UP_HEAD.0,
-                    facing * SLEEP_UP_HEAD.1,
-                ));
+            let down = (roll / SIDE_ROLL).min(1.0) * lie;
+            if down > 0.0 {
+                let mix = |k: fn((f32, f32)) -> f32| {
+                    k(SLEEP_SIDE_HEAD) + (k(SLEEP_UP_HEAD) - k(SLEEP_SIDE_HEAD)) * up
+                };
+                let goal = cheek_down(yaw, facing, mix(|h| h.0), mix(|h| h.1));
                 let want = self.turn_above(j, b.head).transpose().mul(goal).euler_of();
                 let has = j[b.head].rot;
-                j[b.head].rot = has + (want - has) * asleep;
-                // Its tail, which curled up over its back or round it, would
-                // be under it now: laid out flat behind it on the floor.
-                let behind = M3::rot_y(yaw.to_radians()).apply(v3(0.0, SLEEP_UP_TAIL.0, -1.0));
+                j[b.head].rot = has + (want - has) * down;
+            }
+            // Its tail, which curled up over its back or round it, would be
+            // under it now, propping it up: laid out flat behind it on the
+            // floor, thrashing there as it laughs.
+            let free = (1.0 - fl) * (1.0 - self.cradle);
+            let flat = asleep.max(awake * free);
+            if flat > 0.0 {
+                let (round, thrash) = LAUGH_TAIL;
+                let swing =
+                    facing * round * (1.0 - asleep) + thrash * lv.laugh * (TAU * 2.2 * t).sin();
+                let behind =
+                    M3::rot_y((yaw + swing).to_radians()).apply(v3(0.0, SLEEP_UP_TAIL.0, -1.0));
                 for tail in &self.tails {
                     let base = tail.bones[0];
                     let want = aim(tail.dir, self.turn_above(j, base).transpose().apply(behind));
-                    j[base].rot = j[base].rot + (want - j[base].rot) * asleep;
+                    j[base].rot = j[base].rot + (want - j[base].rot) * flat;
                     for (&bone, &line) in tail.bones.iter().zip(&tail.straight).skip(1) {
-                        j[bone].rot = j[bone].rot + (line * SLEEP_UP_TAIL.1 - j[bone].rot) * asleep;
+                        j[bone].rot = j[bone].rot + (line * SLEEP_UP_TAIL.1 - j[bone].rot) * flat;
                     }
                 }
             }
@@ -5343,9 +5360,8 @@ impl Walk {
             let side = (roll / SIDE_ROLL).min(1.0) * (1.0 - up);
             j[b.head].shift.x -= facing * self.side_neck * side;
             self.ground = (roll / 80.0).min(1.0);
-            let down = self.ground * lie.max(topple).max(flop) * (1.0 - fl) * (1.0 - self.cradle);
             let (side, back) = HEAD_DOWN_MOST;
-            self.head_down = (down, side + (back - side) * up);
+            self.head_down = (self.ground * free, side + (back - side) * up);
         }
         // Sitting up laughing (several tails): rocking side to side, head
         // thrown back, front paws pedalling; a rub: leaning back into it.
@@ -5815,6 +5831,25 @@ fn cross(a: V3, b: V3) -> V3 {
         a.z * b.x - a.x * b.z,
         a.x * b.y - a.y * b.x,
     )
+}
+
+/// How a head lies on its cheek beside a body on its back or its side (a
+/// rotation in the pet's frame): `over` degrees from its crown straight
+/// down to flat on its cheek, the face to you, and its chin tucked `tuck`
+/// degrees toward the chest, so the crown points away from the body.
+fn cheek_down(yaw: f32, facing: f32, over: f32, tuck: f32) -> M3 {
+    let level = |deg: f32| M3::rot_y(deg.to_radians()).apply(v3(0.0, 0.0, 1.0));
+    // Along the body, out past the head; and square to it, to you.
+    let (out, you) = (level(yaw), level(yaw - facing * 90.0));
+    let (over, tuck) = (over.to_radians(), tuck.to_radians());
+    // Where the belly's side of the neck faces, before the chin is tucked.
+    let throat = v3(0.0, over.cos(), 0.0) + you * over.sin();
+    let face = out * tuck.cos() + throat * tuck.sin();
+    let crown = out * tuck.sin() - throat * tuck.cos();
+    M3 {
+        r: [cross(crown, face), crown, face],
+    }
+    .transpose()
 }
 
 /// The turn (degrees, as [`M3::euler`]) that points `from` along `to`:

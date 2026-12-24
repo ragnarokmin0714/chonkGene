@@ -3,11 +3,11 @@
 
 use chonkgene_core::species::{Form, HAIRDOS, HumanLook};
 use chonkgene_render::gpu::Gpu;
-use chonkgene_render::mesh::{bake, cell_for};
+use chonkgene_render::mesh::{Mesh, bake, cell_for};
 use chonkgene_render::mesh_gpu::{Draw, MAX_BONES, MeshCanvas};
 use chonkgene_render::raymarch;
 use chonkgene_render::skin::{
-    self, BIPED_SPECIES, Skeleton, Walk, human, human_look, human_look_model, human_model,
+    self, Affine, BIPED_SPECIES, Skeleton, Walk, human, human_look, human_look_model, human_model,
 };
 use chonkgene_render::waddle::Mover;
 use chonkgene_rig::math::{M3, V3, v3};
@@ -3394,7 +3394,9 @@ fn asleep_every_four_legged_pet_rests_on_its_body() {
             let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
             walk.sleep_pose(pose);
             walk.lie(true);
-            let bones = sk.pose(&settle(&mut walk, 8.0));
+            let mut bones = sk.pose(&settle(&mut walk, 8.0));
+            // (As the app draws it.)
+            chonkgene_render::lay_head_down(&mesh, &sk, &mut bones, walk.head_down(), 1);
             let (mut low, mut body, mut prop) = (f32::MAX, f32::MAX, 0);
             for v in &mesh.vertices {
                 let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
@@ -3424,6 +3426,30 @@ fn asleep_every_four_legged_pet_rests_on_its_body() {
     }
 }
 
+/// The lowest over the whole of a pet posed by `bones`, over its body and
+/// hips, and over its head (its ears apart).
+fn lowest(mesh: &Mesh, sk: &Skeleton, bones: &[Affine]) -> (f32, f32, f32) {
+    let (mut low, mut body, mut head) = (f32::MAX, f32::MAX, f32::MAX);
+    for v in &mesh.vertices {
+        let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
+        let mut p = V3::ZERO;
+        let mut main = (0, 0.0);
+        for (&b, w) in v.bones.iter().zip(v.weights) {
+            p = p + bones[b as usize].apply(rest) * w;
+            if w > main.1 {
+                main = (b as usize, w);
+            }
+        }
+        low = low.min(p.y);
+        match sk.names[main.0].as_str() {
+            "body" | "hips" => body = body.min(p.y),
+            "head" => head = head.min(p.y),
+            _ => {}
+        }
+    }
+    (low, body, head)
+}
+
 /// Roger, 2026-12-24 (「不少動物的仰躺都是頭頂著身體浮空睡」): its body down
 /// on the floor, the head beside it hung in the air, the fatter the pet
 /// the higher (a panda's 0.6 units). On its back the head lies on the
@@ -3435,16 +3461,14 @@ fn asleep_on_its_back_or_side_the_head_lies_on_the_floor() {
     use chonkgene_render::{lay_head_down, skin::SleepPose};
     for &id in quads() {
         let (model, sk) = mesh_model(id).unwrap();
-        let torso: Vec<usize> = ["body", "hips"].iter().filter_map(|b| sk.bone(b)).collect();
-        let head = sk.bone("head").unwrap();
         let weights = SleepPose::weights(species_of(id));
         for chonk in [0.33, 1.0] {
             let mesh = bake(&model, &sk, 0, chonk, 2.0 * model.bake_cell).unwrap();
             for (k, pose) in SleepPose::ALL.into_iter().enumerate() {
                 let most = match pose {
                     SleepPose::BellyUp => 0.05,
-                    SleepPose::Side if chonk < 0.5 => 0.25,
-                    SleepPose::Side => 0.6,
+                    SleepPose::Side if chonk < 0.5 => 0.05,
+                    SleepPose::Side => 0.4,
                     _ => continue,
                 };
                 if weights[k] == 0 {
@@ -3455,36 +3479,96 @@ fn asleep_on_its_back_or_side_the_head_lies_on_the_floor() {
                 walk.lie(true);
                 let mut bones = sk.pose(&settle(&mut walk, 8.0));
                 lay_head_down(&mesh, &sk, &mut bones, walk.head_down(), 1);
-                let (mut low, mut body, mut head_low) = (f32::MAX, f32::MAX, f32::MAX);
-                for v in &mesh.vertices {
-                    let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
-                    let mut p = V3::ZERO;
-                    let mut main = (0, 0.0);
-                    for (&b, w) in v.bones.iter().zip(v.weights) {
-                        p = p + bones[b as usize].apply(rest) * w;
-                        if w > main.1 {
-                            main = (b as usize, w);
-                        }
-                    }
-                    low = low.min(p.y);
-                    if torso.contains(&main.0) {
-                        body = body.min(p.y);
-                    } else if main.0 == head {
-                        head_low = head_low.min(p.y);
-                    }
-                }
+                let (low, body, head) = lowest(&mesh, &sk, &bones);
                 assert!(
-                    head_low - low < most,
-                    "{id} {pose:?} {chonk}: its head {:.2} off the floor",
-                    head_low - low
-                );
-                assert!(
-                    body - low < 0.1,
-                    "{id} {pose:?} {chonk}: its body {:.2} off the floor",
+                    head - low < most && body - low < 0.1,
+                    "{id} {pose:?} {chonk}: off the floor, its head {:.2}, its body {:.2}",
+                    head - low,
                     body - low
                 );
             }
         }
+    }
+}
+
+/// Roger, 2026-12-24 (「這個仰睡是不是違反生物的身體力學？」): its body belly
+/// up, its head lay upright beside it, the neck wrung 160 degrees. On its
+/// back or its side, asleep or laughing, the head is turned from the body
+/// no further than a neck goes, and asleep the crown points away from the
+/// body, not up.
+#[test]
+fn rolled_over_its_neck_is_not_wrung() {
+    use chonkgene_render::skin::{Feel, Mood, SleepPose};
+    for &id in quads() {
+        let (model, sk) = mesh_model(id).unwrap();
+        let (head, body) = (sk.bone("head").unwrap(), sk.bone("body").unwrap());
+        for facing in [1.0f32, -1.0] {
+            for asleep in [Some(SleepPose::BellyUp), Some(SleepPose::Side), None] {
+                // (Several tails: she sits up laughing.)
+                if species_of(id) == "fox" {
+                    continue;
+                }
+                let mut walk = Mover::new(&sk, facing, &model).unwrap();
+                if let Some(pose) = asleep {
+                    walk.sleep_pose(pose);
+                    walk.lie(true);
+                } else {
+                    walk.feel(Feel {
+                        mood: Mood::Laugh,
+                        ..Feel::default()
+                    });
+                }
+                let mut joints = Vec::new();
+                for _ in 0..480 {
+                    joints = walk.step(1.0 / 60.0, false, facing);
+                }
+                let bones = sk.pose(&joints);
+                let r = bones[body].m.transpose().mul(bones[head].m).r;
+                let turned = (r[0].x + r[1].y + r[2].z - 1.0) / 2.0;
+                let turned = turned.clamp(-1.0, 1.0).acos().to_degrees();
+                // (Laughing it throws its head about.)
+                let most = if asleep.is_some() { 95.0 } else { 105.0 };
+                assert!(
+                    turned < most,
+                    "{id} {asleep:?}: its neck turned {turned:.0}°"
+                );
+                if asleep.is_some() {
+                    let crown = bones[head].m.apply(v3(0.0, 1.0, 0.0));
+                    let face = bones[head].m.apply(v3(0.0, 0.0, 1.0));
+                    assert!(
+                        crown.x * facing > 0.6 && face.z > 0.5,
+                        "{id} {asleep:?}: crown {crown:?}, face {face:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Laughing on its back too (the same day): a Shiba's and a 曼赤肯's curled
+/// tail under them held them 0.4 units up, the hooded rabbit's head 0.5.
+#[test]
+fn laughing_on_its_back_it_lies_on_the_floor() {
+    use chonkgene_render::{
+        lay_head_down,
+        skin::{Feel, Mood},
+    };
+    for &id in quads().iter().filter(|id| species_of(id) != "fox") {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mesh = bake(&model, &sk, 0, 0.33, 2.0 * model.bake_cell).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.feel(Feel {
+            mood: Mood::Laugh,
+            ..Feel::default()
+        });
+        let mut bones = sk.pose(&settle(&mut walk, 4.0));
+        lay_head_down(&mesh, &sk, &mut bones, walk.head_down(), 1);
+        let (low, body, _) = lowest(&mesh, &sk, &bones);
+        assert!(
+            body - low < 0.1,
+            "{id}: laughing, its body {:.2} off the floor",
+            body - low
+        );
     }
 }
 

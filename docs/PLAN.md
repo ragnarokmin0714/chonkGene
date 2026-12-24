@@ -2657,6 +2657,9 @@ Roger: 「記得以前有不少動物的仰躺 都是頭頂著身體浮空睡，
 - **Fixed for every four-legged pet**, on its back, on its side, and in the rabbit's flop: once posed, **the lowest of the head comes down to the lowest of the body** (`lay_head_down`), measured on the skin itself, so it holds for any shape and any 肉肉程度; the neck gives, the head goes out a little from the chest as it comes down (`HEAD_OUT`, or a panda's ear sank into it), and an ear under it is pressed in.
 - **On its side no more than 0.45 units** (`HEAD_DOWN_MOST`): the whole way tore the skin of the chubbiest capybara and guinea pig into spikes. So **the capybara on its side still holds its head a little up** (0.21, the chubbiest 0.59), as its short neck would.
 - Test: `asleep_on_its_back_or_side_the_head_lies_on_the_floor` (slim and fat). The look tool (`mesh lie`) now sets the pet on the floor as the app does: without it, it could not tell. Picture: `inbox/sleep-on-back.png`.
+- **The neck was still wrong** (Roger, the same day: 「你這個仰睡是不是違返生物的身體力學？」; he was right): the body lay belly up and the head beside it upright, the neck wrung some 160°. Now **the head goes over with the body and rests on its cheek**, its face to you, its chin in (`cheek_down`, `SLEEP_UP_HEAD`): the neck turns 70–80° on its back and 43–58° on its side, what a cat's or a dog's does. The sea otter afloat sleeps on its back as before.
+- **Laughing on its back it lay on its curled tail or its head** (the body 0.33 to 0.53 units up in the Shiba, the 曼赤肯, the rabbit): the tail now lies along the floor, curved round toward you and thrashing as it laughs (`LAUGH_TAIL`; straight out behind, the 曼赤肯's reached the edge of its picture), and the head comes down with the body.
+- Tests: `rolled_over_its_neck_is_not_wrung` (every four-legged pet, both ways round), `laughing_on_its_back_it_lies_on_the_floor`. Picture: `inbox/sleep-neck.png`.
 
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 

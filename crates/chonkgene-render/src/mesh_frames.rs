@@ -857,7 +857,8 @@ impl MeshRenderer {
         self.walk.float(params.posture == Posture::Float);
         self.walk.reach(params.reach);
         self.walk.hold_on(params.hold);
-        self.sleep_pose(asleep, params.ledge, params.clock);
+        let afloat = params.posture == Posture::Float;
+        self.sleep_pose(asleep, params.ledge, afloat, params.clock);
         if resting {
             // Lying awake on a narrow edge (the branch), one that drapes
             // itself over it does so, head up.
@@ -1449,13 +1450,19 @@ impl MeshRenderer {
 
     /// Asleep, pick how to lie (by the species' liking), and now and then
     /// another; awake, forget it.
-    fn sleep_pose(&mut self, asleep: bool, ledge: bool, clock: f32) {
+    fn sleep_pose(&mut self, asleep: bool, ledge: bool, afloat: bool, clock: f32) {
         if !asleep {
             self.sleep = None;
             return;
         }
         if let Some(pose) = self.sleep_in {
             self.walk.sleep_pose(pose);
+            return;
+        }
+        // Afloat on its back in the water it sleeps as it floats.
+        if afloat {
+            self.sleep = None;
+            self.walk.sleep_pose(SleepPose::BellyUp);
             return;
         }
         // On a narrow edge (a window's top, the branch) a pet that drapes
@@ -2346,21 +2353,23 @@ pub fn lay_head_down(
                 ear = ear.or(ears[b]);
             }
         }
-        low = low.min(p.y);
         if let Some(ear) = ear {
             ear_low[ear] = ear_low[ear].min(p.y);
         } else if on > ALL_HEAD {
             head_low = head_low.min(p.y);
+        } else if on < 1.0 - ALL_HEAD {
+            low = low.min(p.y);
         }
     }
-    if head_low == f32::MAX {
+    if head_low == f32::MAX || low == f32::MAX {
         return;
     }
-    let down = (head_low - low).min(most) * by;
+    // (Up, where it is the lower: it would prop the body up.)
+    let down = (head_low - low).clamp(-most, most) * by;
     // Along the body, away from it, level.
     let along = bones[0].m.apply(v3(0.0, 0.0, 1.0));
     let along = v3(along.x, 0.0, along.z).normalize();
-    let go = v3(0.0, -down, 0.0) + along * (HEAD_OUT * down);
+    let go = v3(0.0, -down, 0.0) + along * (HEAD_OUT * down.max(0.0));
     for b in (0..bones.len()).filter(|&b| on_head[b]) {
         let pressed = ears[b].map_or(0.0, |ear| (low + down - ear_low[ear]).max(0.0) * by);
         bones[b].t = bones[b].t + go + v3(0.0, pressed, 0.0);
