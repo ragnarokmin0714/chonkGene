@@ -15,11 +15,13 @@ use chonkgene_core::anim::{
 use chonkgene_core::hold::{self, CLIMB_ALL_TRY, HANG_TRY};
 use chonkgene_core::i18n::{mark, tr};
 use chonkgene_core::joy::{JoyStage, PEAK_SECS};
+use chonkgene_core::moves::{MOUSE_DIVE, along, bumped};
 use chonkgene_core::play::{Scene, Thing};
 use chonkgene_core::skit::{FLOAT_SECS, PRESS_SECS, SINGE_DAZED, SOOT_BLINK, Spell, ZAP_DAZED};
 use chonkgene_core::sound::Sound;
 use chonkgene_core::species::{Grumpiness, JoyPeak, Species};
 use chonkgene_render::Renderer;
+use chonkgene_render::props::snow::Drift;
 use chonkgene_render::props::{self, Fx, Magic};
 use chonkgene_render::raymarch::FLOOR_PX;
 use chonkgene_render::skin::SleepPose;
@@ -27,7 +29,7 @@ use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::app::{
     ACT_SECS, COUGH_AT, DEN_COVER, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING, SPELL_GLOW_SECS,
-    ZAP_SWAY, ZAP_SWAY_HZ, glow, puff_up, singed_hold, singed_looks,
+    ZAP_SWAY, ZAP_SWAY_HZ, bump, glow, puff_up, singed_hold, singed_looks,
 };
 
 /// Something to try out on the preview.
@@ -212,6 +214,9 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::Somersault => mark("前滾翻"),
         Act::Lookout => mark("站起來張望"),
         Act::Flop => mark("啪地躺下"),
+        Act::Thump => mark("跺腳"),
+        Act::Scrub => mark("兩手洗臉"),
+        Act::Buddha => mark("佛系坐"),
         Act::PlayBow => mark("邀你玩"),
         Act::Pounce => mark("撲過去"),
         Act::MouseDive => mark("撲雪"),
@@ -295,6 +300,12 @@ pub struct Playing {
     /// One-off steps done (the cough and the shake after 天雷 or 狐火,
     /// the drop after 定身術).
     done: u8,
+    /// Rolling right over in the water (the sea otter).
+    rolls: bool,
+    /// A dive into the snow, this far in.
+    dive: Option<f32>,
+    /// How often it has come down with a bump in what it does.
+    bumped: usize,
     /// A sound due now (a cough), for [`Playing::take_sound`].
     due: Option<Sound>,
     /// The magic its spells are in (the fox's own, or a fox's), and how
@@ -315,6 +326,24 @@ const TIPSY_MOST: f32 = 0.8;
 const ACT_MOST: f32 = 8.0;
 
 impl Playing {
+    fn new(what: Try, species: Species, magic: Magic, spell: f32) -> Self {
+        Playing {
+            what,
+            species,
+            t: 0.0,
+            secs: 0.0,
+            fx: Vec::new(),
+            bubble: None,
+            done: 0,
+            rolls: false,
+            dive: None,
+            bumped: 0,
+            due: None,
+            magic,
+            spell,
+        }
+    }
+
     /// Start `what` on the preview's animator and renderer, a spell held
     /// `spell` times the usual (its 法術時間); the sound to play with it,
     /// if any.
@@ -327,18 +356,7 @@ impl Playing {
         spell: f32,
     ) -> (Self, Option<Sound>) {
         reset(anim, renderer);
-        let mut p = Playing {
-            what,
-            species,
-            t: 0.0,
-            secs: 0.0,
-            fx: Vec::new(),
-            bubble: None,
-            done: 0,
-            due: None,
-            magic,
-            spell,
-        };
+        let mut p = Playing::new(what, species, magic, spell);
         let mut sound = None;
         p.secs = match what {
             Try::Act(act) => {
@@ -368,7 +386,7 @@ impl Playing {
             Try::Grumpy => {
                 anim.expression = Expression::FedUp;
                 match species.grumpiness() {
-                    Grumpiness::Swat | Grumpiness::PuffUp | Grumpiness::Thump => {
+                    Grumpiness::Swat | Grumpiness::PuffUp => {
                         anim.poke(Zone::Belly);
                         anim.land(1200.0);
                     }
@@ -377,6 +395,7 @@ impl Playing {
                         anim.pace = 4.0;
                     }
                     Grumpiness::Rear => anim.rear(),
+                    Grumpiness::Thump => anim.burst(Act::Thump),
                     Grumpiness::Dizzy
                     | Grumpiness::Spin
                     | Grumpiness::Freeze
@@ -521,6 +540,17 @@ impl Playing {
         self.t += dt;
         let t = self.t;
         self.fx.retain(|&(fx, since)| t - since < fx.secs());
+        let doing = anim.doing_for();
+        self.rolls = matches!(doing, Some((Act::Barrel, _)));
+        self.dive = doing.and_then(|(act, at)| (act == Act::MouseDive).then_some(at));
+        // Down on the floor, in the snow or in the water, as on the desktop.
+        let bumped = doing.map_or(0, |(act, at)| bumped(act, at));
+        if let Some((act, _)) = doing.filter(|_| bumped > self.bumped) {
+            let (fx, sound) = bump(act);
+            self.fx.extend(fx.map(|fx| (fx, t)));
+            self.due = Some(sound);
+        }
+        self.bumped = bumped;
         match self.what {
             Try::Act(_) => {
                 if t > 0.2 && anim.doing().is_none() && !anim.hopping() {
@@ -573,10 +603,12 @@ impl Playing {
             }
             Try::Scene(Scene::Bone) | Try::Scene(Scene::Pond) if anim.doing().is_none() => {
                 if t + 2.0 < self.secs {
-                    anim.burst(if self.what == Try::Scene(Scene::Bone) {
-                        Act::Chew
-                    } else {
-                        Act::Crack
+                    // (Afloat, a roll between one shell and the next.)
+                    self.done += 1;
+                    anim.burst(match self.what {
+                        Try::Scene(Scene::Bone) => Act::Chew,
+                        _ if self.done % 2 == 1 => Act::Barrel,
+                        _ => Act::Crack,
                     });
                 }
             }
@@ -724,6 +756,13 @@ impl Playing {
         if let Some(act) = self.at_it() {
             props::pastime::behind(canvas, act, t, &renderer.stage(floor, facing, s));
         }
+        let drift = self.dive.map(|at| {
+            let left = 1.0 - along(Act::MouseDive, at).map_or(1.0, |a| a.0);
+            Drift::of((w, h), floor, facing, MOUSE_DIVE.way * left * s, s, at)
+        });
+        if let Some(d) = &drift {
+            props::snow::behind(canvas, d);
+        }
         canvas.draw_pixmap(
             shake.round() as i32,
             rise.round() as i32,
@@ -734,6 +773,9 @@ impl Playing {
         );
         if let Some(act) = self.at_it() {
             props::pastime::light(canvas, act, t, &renderer.stage(floor, facing, s), base);
+        }
+        if let Some(d) = &drift {
+            props::snow::front(canvas, d);
         }
         match self.what {
             Try::Scene(Scene::Sunbeam) => props::sunlit(canvas, (t / 1.5).min(1.0)),
@@ -761,7 +803,8 @@ impl Playing {
                 };
                 props::carried(canvas, Thing::Bone, at, facing, s, look);
             }
-            Try::Scene(Scene::Pond) => {
+            // (Rolling over, its stone is under an arm.)
+            Try::Scene(Scene::Pond) if !self.rolls => {
                 if let Some((paws, chest)) = renderer.paws_and_chest() {
                     props::otter_clam(canvas, chest, s, props::clam_open(t % 3.0));
                     props::otter_stone(canvas, paws, s, 0.3 * facing);
@@ -795,6 +838,7 @@ impl Playing {
                 Fx::Impact | Fx::Dust | Fx::Sand | Fx::Spell => (w / 2.0, floor),
                 Fx::Sparkles | Fx::Cough => mouth,
                 Fx::Shed => (w / 2.0, 0.5 * (head.1 + floor)),
+                Fx::Splash => (w / 2.0, floor - 0.08 * h),
                 _ => head,
             };
             let magic = match fx {
@@ -1001,18 +1045,7 @@ mod tests {
         ] {
             for (_, what) in list(s) {
                 let mut anim = Animator::new(1, 0.3, s.waddle()).with_habits(s.habits());
-                let mut p = Playing {
-                    what,
-                    species: s,
-                    t: 0.0,
-                    secs: 0.0,
-                    fx: Vec::new(),
-                    bubble: None,
-                    done: 0,
-                    due: None,
-                    magic: Magic::default(),
-                    spell: 1.0,
-                };
+                let mut p = Playing::new(what, s, Magic::default(), 1.0);
                 // As `start` without a renderer: its length.
                 p.secs = match what {
                     Try::Act(act) => {
@@ -1046,18 +1079,8 @@ mod tests {
         assert!(list(s).contains(&(Group::Struck, Try::Singed)));
         for spell in [0.5, 2.0] {
             let mut anim = Animator::new(1, 0.3, s.waddle()).with_habits(s.habits());
-            let mut p = Playing {
-                what: Try::Singed,
-                species: s,
-                t: 0.0,
-                secs: 0.0,
-                fx: vec![(Fx::Smoke, 0.0)],
-                bubble: None,
-                done: 0,
-                due: None,
-                magic: Magic::default(),
-                spell,
-            };
+            let mut p = Playing::new(Try::Singed, s, Magic::default(), spell);
+            p.fx.push((Fx::Smoke, 0.0));
             p.secs = singed_hold(p.dazed_secs()) as f32;
             assert_eq!(p.dazed_secs(), SINGE_DAZED * spell);
             let (mut coughed, mut shook, mut sootiest) = (None, None, 0.0f32);

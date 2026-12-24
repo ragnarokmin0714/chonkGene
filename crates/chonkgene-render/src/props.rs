@@ -15,6 +15,7 @@ use chonkgene_core::play::Thing;
 
 pub mod onsen;
 pub mod pastime;
+pub mod snow;
 use tiny_skia::{
     BlendMode, Color, FillRule, GradientStop, LineCap, Mask, Paint, Path, PathBuilder, Pixmap,
     PixmapPaint, Point, RadialGradient, Rect, SpreadMode, Stroke, Transform,

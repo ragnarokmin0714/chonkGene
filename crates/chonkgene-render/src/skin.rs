@@ -1551,6 +1551,32 @@ const KANGAROO: (f32, f32) = (0.08, 66.0);
 /// (lying down goes at 1.2), its front and hind legs out this far back
 /// (degrees).
 const FLOP_QUICK: f32 = 2.6;
+/// The rabbit's thump (`Act::Thump`): its chest and its head up, all ears
+/// (degrees); its bottom lifted off its front paws this far (degrees), its
+/// near hind foot kicked out behind it (degrees), its toes left hanging
+/// down this far (degrees); the jolt of it coming down (world units).
+const THUMP_ALERT: (f32, f32, f32) = (7.0, 10.0, 9.0);
+const THUMP_LIFT: f32 = 17.0;
+const THUMP_FOOT: (f32, f32) = (26.0, 12.0);
+const THUMP_JOLT: f32 = 0.08;
+/// Washing with both paws (`Act::Scrub`): from its mouth they go out and
+/// up beside its face to start a wipe (world units: out, up, back), their
+/// tips in toward each other this far (degrees), the head bowed into them;
+/// an ear pulled over and down to its side, and forward (degrees), clear
+/// of its cheek (world units: out, down, forward), the paws at it going
+/// down it this far (world units: out, up, down it).
+const SCRUB_UP: (f32, f32, f32) = (0.1, 0.36, -0.2);
+const SCRUB_IN: f32 = 20.0;
+const SCRUB_BOW: f32 = 20.0;
+const SCRUB_EAR: (f32, f32) = (134.0, 30.0);
+const SCRUB_EAR_OFF: (f32, f32, f32) = (0.26, 0.16, 0.24);
+const SCRUB_EAR_PAWS: (f32, f32, f32) = (0.46, 0.66, 0.4);
+/// The Fold's 佛系坐姿 (`Act::Buddha`): slumped as at its TV, its paws in
+/// on its belly this far (degrees), a breath filling it this much, its
+/// head sinking as it nods off this far (degrees).
+const BUDDHA_PAWS: (f32, f32) = (14.0, 26.0);
+const BUDDHA_BREATH: f32 = 0.05;
+const BUDDHA_NOD: f32 = 17.0;
 /// A play bow (`Act::PlayBow`, the Shiba): the whole of it tipped nose
 /// down this far about its hind legs' tops (degrees), the front legs laid
 /// out ahead along the floor this far, the head kept up to look at you;
@@ -2302,6 +2328,8 @@ pub struct Walk {
     /// Cross or shy, the ears flatten out to the sides, wide and low (the
     /// sand cat), rather than lying back.
     ears_flat: bool,
+    /// Ears long enough to pull down and wash (the rabbit's).
+    long_ears: bool,
     /// A low loaf on short legs (the guinea pig, the capybara): its bottom
     /// is all but on the floor already, so it sits as a loaf (tipping back
     /// would put its rump through the floor), and lying or rolled over, its
@@ -2468,6 +2496,7 @@ impl Walk {
             parents: sk.parents.clone(),
             pivots: sk.pivots.clone(),
             ears_flat: false,
+            long_ears: false,
             low: false,
             lift: 0.0,
             bell: (Spring::default(), Spring::default()),
@@ -2492,6 +2521,8 @@ impl Walk {
     /// it, or it lay on its folded legs.
     pub fn fit(&mut self, model: &Model) {
         self.behind = hold::behind(model);
+        // (Under a hood its ears are the hood's: none to wash.)
+        self.long_ears &= !model.parts.iter().any(|p| p.name == "hood");
         let of = |bones: &'static [&'static str]| {
             let on: Vec<usize> = bones.iter().filter_map(|b| model.bone(b)).collect();
             model.parts.iter().filter(move |p| on.contains(&p.bone))
@@ -2574,6 +2605,7 @@ impl Walk {
             _ => 1.0,
         };
         self.ears_flat = id == "sandcat";
+        self.long_ears = id == "rabbit";
         self.low = matches!(id, "guineapig" | "capybara");
         self.tail_style = match id {
             // The red panda's long tail sways slowly, as a cat's.
@@ -2862,10 +2894,11 @@ impl Walk {
         let pushing = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Push);
-        // (Bowing to play as well: its bottom up behind it shows.)
+        // (Bowing to play as well: its bottom up behind it shows; and the
+        // rabbit's hind foot as it thumps it.)
         let repelling = self.gesture.is_some_and(|g| {
             use chonkgene_core::anim::Act;
-            matches!(g.act, Act::Repel | Act::PlayBow)
+            matches!(g.act, Act::Repel | Act::PlayBow | Act::Thump)
         });
         // Springing at something: side-on, along the way it goes.
         let pouncing = self
@@ -3333,7 +3366,7 @@ impl Walk {
                 .gesture
                 .filter(|g| {
                     use chonkgene_core::anim::Act;
-                    matches!(g.act, Act::Groom | Act::CheekRub)
+                    matches!(g.act, Act::Groom | Act::Scrub | Act::CheekRub)
                 })
                 .map_or(0.0, |g| g.e);
             j[0].shift.y -= LOAF_DROP * self.leg_len * sit;
@@ -3629,6 +3662,52 @@ impl Walk {
                     j[b.head].rot.x +=
                         e * (LICK_BOW * (1.0 - 0.5 * wipe) + 6.0 * lick * (1.0 - wipe));
                 }
+                // Washing with both paws at once: licked, then down over
+                // its face from its ears to its nose, again and again; one
+                // with long ears pulls one down after it and does that.
+                Act::Scrub => {
+                    let w = chonkgene_core::moves::scrub(g.t);
+                    let k = e * w.up;
+                    let long = self.long_ears;
+                    let ear = if long { w.ear } else { 0.0 };
+                    // (The sea otter rubs its cheeks round and round.)
+                    let round = if long { 0.0 } else { w.wipe * w.ear };
+                    let lick = w.lick * (TAU * 3.0 * g.t).sin();
+                    let (out, up, back) = SCRUB_UP;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if !front {
+                            continue;
+                        }
+                        let high = w.wipe * (1.0 - w.down) * (1.0 - ear);
+                        let rub =
+                            round * (TAU * 2.6 * g.t + if side > 0.0 { 0.0 } else { PI }).sin();
+                        let face = v3(
+                            side * (out * (high + 0.4 * w.wipe) + 0.05 * rub),
+                            up * high + 0.12 * round + 0.09 * rub,
+                            -back * high,
+                        );
+                        // Both to the ear on its left, one behind the other.
+                        let (to, over, drop) = SCRUB_EAR_PAWS;
+                        let at = if side > 0.0 { 1.0 } else { 1.5 };
+                        let low = if side > 0.0 { 0.0 } else { 0.16 };
+                        let held = v3(to * at, over - low - drop * w.along, 0.2);
+                        let to = face + (held - face) * ear;
+                        j[leg].rot.x -= k * (PAW_LIFT + 10.0 * high);
+                        j[leg].rot.z -= k * side * SCRUB_IN * (1.0 - ear);
+                        j[leg].shift = j[leg].shift + (self.paw_to_mouth + to) * k;
+                    }
+                    j[b.head].rot.x += k * (SCRUB_BOW + 5.0 * lick + 7.0 * w.wipe * (w.down - 0.5));
+                    j[b.head].rot.z -= k * 13.0 * ear;
+                    j[b.head].rot.y += k * 8.0 * ear;
+                    if long && let Some(i) = b.ears[0] {
+                        // (Held there till it lets go of it.)
+                        let ear = ear * (1.4 * k).min(1.0);
+                        j[i].rot.z -= ear * SCRUB_EAR.0;
+                        j[i].rot.x += ear * SCRUB_EAR.1;
+                        let (out, down, on) = SCRUB_EAR_OFF;
+                        j[i].shift = j[i].shift + v3(out, -down, on) * ear;
+                    }
+                }
                 // Its cheeks just squeezed, on a cheek it loves (PLAN §8,
                 // Roger's twenty-seventh pass, item 6 (a)): it rubs its face
                 // on your hand, side to side, leaning into it.
@@ -3820,6 +3899,37 @@ impl Walk {
                     for &(leg, _, front) in &self.legs {
                         j[leg].rot.x += e * down * if front { SIDE_LEGS.0 } else { SIDE_LEGS.1 };
                     }
+                }
+                // The rabbit's thump: all ears, its near hind foot up and
+                // down on the floor, hard, and the jolt of it.
+                Act::Thump => {
+                    let w = chonkgene_core::moves::thump(g.t);
+                    let k = e * w.alert;
+                    let (chest, head, ears) = THUMP_ALERT;
+                    j[b.body].rot.x -= k * chest;
+                    j[b.head].rot.x -= k * (head - chest) - e * 5.0 * w.jolt;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x += k * ears - e * 10.0 * w.jolt;
+                    }
+                    // Its bottom goes up about its front paws, and its
+                    // feet with it.
+                    let pitch = e * THUMP_LIFT * w.lift;
+                    j[0].rot.x += pitch;
+                    let d = FRONT_PAWS - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+                    j[b.head].rot.x -= 0.9 * pitch;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            j[leg].rot.x -= pitch;
+                        } else {
+                            let near = side * facing < 0.0;
+                            let kick = if near { THUMP_FOOT.0 } else { THUMP_FOOT.1 };
+                            j[leg].rot.x += e * w.lift * kick;
+                        }
+                    }
+                    j[b.body].shift.y -= e * THUMP_JOLT * w.jolt;
+                    self.butt.v += e * 1.4 * w.jolt * dt * 30.0;
                 }
                 // Asking you to play: its chest and elbows down on the
                 // floor, its bottom up, its head up and its tail going
@@ -4492,6 +4602,36 @@ impl Walk {
                     j[b.body].rot.z += e * 3.0 * w.chuckle;
                     j[b.head].rot.x -= pitch * 0.7 + e * 10.0 * w.laugh;
                     j[b.head].rot.y += facing * TELLY_LOOK * k * (1.0 - 0.5 * w.laugh);
+                }
+                // The Fold's 佛系坐姿: slumped as at its TV, facing you, its
+                // paws on its belly going up and down with each breath, its
+                // head sinking and up with a start.
+                Act::Buddha => {
+                    let w = chonkgene_core::moves::buddha(g.t);
+                    let k = e * w.sat;
+                    let pitch = -(SLUMP_BACK * k + 1.5 * e * w.breath);
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+                    j[0].shift.y += SLUMP_RISE * k;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            j[leg].rot.x -= k * BUDDHA_PAWS.0;
+                            j[leg].rot.z -= side * k * BUDDHA_PAWS.1;
+                        } else {
+                            j[leg].rot.x += k * SLUMP_HIND.0;
+                            j[leg].rot.z += side * k * SLUMP_HIND.1;
+                        }
+                    }
+                    if let Some(i) = b.belly {
+                        j[i].swell += SLUMP_BELLY * k + e * BUDDHA_BREATH * w.breath;
+                    }
+                    for tail in &self.tails {
+                        j[tail.bones[0]].rot.x -= pitch;
+                    }
+                    j[b.head].rot.x -= pitch * 0.7 - e * BUDDHA_NOD * w.nod;
+                    j[b.head].shift.y -= e * 0.05 * w.nod;
                 }
                 // The 曼赤肯 at its laptop: turned to it, its front paws
                 // out on the keys, tapping in turn; between bursts its
@@ -5458,7 +5598,12 @@ impl Walk {
             // rocked by the water.
             let rock = 11.0 * self.cradle * (TAU * 0.45 * t).sin()
                 + FLOAT_ROCK * self.float * (TAU * 0.3 * t).sin();
-            let phi = -facing * roll + giggle + rock;
+            // (The sea otter washing its fur: right over, and back up.)
+            let barrel = self
+                .gesture
+                .filter(|g| g.act == chonkgene_core::anim::Act::Barrel)
+                .map_or(0.0, |g| self.float * chonkgene_core::moves::barrel(g.t));
+            let phi = -facing * (roll + barrel) + giggle + rock;
             j[0].rot.z += phi;
             // About the middle of the body, not the floor under it.
             let d = v3(0.0, self.body_h, 0.0);

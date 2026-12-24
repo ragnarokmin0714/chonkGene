@@ -2,10 +2,11 @@
 //! "New species"; their beats in `chonkgene_core::moves`): the giant
 //! panda's somersault rolls it along, a cat and the fox pounce, and
 //! whoever comes down with a bump (the panda, the toppling penguin chick,
-//! the flopping rabbit, the fox) raises dust.
+//! the flopping rabbit, its foot thumped) raises dust, the fox snow, the
+//! sea otter rolling over water.
 
 use chonkgene_core::anim::Act;
-use chonkgene_core::moves::{along, bump_at, sets_off};
+use chonkgene_core::moves::{along, bumped, sets_off};
 use chonkgene_core::sound::Sound;
 use chonkgene_render::props::Fx;
 
@@ -32,7 +33,22 @@ fn own(act: Act) -> bool {
             | Act::MouseDive
             | Act::Repel
             | Act::Cower
+            | Act::Thump
+            | Act::Scrub
+            | Act::Buddha
+            | Act::Barrel
     )
+}
+
+/// What coming down with a bump in `act` raises, and how it sounds.
+pub(crate) fn bump(act: Act) -> (Option<Fx>, Sound) {
+    match act {
+        // (Her snow comes with its own: `props::snow`.)
+        Act::MouseDive => (None, Sound::Snow),
+        Act::Barrel => (Some(Fx::Splash), Sound::Splash),
+        Act::Thump => (Some(Fx::Dust), Sound::Thump),
+        _ => (Some(Fx::Dust), Sound::Land),
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -41,8 +57,10 @@ pub(in crate::app) struct Moves {
     /// along.
     rolled: f32,
     rolls: bool,
-    /// It has come down.
-    down: bool,
+    /// How far it still has to go in it, pixels: where she comes down.
+    pub(super) ahead: f32,
+    /// How often it has come down in it.
+    bumped: usize,
     /// The next one in a trial run.
     trial_at: f64,
     trial: usize,
@@ -79,16 +97,19 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         p.switch_at = p.switch_at.max(now + 1.0);
     }
     roll_along(p, ctx, doing);
-    let down = doing.is_some_and(|(act, at)| bump_at(act).is_some_and(|bump| at >= bump));
-    if down && !p.fun.moves.down {
+    let bumps = doing.map_or(0, |(act, at)| bumped(act, at));
+    if let Some((act, _)) = doing.filter(|_| bumps > p.fun.moves.bumped) {
         diag!("{}: comes down with a bump", p.save.name);
-        p.fun.effect(Fx::Dust, now);
+        let (fx, sound) = bump(act);
+        if let Some(fx) = fx {
+            p.fun.effect(fx, now);
+        }
         if ctx.sound_on {
             ctx.sounds
-                .play(p.save.id, p.species, Sound::Land, now, ctx.volume, 1.2);
+                .play(p.save.id, p.species, sound, now, ctx.volume, 1.2);
         }
     }
-    p.fun.moves.down = down;
+    p.fun.moves.bumped = bumps;
 }
 
 /// A somersault or a pounce takes it along the floor, the way there is
@@ -98,6 +119,7 @@ fn roll_along(p: &mut Pet, ctx: &Ctx, doing: Option<(Act, f32)>) {
     let Some((act, at, (through, way))) = going else {
         p.fun.moves.rolled = 0.0;
         p.fun.moves.rolls = false;
+        p.fun.moves.ahead = 0.0;
         return;
     };
     let reach = p.body.reach(ctx.terrain);
@@ -105,13 +127,19 @@ fn roll_along(p: &mut Pet, ctx: &Ctx, doing: Option<(Act, f32)>) {
     if at < 0.5 * sets_off(act).min(0.5) {
         p.body.facing = way_to_go(p.body.feet().0, p.body.facing, reach, way);
     }
+    // (Less where there is no room for all of it.)
+    let to = |on: f32| {
+        let x = p.body.feet().0;
+        let to = x + p.body.facing.signum() * way * on;
+        to.clamp(reach.0.min(x), reach.1.max(x)) - x
+    };
     let on = (through - p.fun.moves.rolled).max(0.0);
+    let (step, ahead) = (to(on), to(1.0 - through).abs());
+    p.fun.moves.ahead = ahead;
     p.fun.moves.rolled = through;
     p.fun.moves.rolls = on > 0.0;
     // Your hand on it holds it there.
     if on > 0.0 && p.press.is_none() {
-        let x = p.body.feet().0;
-        let to = (x + p.body.facing.signum() * way * on).clamp(reach.0.min(x), reach.1.max(x));
-        p.body.pos.0 += to - x;
+        p.body.pos.0 += step;
     }
 }

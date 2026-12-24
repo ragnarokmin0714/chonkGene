@@ -1,7 +1,9 @@
 //! What they notice by themselves (「牠們會注意到的事」): you, back after a
 //! while away (PLAN §8: greeted with 「你回來了」); the guinea pig, a snack
-//! somebody else is having: it wheeks when it hears one; and the black
-//! bear, that it is autumn: it asks for more.
+//! somebody else is having: it wheeks when it hears one; the black bear,
+//! that it is autumn: it asks for more; the Shiba, somebody calling out:
+//! its head goes over to one side; the rabbit, one struck by the 九尾: it
+//! thumps a foot, and those about look up.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::company;
@@ -27,6 +29,22 @@ const SPEAK: usize = 3;
 /// after, seconds.
 const HEARS: f64 = 0.7;
 const HEARS_AGAIN: f64 = 45.0;
+/// Somebody calls out: the Shiba's head goes over this soon, and at
+/// another only so long after, at this chance.
+const TILTS: f64 = 0.45;
+const TILTS_AGAIN: f64 = 40.0;
+const TILT_CHANCE: f32 = 0.6;
+/// Somebody is struck: the rabbit thumps this soon, again only so long
+/// after; this many of those about look its way, from its second thump on,
+/// one after another.
+const THUMPS: f64 = 0.7;
+const THUMPS_AGAIN: f64 = 30.0;
+const LOOK_UP: usize = 4;
+const LOOKS: (f64, f64) = (1.5, 0.22);
+/// Looked at again this soon while it is still walking or turning round,
+/// and no later than so long after its turn, seconds.
+const AGAIN: f64 = 0.1;
+const LATE: f64 = 1.5;
 
 /// Something noticed, for later.
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +54,10 @@ pub(in crate::app) struct Noticed {
     says: bool,
     /// Woken by your coming back: it stretches first.
     woke: bool,
+    /// Where it comes from, screen x.
+    from: f32,
+    /// Shown by then, or not at all (it was walking, and stops for it).
+    until: f64,
 }
 
 /// Whether `idle` (seconds without mouse or keyboard) after `was` is you
@@ -79,6 +101,8 @@ impl Playground {
                 what: Notice::Welcome,
                 says: nth < SPEAK,
                 woke: asleep,
+                from: 0.0,
+                until: now + FIRST + NEXT * nth as f64 + LATE,
             });
             nth += 1;
         }
@@ -102,9 +126,80 @@ pub(in crate::app) fn snack_heard(pets: &mut [Pet], eater: u64, settings: &Setti
                 what: Notice::Snack,
                 says: true,
                 woke: false,
+                from: 0.0,
+                until: now + HEARS + LATE,
             });
         }
     }
+}
+
+/// Whoever has just called out, or been struck by the 九尾's spell, and who
+/// of those about notices.
+pub(super) fn about(ground: &mut Playground, pets: &mut [Pet], now: f64) {
+    let on = |p: &Pet, what| ground.notices.and(p.save.notice_off.on()).has(what);
+    let free = |p: &Pet| {
+        !p.mind.asleep() && p.struck.is_none() && p.fun.noticed.is_none() && p.free_to_play(now)
+    };
+    let noticed = |at, what, from| {
+        Some(Noticed {
+            at,
+            what,
+            says: false,
+            woke: false,
+            from,
+            until: at + LATE,
+        })
+    };
+    let mut caller = None;
+    for p in pets.iter_mut() {
+        if std::mem::take(&mut p.fun.called) {
+            caller = Some((p.save.id, p.center_x()));
+        }
+    }
+    if let Some((id, x)) = caller {
+        for p in pets.iter_mut() {
+            let hears = p.species == Species::Shiba
+                && p.save.id != id
+                && now >= p.fun.hears_again
+                && free(p)
+                && on(p, Notice::Call);
+            if hears && (call_test() || p.rng.f32() < TILT_CHANCE) {
+                p.fun.hears_again = now + if call_test() { 3.0 } else { TILTS_AGAIN };
+                p.fun.noticed = noticed(now + TILTS, Notice::Call, x);
+            }
+        }
+    }
+    let struck = (pets.iter()).any(|p| p.struck.as_ref().is_some_and(|s| now - s.since < 0.3));
+    if !struck {
+        return;
+    }
+    let warns = pets.iter().position(|p| {
+        p.species == Species::Rabbit && now >= p.fun.hears_again && free(p) && on(p, Notice::Alarm)
+    });
+    let Some(k) = warns else {
+        return;
+    };
+    let x = pets[k].center_x();
+    pets[k].fun.hears_again = now + THUMPS_AGAIN;
+    pets[k].fun.noticed = noticed(now + THUMPS, Notice::Alarm, x);
+    // (Not the one who struck: she knows what it was.)
+    let mut near: Vec<usize> = (0..pets.len())
+        .filter(|&i| i != k && pets[i].species != Species::Fox)
+        .filter(|&i| free(&pets[i]) && on(&pets[i], Notice::Alarm))
+        .collect();
+    let far = |i: usize| (pets[i].center_x() - x).abs();
+    near.sort_by(|&a, &b| far(a).total_cmp(&far(b)));
+    near.truncate(LOOK_UP);
+    for (nth, i) in near.into_iter().enumerate() {
+        let at = now + THUMPS + LOOKS.0 + LOOKS.1 * nth as f64;
+        pets[i].fun.noticed = noticed(at, Notice::Alarm, x);
+    }
+}
+
+/// `CHONKGENE_STAGE=calls`: the Shiba hears every one.
+fn call_test() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "calls"))
 }
 
 /// What `p` noticed, shown when its turn comes.
@@ -121,22 +216,44 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         let line = match n.what {
             Notice::Welcome => Line::WelcomeBack,
             Notice::Snack => Line::Wheek,
-            // (Neither is noticed so: see `play::order`, `autumn`.)
-            Notice::Lazy | Notice::Autumn => return,
+            // (Not noticed so, see `play::order`, `autumn`; or without a
+            // word.)
+            Notice::Lazy | Notice::Autumn | Notice::Call | Notice::Alarm => return,
         };
         p.say(ctx, line);
     }
-    diag!("{}: {:?}", p.save.name, n.what);
     // Busy, or in your hand, it only says so.
     if p.press.is_some() || !p.free_to_play(now) {
         return;
     }
-    p.stop();
-    p.anim.gesture(match p.species {
+    let side = if n.from < p.center_x() { -1.0 } else { 1.0 };
+    let act = match n.what {
+        Notice::Call => {
+            // (Round to it first.)
+            p.body.facing = side;
+            Act::Tilt
+        }
+        Notice::Alarm if p.species == Species::Rabbit => Act::Thump,
+        // (To its own left is to the right of the screen.)
+        Notice::Alarm if side > 0.0 => Act::LookLeft,
+        Notice::Alarm => Act::LookRight,
         _ if n.woke => Act::Stretch,
-        Species::GuineaPig => Act::Popcorn,
+        _ if p.species == Species::GuineaPig => Act::Popcorn,
         _ => greeting(p.species),
-    });
+    };
+    let turned = p.anim.facing == p.body.facing && !p.anim.hopping();
+    if turned && p.try_gesture(act) {
+        diag!("{}: {:?}", p.save.name, n.what);
+        return;
+    }
+    p.stop();
+    if now < n.until {
+        p.fun.noticed = Some(Noticed {
+            at: now + AGAIN,
+            says: false,
+            ..n
+        });
+    }
 }
 
 /// A day's autumn snacks in it, the black bear is this much fatter (of its

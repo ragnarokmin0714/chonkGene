@@ -121,18 +121,25 @@ fn fly_swim(swim: bool) -> (f32, Script) {
 }
 
 /// Floating on its back (the sea otter in the pond): lying back into the
-/// water, cracking a shell on its belly, drifting, and rolling back over.
+/// water, cracking a shell on its belly, rolling right over in the water,
+/// drifting, and rolling back over.
 fn float() -> (f32, Script) {
     use chonkgene_core::anim::CRACK_SECS;
     (
-        9.0,
+        12.0,
         Box::new(|t, w| {
-            w.float((0.3..7.6).contains(&t));
+            use chonkgene_core::moves::BARREL_SECS;
+            w.float((0.3..10.6).contains(&t));
             let at = t - 2.6;
-            let on = (0.0..CRACK_SECS).contains(&at);
+            let (act, at, secs) = if at < CRACK_SECS + 0.6 {
+                (Act::Crack, at, CRACK_SECS)
+            } else {
+                (Act::Barrel, at - CRACK_SECS - 0.6, BARREL_SECS)
+            };
+            let on = (0.0..secs).contains(&at);
             w.gesture(on.then(|| Gesture {
-                act: Act::Crack,
-                e: (std::f32::consts::PI * at / CRACK_SECS).sin().sqrt(),
+                act,
+                e: (std::f32::consts::PI * at / secs).sin().sqrt(),
                 t: at,
             }));
             (false, 1.0)
@@ -237,6 +244,8 @@ thread_local! {
     /// A pastime (the owl's book, the fox's charm or tea, the Fold's TV,
     /// the 曼赤肯's laptop): which way and how far in, for its props.
     static PASTIME: std::cell::Cell<Option<(Act, f32)>> = const { std::cell::Cell::new(None) };
+    /// The fox's dive into the snow: how far in, for the snow.
+    static DIVE: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
 }
 
 /// Left alone 20 s, as the app leaves a pet: its animator picks the
@@ -423,9 +432,11 @@ fn gesture(act: Act) -> (f32, Script) {
             };
             w.gesture(on.then_some(Gesture { act, e, t: at }));
             PASTIME.with(|b| b.set((pastime && on).then_some((act, at))));
+            DIVE.with(|d| d.set((act == Act::MouseDive && on).then_some(at)));
             // Its eyes as the animator would have them: shut savouring a
             // sip, laughing, asleep on the keyboard, nodding off.
             let eyes = chonkgene_core::pastime::eyes(act, at)
+                .or_else(|| chonkgene_core::moves::eyes(act, at))
                 .filter(|_| on)
                 .map(|o| {
                     if o < 0.35 {
@@ -465,7 +476,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 59] = [
+const GESTURES: [(&str, Act); 62] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -488,6 +499,9 @@ const GESTURES: [(&str, Act); 59] = [
     ("repel", Act::Repel),
     ("cower", Act::Cower),
     ("flop", Act::Flop),
+    ("thump", Act::Thump),
+    ("scrub", Act::Scrub),
+    ("buddha", Act::Buddha),
     ("bow", Act::PlayBow),
     ("pounce", Act::Pounce),
     ("mousedive", Act::MouseDive),
@@ -920,8 +934,28 @@ fn run(
                 if cracking {
                     props::otter_clam(&mut frame, chest, scale, props::clam_open(t));
                 }
-                props::otter_stone(&mut frame, paws, scale, 0.3);
+                // (Rolling right over, it has it tucked under an arm.)
+                let after = t - chonkgene_core::anim::CRACK_SECS - 0.6;
+                if !(0.0..chonkgene_core::moves::BARREL_SECS).contains(&after) {
+                    props::otter_stone(&mut frame, paws, scale, 0.3);
+                }
             }
+        }
+        // The snow the fox dives into, behind her and over her.
+        if let Some(at) = DIVE.with(|d| d.get()) {
+            use chonkgene_core::moves::{MOUSE_DIVE, along};
+            use chonkgene_render::props::snow;
+            let floor = h as f32 - raymarch::FLOOR_PX * scale;
+            let left = 1.0 - along(Act::MouseDive, at).map_or(1.0, |a| a.0);
+            let size = (w as f32, h as f32);
+            let ahead = MOUSE_DIVE.way * left * scale;
+            let drift = snow::Drift::of(size, floor, facing, ahead, scale, at);
+            let pet = frame.clone();
+            frame.fill(Color::TRANSPARENT);
+            snow::behind(&mut frame, &drift);
+            let paint = PixmapPaint::default();
+            frame.draw_pixmap(0, 0, pet.as_ref(), &paint, Transform::identity(), None);
+            snow::front(&mut frame, &drift);
         }
         // A pastime's props, as the app draws them: behind it, their
         // light over it, then over it.

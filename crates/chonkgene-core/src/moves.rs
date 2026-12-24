@@ -2,7 +2,9 @@
 //! somersault, the black bear and the rabbit standing up to look about,
 //! the rabbit's flop onto its side, the giant panda's 推手 and how it
 //! hides its eyes from the 九尾, the Shiba's play bow, a cat's pounce and
-//! the fox's on a mouse under the snow. When each part of one comes, for the
+//! the fox's on a mouse under the snow, the rabbit's thump, its wash and the
+//! sea otter's with both paws, the Fold sat like a Buddha, the sea otter
+//! rolling over in the water. When each part of one comes, for the
 //! renderer that poses it and the app that rolls the window along.
 
 use crate::anim::Act;
@@ -43,6 +45,34 @@ pub const COWER_SECS: f32 = 3.3;
 /// in between it springs to one side and the other this often.
 pub const BOW_SECS: f32 = 3.4;
 const BOW_SPRINGS: [f32; 3] = [0.9, 1.6, 2.3];
+
+/// Thumping a hind foot ([`Act::Thump`]): down on the floor these far in,
+/// seconds; lifted for each over the [`THUMP_LIFT`] before it, brought down
+/// in the last [`THUMP_DROP`] of that.
+pub const THUMPS: [f32; 3] = [0.8, 1.5, 2.2];
+const THUMP_LIFT: f32 = 0.42;
+const THUMP_DROP: f32 = 0.07;
+pub const THUMP_SECS: f32 = 3.2;
+
+/// Washing with both paws ([`Act::Scrub`]): licked until [`SCRUB_WIPE`],
+/// wiped down its face [`SCRUB_STROKES`] times until [`SCRUB_EAR`], an ear
+/// pulled down and washed (one that has long ones; the rest wipe on).
+pub const SCRUB_WIPE: f32 = 1.2;
+pub const SCRUB_STROKES: f32 = 3.0;
+pub const SCRUB_EAR: f32 = 3.0;
+pub const SCRUB_SECS: f32 = 4.8;
+
+/// Sat like a Buddha ([`Act::Buddha`]), and how long a breath of it is.
+pub const BUDDHA_SECS: f32 = 8.0;
+const BUDDHA_BREATH: f32 = 2.6;
+
+/// Rolling right over in the water ([`Act::Barrel`]): from [`BARREL_AT`]
+/// to [`BARREL_DONE`].
+pub const BARREL_AT: f32 = 0.25;
+pub const BARREL_DONE: f32 = 1.75;
+pub const BARREL_SECS: f32 = 2.2;
+/// Water flying as it goes under, and as it comes up again.
+const BARREL_SPLASHES: [f32; 2] = [0.55, 1.35];
 
 /// A pounce: how long it gathers for it, seconds; off the floor at `off`
 /// this fast (picture pixels a second), landing [`Leap::down`]; held there
@@ -258,6 +288,29 @@ pub fn pounce(act: Act, t: f32) -> Pounce {
     }
 }
 
+/// The snow under the fox's dive ([`Act::MouseDive`]), this far through.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Snow {
+    /// Lying there, 0 … 1.
+    pub there: f32,
+    /// Something stirring under it, 0 … 1, and where, −1 … 1 across it.
+    pub stirs: f32,
+    pub stir: f32,
+    /// Seconds since she came down in it.
+    pub since: Option<f32>,
+}
+
+pub fn snow(t: f32) -> Snow {
+    let l = &MOUSE_DIVE;
+    Snow {
+        there: window(t, 0.05, l.secs - 0.1, 0.45),
+        stirs: window(t, 0.45, l.down(), 0.3),
+        // (Off one way as she listens on that side, and back.)
+        stir: (std::f32::consts::TAU * 0.62 * (t - 0.45)).sin(),
+        since: (t >= l.down()).then(|| t - l.down()),
+    }
+}
+
 /// 推手, this far through.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Repel {
@@ -301,6 +354,103 @@ pub fn cower(t: f32) -> Cower {
     }
 }
 
+/// Thumping a hind foot, this far through.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Thump {
+    /// All ears, its head and chest up, 0 … 1.
+    pub alert: f32,
+    /// The foot off the floor, 0 … 1.
+    pub lift: f32,
+    /// The jolt of it landing, 0 … 1, dying away.
+    pub jolt: f32,
+}
+
+pub fn thump(t: f32) -> Thump {
+    let mut out = Thump {
+        alert: window(t, 0.0, THUMP_SECS, 0.3),
+        ..Thump::default()
+    };
+    for at in THUMPS {
+        let up = ease((t - at + THUMP_LIFT) / (THUMP_LIFT - THUMP_DROP));
+        let down = ((t - at + THUMP_DROP) / THUMP_DROP).clamp(0.0, 1.0);
+        out.lift = out.lift.max(up * (1.0 - down * down));
+        if t >= at {
+            out.jolt = (-(t - at) / 0.09).exp();
+        }
+    }
+    out
+}
+
+/// Washing with both paws, this far through.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Scrub {
+    /// Both paws up at its face, 0 … 1.
+    pub up: f32,
+    /// Licking them, 0 … 1.
+    pub lick: f32,
+    /// Wiping its face with them, 0 … 1, and how far down it they are: up
+    /// by its ears (0) to its nose (1).
+    pub wipe: f32,
+    pub down: f32,
+    /// An ear pulled down before its face, 0 … 1, and the paws going down
+    /// along it, 0 … 1.
+    pub ear: f32,
+    pub along: f32,
+}
+
+pub fn scrub(t: f32) -> Scrub {
+    // Down its face slowly, and quickly back up for the next.
+    let stroke = |u: f32| {
+        let u = u.fract();
+        if u < 0.68 {
+            ease(u / 0.68)
+        } else {
+            1.0 - ease((u - 0.68) / 0.32)
+        }
+    };
+    let beat = (SCRUB_EAR - SCRUB_WIPE) / SCRUB_STROKES;
+    let wiping = t - SCRUB_WIPE;
+    let ear = window(t, SCRUB_EAR, SCRUB_SECS - 0.35, 0.3);
+    Scrub {
+        up: window(t, 0.0, SCRUB_SECS, 0.35),
+        lick: window(t, 0.2, SCRUB_WIPE + 0.15, 0.2),
+        wipe: window(t, SCRUB_WIPE - 0.15, SCRUB_SECS, 0.25),
+        down: if wiping > 0.0 && t < SCRUB_SECS {
+            stroke(wiping / beat)
+        } else {
+            0.0
+        },
+        ear,
+        along: ear * stroke((t - SCRUB_EAR - 0.2).max(0.0) / 0.62),
+    }
+}
+
+/// Sat like a Buddha, this far through.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Buddha {
+    /// Sat back on its bottom, 0 … 1.
+    pub sat: f32,
+    /// Its belly with each slow breath, 0 … 1.
+    pub breath: f32,
+    /// Its head sinking, nodding off a little, 0 … 1.
+    pub nod: f32,
+}
+
+pub fn buddha(t: f32) -> Buddha {
+    let sat = window(t, 0.05, BUDDHA_SECS - 0.05, 0.8);
+    Buddha {
+        sat,
+        breath: sat * (0.5 - 0.5 * (std::f32::consts::TAU * t / BUDDHA_BREATH).cos()),
+        // Down slowly, and up with a start.
+        nod: ease((t - 3.6) / 1.9) * (1.0 - ease((t - 5.9) / 0.25)),
+    }
+}
+
+/// How far it has rolled over in the water `t` seconds in, degrees.
+pub fn barrel(t: f32) -> f32 {
+    360.0 * ease((t - BARREL_AT) / (BARREL_DONE - BARREL_AT))
+}
+
 /// How far it is down on its side `t` seconds into a flop, 0 … 1, at once
 /// rather than little by little; and how it winds up for it, its head up.
 pub fn flop(t: f32) -> (f32, f32) {
@@ -321,20 +471,38 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
             let c = cower(t);
             Some(1.0 - c.hide * (1.0 - c.peek))
         }
+        // Wiping over them.
+        Act::Scrub if (SCRUB_WIPE..SCRUB_SECS - 0.35).contains(&t) => Some(0.0),
+        // Half shut, and shut nodding off.
+        Act::Buddha => {
+            let b = buddha(t);
+            Some(1.0 - b.sat * (0.55 + 0.4 * b.nod))
+        }
+        // Its face under the water.
+        Act::Barrel if (60.0..300.0).contains(&barrel(t)) => Some(0.0),
         _ => None,
     }
 }
 
-/// Coming down on the floor with a bump, seconds into `act`.
-pub fn bump_at(act: Act) -> Option<f32> {
+/// Coming down with a bump, on the floor, in the snow or in the water,
+/// seconds into `act`: each time it does.
+pub fn bumps(act: Act) -> &'static [f32] {
+    const DIVED: [f32; 1] = [MOUSE_DIVE.down()];
     match act {
-        Act::Topple => Some(crate::anim::TOPPLE_FALL),
-        Act::Somersault => Some(ROLL_DOWN - 0.1),
-        Act::Flop => Some(FLOP_DOWN),
+        Act::Topple => &[crate::anim::TOPPLE_FALL],
+        Act::Somersault => &[ROLL_DOWN - 0.1],
+        Act::Flop => &[FLOP_DOWN],
+        Act::Thump => &THUMPS,
+        Act::Barrel => &BARREL_SPLASHES,
         // (A cat lands without a sound.)
-        Act::MouseDive => Some(MOUSE_DIVE.down()),
-        _ => None,
+        Act::MouseDive => &DIVED,
+        _ => &[],
     }
+}
+
+/// How many bumps it has come down with `t` seconds into `act`.
+pub fn bumped(act: Act, t: f32) -> usize {
+    bumps(act).iter().filter(|&&at| t >= at).count()
 }
 
 #[cfg(test)]
@@ -450,6 +618,60 @@ mod tests {
     }
 
     #[test]
+    fn it_thumps_three_times_each_a_quick_stamp() {
+        for (k, at) in THUMPS.into_iter().enumerate() {
+            assert!(thump(at - THUMP_DROP).lift > 0.95, "{k}: up for it");
+            assert!(thump(at).lift < 0.01 && thump(at).jolt > 0.99, "{k}");
+            assert!(thump(at + 0.27).jolt < 0.06, "{k}: gone before the next");
+            assert_eq!(bumped(Act::Thump, at - 0.01), k);
+            assert_eq!(bumped(Act::Thump, at), k + 1);
+        }
+        assert!(thump(1.0).alert == 1.0 && thump(THUMP_SECS).alert < 0.01);
+        assert_eq!((bumped(Act::Flop, 3.0), bumped(Act::Wave, 3.0)), (1, 0));
+    }
+
+    #[test]
+    fn it_licks_its_paws_wipes_its_face_then_an_ear() {
+        assert!(scrub(0.7).lick == 1.0 && scrub(0.7).wipe == 0.0);
+        let beat = (SCRUB_EAR - SCRUB_WIPE) / SCRUB_STROKES;
+        for k in 0..3 {
+            let from = SCRUB_WIPE + beat * k as f32;
+            assert!(scrub(from + 0.01).down < 0.1, "{k}");
+            assert!(scrub(from + 0.68 * beat).down > 0.99, "{k}");
+        }
+        assert!(scrub(2.0).ear == 0.0 && scrub(3.7).ear == 1.0);
+        assert_eq!(eyes(Act::Scrub, 2.0), Some(0.0), "shut, wiping over them");
+        assert_eq!(eyes(Act::Scrub, 0.7), None);
+        let end = scrub(SCRUB_SECS);
+        assert!(
+            end.up < 0.01 && end.wipe < 0.01 && end.ear == 0.0,
+            "{end:?}"
+        );
+    }
+
+    #[test]
+    fn a_buddha_sits_breathing_slowly_its_eyes_half_shut() {
+        assert!(buddha(2.0).sat == 1.0 && buddha(BUDDHA_SECS).sat < 0.01);
+        let open = |t| eyes(Act::Buddha, t).unwrap();
+        assert!((0.3..0.6).contains(&open(2.5)), "{}", open(2.5));
+        assert!(open(5.7) < 0.1, "nodding off");
+        assert!((0.3..0.6).contains(&open(6.6)), "awake again, as it was");
+        assert!(open(BUDDHA_SECS) > 0.99);
+    }
+
+    #[test]
+    fn it_rolls_right_over_in_the_water_once() {
+        assert_eq!((barrel(0.0), barrel(BARREL_SECS)), (0.0, 360.0));
+        let mut was = 0.0;
+        for k in 0..=132 {
+            let now = barrel(k as f32 / 60.0);
+            assert!(now >= was && now - was < 15.0, "{k}: {was} to {now}");
+            was = now;
+        }
+        assert_eq!(eyes(Act::Barrel, 1.0), Some(0.0));
+    }
+
+    #[test]
     fn each_move_is_its_own_pets() {
         let does = |act: Act| -> Vec<Species> {
             (Species::ALL.into_iter())
@@ -460,6 +682,12 @@ mod tests {
         };
         assert_eq!(does(Act::Somersault), [Species::Panda]);
         assert_eq!(does(Act::Flop), [Species::Rabbit]);
+        assert_eq!(does(Act::Thump), [Species::Rabbit]);
+        assert_eq!(does(Act::Buddha), [Species::Fold]);
+        assert_eq!(does(Act::Scrub).len(), 2);
+        assert!(does(Act::Scrub).contains(&Species::SeaOtter));
+        // (Only in the water: the app's to start.)
+        assert!(does(Act::Barrel).is_empty());
         assert_eq!(does(Act::Lookout).len(), 3);
         assert!(does(Act::Lookout).contains(&Species::Munchkin));
         assert_eq!(does(Act::PlayBow), [Species::Shiba]);

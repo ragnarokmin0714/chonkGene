@@ -1044,9 +1044,11 @@ impl Mind {
         out.line = Some(line);
         out.expression = expression;
         // Poked too far, a pet with a threat pose rears up at you first
-        // (the red panda; PLAN §8), then sulks as the others do.
-        if line == Line::Overdone && self.species.grumpiness() == Grumpiness::Rear {
-            out.act = Some(Grumpiness::Rear);
+        // (the red panda; PLAN §8), and the rabbit thumps its foot, then
+        // they sulk as the others do.
+        let warns = self.species.grumpiness();
+        if line == Line::Overdone && matches!(warns, Grumpiness::Rear | Grumpiness::Thump) {
+            out.act = Some(warns);
         }
         out
     }
@@ -1993,6 +1995,8 @@ mod tests {
         assert_eq!(red.act, Some(Grumpiness::Rear));
         assert_eq!(red.expression, Some(Expression::Sulk), "then sulks");
         assert_eq!(overdone(Species::Shiba).act, None);
+        let rabbit = overdone(Species::Rabbit);
+        assert_eq!(rabbit.act, Some(Grumpiness::Thump), "it thumps a foot");
     }
 
     #[test]

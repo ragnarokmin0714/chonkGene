@@ -2364,13 +2364,11 @@ fn idle_gestures_move_every_mesh_pet() {
             walk.sit(act.seated());
             let rest_joints = rest_joints(act.seated());
             let mut joints = Vec::new();
+            // 0.18 s in: a bite's head right down. (The Buddha sit is slid
+            // down into, slowly: seen once it is there.)
+            let t = if act == Act::Buddha { 1.5 } else { 0.18 };
             for _ in 0..60 {
-                // 0.18 s in: a bite's head right down.
-                walk.gesture(Some(Gesture {
-                    act,
-                    e: 1.0,
-                    t: 0.18,
-                }));
+                walk.gesture(Some(Gesture { act, e: 1.0, t }));
                 joints = walk.step(1.0 / 60.0, false, 1.0);
             }
             // (Tails and wings swish on their own clock, and the fox's
@@ -4721,7 +4719,12 @@ fn every_action_asks_for_frames_enough_to_move_smoothly() {
         let own = own.map_or(Vec::new(), |s| {
             let habits = s.habits().iter().map(|&(act, _)| act);
             habits
-                .filter(|a| matches!(a, Act::Somersault | Act::Lookout | Act::Flop))
+                .filter(|a| {
+                    matches!(
+                        a,
+                        Act::Somersault | Act::Lookout | Act::Flop | Act::Thump | Act::Scrub
+                    )
+                })
                 .map(Doing::Gesture)
                 .collect()
         });
@@ -6229,6 +6232,155 @@ fn at_its_own_moves_the_rabbit_stays_inside_its_picture() {
     ]);
 }
 
+/// And thumping a foot, washing with both paws, sat like a Buddha.
+#[test]
+fn thumping_and_washing_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("rabbit", Act::Thump),
+        ("rabbit-cute", Act::Thump),
+        ("rabbit-hood", Act::Thump),
+        ("rabbit", Act::Scrub),
+        ("rabbit-cute", Act::Scrub),
+        ("rabbit-hood", Act::Scrub),
+    ]);
+}
+
+#[test]
+fn sat_like_a_buddha_and_washing_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[("fold", Act::Buddha), ("seaotter", Act::Scrub)]);
+}
+
+/// Where a part is, and its bone's top, in the pose `j`.
+fn part_at(model: &chonkgene_rig::Model, sk: &Skeleton, j: &[skin::Joint], name: &str) -> (V3, V3) {
+    let bones = sk.pose(j);
+    let p = &model.parts[model.part(name).unwrap()];
+    let of = &bones[p.bone];
+    (of.apply(p.at), of.apply(sk.pivots[p.bone]))
+}
+
+/// Washing with both paws, they are up at its face, one either side of its
+/// nose; the rabbit's ear comes down after (under its hood it has none to
+/// pull), and is up again at the end.
+#[test]
+fn washing_both_paws_are_at_its_face_and_an_ear_comes_down() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::moves::{SCRUB_EAR, SCRUB_SECS, SCRUB_WIPE};
+    use chonkgene_render::skin::Gesture;
+    const DT: f32 = 1.0 / 60.0;
+    for id in ["rabbit", "rabbit-cute", "rabbit-hood", "seaotter"] {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.still();
+        settle(&mut walk, 1.0);
+        let mut t = 0.0;
+        let mut on = |until: f32| {
+            let mut j = Vec::new();
+            while t < until {
+                walk.sit(true);
+                let e = (std::f32::consts::PI * t / SCRUB_SECS).sin().sqrt();
+                walk.gesture(Some(Gesture {
+                    act: Act::Scrub,
+                    e,
+                    t,
+                }));
+                j = walk.step(DT, false, 1.0);
+                t += DT;
+            }
+            j
+        };
+        let at = |j: &[skin::Joint], name: &str| part_at(&model, &sk, j, name);
+        let wiping = on(SCRUB_WIPE + 0.9);
+        let nose = at(&wiping, "nose").0;
+        for paw in ["paw_fl", "paw_fr"] {
+            let p = at(&wiping, paw).0;
+            let off = (p.y - nose.y).abs();
+            assert!(off < 0.4, "{id}: {paw} is {off:.2} off its nose's height");
+        }
+        if !id.starts_with("rabbit") {
+            continue;
+        }
+        // Its ear's middle over its root, up; well down once it is pulled.
+        let ear = |j: &[skin::Joint]| {
+            let hood = id == "rabbit-hood";
+            let (mid, root) = at(j, if hood { "hood_ear_l" } else { "ear_l" });
+            mid.y - root.y
+        };
+        let up = ear(&wiping);
+        let down = ear(&on(SCRUB_EAR + 0.7));
+        let end = ear(&on(SCRUB_SECS));
+        eprintln!("{id}: ear {up:.2} up, {down:.2} pulled, {end:.2} at the end");
+        assert!(up > 0.2 && end > 0.2, "{id}: {up:.2}, {end:.2}");
+        if id == "rabbit-hood" {
+            assert!(down > 0.2, "{id}: it is the hood's ear");
+        } else {
+            assert!(down < 0.05, "{id}: still {down:.2} up");
+        }
+    }
+}
+
+/// Afloat, it rolls right over: its nose up out of the water, under it
+/// half way, up again; its picture holds all of it.
+#[test]
+fn the_sea_otter_rolls_right_over_in_the_water() {
+    use chonkgene_core::anim::{Act, Expression, PoseParams, Posture};
+    use chonkgene_core::moves::{BARREL_AT, BARREL_DONE, BARREL_SECS};
+    use chonkgene_render::skin::Gesture;
+    const DT: f32 = 1.0 / 60.0;
+    let id = "seaotter";
+    let (model, sk) = mesh_model(id).unwrap();
+    let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+    walk.still();
+    walk.float(true);
+    settle(&mut walk, 3.0);
+    // Its paws over its back: up when it lies on its back.
+    let mut t = 0.0;
+    let mut on = |until: f32| {
+        let mut j = Vec::new();
+        while t < until {
+            walk.gesture(Some(Gesture {
+                act: Act::Barrel,
+                e: 1.0,
+                t,
+            }));
+            j = walk.step(DT, false, 1.0);
+            t += DT;
+        }
+        let y = |name| part_at(&model, &sk, &j, name).0.y;
+        let body = sk.bone("body").unwrap();
+        let middle = sk.pose(&j)[body].apply(v3(0.0, 0.0, 0.0)).y;
+        0.5 * (y("paw_bl") + y("paw_br")) - middle
+    };
+    let before = on(0.1);
+    let half = on(0.5 * (BARREL_AT + BARREL_DONE));
+    let after = on(BARREL_SECS);
+    eprintln!("{id}: hind paws {before:.2}, {half:.2}, {after:.2} over its middle");
+    assert!(before > 0.2 && after > 0.2, "{id}: {before:.2}, {after:.2}");
+    assert!(half < -0.2, "{id}: {half:.2}");
+
+    let Some(mut r) = model_renderer(mesh_model(id).unwrap().0, 0.33) else {
+        eprintln!("no GPU: skipped");
+        return;
+    };
+    for k in 0..60 {
+        let clock = k as f32 / 15.0;
+        let p = PoseParams {
+            clock,
+            facing: 1.0,
+            posture: Posture::Float,
+            act: if clock >= 1.5 { Act::Barrel } else { Act::Rest },
+            ..Default::default()
+        };
+        r.render(&p, Expression::Neutral);
+        r.finish();
+        if clock >= 1.5 {
+            let m = margins(r.pixmap());
+            assert!(m.iter().take(3).all(|&m| m > 0), "{id} {clock:.2}: {m:?}");
+        }
+    }
+}
+
 /// Tipped nose down, or sat up, they stand on the floor: short-legged as
 /// they are, tipping about the hind legs alone put the Shiba's chest and
 /// front paws 0.3 units through it as it bowed, and the cats' as they
@@ -6334,7 +6486,7 @@ fn diving_and_sitting_up_the_pets_stay_inside_their_pictures() {
 #[test]
 fn their_own_moves_go_where_they_should() {
     use chonkgene_core::anim::Act;
-    use chonkgene_core::moves::{FLOP_DOWN, ROLL_AT, ROLL_DOWN};
+    use chonkgene_core::moves::{FLOP_DOWN, ROLL_AT, ROLL_DOWN, THUMPS};
     use chonkgene_render::skin::Gesture;
     const DT: f32 = 1.0 / 60.0;
     // How high its head is over its hips, standing, then so far into it.
@@ -6372,6 +6524,9 @@ fn their_own_moves_go_where_they_should() {
     assert!(bear[1] > bear[0] + 0.3, "{bear:?}");
     let rabbit = over("rabbit", Act::Flop, &[FLOP_DOWN]);
     assert!(rabbit[1] < rabbit[0] - 0.15, "{rabbit:?}");
+    // Its bottom up off the floor for each thump, and down with it.
+    let thumps = over("rabbit", Act::Thump, &[THUMPS[0] - 0.08, THUMPS[0] + 0.2]);
+    assert!(thumps[1] < thumps[2] - 0.12, "{thumps:?}");
 }
 
 /// The giant panda's paws go where they should: drawn in to it, then out at

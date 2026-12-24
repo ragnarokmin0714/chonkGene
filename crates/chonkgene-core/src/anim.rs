@@ -203,6 +203,19 @@ pub enum Act {
     /// paws over its eyes, trembling; a peek past one of them, and shut
     /// again (see [`crate::moves::cower`]).
     Cower,
+    /// Thumping a hind foot on the floor, all ears (the rabbit's warning:
+    /// something is wrong, or it has had enough; see
+    /// [`crate::moves::thump`]).
+    Thump,
+    /// Washing its face with both paws at once (the rabbit, that pulls an
+    /// ear down after it, and the sea otter; see [`crate::moves::scrub`]).
+    Scrub,
+    /// Sat back on its bottom like a Buddha, its paws on its belly, its
+    /// eyes half shut (the Fold's 佛系坐姿; see [`crate::moves::buddha`]).
+    Buddha,
+    /// Rolling right over about its length, afloat (the sea otter washing
+    /// its fur; see [`crate::moves::barrel`]).
+    Barrel,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -546,6 +559,8 @@ impl Act {
             Act::Yawn
                 | Act::Scratch
                 | Act::Groom
+                | Act::Scrub
+                | Act::Buddha
                 | Act::Preen
                 | Act::Knead
                 | Act::Paw
@@ -770,6 +785,10 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::MouseDive => Some(crate::moves::MOUSE_DIVE.secs),
         Act::Repel => Some(crate::moves::REPEL_SECS),
         Act::Cower => Some(crate::moves::COWER_SECS),
+        Act::Thump => Some(crate::moves::THUMP_SECS),
+        Act::Scrub => Some(crate::moves::SCRUB_SECS),
+        Act::Buddha => Some(crate::moves::BUDDHA_SECS),
+        Act::Barrel => Some(crate::moves::BARREL_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }
@@ -2021,13 +2040,13 @@ impl Animator {
             // The 肉肉舞 hops on its own beat, and a hug (and shoving head
             // to head, two at it as well) outlasts the happy hops it starts
             // with: only a press or a walk stops them. The
-            // threat pose comes with a cross face (fed up, sulking): only a
-            // walk stops it. Off to work, the penguin chick walks (its own
+            // threat pose and a thump come with a cross face (fed up,
+            // sulking): only a walk stops them. Off to work, the penguin chick walks (its own
             // walk, see `on_its_way`).
             let dancing = (matches!(act, Act::Dance | Act::Hug | Act::Push)
                 && !self.walking
                 && !self.pressed)
-                || (act == Act::Rear && !self.walking)
+                || (matches!(act, Act::Rear | Act::Thump) && !self.walking)
                 || (!self.walking && self.at_ease() && self.leaping_at_it())
                 || (self.walking && self.unhindered() && self.on_its_way());
             if !(self.free() || dancing) || self.t >= until {
@@ -2530,6 +2549,12 @@ mod tests {
         a.walking = true;
         run(&mut a, 0.1, |_| {});
         assert_eq!(a.doing(), None, "walking off ends it");
+        // The rabbit's thump, fed up, the same.
+        a.walking = false;
+        a.burst(Act::Thump);
+        run(&mut a, crate::moves::THUMP_SECS - 0.2, |a| {
+            assert_eq!(a.doing(), Some(Act::Thump))
+        });
     }
 
     /// Leaping off the floor is part of these, not the end of them (the

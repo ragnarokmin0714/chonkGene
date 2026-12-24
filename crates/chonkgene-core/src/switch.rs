@@ -246,10 +246,22 @@ pub enum Notice {
     /// 秋天到了: the black bear's, hungry all autumn: more snacks a day,
     /// and it comes and asks for them.
     Autumn,
+    /// 別隻在叫: the Shiba's, its head over to one side at it.
+    Call,
+    /// 有動靜: the rabbit's, thumping a foot when the 九尾 strikes, and
+    /// those about look up.
+    Alarm,
 }
 
 impl Switch for Notice {
-    const ALL: &'static [Self] = &[Notice::Welcome, Notice::Snack, Notice::Lazy, Notice::Autumn];
+    const ALL: &'static [Self] = &[
+        Notice::Welcome,
+        Notice::Snack,
+        Notice::Lazy,
+        Notice::Autumn,
+        Notice::Call,
+        Notice::Alarm,
+    ];
 
     fn id(self) -> &'static str {
         match self {
@@ -257,6 +269,8 @@ impl Switch for Notice {
             Notice::Snack => "snack",
             Notice::Lazy => "lazy",
             Notice::Autumn => "autumn",
+            Notice::Call => "call",
+            Notice::Alarm => "alarm",
         }
     }
 

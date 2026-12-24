@@ -20,7 +20,7 @@ use chonkgene_core::shake::ShakeDetector;
 use chonkgene_core::skit::{
     Actor, Awe, Cmd, Director, Outline, SINGE_DAZED, SOOT_BLINK, Spell, SpellTime,
 };
-use chonkgene_core::sound::Sound;
+use chonkgene_core::sound::{Class, Sound};
 use chonkgene_core::species::{Drink, Fondness, Grumpiness, Play, Snack, Species, Treat};
 use chonkgene_core::switch::{On, Reach, Together, Touch};
 use chonkgene_core::terrain::{Support, Terrain, Win};
@@ -52,6 +52,7 @@ use chonkgene_render::props::{self, Fx};
 
 mod play;
 pub(crate) use play::bury::DEN_COVER;
+pub(crate) use play::moves::bump;
 
 const STATS_EVERY: Duration = Duration::from_secs(5);
 const SAVE_EVERY: Duration = Duration::from_secs(5);
@@ -4959,6 +4960,7 @@ impl Pet {
         if self.in_hiding_place() {
             return;
         }
+        self.fun.called = line_sound(line, self.species).class() == Class::Call;
         let Some(text) = ctx.lines.pick(
             self.species,
             line,
@@ -5109,8 +5111,8 @@ impl Pet {
         if let Some(kind) = out.act {
             self.act = Some((kind, ctx.world.now + ACT_SECS));
             match kind {
-                // A jolt: a swat, feathers puffed, a hind foot thumped.
-                Grumpiness::Swat | Grumpiness::PuffUp | Grumpiness::Thump => {
+                // A jolt: a swat, feathers puffed.
+                Grumpiness::Swat | Grumpiness::PuffUp => {
                     self.anim.poke(Zone::Belly);
                     self.anim.land(1200.0);
                 }
@@ -5118,14 +5120,21 @@ impl Pet {
                     self.body.motion = Motion::Walk;
                     self.body.pace = 4.0;
                 }
-                // Up on its hind legs at you, where it stands (woken
-                // grumpy, or poked too far before it sulks).
-                Grumpiness::Rear => {
+                // Up on its hind legs at you, or thumping a hind foot, where
+                // it stands (woken grumpy, or poked too far before it
+                // sulks).
+                Grumpiness::Rear | Grumpiness::Thump => {
                     self.body.motion = Motion::Idle;
                     self.body.speed = 0.0;
-                    self.anim.rear();
-                    // Not off for a walk before it is down again.
-                    let down = ctx.world.now + f64::from(chonkgene_core::anim::REAR_SECS) + 0.5;
+                    let secs = if kind == Grumpiness::Rear {
+                        self.anim.rear();
+                        chonkgene_core::anim::REAR_SECS
+                    } else {
+                        self.anim.burst(Act::Thump);
+                        chonkgene_core::moves::THUMP_SECS
+                    };
+                    // Not off for a walk before it is done.
+                    let down = ctx.world.now + f64::from(secs) + 0.5;
                     self.switch_at = self.switch_at.max(down);
                 }
                 // Stock-still where it is, as long as the act lasts.

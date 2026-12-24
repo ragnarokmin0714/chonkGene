@@ -1176,7 +1176,7 @@ impl Petting {
     fn start_act(&mut self, anim: &mut Animator, kind: Grumpiness) {
         self.act = Some((kind, self.now() + ACT_SECS));
         match kind {
-            Grumpiness::Swat | Grumpiness::PuffUp | Grumpiness::Thump => {
+            Grumpiness::Swat | Grumpiness::PuffUp => {
                 anim.poke(Zone::Belly);
                 anim.land(1200.0);
             }
@@ -1185,6 +1185,7 @@ impl Petting {
                 anim.pace = 4.0;
             }
             Grumpiness::Rear => anim.rear(),
+            Grumpiness::Thump => anim.burst(Act::Thump),
             _ => {}
         }
     }

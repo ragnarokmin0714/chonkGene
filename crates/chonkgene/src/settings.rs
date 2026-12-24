@@ -1639,6 +1639,8 @@ impl Chipped for Notice {
             Notice::Snack => tr("聽到點心"),
             Notice::Lazy => tr("叫牠會喊累"),
             Notice::Autumn => tr("秋天特別餓"),
+            Notice::Call => tr("聽到叫聲"),
+            Notice::Alarm => tr("跺腳示警"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1778,6 +1780,8 @@ fn pet_notices(species: Species) -> &'static [Notice] {
         Species::GuineaPig => &[Notice::Welcome, Notice::Snack],
         Species::Panda => &[Notice::Welcome, Notice::Lazy],
         Species::BlackBear => &[Notice::Welcome, Notice::Autumn],
+        Species::Shiba => &[Notice::Welcome, Notice::Call],
+        Species::Rabbit => &[Notice::Welcome, Notice::Alarm],
         _ => &[Notice::Welcome],
     }
 }
@@ -4002,6 +4006,8 @@ mod tests {
             [Notice::Welcome, Notice::Autumn]
         );
         assert_eq!(pet_notices(Species::Owl), [Notice::Welcome]);
+        assert_eq!(pet_notices(Species::Shiba), [Notice::Welcome, Notice::Call]);
+        assert!(pet_notices(Species::Rabbit).contains(&Notice::Alarm));
     }
 
     /// Roger's forty-second pass, item 2: every one of the fox's own

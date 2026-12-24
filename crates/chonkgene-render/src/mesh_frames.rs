@@ -1586,7 +1586,13 @@ impl MeshRenderer {
         // from a pounce with its front paws out.
         let pastime = matches!(
             params.act,
-            Act::Push | Act::Cower | Act::Repel | Act::PlayBow | Act::Pounce | Act::MouseDive
+            Act::Push
+                | Act::Cower
+                | Act::Repel
+                | Act::PlayBow
+                | Act::Pounce
+                | Act::MouseDive
+                | Act::Buddha
         ) || chonkgene_core::pastime::at_it(params.act);
         // (Not on its way to work: it walks there as it walks anywhere,
         // its feet on the floor.)

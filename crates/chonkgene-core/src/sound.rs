@@ -54,10 +54,16 @@ pub enum Sound {
     /// Singed (Roger's forty-second pass, item 3): 「咳咳」, two little
     /// coughs in its voice, a puff of smoke with them.
     Cough,
+    /// A hind foot on the floor (the rabbit's `Act::Thump`): a short dull
+    /// knock, one for each.
+    Thump,
+    /// Into the snow, nose first (the fox's `Act::MouseDive`): a soft
+    /// 「噗」 and a crunch.
+    Snow,
 }
 
 impl Sound {
-    pub const ALL: [Sound; 19] = [
+    pub const ALL: [Sound; 21] = [
         Sound::Voice,
         Sound::Poke,
         Sound::Laugh,
@@ -77,6 +83,8 @@ impl Sound {
         Sound::Thunder,
         Sound::Thud,
         Sound::Cough,
+        Sound::Thump,
+        Sound::Snow,
     ];
 
     pub fn class(self) -> Class {
@@ -90,7 +98,9 @@ impl Sound {
             | Sound::Splash
             | Sound::Knock
             | Sound::Thunder
-            | Sound::Thud => Class::Knock,
+            | Sound::Thud
+            | Sound::Thump
+            | Sound::Snow => Class::Knock,
             Sound::Sigh | Sound::Snore | Sound::Eat | Sound::Purr | Sound::Pant | Sound::Cough => {
                 Class::Soft
             }
@@ -1450,6 +1460,25 @@ pub fn synth(species: Species, sound: Sound, take: u32) -> Vec<i16> {
             }
             0.18
         }
+        Sound::Thump => {
+            // A foot on boards: a dull knock, dropping, and its slap.
+            b.tone(0.0, 0.12, 170.0, 78.0, 1.0);
+            b.tone(0.0, 0.045, 330.0, 190.0, 0.4);
+            b.noise(0.0, 0.02, 1100.0, 1.2, &|t| (1.0 - t).powi(3), 0.5);
+            0.16
+        }
+        Sound::Snow => {
+            // Powder giving way, soft, then crunching under her.
+            let puff = |t: f32| (18.0 * t).min(1.0) * (1.0 - t).powi(2);
+            b.noise(0.0, 0.3, 620.0, 0.7, &puff, 1.0);
+            b.noise(0.01, 0.22, 2300.0, 0.8, &puff, 0.4);
+            for k in 0..6 {
+                let at = 0.07 + 0.035 * k as f32 + 0.012 * b.rng.f();
+                let g = 0.4 - 0.05 * k as f32;
+                b.noise(at, 0.022, 3600.0, 2.2, &|t| (1.0 - t).powi(2), g);
+            }
+            0.36
+        }
         Sound::Eat => {
             // Nom, nom: crunchy bites.
             for k in 0..3 {
@@ -1707,6 +1736,8 @@ mod tests {
             for sound in [
                 Sound::Poke,
                 Sound::Land,
+                Sound::Thump,
+                Sound::Snow,
                 Sound::Eat,
                 Sound::Bell,
                 Sound::Flutter,

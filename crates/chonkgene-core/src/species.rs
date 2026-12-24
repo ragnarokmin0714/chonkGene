@@ -740,6 +740,7 @@ impl Species {
                 (Act::Groom, 24),
                 (Act::Shake, 6),
                 (Act::Pounce, 6),
+                (Act::Buddha, 12),
             ],
             // The red panda washes its face with its paws more than anyone,
             // glances about from its tree, and dozes off (yawns).
@@ -897,18 +898,21 @@ impl Species {
                 (Act::Shake, 2),
             ],
             // The rabbit's nose never stops; it washes its face with its
-            // front paws, glances about (it is prey), nibbles.
+            // front paws, both at once and an ear after it, glances about
+            // (it is prey), nibbles, thumps a hind foot at nothing.
             Species::Rabbit => &[
                 (Act::LookLeft, 12),
                 (Act::LookRight, 12),
                 (Act::Stretch, 8),
                 (Act::Yawn, 6),
                 (Act::Sniff, 18),
-                (Act::Groom, 22),
+                (Act::Groom, 8),
+                (Act::Scrub, 16),
                 (Act::Chew, 12),
                 (Act::Shake, 6),
                 (Act::Lookout, 10),
                 (Act::Flop, 8),
+                (Act::Thump, 5),
             ],
             // The sea otter rubs its face with its paws more than anyone,
             // shakes the water off, glances about, chews its catch.
@@ -917,7 +921,8 @@ impl Species {
                 (Act::LookRight, 10),
                 (Act::Stretch, 8),
                 (Act::Yawn, 6),
-                (Act::Groom, 28),
+                (Act::Groom, 10),
+                (Act::Scrub, 20),
                 (Act::Sniff, 10),
                 (Act::Chew, 10),
                 (Act::Shake, 12),

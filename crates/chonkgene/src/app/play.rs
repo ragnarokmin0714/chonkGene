@@ -8,7 +8,7 @@
 
 use crate::diag::diag;
 use chonkgene_core::activity::{Activity, Watcher};
-use chonkgene_core::anim::{Act, CRACK_SECS, Expression, Hug, PICK_GRAB, PICK_SECS, Posture};
+use chonkgene_core::anim::{Act, Expression, Hug, PICK_GRAB, PICK_SECS, Posture};
 use chonkgene_core::mind::Line;
 use chonkgene_core::motion::{Heading, Motion};
 use chonkgene_core::pastime::{self, Pastime, Way};
@@ -849,10 +849,15 @@ pub(super) struct Fun {
     /// this visit; cracking a shell when it has settled (0: not this time).
     float_rest: f64,
     crack_at: f64,
+    /// Rolling right over in the water when it has settled, likewise.
+    barrel_at: f64,
     /// What it noticed, shown in a moment; it wheeks for a snack again
     /// only from then on (see `notice.rs`).
     noticed: Option<notice::Noticed>,
     hears_again: f64,
+    /// It has just called out (its voice, not a sigh or a purr), for
+    /// those about to hear.
+    pub called: bool,
     /// Its own moves (see `moves.rs`).
     moves: moves::Moves,
     /// How far into the pond it stands, as a share of the pond's height up
@@ -1469,6 +1474,21 @@ impl Pet {
         self.anim.doing() == Some(act)
     }
 
+    /// Afloat, what it will do at `at`: crack a shell, roll right over,
+    /// or nothing.
+    fn afloat_at_it(&mut self, at: f64) -> Option<Act> {
+        let roll = self.rng.f32();
+        if roll < CRACK_CHANCE && !otter_test() {
+            self.fun.crack_at = at;
+            Some(Act::Crack)
+        } else if roll < CRACK_CHANCE + BARREL_CHANCE || otter_test() {
+            self.fun.barrel_at = at;
+            Some(Act::Barrel)
+        } else {
+            None
+        }
+    }
+
     fn bell(&self, ctx: &mut Ctx) {
         if ctx.sound_on && self.species == Species::Fox {
             ctx.sounds.play(
@@ -1578,7 +1598,7 @@ impl Pet {
             || match self.anim.doing() {
                 Some(Act::Drink) => true,
                 Some(Act::Eat) => t < self.peach_until,
-                Some(act) => pastime::at_it(act),
+                Some(act) => act == Act::MouseDive || pastime::at_it(act),
                 None => false,
             }
             || self.fun.grip.is_some_and(|g| g.doze > 0.0);
@@ -1642,6 +1662,15 @@ impl Pet {
         if let (Some((act, at)), Some(stage)) = (pastime, &stage) {
             props::pastime::behind(canvas, act, at, stage);
         }
+        // The snow the fox dives into, behind her and (below) over her.
+        let drift = self.anim.doing_for().and_then(|(act, at)| {
+            let ahead = self.fun.moves.ahead;
+            (act == Act::MouseDive)
+                .then(|| props::snow::Drift::of((w, h), floor, facing, ahead, s, at))
+        });
+        if let Some(d) = &drift {
+            props::snow::behind(canvas, d);
+        }
         // At its peak, a pink glow round it, behind it.
         let head = self.renderer.anchor();
         let middle = (w / 2.0, 0.5 * (head.1 + floor));
@@ -1667,9 +1696,13 @@ impl Pet {
         if sun > 0.0 && !fire {
             props::sunlit(canvas, sun);
         }
+        if let Some(d) = &drift {
+            props::snow::front(canvas, d);
+        }
         if let (Some((act, at)), Some(stage)) = (pastime, &stage) {
             props::pastime::light(canvas, act, at, stage, base);
         }
+        let mut waterline = None;
         if let Some(pond) = self.fun.pond.now.filter(|_| in_pond) {
             // The pond's front over the lower body, matching the pond's
             // own window behind it: swimming, the waterline a little in
@@ -1683,6 +1716,7 @@ impl Pet {
                 floor - WADE * h
             };
             let line = floor + (full - floor) * wet;
+            waterline = Some(line);
             props::pond_front(canvas, at, w / 2.0, line, s, t as f32);
             if let Some(f) = &self.fun.fishing {
                 let eating = self.anim.doing_for().filter(|&(a, _)| a == Act::Munch);
@@ -1706,8 +1740,10 @@ impl Pet {
             if let Some((Act::Crack, at)) = self.anim.doing_for() {
                 props::otter_clam(canvas, chest, s, props::clam_open(at));
             }
-            // (Paw in paw it has its paws full.)
-            if !self.fun.paws.is_some_and(|p| p.together()) {
+            // (Paw in paw it has its paws full; rolling right over it has
+            // it tucked under an arm.)
+            let rolling = self.anim.doing() == Some(Act::Barrel);
+            if !rolling && !self.fun.paws.is_some_and(|p| p.together()) {
                 props::otter_stone(canvas, paws, s, 0.3 * self.anim.facing);
             }
         }
@@ -1841,7 +1877,9 @@ impl Pet {
                 Fx::Dust | Fx::Sand => (w / 2.0, floor),
                 Fx::Splash => {
                     let water = bath.and_then(|b| onsen::splash_at(&b, t, floor, raise));
-                    (w / 2.0, water.unwrap_or(floor - 0.13 * PPU * s))
+                    let low = floor - 0.13 * PPU * s;
+                    let line = waterline.map_or(low, |l: f32| l.min(low));
+                    (w / 2.0, water.unwrap_or(line))
                 }
                 Fx::Spell => (w / 2.0, floor),
                 Fx::Bubble | Fx::Dream | Fx::Brawl | Fx::Shed => (w / 2.0, floor - 0.95 * PPU * s),
@@ -2013,6 +2051,7 @@ pub(super) fn tick(
     ground.cling_step(pets, ctx);
     ground.panda_step(pets, ctx);
     water_fight(ground, pets, ctx);
+    notice::about(ground, pets, now);
     let mut start_scene = !scene_on;
     let mut singed = 0;
     // At most a few at a pastime at once (「像人一樣」).
@@ -3973,7 +4012,7 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
             p.fun.swim_zoom = None;
             p.fun.next_zoom = 0.0;
             p.fun.float_rest = 0.0;
-            p.fun.crack_at = 0.0;
+            (p.fun.crack_at, p.fun.barrel_at) = (0.0, 0.0);
             if run.scene == Scene::Pond {
                 let Some(pond) = prop else {
                     return end(ground, p, &run);
@@ -4078,11 +4117,12 @@ fn float_about(p: &mut Pet, ctx: &mut Ctx, run: &Run, pond: Prop) {
     let now = ctx.world.now;
     p.fun.hold_until = 0.0;
     if p.fun.float_rest == 0.0 {
-        // Lain back, it may get a shell out straight away.
-        p.fun.float_rest = now + FLOAT_LIE_BACK;
-        if p.rng.f32() < CRACK_CHANCE {
-            p.fun.crack_at = p.fun.float_rest;
-            p.fun.float_rest += f64::from(CRACK_SECS) + 1.0;
+        // Lain back, it may get a shell out straight away, or roll over.
+        let settled = now + FLOAT_LIE_BACK;
+        p.fun.float_rest = settled;
+        if let Some(act) = p.afloat_at_it(settled) {
+            let secs = chonkgene_core::anim::gesture_secs(act).unwrap_or(0.0);
+            p.fun.float_rest += f64::from(secs) + 1.0;
         }
         diag!("{}: lies back in the water", p.save.name);
         p.fun.effect(Fx::Splash, now);
@@ -4103,6 +4143,12 @@ fn float_about(p: &mut Pet, ctx: &mut Ctx, run: &Run, pond: Prop) {
                 }
             }
         }
+        if p.fun.barrel_at > 0.0 && now >= p.fun.barrel_at {
+            p.fun.barrel_at = 0.0;
+            if p.try_gesture(Act::Barrel) {
+                diag!("{}: rolls over in the water", p.save.name);
+            }
+        }
         return;
     }
     let half = POND_PADDLE * pond.px().0 * if run.keep { 0.5 } else { 1.0 };
@@ -4112,20 +4158,26 @@ fn float_about(p: &mut Pet, ctx: &mut Ctx, run: &Run, pond: Prop) {
         p.body.facing = -p.body.facing;
         let (least, more) = FLOAT_STILL;
         p.fun.float_rest = now + least + more * f64::from(p.rng.f32());
-        if p.rng.f32() < CRACK_CHANCE {
-            p.fun.crack_at = now + CRACK_SETTLE;
-        }
+        p.afloat_at_it(now + CRACK_SETTLE);
     }
+}
+
+/// `CHONKGENE_STAGE=otter`: it rolls over every time.
+fn otter_test() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "otter"))
 }
 
 /// Afloat (the sea otter): it lies back this long before drifting off,
 /// drifts this fast against a walk, lies still at least the first and up
 /// to the second more at each end, seconds, and cracks a shell there at
-/// this chance, this long after it stops (its stepping over first).
+/// this chance, or rolls right over at that one, this long after it stops
+/// (its stepping over first).
 const FLOAT_LIE_BACK: f64 = 1.6;
 const FLOAT_PACE: f32 = 0.45;
 const FLOAT_STILL: (f64, f64) = (4.0, 4.0);
-const CRACK_CHANCE: f32 = 0.6;
+const CRACK_CHANCE: f32 = 0.5;
+const BARREL_CHANCE: f32 = 0.35;
 const CRACK_SETTLE: f64 = 0.8;
 
 /// Swimming zoomies go to this share of the pond's width either side of

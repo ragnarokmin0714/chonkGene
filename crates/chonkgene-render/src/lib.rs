@@ -801,6 +801,11 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // Nor of 推手, or of its paws over its eyes.
         Act::Repel => (PoseId::Wave, eyes),
         Act::Cower => (PoseId::Sit, eyes),
+        // Nor of a foot thumped, of both paws at its face, of the Fold sat
+        // like a Buddha: sitting; the sea otter mid-roll, on its back.
+        Act::Thump | Act::Buddha => (PoseId::Sit, eyes),
+        Act::Scrub => (PoseId::Sit, Look::Happy),
+        Act::Barrel => (PoseId::BellyUp, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;
         // or pouting, rubbing them.

@@ -2258,12 +2258,12 @@ His notes (`~/docs/開發記事本.md`): 「接下來的額度都用於精修和
    - 熊貓: sits on its bottom with bamboo in both paws, **rolls head over heels**, lies on its back paws in the air.
    - 無尾熊: hugs a window's edge as a trunk and dozes there, scratches with a hind foot, sniffs a leaf before eating it.
    - 水豚: **soaks in the pond with the yuzu on its head** (eyes shut), sits like a dog, lets a bird sit on its back.
-   - 柴犬: the play bow (front down, bottom up; built 2026-12-24), a head tilt at a sound.
-   - 曼赤肯: **the kangaroo sit** (up on its hind legs, front paws tucked; built 2026-12-24); 折耳貓: the Buddha sit (on its bottom, belly out); 沙漠貓: the low stalk and pounce, ears flat (the pounce built 2026-12-24).
+   - 柴犬: the play bow (front down, bottom up; built 2026-12-24), a head tilt at a sound (built 2026-12-25).
+   - 曼赤肯: **the kangaroo sit** (up on its hind legs, front paws tucked; built 2026-12-24); 折耳貓: the Buddha sit (on its bottom, belly out; built 2026-12-25); 沙漠貓: the low stalk and pounce, ears flat (the pounce built 2026-12-24).
    - 小貓熊: (has rearing, the tail wrap, the drape) a slow curious head sway.
    - 九尾: the mousing leap (high, landing nose first; built 2026-12-24), the tails' display fan now and then.
    - 小雞: nodding off standing; 小鴨: dabbling, bottom up, in the pond; 貓頭鷹: the head turned right round, the side-to-side bob; 企鵝: huddling (its part 2), the head-up call; 銀喉長尾山雀: hanging upside down.
-   - 天竺鼠: wheeking (its part 2), freezing still at a sudden sound; 兔子: **thumping a hind foot**, the flop onto its side, both paws over the face; 海獺: rubbing its face with both paws, rolling over in the water.
+   - 天竺鼠: wheeking (its part 2), freezing still at a sudden sound; 兔子: **thumping a hind foot** (built 2026-12-25), the flop onto its side, both paws over the face (built 2026-12-25); 海獺: rubbing its face with both paws, rolling over in the water (both built 2026-12-25).
    **Asked**: which of these, and in what order.
 2. **「水豚君 和 企鵝寶寶 離可愛差很多」** after two plushes he sent (`inbox/ref-水豚君.webp`, `inbox/ref-企鵝.webp`). **Built.** The **capybara**: a short round bean (3.3 long, was 3.9) on stubby dark-tipped legs, a big head running forward into a tall blunt snout whose whole front is a dark brown patch (the plush's), the nose pad and nostrils at its top; the eyes far back on the sides of the head, so its 睏睏 lids read from the side as the plush's short line (in front, high above the snout, they glared); small dark round ears behind them; its default coat in the plush's golden brown. The **penguin chick**: the head nearly as wide as the squat body under it, a big white face (the cap's point between the eyes down to the beak) running into a white bib, big glossy eyes set wide, a bigger beak, flippers held out from its sides, big flat feet; a new coat **「娃娃」** in the plush's colours (white front, black flippers, orange beak and feet; the grey chick stays its default). Its sleep (the head tucked) and its topple checked. The look tool now draws each species' own 眼神 (`GAZE=<name>` to try another).
 3. **「九尾、曼赤肯貓 和 沙漠貓 還是差太多」. Built**, against the concept sheet and his 三視圖. The **cats**: their big ears had stood on top of the head, making it a tall egg with the eyes low under a great forehead; now set out on the sides (the sand cat's huge, the 曼赤肯's with rounder tips), the eyes up to the middle of the face, fluffy cheeks wider than the crown, bigger white muzzles, white bibs; the sand cat's colours off the sheet (a muted beige, the stripes near black and bolder), the 橘白's orange softer with wider bands and the white higher up its flanks. The **九尾** (one-to-one form): standing on longer legs (the body 0.22 higher) and 0.16 shorter (she was a sausage on stubs), the head 1.1 times as big and held higher so a neck shows with the cord round it, the eyes a third bigger, the cheek fluff fuller and from the jaw (out at the eyes it read as horns), a cooler white. **Asked**: her 眼神, 奸詐 (my proposal of the thirty-second pass) or 無辜 (the round blue eyes of his pictures; much nearer them); and whether her standing tails should fan out to the sides as in the 三視圖 (they rise behind her as in 平常). Review: `inbox/cute-pass-2026-12-06.png` (each beside its reference: before, after from the front, three quarters and the side, sitting).
@@ -2671,7 +2671,22 @@ Roger left the choice of what to build next to me; these were open in this plan.
 - **Found on the way: a hop ended the gesture it was part of.** The rabbit's binky, the guinea pig's popcorn hops and the chick's bounce lasted one frame in the app: only a plain hop was ever seen, never the twist or the kick. A gesture's own leap, and turning round to where there is room for it, no longer end it (`Animator::leaping_at_it`). A scene no longer begins in the middle of a pet's own move.
 - Pictures a little bigger for it: the 曼赤肯 4.6 × 3.8 (from its sheet 3.9), the sand cat 4.9 wide, the one-to-one red panda 5.8 (asleep, its tail was 2 px from the side).
 - Tests: `a_leap_does_not_cut_its_own_gesture_short`, `turning_round_to_roll_or_pounce_does_not_end_it`, `a_pounce_moves_smoothly`, `the_tit_hops_and_the_sea_otter_lopes`, `bowing_and_pouncing_their_paws_are_on_the_floor`, and the picture tests, which now watch the sides as well. Picture: `inbox/new-moves-2026-12-24.png`.
-- **Not yet**: Roger's look; a sound for the landing in the snow; the fox's snow itself (she dives into nothing).
+- **Not yet**: Roger's look. (The snow and the sound of landing in it: the next section.)
+
+### More habits: the thump, washing, the Buddha sit, the snow, rolling over (2026-12-25)
+
+On `feat/more-habits`. More of the thirty-sixth pass's list, and what the last section left open.
+
+- **The rabbit thumps** (`Act::Thump`, 跺腳): its bottom lifted about its front paws, a hind foot struck down three times, each with a knock (`Sound::Thump`) and a puff of dust. Now and then by itself; **when poked too far**, before it sulks (as the red panda rears); and **as an alarm** (`Notice::Alarm`, 跺腳示警): somebody is struck by the 九尾's spell, and it thumps (at most every 30 s), the nearest four others but the fox looking its way.
+- **Washing with both paws** (`Act::Scrub`, 兩手洗臉), the rabbit and the sea otter: sat up, both paws wiped down the face, eyes shut; the rabbit then pulls an ear down and washes that (not under its hood, whose ears are cloth).
+- **The Fold sits like a Buddha** (`Act::Buddha`, 佛系坐): slumped on its bottom, hind feet out ahead, paws on its belly, dozing off for a moment.
+- **The fox's snow** (`props/snow.rs`): a drift ahead of her while she listens, she lands nose first in it, and it is thrown up and left as a lower heap. `Sound::Snow` for the landing. Both her forms, and the try-out window.
+- **The sea otter rolls right over in the pond** (`Act::Barrel`): from its back, face under, and round onto its back again, with a splash at each end. Its stone is put away meanwhile. It cracks a shell or rolls, by chance.
+- **The Shiba tilts its head at a call** (`Notice::Call`, 聽到叫聲) of another pet, six times in ten and at most every 40 s.
+- Both notices have a switch for all pets and one for each, on by default, like the others.
+- **Found on the way**: a splash in the pond was drawn at the pet's feet, under the water; it is now on the waterline (the shell-cracking had it too). A pet that was walking when it noticed something never answered; it now tries again for 1.5 s.
+- Tests: `thumping_and_washing_the_pets_stay_inside_their_pictures`, `sat_like_a_buddha_and_washing_the_pets_stay_inside_their_pictures`, `washing_both_paws_are_at_its_face_and_an_ear_comes_down`, `the_sea_otter_rolls_right_over_in_the_water`, and the timelines in `moves.rs`. Picture: `inbox/more-habits-2026-12-25.png`.
+- **Not yet**: Roger's look.
 
 ### The first run of a packaged build (2026-12-24)
 
