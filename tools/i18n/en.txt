@@ -96,7 +96,7 @@
 有起床氣 → grumpy
 玩水池 → Pond
 曬太陽 → Sunbathe
-追蝴蝶 → Chase a butterfly
+追蝴蝶 → Butterfly chase
 啃骨頭 → Chew a bone
 啄種子 → Peck seeds
 上樹枝 → Up a branch
@@ -615,13 +615,13 @@
 九尾狐畫符 → Fox's charm
 九尾狐泡茶 → Fox's tea
 折耳貓看電視 → Fold's TV
-曼赤肯打電腦 → Munchkin types
+曼赤肯打電腦 → Munchkin's PC
 畫符 → Write a charm
 泡茶 → Brew tea
 看電視 → Watch TV
 打電腦 → Type away
 # 「像人一樣」: the red panda's exercises, the capybara's meditation, the penguin's way to work (2026-12-22).
-小貓熊做早操 → Red panda gym
+小貓熊做早操 → Red panda PE
 水豚打坐 → Capybara zen
 企鵝去上班 → Penguin's job
 做早操 → Morning exercises
@@ -641,7 +641,7 @@
 戴墨鏡 → Wear shades
 去上學 → Go to school
 柴犬看報紙 → Shiba's paper
-小鴨游泳 → Duckling's swim
+小鴨游泳 → Duckling dip
 山雀織毛線 → Knitting bird
 看報紙 → Read the paper
 游泳 → Go for a swim
@@ -656,7 +656,7 @@
 披髮 → Let down
 原本是牠一直以來的樣子，原畫是照原始畫稿的比例，圓滾滾是大頭的糰子版，狐毛連帽穿著毛茸茸的狐狸連帽衣，頭髮收在帽子裡；動作和顏色都一樣。 → Original is how she has always looked; As drawn follows the original art; Round is the big-headed dumpling; Fox hood wears a fluffy fox hood, her hair tucked inside. Moves and colours stay the same.
 倒掛 → Upside down
-爬視窗 → Climb a window
+爬視窗 → Window climb
 啃竹子 → Eat bamboo
 竹子 → bamboo
 視窗 → window
@@ -665,7 +665,7 @@
 推手 → Push hands
 怕九尾 → Fox fright
 叫牠會喊累 → Too tired
-秋天特別餓 → Autumn hunger
+秋天特別餓 → Autumn treats
 遮住眼睛 → Hide its eyes
 離開十分鐘以上再回來，牠們會歡迎你；天竺鼠聽到別隻有點心，會叫著要；熊貓被叫時先喊累、躺一下才做；黑熊秋天（九到十一月）會來討吃，一天能吃六份點心。 → Back after ten minutes, they welcome you; a guinea pig wheeks when it hears a snack; asked for something, the panda lies down first; in autumn (September to November) the bear begs, and eats six snacks a day.
 邀你玩 → Play bow

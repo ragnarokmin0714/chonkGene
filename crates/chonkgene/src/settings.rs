@@ -5290,10 +5290,81 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Seen in the first English run of a packaged build (2026-12-24): the
+    /// page was 13 px wider than the window, its right margin gone and a
+    /// bar to scroll sideways at the bottom.
+    #[test]
+    fn no_page_is_wider_than_the_window_in_any_language() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window.clone()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("chonkgene-wide-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = DataDir::locate(Some(dir.clone())).unwrap();
+        let mut rng = fastrand::Rng::with_seed(4);
+        let mut pets = Pets::default();
+        // Those with rows of their own on their page, and a plain one.
+        let some = [Species::Shiba, Species::Fox, Species::Owl, Species::Rabbit];
+        for (i, s) in some.into_iter().enumerate() {
+            pets.pets
+                .push(PetSave::adopt(i as u64 + 1, s, "", &mut rng));
+        }
+        pets.next_id = 5;
+        store::save(&data.pets(), &pets).unwrap();
+        let ui = SettingsWindow::new().unwrap();
+        let (_st, _timers) = setup(&ui, data, Some(1)).unwrap();
+        ui.show().unwrap();
+        // As it opens. (Made narrower by hand, the page scrolls sideways.)
+        window.set_size(slint::PhysicalSize::new(880, 700));
+        let mut buf = vec![slint::Rgb8Pixel::default(); 880 * 700];
+        let mut face = chonkgene_render::text::Face::ui();
+        let (mut wide, mut cut) = (Vec::new(), Vec::new());
+        for lang in 1..=3 {
+            ui.invoke_language_picked(lang);
+            for (tab, pet) in [(0, 1), (0, 2), (0, 3), (0, 4), (1, 1), (2, 1), (3, 1)] {
+                ui.set_tab(tab);
+                ui.invoke_select_pet(pet.to_string().into());
+                slint::platform::update_timers_and_animations();
+                // Drawn, for the page to be made at all.
+                window.request_redraw();
+                window.draw_if_needed(|r| {
+                    r.render(&mut buf, 880);
+                });
+                let over = ui.get_page_overflow();
+                if over > 0.5 {
+                    wide.push((lang, tab, pet, over));
+                }
+            }
+            // Every switch's word whole on its chip, three to a row beside
+            // the preview (`SceneChip`: 8 px kept clear on each side).
+            let room = (632.0 - 240.0 - 20.0 - 2.0 * 8.0) / 3.0 - 16.0;
+            for chips in [
+                ui.get_touch_chips(),
+                ui.get_notice_chips(),
+                ui.get_together_chips(),
+                ui.get_spell_chips(),
+                ui.get_scene_chips(),
+                ui.get_pastime_chips(),
+                ui.get_pet_reach_chips(),
+            ] {
+                for c in slint::Model::iter(&chips) {
+                    if face.measure(&c.label, 14.0) > room {
+                        cut.push(c.label.to_string());
+                    }
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(wide.is_empty(), "(language, tab, pet, px): {wide:?}");
+        assert!(cut.is_empty(), "cut short on their chips: {cut:?}");
+    }
+
     /// Renders every settings tab to PNG without a display:
     /// `cargo test -p chonkgene -- --ignored settings_screenshots`
     /// writes target/screens/settings-*.png (`CHONKGENE_SHOTS=play-scenes`
-    /// only those).
+    /// only those). Where there is no real GPU, with
+    /// `CHONKGENE_RENDERER=gpu`: drawn from sprites, the Shiba's favourite
+    /// spot does not show and `playroom-rub` waits for a joy that never
+    /// comes.
     #[test]
     #[ignore = "writes screenshots; run by hand"]
     fn settings_screenshots() {

@@ -2673,6 +2673,15 @@ Roger left the choice of what to build next to me; these were open in this plan.
 - Tests: `a_leap_does_not_cut_its_own_gesture_short`, `turning_round_to_roll_or_pounce_does_not_end_it`, `a_pounce_moves_smoothly`, `the_tit_hops_and_the_sea_otter_lopes`, `bowing_and_pouncing_their_paws_are_on_the_floor`, and the picture tests, which now watch the sides as well. Picture: `inbox/new-moves-2026-12-24.png`.
 - **Not yet**: Roger's look; a sound for the landing in the snow; the fox's snow itself (she dives into nothing).
 
+### The first run of a packaged build (2026-12-24)
+
+Before the first public test version, a build packed as `release.yml` packs it was unpacked in an empty folder and started under Xvfb in each language. The two starters moved in, and settings, pets and log were written beside the program. What it showed in the settings window, all fixed:
+
+- **Letters cut off below the line** (g, y, p; English mostly): jf open 粉圓 says it goes 0.15 em under the baseline and draws them 0.24 em, and Slint draws nothing outside a text's own box. Every text there is now `Words` (a `Text` with `line-height-factor: 1.2`); use it for new ones.
+- **The pet page wider than the window**: by 8 px in Chinese and Japanese (the 眼神 row), 21 in English (法術時間), so its right margin shrank and a sideways bar showed. The eye tiles stand closer, and a `Segmented` tightens where its row is full.
+- **Twelve switch names cut short** on the pet page in English and Japanese: shorter words.
+- Test: `no_page_is_wider_than_the_window_in_any_language` (each page as it opens, and every switch's name on its chip). Made narrower than it opens, the page still scrolls sideways.
+
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 
 **Built 2026-12-01: the sand cat (沙琪瑪), the first of them.** On the cat build, as planned:

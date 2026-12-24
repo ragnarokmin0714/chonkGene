@@ -126,13 +126,20 @@ global Theme {
     out property <color> danger: #B23B3B;
 }
 
-component Label inherits Text {
+/// Text with room under the line for a Latin g or y: the font says it goes
+/// 0.15 em under the baseline and draws them 0.24 em, and what is outside
+/// a text's own box is not drawn.
+component Words inherits Text {
+    line-height-factor: 1.2;
+}
+
+component Label inherits Words {
     color: Theme.ink;
     font-size: 15px;
     vertical-alignment: center;
 }
 
-component Hint inherits Text {
+component Hint inherits Words {
     color: Theme.muted;
     font-size: 13px;
     wrap: word-wrap;
@@ -199,7 +206,7 @@ component CuteField inherits Rectangle {
         width: root.width - 32px - count.preferred-width - 8px;
         height: root.height;
         clip: true;
-        Text {
+        Words {
             visible: root.text == "";
             x: 0px;
             width: parent.width;
@@ -212,6 +219,7 @@ component CuteField inherits Rectangle {
             text: root.placeholder;
         }
         input := TextInput {
+            line-height-factor: 1.2;
             property <length> slide;
             x: Math.min(0px, Math.max(parent.width - self.width - self.text-cursor-width, self.slide));
             width: Math.max(parent.width - self.text-cursor-width, self.preferred-width);
@@ -248,7 +256,7 @@ component CuteField inherits Rectangle {
             }
         }
     }
-    count := Text {
+    count := Words {
         x: root.width - 16px - self.preferred-width;
         height: root.height;
         vertical-alignment: center;
@@ -314,7 +322,7 @@ component CuteButton inherits Rectangle {
     drop-shadow-offset-y: primary && enabled ? (ta.pressed ? 1px : 4px) : 0px;
     drop-shadow-color: Theme.peach-deep;
     animate drop-shadow-offset-y { duration: 120ms; }
-    label := Text {
+    label := Words {
         text: root.text;
         color: !root.enabled ? Theme.muted : root.danger ? Theme.danger : Theme.ink;
         font-size: 14px;
@@ -432,8 +440,10 @@ component Segmented inherits Rectangle {
         for label[i] in root.options: Rectangle {
             border-radius: 18px;
             background: i == root.selected ? Theme.card : transparent;
-            min-width: t.preferred-width + 28px;
-            t := Text {
+            preferred-width: t.preferred-width + 28px;
+            // (Closer together where a row is full: 法術時間 in English.)
+            min-width: t.preferred-width + 18px;
+            t := Words {
                 text: label;
                 color: i == root.selected ? Theme.ink : Theme.muted;
                 font-size: 14px;
@@ -462,7 +472,7 @@ component NavItem inherits Rectangle {
     drop-shadow-color: Theme.line;
     HorizontalLayout {
         padding-left: 16px;
-        Text {
+        Words {
             text: root.text;
             color: root.active ? Theme.ink : Theme.muted;
             font-size: 15px;
@@ -516,7 +526,7 @@ component PetChip inherits Rectangle {
     // half).
     callback dropped-on(data-transfer, bool);
     property <bool> after;
-    tag-size := Text { visible: false; text: @tr("常駐"); font-size: 12px; }
+    tag-size := Words { visible: false; text: @tr("常駐"); font-size: 12px; }
     height: 44px;
     width: name.preferred-width + 58px + (pet.pinned ? tag-size.preferred-width + 20px : 0px);
     border-radius: 22px;
@@ -532,7 +542,7 @@ component PetChip inherits Rectangle {
         background: pet.dot;
         DotCap { width: 28px; height: 28px; colour: pet.ring; }
     }
-    name := Text {
+    name := Words {
         x: 44px;
         text: pet.name;
         color: Theme.ink;
@@ -546,7 +556,7 @@ component PetChip inherits Rectangle {
         height: 22px;
         border-radius: 11px;
         background: Theme.peach;
-        Text {
+        Words {
             text: tag-size.text;
             color: white;
             font-size: 12px;
@@ -617,8 +627,8 @@ component PetCard inherits Section {
         spacing: 10px;
         HorizontalLayout {
             spacing: 8px;
-            Text { text: root.title; color: Theme.ink; font-size: 16px; font-weight: 600; vertical-alignment: center; }
-            Text { text: root.count; color: Theme.muted; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+            Words { text: root.title; color: Theme.ink; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+            Words { text: root.count; color: Theme.muted; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
         }
         FlexboxLayout {
             spacing: 10px;
@@ -662,7 +672,7 @@ component ColourDot inherits VerticalLayout {
             x: 5px; y: 5px; width: 34px; height: 34px;
             source: Art.rainbow;
         }
-        if root.rainbow: Text {
+        if root.rainbow: Words {
             x: 5px; y: 5px; width: 34px; height: 34px;
             text: "+"; color: white; font-size: 20px; font-weight: 700;
             horizontal-alignment: center; vertical-alignment: center;
@@ -672,7 +682,7 @@ component ColourDot inherits VerticalLayout {
             clicked => { root.clicked(); }
         }
     }
-    Text { text: root.label; color: root.picked ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
+    Words { text: root.label; color: root.picked ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
 }
 
 /// A strip to drag along, `value` 0 … 1, over `bg`; its round thumb shows
@@ -758,7 +768,7 @@ component ColourPicker inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 10px;
-            Text { text: @tr("顏色"); color: Theme.muted; font-size: 12px; vertical-alignment: center; min-width: 36px; }
+            Words { text: @tr("顏色"); color: Theme.muted; font-size: 12px; vertical-alignment: center; min-width: 36px; }
             ColourStrip {
                 bg: @linear-gradient(90deg, #E52A2A 0%, #E5E52A 16.7%, #2AE52A 33.3%, #2AE5E5 50%, #2A2AE5 66.7%, #E52AE5 83.3%, #E52A2A 100%);
                 value: root.hue;
@@ -768,7 +778,7 @@ component ColourPicker inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 10px;
-            Text { text: @tr("深淺"); color: Theme.muted; font-size: 12px; vertical-alignment: center; min-width: 36px; }
+            Words { text: @tr("深淺"); color: Theme.muted; font-size: 12px; vertical-alignment: center; min-width: 36px; }
             ColourStrip {
                 bg: @linear-gradient(90deg, root.dark 0%, root.mid 50%, root.pale 100%);
                 value: root.light;
@@ -822,7 +832,7 @@ component PaintRowView inherits Rectangle {
                 spacing: 10px;
                 Label { text: root.paint.label; }
                 Rectangle { horizontal-stretch: 1; }
-                if !root.unfolded: Text {
+                if !root.unfolded: Words {
                     text: root.paint.now-label;
                     color: Theme.muted;
                     font-size: 13px;
@@ -837,7 +847,7 @@ component PaintRowView inherits Rectangle {
                         DotCap { width: 22px; height: 22px; colour: root.paint.now-light; }
                     }
                 }
-                if root.unfolded && root.paint.picked != "": Text {
+                if root.unfolded && root.paint.picked != "": Words {
                     text: @tr("恢復預設");
                     color: Theme.accent;
                     font-size: 13px;
@@ -920,7 +930,7 @@ component TryChip inherits Rectangle {
         stroke-width: 1.5px;
         commands: "M 1 4 Q 3 7 1 10 M 3.5 1.5 Q 7 7 3.5 12.5";
     }
-    Text {
+    Words {
         x: root.speaker ? 30px : 6px;
         width: parent.width - (root.speaker ? 36px : 12px);
         text: root.text;
@@ -995,7 +1005,7 @@ component PetPreview inherits Rectangle {
             background: white;
             // A long line (Japanese, English) wraps inside the bubble,
             // which grows to fit.
-            bubble-text := Text {
+            bubble-text := Words {
                 x: 12px;
                 width: parent.width - 24px;
                 text: root.line;
@@ -1041,8 +1051,8 @@ component PetPreview inherits Rectangle {
                 }
             }
         }
-        if root.name != "": Text { text: root.name; color: Theme.ink; font-size: 22px; horizontal-alignment: center; }
-        if root.about != "": Text { text: root.about; color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+        if root.name != "": Words { text: root.name; color: Theme.ink; font-size: 22px; horizontal-alignment: center; }
+        if root.about != "": Words { text: root.about; color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
     }
 }
 
@@ -1056,9 +1066,9 @@ component ZoomControl inherits HorizontalLayout {
     callback step(int, float, float);
     alignment: center;
     spacing: 6px;
-    if root.titled: Text { text: @tr("縮放"); color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+    if root.titled: Words { text: @tr("縮放"); color: Theme.ink; font-size: 14px; vertical-alignment: center; }
     CuteButton { text: "－"; primary: false; width: 34px; height: 32px; clicked => { root.step(-1, root.box-width / 1px, root.box-height / 1px); } }
-    Text {
+    Words {
         text: round(root.zoom * 100) + "%";
         color: root.zoom > 1 ? Theme.accent : Theme.muted;
         font-size: 14px;
@@ -1086,7 +1096,7 @@ component SceneChip inherits Rectangle {
     border-color: Theme.line;
     background: locked ? transparent : on ? Theme.peach : (ta.has-hover ? Theme.hover : Theme.track);
     animate background { duration: 200ms; }
-    Text {
+    Words {
         x: 8px;
         width: parent.width - 16px;
         text: root.text;
@@ -1159,11 +1169,11 @@ component LookCards inherits HorizontalLayout {
                 clicked => { root.picked(f.id); }
             }
         }
-        Text { text: f.label; color: f.id == root.selected ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
+        Words { text: f.label; color: f.id == root.selected ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
     }
 }
 
-component SectionTitle inherits Text {
+component SectionTitle inherits Words {
     color: Theme.muted;
     font-size: 13px;
     font-weight: 600;
@@ -1176,6 +1186,9 @@ export component SettingsWindow inherits Window {
     icon: window-icon;
     preferred-width: 880px;
     preferred-height: 700px;
+    // How much wider the page is than the window shows (0 as it should be:
+    // tested in every language).
+    out property <length> page-overflow: page.content-width - page.visible-width;
     min-width: 760px;
     min-height: 560px;
     background: Theme.bg;
@@ -1449,7 +1462,7 @@ export component SettingsWindow inherits Window {
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-bottom: 12px;
-                    Text { text: @tr("肉肉賴桌"); color: Theme.accent; font-size: 18px; font-weight: 700; }
+                    Words { text: @tr("肉肉賴桌"); color: Theme.accent; font-size: 18px; font-weight: 700; }
                 }
                 NavItem { text: @tr("我的寵物"); active: root.tab == 0; clicked => { root.tab = 0; } }
                 NavItem { text: @tr("互動與聲音"); active: root.tab == 1; clicked => { root.tab = 1; } }
@@ -1458,7 +1471,7 @@ export component SettingsWindow inherits Window {
             }
         }
 
-        ScrollView {
+        page := ScrollView {
             VerticalLayout {
                 padding: 24px;
                 spacing: 16px;
@@ -1468,7 +1481,7 @@ export component SettingsWindow inherits Window {
                     background: #FDE2E2;
                     border-radius: 14px;
                     height: notice-text.preferred-height + 20px;
-                    notice-text := Text {
+                    notice-text := Words {
                         x: 14px;
                         width: parent.width - 28px;
                         text: root.notice;
@@ -1491,7 +1504,7 @@ export component SettingsWindow inherits Window {
                     // reach than under the pet), asking first in this row.
                     if (!root.confirm-release || root.adopting) && root.confirm-twin == "": HorizontalLayout {
                         spacing: 12px;
-                        Text {
+                        Words {
                             text: root.adopting ? @tr("領養新寵物") : @tr("我的寵物");
                             color: Theme.ink;
                             font-size: 20px;
@@ -1644,7 +1657,7 @@ export component SettingsWindow inherits Window {
                                             height: 24px;
                                             border-radius: 12px;
                                             background: Theme.accent;
-                                            Text {
+                                            Words {
                                                 text: s.picked;
                                                 color: white;
                                                 font-size: 13px;
@@ -1653,8 +1666,8 @@ export component SettingsWindow inherits Window {
                                             }
                                         }
                                     }
-                                    Text { text: s.label; color: Theme.ink; font-size: 15px; horizontal-alignment: center; overflow: elide; min-width: 0; }
-                                    if s.picked == 0: Text {
+                                    Words { text: s.label; color: Theme.ink; font-size: 15px; horizontal-alignment: center; overflow: elide; min-width: 0; }
+                                    if s.picked == 0: Words {
                                         text: s.blurb;
                                         color: Theme.muted;
                                         font-size: 11px;
@@ -1742,7 +1755,7 @@ export component SettingsWindow inherits Window {
                             HorizontalLayout {
                                 alignment: center;
                                 spacing: 8px;
-                                Text {
+                                Words {
                                     text: @tr("固定視角");
                                     color: Theme.ink;
                                     font-size: 14px;
@@ -1810,13 +1823,13 @@ export component SettingsWindow inherits Window {
                                             clicked => { root.coat-picked(c.id); }
                                         }
                                     }
-                                    Text { text: c.label; color: c.id == root.coat ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
+                                    Words { text: c.label; color: c.id == root.coat ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; }
                                 }
                             }
 
                             Label { text: @tr("眼神"); }
                             HorizontalLayout {
-                                spacing: 4px;
+                                spacing: 2px;
                                 alignment: start;
                                 // Each column as wide as five characters,
                                 // a longer name wrapping under its chip.
@@ -1843,7 +1856,7 @@ export component SettingsWindow inherits Window {
                                             clicked => { root.gaze-picked(g.id); }
                                         }
                                     }
-                                    Text { text: g.label; color: g.id == root.gaze ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
+                                    Words { text: g.label; color: g.id == root.gaze ? Theme.ink : Theme.muted; font-size: 12px; horizontal-alignment: center; wrap: word-wrap; }
                                 }
                             }
                             Hint { text: @tr("牠平常的眼神；開心或生氣的時候，表情還是會變。"); }
@@ -1925,7 +1938,7 @@ export component SettingsWindow inherits Window {
                             }
                             HorizontalLayout {
                                 alignment: space-between;
-                                for stop[i] in [@tr("標準"), @tr("略肥（預設）"), @tr("圓滾滾"), @tr("麻糬")]: Text {
+                                for stop[i] in [@tr("標準"), @tr("略肥（預設）"), @tr("圓滾滾"), @tr("麻糬")]: Words {
                                     text: stop;
                                     color: Theme.muted;
                                     font-size: 13px;
@@ -1942,7 +1955,7 @@ export component SettingsWindow inherits Window {
                             HorizontalLayout {
                                 alignment: space-between;
                                 Label { text: @tr("大小"); }
-                                Text { text: round(root.size * 100) + "%"; color: Theme.muted; font-size: 14px; }
+                                Words { text: round(root.size * 100) + "%"; color: Theme.muted; font-size: 14px; }
                             }
                             BoneSlider {
                                 value <=> root.size;
@@ -1964,33 +1977,33 @@ export component SettingsWindow inherits Window {
                                 property <length> hi-w: max(hi0.preferred-width, hi1.preferred-width, hi2.preferred-width);
                                 HorizontalLayout {
                                     spacing: 8px;
-                                    t0 := Text { text: @tr("怕癢"); width: traits.label-w; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
-                                    lo0 := Text { text: @tr("不怕"); width: traits.lo-w; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                                    t0 := Words { text: @tr("怕癢"); width: traits.label-w; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                    lo0 := Words { text: @tr("不怕"); width: traits.lo-w; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
                                     MiniSlider {
                                         value: root.ticklish;
                                         changed(v) => { root.trait-changed(0, v); }
                                     }
-                                    hi0 := Text { text: @tr("超怕"); width: traits.hi-w; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                    hi0 := Words { text: @tr("超怕"); width: traits.hi-w; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                                 }
                                 HorizontalLayout {
                                     spacing: 8px;
-                                    t1 := Text { text: @tr("耐性"); width: traits.label-w; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
-                                    lo1 := Text { text: @tr("沒耐性"); width: traits.lo-w; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                                    t1 := Words { text: @tr("耐性"); width: traits.label-w; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                    lo1 := Words { text: @tr("沒耐性"); width: traits.lo-w; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
                                     MiniSlider {
                                         value: root.patience;
                                         changed(v) => { root.trait-changed(1, v); }
                                     }
-                                    hi1 := Text { text: @tr("很有耐性"); width: traits.hi-w; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                    hi1 := Words { text: @tr("很有耐性"); width: traits.hi-w; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                                 }
                                 HorizontalLayout {
                                     spacing: 8px;
-                                    t2 := Text { text: @tr("活潑"); width: traits.label-w; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
-                                    lo2 := Text { text: @tr("懶洋洋"); width: traits.lo-w; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                                    t2 := Words { text: @tr("活潑"); width: traits.label-w; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                    lo2 := Words { text: @tr("懶洋洋"); width: traits.lo-w; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
                                     MiniSlider {
                                         value: root.energy;
                                         changed(v) => { root.trait-changed(2, v); }
                                     }
-                                    hi2 := Text { text: @tr("停不下來"); width: traits.hi-w; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                    hi2 := Words { text: @tr("停不下來"); width: traits.hi-w; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                                 }
                             }
                             Hint { text: @tr("會影響被戳的時候，是翻肚爆笑還是一臉厭世。"); }
@@ -2000,7 +2013,7 @@ export component SettingsWindow inherits Window {
                             HorizontalLayout {
                                 alignment: space-between;
                                 Label { text: @tr("睡覺時間"); }
-                                if root.sleep-own: Text {
+                                if root.sleep-own: Words {
                                     text: @tr("恢復預設");
                                     color: Theme.accent;
                                     font-size: 13px;
@@ -2016,9 +2029,9 @@ export component SettingsWindow inherits Window {
                                 alignment: start;
                                 for end[i] in [root.sleep-from, root.sleep-until]: HorizontalLayout {
                                     spacing: 4px;
-                                    Text { text: i == 0 ? @tr("從") : @tr("到"); color: Theme.muted; font-size: 14px; vertical-alignment: center; }
+                                    Words { text: i == 0 ? @tr("從") : @tr("到"); color: Theme.muted; font-size: 14px; vertical-alignment: center; }
                                     CuteButton { text: "－"; primary: false; width: 34px; height: 32px; clicked => { root.sleep-step(i, -1); } }
-                                    Text { text: end; color: Theme.ink; font-size: 15px; vertical-alignment: center; min-width: 46px; horizontal-alignment: center; }
+                                    Words { text: end; color: Theme.ink; font-size: 15px; vertical-alignment: center; min-width: 46px; horizontal-alignment: center; }
                                     CuteButton { text: "＋"; primary: false; width: 34px; height: 32px; clicked => { root.sleep-step(i, 1); } }
                                 }
                             }
@@ -2092,7 +2105,7 @@ export component SettingsWindow inherits Window {
                                 HorizontalLayout {
                                     spacing: 10px;
                                     alignment: start;
-                                    Text { text: @tr("法術時間"); color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                    Words { text: @tr("法術時間"); color: Theme.ink; font-size: 14px; vertical-alignment: center; }
                                     Segmented {
                                         options: [@tr("跟大家一樣"), @tr("短"), @tr("普通"), @tr("長")];
                                         selected <=> root.pet-spell-time;
@@ -2109,7 +2122,7 @@ export component SettingsWindow inherits Window {
                 if root.tab == 1: VerticalLayout {
                     spacing: 12px;
                     alignment: start;
-                    Text { text: @tr("互動與聲音"); color: Theme.ink; font-size: 24px; }
+                    Words { text: @tr("互動與聲音"); color: Theme.ink; font-size: 24px; }
                     // Roger's twenty-seventh pass, item 2: what a spot
                     // does, set off by one tap or two.
                     SectionTitle { text: @tr("摸摸牠們"); }
@@ -2179,7 +2192,7 @@ export component SettingsWindow inherits Window {
                                     chonk: 0.1;
                                     changed(v) => { root.volume-changed(v); }
                                 }
-                                Text { text: round(root.volume * 100) + "%"; width: 48px; color: Theme.muted; font-size: 14px; vertical-alignment: center; }
+                                Words { text: round(root.volume * 100) + "%"; width: 48px; color: Theme.muted; font-size: 14px; vertical-alignment: center; }
                             }
                         }
                     }
@@ -2317,7 +2330,7 @@ export component SettingsWindow inherits Window {
                 if root.tab == 2: VerticalLayout {
                     spacing: 12px;
                     alignment: start;
-                    Text { text: @tr("不打擾"); color: Theme.ink; font-size: 24px; }
+                    Words { text: @tr("不打擾"); color: Theme.ink; font-size: 24px; }
                     Section {
                         VerticalLayout {
                             padding-left: 20px;
@@ -2347,7 +2360,7 @@ export component SettingsWindow inherits Window {
                                     Label { text: @tr("一鍵收起來"); }
                                     Hint { text: @tr("再按一次就叫回來。"); }
                                 }
-                                Text { text: "Ctrl + Alt + P"; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+                                Words { text: "Ctrl + Alt + P"; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
                             }
                         }
                     }
@@ -2357,7 +2370,7 @@ export component SettingsWindow inherits Window {
                 if root.tab == 3: VerticalLayout {
                     spacing: 12px;
                     alignment: start;
-                    Text { text: @tr("一般"); color: Theme.ink; font-size: 24px; }
+                    Words { text: @tr("一般"); color: Theme.ink; font-size: 24px; }
                     Section {
                         VerticalLayout {
                             padding-left: 20px;
@@ -2396,7 +2409,7 @@ export component SettingsWindow inherits Window {
                                 HorizontalLayout {
                                     spacing: 8px;
                                     CuteButton { text: "－"; primary: false; enabled: root.desktop-limit > 1; clicked => { root.desktop-limit-changed(root.desktop-limit - 1); } }
-                                    Text { text: @tr("{} 隻", root.desktop-limit); color: Theme.ink; font-size: 15px; vertical-alignment: center; min-width: 44px; horizontal-alignment: center; }
+                                    Words { text: @tr("{} 隻", root.desktop-limit); color: Theme.ink; font-size: 15px; vertical-alignment: center; min-width: 44px; horizontal-alignment: center; }
                                     CuteButton { text: "＋"; primary: false; clicked => { root.desktop-limit-changed(root.desktop-limit + 1); } }
                                 }
                             }
@@ -2483,7 +2496,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    Text { text: @tr("肉肉賴桌 {}・不連網，不收集任何資料", root.version); color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
+                    Words { text: @tr("肉肉賴桌 {}・不連網，不收集任何資料", root.version); color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
                     // Attribution required by Slint's royalty-free licence.
                     HorizontalLayout {
                         alignment: center;
@@ -2529,7 +2542,7 @@ export component SettingsWindow inherits Window {
                 spacing: 12px;
                 HorizontalLayout {
                     spacing: 12px;
-                    Text {
+                    Words {
                         text: root.pet-name + @tr("・") + @tr("試試看");
                         color: Theme.ink;
                         font-size: 20px;
@@ -2625,7 +2638,7 @@ export component SettingsWindow inherits Window {
                                     spacing: 12px;
                                     for g in root.tries: VerticalLayout {
                                         spacing: 6px;
-                                        Text { text: g.caption; color: Theme.muted; font-size: 12px; font-weight: 600; }
+                                        Words { text: g.caption; color: Theme.muted; font-size: 12px; font-weight: 600; }
                                         TryGrid {
                                             rows: g.rows;
                                             columns: room-list.visible-width >= 400px ? 3 : 2;
@@ -2638,8 +2651,8 @@ export component SettingsWindow inherits Window {
                                     spacing: 12px;
                                     for g in root.hands: VerticalLayout {
                                         spacing: 6px;
-                                        Text { text: g.caption; color: Theme.muted; font-size: 12px; font-weight: 600; }
-                                        if g.how != "": Text { text: g.how; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                                        Words { text: g.caption; color: Theme.muted; font-size: 12px; font-weight: 600; }
+                                        if g.how != "": Words { text: g.how; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
                                         TryGrid {
                                             rows: g.rows;
                                             columns: room-list.visible-width >= 400px ? 3 : 2;
