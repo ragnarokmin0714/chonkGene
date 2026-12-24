@@ -38,6 +38,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
+      # The notices shipped with every build name the crates it is made of.
+      - run: python3 tools/licenses/third_party.py --check
 
   # Downloadable builds of the app for trying it on real desktops.
   prototype:
