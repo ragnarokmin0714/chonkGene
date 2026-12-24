@@ -4,17 +4,23 @@
 //! up side by side, eyes shut, and the one at an end keeps pushing in
 //! to the middle. More often late and in winter. Who starts it and where
 //! each stands is in `chonkgene_core::company`.
+//!
+//! With a window near, the tit calls the small ones up onto its top
+//! instead, in a row as on a branch: they fly up one after another, and
+//! the one at an end flits in over the others' heads. They ride along with
+//! the window; closed, or covered over, they are off it and it is over.
 
 use chonkgene_core::anim::{Expression, Posture};
 use chonkgene_core::company::{
-    HUDDLE_FIRST, HUDDLE_GAP, HUDDLE_GAP_WARM, HUDDLE_MOST, PUSH_EVERY, cold, come_over,
-    huddle_depth, huddle_places, huddle_secs, push_in,
+    HUDDLE_FIRST, HUDDLE_GAP, HUDDLE_GAP_WARM, HUDDLE_MOST, PUSH_EVERY, ROW_ASIDE, ROW_CHANCE,
+    ROW_HIGH, cold, come_over, huddle_depth, huddle_places, huddle_secs, huddle_wide, push_in,
 };
 use chonkgene_core::mind::Line;
 use chonkgene_core::motion::{Heading, Motion};
 use chonkgene_core::onsen::{Way, lids};
 use chonkgene_core::species::Species;
 use chonkgene_core::switch::Together;
+use chonkgene_core::terrain::{Ledge, Support, Terrain};
 use chonkgene_render::props::Fx;
 
 use super::ride::under_the_hand;
@@ -30,11 +36,27 @@ const CALL: f32 = 1700.0;
 const SAY_APART: f64 = 4.0;
 /// They shuffle up to each other at this many pixels a second at 100%.
 const SHUFFLE: f32 = 42.0;
+/// Up onto a window one after another, this far apart, seconds, the one
+/// who called first.
+const UP_APART: f64 = 0.7;
+/// They want a stretch of window this many times as wide as they are.
+const ROOM: f32 = 1.1;
+/// Flitting in to the middle, so far up over the others, a share of its
+/// height.
+const OVER: f32 = 0.9;
 
-/// `CHONKGENE_STAGE=huddle`: within seconds, whatever the hour.
+/// `CHONKGENE_STAGE=huddle`: within seconds, whatever the hour; `row`: up
+/// on a window if there is one.
 fn huddle_test() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "huddle"))
+    *ON.get_or_init(|| {
+        std::env::var("CHONKGENE_STAGE").is_ok_and(|v| matches!(v.as_str(), "huddle" | "row"))
+    })
+}
+
+fn row_test() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "row"))
 }
 
 /// Those pressing together just now.
@@ -50,6 +72,21 @@ pub(in crate::app) struct Huddle {
     push_at: f64,
     right: bool,
     said: f64,
+    /// Up on this window, about so far in from its left side.
+    row: Option<(u64, f32)>,
+}
+
+impl Huddle {
+    /// The stretch of window they line up on (`Some(None)`: it is gone, or
+    /// no longer wide enough for them), and `at` moved along with it.
+    fn top(&mut self, terrain: &Terrain, wide: f32) -> Option<Option<Ledge>> {
+        let (id, along) = self.row?;
+        let top = terrain.window(id).and_then(|w| {
+            self.at = w.x + along;
+            terrain.ledge_on(Support::Window(id), self.at)
+        });
+        Some(top.filter(|l| l.x1 - l.x0 >= wide))
+    }
 }
 
 /// One of them.
@@ -66,6 +103,8 @@ pub(in crate::app) struct Snug {
     pushing: bool,
     /// Has something to say, once nobody else there is speaking.
     say: bool,
+    /// Called up onto a window, it sets off then.
+    goes: f64,
 }
 
 impl Fun {
@@ -101,8 +140,12 @@ fn let_go(p: &mut Pet, now: f64) {
     }
 }
 
-/// Taken out of it: picked up, struck, cast in something.
+/// Taken out of it: picked up, struck, cast in something, off the floor.
 pub(super) fn taken(p: &Pet) -> bool {
+    called_off(p) || !matches!(p.body.motion, Motion::Idle | Motion::Walk)
+}
+
+fn called_off(p: &Pet) -> bool {
     p.press.as_ref().is_some_and(|press| press.moved)
         || p.in_skit
         || p.act.is_some()
@@ -111,7 +154,6 @@ pub(super) fn taken(p: &Pet) -> bool {
         || p.fun.scene.is_some()
         || p.fun.chase.is_some()
         || p.fun.ride.is_some()
-        || !matches!(p.body.motion, Motion::Idle | Motion::Walk)
 }
 
 impl Playground {
@@ -126,8 +168,15 @@ impl Playground {
             if !here(p, &h) {
                 continue;
             }
-            let late = p.fun.snug.is_some_and(|s| s.since.is_none()) && now - h.since > GATHER;
-            if taken(p) || late {
+            let on_its_way = p.fun.snug.is_some_and(|s| s.since.is_none());
+            let late = on_its_way && now - h.since > GATHER;
+            let out = match h.row {
+                None => taken(p),
+                // (Flying up, or in over the others.)
+                Some(_) if p.body.flying() => called_off(p),
+                Some(_) => taken(p) || on_its_way && p.mind.asleep(),
+            };
+            if out || late {
                 diag!("{}: out of the huddle", p.save.name);
                 let_go(p, now);
                 h.order.retain(|&id| id != p.save.id);
@@ -192,6 +241,16 @@ impl Playground {
             .first()
             .and_then(pet)
             .map_or((h.at, h.at), |p| p.body.reach(ctx.terrain));
+        let top = h.top(ctx.terrain, huddle_wide(&wide));
+        if top == Some(None) {
+            diag!("no window to line up on any more");
+            for p in pets.iter_mut() {
+                let_go(p, now);
+            }
+            return;
+        }
+        let top = top.flatten();
+        let reach = top.map_or(reach, |l| (l.x0, l.x1));
         let places = huddle_places(&wide, h.at, reach);
         let n = h.order.len();
         for p in pets.iter_mut() {
@@ -201,7 +260,9 @@ impl Playground {
             let Some(mut s) = p.fun.snug else { continue };
             s.x = places[k];
             s.depth = huddle_depth(k, n);
-            press_up(p, &mut s, (k, n), ctx, self.dt);
+            if top.is_none_or(|l| up_there(p, &mut s, l, now)) {
+                press_up(p, &mut s, (k, n), ctx, self.dt);
+            }
             if s.say && s.since.is_some() && !s.pushing && now - h.said >= SAY_APART {
                 s.say = false;
                 h.said = now;
@@ -239,6 +300,7 @@ impl Playground {
         let roll = self.roll();
         let hosts: Vec<usize> = (0..pets.len())
             .filter(|&k| pets[k].species.starts_huddle(cold) && free(&pets[k]))
+            .filter(|&k| !row_test() || pets[k].species.starts_row())
             .collect();
         let host =
             (!hosts.is_empty()).then(|| hosts[(roll * hosts.len() as f32) as usize % hosts.len()]);
@@ -247,19 +309,57 @@ impl Playground {
             return;
         };
         let (x, y) = pets[host].body.feet();
-        let mut near: Vec<(f32, usize)> = (0..pets.len())
-            .filter(|&k| k != host && free(&pets[k]))
-            .filter(|&k| (pets[k].body.feet().1 - y).abs() < 30.0 * pets[k].fun.scale)
-            .map(|k| ((pets[k].body.feet().0 - x).abs(), k))
-            .filter(|&(gap, k)| gap < CALL * pets[k].fun.scale)
-            .collect();
+        // Those free within a call, the nearest first.
+        let nearest = |wanted: &dyn Fn(&Pet) -> bool| {
+            let mut near: Vec<(f32, usize)> = (0..pets.len())
+                .filter(|&k| k != host && free(&pets[k]) && wanted(&pets[k]))
+                .map(|k| ((pets[k].body.feet().0 - x).abs(), k))
+                .filter(|&(gap, k)| gap < CALL * pets[k].fun.scale)
+                .collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            near.truncate(HUDDLE_MOST - 1);
+            near.into_iter().map(|(_, k)| k).collect::<Vec<usize>>()
+        };
+        // Up onto a window with as many as it has room for, or here.
+        let scale = pets[host].fun.scale;
+        let mut row = None;
+        if pets[host].species.starts_row() && (row_test() || self.roll() < ROW_CHANCE) {
+            let mut near = nearest(&|p| p.species.lines_up());
+            while row.is_none() && !near.is_empty() {
+                let wide = |&k: &usize| 2.0 * FOOTPRINT * pets[k].body.size.0;
+                let wide: Vec<f32> = near.iter().chain([&host]).map(wide).collect();
+                let wide = ROOM * huddle_wide(&wide);
+                let top =
+                    (ctx.terrain).top_for_a_row((x, y), wide, ROW_HIGH * scale, ROW_ASIDE * scale);
+                match top {
+                    Some((l, at)) => row = Some((l, at, near.clone())),
+                    None => drop(near.pop()),
+                }
+            }
+        }
+        let (at, on, near) = match row {
+            Some((l, at, near)) => {
+                let along = l.on.window().and_then(|id| {
+                    let w = ctx.terrain.window(id)?;
+                    Some((id, at - w.x))
+                });
+                (at, along, near)
+            }
+            None => (
+                x,
+                None,
+                nearest(&|p| (p.body.feet().1 - y).abs() < 30.0 * p.fun.scale),
+            ),
+        };
         if near.is_empty() {
             self.huddle_next = now + 10.0;
             return;
         }
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        near.truncate(HUDDLE_MOST - 1);
-        let mut who: Vec<usize> = near.into_iter().map(|(_, k)| k).chain([host]).collect();
+        let goes = |k: usize| {
+            let nth = near.iter().position(|&n| n == k).map_or(0, |n| n + 1);
+            now + UP_APART * nth as f64
+        };
+        let mut who: Vec<usize> = near.iter().copied().chain([host]).collect();
         // Side by side as they come, so nobody crosses over.
         who.sort_by(|&a, &b| pets[a].body.feet().0.total_cmp(&pets[b].body.feet().0));
         let gap = match cold {
@@ -273,24 +373,56 @@ impl Playground {
             p.fun.end_leisure();
             p.fun.snug = Some(Snug {
                 say: k == host || p.rng.f32() < 0.4,
+                goes: goes(k),
                 ..Snug::default()
             });
         }
         diag!(
-            "{}: calls the others to press together",
-            pets[host].save.name
+            "{}: calls the others {}",
+            pets[host].save.name,
+            if on.is_some() {
+                "up onto a window"
+            } else {
+                "to press together"
+            }
         );
         self.huddle = Some(Huddle {
             order: who.iter().map(|&k| pets[k].save.id).collect(),
-            at: x,
+            at,
             since: now,
             until: f64::INFINITY,
             gathered: None,
             push_at: f64::INFINITY,
             right: false,
             said: 0.0,
+            row: on,
         });
     }
+}
+
+/// Whether `p` is up on `top` and near its place there (flying, it is on
+/// its way): from anywhere else it flies up when its turn comes, and
+/// pushing in to the middle it flits over the others.
+fn up_there(p: &mut Pet, s: &mut Snug, top: Ledge, now: f64) -> bool {
+    s.shuffles = false;
+    if p.body.flying() {
+        return false;
+    }
+    let up = p.body.on == Some(top.on);
+    let far = (s.x - p.body.feet().0).abs() > 0.3 * p.body.size.0;
+    if up && !(s.pushing && far) {
+        return true;
+    }
+    p.anim.lids = 0.0;
+    if up {
+        p.body.flit(s.x, top.y, OVER * p.body.size.1);
+    } else if now >= s.goes {
+        p.body.fly_to(s.x, top.y);
+        diag!("{}: flies up to the row", p.save.name);
+    } else {
+        p.stop();
+    }
+    false
 }
 
 /// `p` (the `k`th of `n` from the left) to its place, and pressed up

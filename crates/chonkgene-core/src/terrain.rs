@@ -298,6 +298,29 @@ impl Terrain {
         }
     }
 
+    /// The top of a window to line up on: the nearest stretch at least
+    /// `wide`, level with feet at (`x`, `y`) or up to `high` pixels above
+    /// them, no more than `aside` to one side. And the x on it nearest `x`
+    /// with half of `wide` to either side.
+    pub fn top_for_a_row(
+        &self,
+        (x, y): (f32, f32),
+        wide: f32,
+        high: f32,
+        aside: f32,
+    ) -> Option<(Ledge, f32)> {
+        self.ledges
+            .iter()
+            .filter(|l| matches!(l.on, Support::Window(_)) && l.x1 - l.x0 >= wide)
+            .filter(|l| y - l.y >= -SAME_HEIGHT && y - l.y <= high)
+            .map(|l| (*l, x.clamp(l.x0 + 0.5 * wide, l.x1 - 0.5 * wide)))
+            .filter(|(_, at)| (at - x).abs() <= aside)
+            .min_by(|a, b| {
+                let far = |(l, at): &(Ledge, f32)| (at - x).hypot(l.y - y);
+                far(a).total_cmp(&far(b))
+            })
+    }
+
     /// The nearest ledge above feet at (`x`, `y`) that a pet could hop up
     /// onto: between `low` and `high` pixels higher, within `reach` sideways.
     /// Returns the ledge and the x to land at.
@@ -376,6 +399,45 @@ mod tests {
         assert_eq!(on2, vec![(400.0, 600.0), (1000.0, 1200.0)]);
         assert!(t.ledge_on(Support::Window(1), 800.0).is_some());
         assert!(t.ledge_on(Support::Floor(0), 10.0).is_some());
+    }
+
+    #[test]
+    fn a_row_lines_up_on_the_nearest_top_that_is_wide_enough() {
+        let win = |id, x, y, w| Win {
+            id,
+            x,
+            y,
+            w,
+            h: 200.0,
+        };
+        let floor = Area {
+            x: 0.0,
+            y: 0.0,
+            w: 1920.0,
+            h: 1040.0,
+        };
+        // One near but narrow, one wide, one too high up.
+        let t = Terrain::new(
+            vec![floor],
+            &[
+                win(1, 300.0, 800.0, 120.0),
+                win(2, 600.0, 700.0, 500.0),
+                win(3, 200.0, 200.0, 300.0),
+            ],
+            100.0,
+        );
+        let top = |x, wide| t.top_for_a_row((x, 1040.0), wide, 600.0, 500.0);
+        let (l, at) = top(350.0, 250.0).expect("the wide one");
+        assert_eq!((l.on, at), (Support::Window(2), 725.0));
+        assert_eq!(top(350.0, 100.0).map(|t| t.0.on), Some(Support::Window(1)));
+        assert_eq!(top(350.0, 501.0), None, "none wide enough");
+        assert_eq!(top(50.0, 250.0), None, "too far to one side");
+        // Up there already, it stays on that one.
+        let up = t.top_for_a_row((900.0, 700.0), 250.0, 600.0, 500.0);
+        assert_eq!(
+            up.map(|(l, at)| (l.on, at)),
+            Some((Support::Window(2), 900.0))
+        );
     }
 
     #[test]

@@ -43,6 +43,25 @@ impl Species {
         }
     }
 
+    /// Calls the others up onto a window to line up there, as on a branch.
+    pub fn starts_row(self) -> bool {
+        self == Species::LongTail
+    }
+
+    /// Comes up to line up: the birds that are light enough, and the small
+    /// furry ones (they have their own ways of flying).
+    pub fn lines_up(self) -> bool {
+        matches!(
+            self,
+            Species::LongTail
+                | Species::Chick
+                | Species::Duck
+                | Species::Owl
+                | Species::GuineaPig
+                | Species::Rabbit
+        )
+    }
+
     /// Takes hold of another's side as of a tree trunk, and will not let
     /// go.
     pub fn clings(self) -> bool {
@@ -213,6 +232,12 @@ pub const HUDDLE_GAP_WARM: f64 = 900.0;
 /// most.
 pub const PUSH_EVERY: f64 = 7.0;
 
+/// With a window near to line up on, the tit's huddle is up there at this
+/// chance: no further up than this, and to one side, pixels at 100%.
+pub const ROW_CHANCE: f32 = 0.7;
+pub const ROW_HIGH: f32 = 900.0;
+pub const ROW_ASIDE: f32 = 800.0;
+
 /// How long a huddle lasts once it has gathered, seconds.
 pub fn huddle_secs(roll: f32) -> f64 {
     50.0 + 40.0 * f64::from(roll)
@@ -262,6 +287,14 @@ pub fn huddle_places(wide: &[f32], at: f32, (lo, hi): (f32, f32)) -> Vec<f32> {
     out
 }
 
+/// How wide they are, pressed together, each this `wide`.
+pub fn huddle_wide(wide: &[f32]) -> f32 {
+    let half = |w: Option<&f32>| 0.5 * w.copied().unwrap_or(0.0);
+    let places = huddle_places(wide, 0.0, (f32::NEG_INFINITY, f32::INFINITY));
+    let between = places.last().unwrap_or(&0.0) - places.first().unwrap_or(&0.0);
+    between + half(wide.first()) + half(wide.last())
+}
+
 /// The one at an end (the last if `right`) pushes in to the middle.
 pub fn push_in(order: &mut Vec<u64>, right: bool) -> Option<u64> {
     if order.len() < 3 {
@@ -282,6 +315,17 @@ pub fn huddle_depth(k: usize, n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tit_lines_the_small_ones_up() {
+        for s in Species::ALL {
+            // Whoever calls them up comes up itself, and huddles at all.
+            assert!(!s.starts_row() || s.lines_up() && s.starts_huddle(false));
+            // Nobody big enough to be a tree trunk but the light ones.
+            assert!(!s.lines_up() || !s.carries() && !s.clings());
+        }
+        assert!(Species::LongTail.starts_row() && !Species::BlackBear.lines_up());
+    }
 
     #[test]
     fn it_tosses_the_small_ones_and_pushes_the_big_ones_but_not_her() {
@@ -370,6 +414,12 @@ mod tests {
         let right = huddle_places(&wide, 1590.0, (0.0, 1600.0));
         assert!((right[2] - 1520.0).abs() < 0.01, "{right:?}");
         assert!(huddle_places(&[], 0.0, (0.0, 1.0)).is_empty());
+        // As wide as that: on a ledge no wider, they are on it to the ends.
+        let all = huddle_wide(&wide);
+        assert!(all < wide.iter().sum::<f32>() && all > wide[0]);
+        let on = huddle_places(&wide, 300.0, (100.0, 100.0 + all));
+        assert!((on[0] - 0.5 * wide[0] - 100.0).abs() < 0.01, "{on:?}");
+        assert_eq!(huddle_wide(&[]), 0.0);
     }
 
     #[test]

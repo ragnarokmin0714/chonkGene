@@ -6695,7 +6695,7 @@ impl ApplicationHandler<UserEvent> for App {
                 diag!("CHONKGENE_STAGE={}: 泡溫泉", self.stage_test);
             } else if matches!(
                 self.stage_test.as_str(),
-                "ride" | "huddle" | "moves" | "cling" | "panda" | "autumn"
+                "ride" | "huddle" | "row" | "moves" | "cling" | "panda" | "autumn"
             ) {
                 // Begun by themselves, only sooner (`play::ride`,
                 // `play::huddle`, `play::moves`, `play::cling`,

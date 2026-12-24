@@ -271,6 +271,15 @@ impl Body {
         self.on = None;
     }
 
+    /// Flit to `(x, y)` close by, no higher than `over` on the way: over
+    /// the heads of others.
+    pub fn flit(&mut self, x: f32, y: f32, over: f32) {
+        self.fly_to(x, y);
+        if let Some(f) = self.flight.as_mut() {
+            f.arc = over;
+        }
+    }
+
     /// Fly (or hop, over `secs`, arcing up by `arc` pixels) to take hold of
     /// `on` with its feet at `(x, y)`; there it hangs, whatever moves that
     /// moving it, until [`Body::release`].
