@@ -983,6 +983,18 @@ impl MeshRenderer {
         // moves as it turns back, and the next frame would come too late.
         let wanted = self.step_px / dt.max(MAX_STEP) / SMOOTH_PX;
         self.smooth_fps = wanted.max(self.smooth_fps - SMOOTH_FALL * dt).min(60.0);
+        let (down, most) = self.walk.head_down();
+        if down > 0.0
+            && let Some(live) = &self.live
+        {
+            lay_head_down(
+                &live.mesh,
+                &self.sk,
+                &mut bones,
+                (down, most),
+                self.skin_step,
+            );
+        }
         self.bones = bones;
         self.settle(params, dt);
         self.keep_framed(dt);
@@ -2297,6 +2309,70 @@ impl MeshRenderer {
         }
     }
 }
+
+/// Lays the head of a body posed by `bones`, on its side or its back, down
+/// on the floor beside it, `by` so much (0 … 1) and so far at most (world
+/// units), looking at every `step`th vertex (Roger, 2026-12-24: the body
+/// lay on the floor, but its neck is up at the middle of it, and the head
+/// beside it hung in the air, the fatter the pet the higher). The lowest of
+/// the head comes down to the lowest of the whole, the neck giving; an ear
+/// it lies on is pressed in under it, or the capybara's little ears still
+/// held it up.
+pub fn lay_head_down(
+    mesh: &Mesh,
+    sk: &Skeleton,
+    bones: &mut [Affine],
+    (by, most): (f32, f32),
+    step: usize,
+) {
+    let Some(head) = sk.bone("head") else {
+        return;
+    };
+    let up = |b: usize| std::iter::successors(Some(b), |&b| sk.parents[b]);
+    let on_head: Vec<bool> = (0..bones.len()).map(|b| up(b).any(|b| b == head)).collect();
+    let ears: Vec<Option<usize>> = (0..bones.len())
+        .map(|b| up(b).filter(|&b| sk.names[b].starts_with("ear")).last())
+        .collect();
+    let (mut low, mut head_low) = (f32::MAX, f32::MAX);
+    let mut ear_low = vec![f32::MAX; bones.len()];
+    for v in mesh.vertices.iter().step_by(step) {
+        let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
+        let (mut p, mut on, mut ear) = (V3::ZERO, 0.0, None);
+        for (&b, w) in v.bones.iter().zip(v.weights) {
+            let b = b as usize;
+            if w > 0.0 {
+                p = p + bones[b].apply(rest) * w;
+                on += if on_head[b] { w } else { 0.0 };
+                ear = ear.or(ears[b]);
+            }
+        }
+        low = low.min(p.y);
+        if let Some(ear) = ear {
+            ear_low[ear] = ear_low[ear].min(p.y);
+        } else if on > ALL_HEAD {
+            head_low = head_low.min(p.y);
+        }
+    }
+    if head_low == f32::MAX {
+        return;
+    }
+    let down = (head_low - low).min(most) * by;
+    // Along the body, away from it, level.
+    let along = bones[0].m.apply(v3(0.0, 0.0, 1.0));
+    let along = v3(along.x, 0.0, along.z).normalize();
+    let go = v3(0.0, -down, 0.0) + along * (HEAD_OUT * down);
+    for b in (0..bones.len()).filter(|&b| on_head[b]) {
+        let pressed = ears[b].map_or(0.0, |ear| (low + down - ear_low[ear]).max(0.0) * by);
+        bones[b].t = bones[b].t + go + v3(0.0, pressed, 0.0);
+    }
+}
+
+/// How much of a vertex must be the head's to count as the head coming down
+/// to the floor (the skin of the neck, part the body's, comes less far),
+/// and how far out from the body it goes for each unit it comes down (or it
+/// sank into the chest, an ear with it).
+const ALL_HEAD: f32 = 0.9;
+const HEAD_OUT: f32 = 0.35;
 
 /// How far up (world units) a body posed by `bones`, moved by `world`, must
 /// go for the lowest of it (its tails apart) to stay over the floor, and

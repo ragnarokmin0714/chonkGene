@@ -2649,6 +2649,15 @@ Roger's own character for the giant panda (2026-12-03, in the table below) that 
 - **Seen** in the app under Xvfb: the chick and the Shiba pushed, the fright, her creeping up, the asking, the bear fed six times. **Not yet** on a real desktop.
 - `CHONKGENE_STAGE=panda` (within seconds, over and over; it is asked for a turn as well) and `CHONKGENE_STAGE=autumn` (autumn whatever the month, and fed every 5 s). Pictures: `inbox/panda-push.png`, `inbox/panda-afraid.png`, `inbox/bear-autumn.png`.
 
+### Asleep on its back, the head on the floor too (2026-12-24)
+
+Roger: 「記得以前有不少動物的仰躺 都是頭頂著身體浮空睡，很不自然。現在還會這樣嗎？」
+
+- **The old fault was gone** (the head, an ear or a tail propping the body up; the thirty-seventh pass, item 7: the body rests on the floor in every pet), **but it had turned round**: the body lay on the floor and the head hung in the air beside it, a wedge of light under the neck. On its back 0.05 (the munchkin) to 0.5 units (the giant panda from its sheet), a chubby one up to 0.64; on its side up to 0.44 (the capybara), chubby 0.82.
+- **Fixed for every four-legged pet**, on its back, on its side, and in the rabbit's flop: once posed, **the lowest of the head comes down to the lowest of the body** (`lay_head_down`), measured on the skin itself, so it holds for any shape and any 肉肉程度; the neck gives, the head goes out a little from the chest as it comes down (`HEAD_OUT`, or a panda's ear sank into it), and an ear under it is pressed in.
+- **On its side no more than 0.45 units** (`HEAD_DOWN_MOST`): the whole way tore the skin of the chubbiest capybara and guinea pig into spikes. So **the capybara on its side still holds its head a little up** (0.21, the chubbiest 0.59), as its short neck would.
+- Test: `asleep_on_its_back_or_side_the_head_lies_on_the_floor` (slim and fat). The look tool (`mesh lie`) now sets the pet on the floor as the app does: without it, it could not tell. Picture: `inbox/sleep-on-back.png`.
+
 ### New species: eleven more pets (Roger, 2026-11-13; the sand cat built 2026-12-01)
 
 **Built 2026-12-01: the sand cat (沙琪瑪), the first of them.** On the cat build, as planned:

@@ -41,10 +41,10 @@ use chonkgene_render::fidget::Tongue;
 use chonkgene_render::gpu::Gpu;
 use chonkgene_render::mesh::{Mesh, bake, cell_for, front_of, import};
 use chonkgene_render::mesh_gpu::MeshCanvas;
-use chonkgene_render::need_over_floor;
 use chonkgene_render::raymarch;
 use chonkgene_render::skin::{Affine, Gesture, Joint, Skeleton, human_look, mesh_form, mesh_model};
 use chonkgene_render::waddle::Mover;
+use chonkgene_render::{lay_head_down, need_over_floor};
 use chonkgene_rig::math::{V3, v3};
 use chonkgene_rig::{Gaze, Layer, Look, Model, Pose, PoseId, Scene};
 use tiny_skia::{Color, IntSize, Pixmap, PixmapPaint, Transform};
@@ -741,6 +741,17 @@ fn still(model: &Model, sk: &Skeleton, coat: usize, out: &str, scale: f32) {
     sheet.save_png(format!("{out}/still.png")).expect("png");
 }
 
+/// The height of the lowest of the skin posed by `bones`.
+fn lowest(mesh: &Mesh, bones: &[Affine]) -> f32 {
+    let at = |v: &chonkgene_render::mesh::Vertex| {
+        let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
+        let on = v.bones.iter().zip(v.weights);
+        on.fold(V3::ZERO, |p, (&b, w)| p + bones[b as usize].apply(rest) * w)
+            .y
+    };
+    mesh.vertices.iter().map(at).fold(f32::MAX, f32::min)
+}
+
 fn run(
     model: &Model,
     sk: &Skeleton,
@@ -821,8 +832,19 @@ fn run(
         }
         joints[0].shift.y += HOP.with(|h| h.get());
         let mut bones = sk.pose(&joints);
-        // A low pet kept over the floor line, then up on its cushion, as
-        // the renderer has it.
+        // On its side or back, its head laid down and the lowest of it set
+        // on the floor; a low pet kept over the floor line, then up on its
+        // cushion: as the renderer has it.
+        if walker.head_down().0 > 0.0 {
+            lay_head_down(&mesh, sk, &mut bones, walker.head_down(), 1);
+        }
+        let ground = walker.ground();
+        if ground > 0.0 {
+            let low = lowest(&mesh, &bones);
+            for b in &mut bones {
+                b.t.y += (chonkgene_rig::FLOOR - low) * ground;
+            }
+        }
         let up = if walker.lift() > 0.0 {
             walker.lift() * need_over_floor(&mesh, &canvas, &bones, &Affine::IDENTITY, scale, 1)
         } else {

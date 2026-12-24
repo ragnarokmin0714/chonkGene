@@ -428,6 +428,14 @@ impl Mover {
         }
     }
 
+    /// See [`Walk::head_down`].
+    pub fn head_down(&self) -> (f32, f32) {
+        match self {
+            Self::Quad(w) => w.head_down(),
+            Self::Biped(_) => (0.0, 0.0),
+        }
+    }
+
     /// How far (0 … 1) to keep its body (its tails apart) from going
     /// down through the floor this frame, lifting it straight up as far as
     /// needed: the fox's human form sitting on her heels, her skirt flared.

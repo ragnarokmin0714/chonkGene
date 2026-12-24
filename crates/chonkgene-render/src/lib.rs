@@ -35,7 +35,7 @@ use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Pixmap, Stroke, Transform};
 use crate::gpu::Gpu;
 pub use crate::gpu_frames::GpuRenderer;
 pub use crate::mesh_frames::{
-    FrameStats, MeshRenderer, need_over_floor, pixel_size as mesh_pixel_size,
+    FrameStats, MeshRenderer, lay_head_down, need_over_floor, pixel_size as mesh_pixel_size,
 };
 pub use crate::sprite_frames::{SpriteRenderer, frame_transform};
 pub use crate::sprites::{KEYS, Key, Variant};

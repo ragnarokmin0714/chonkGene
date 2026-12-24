@@ -3424,6 +3424,70 @@ fn asleep_every_four_legged_pet_rests_on_its_body() {
     }
 }
 
+/// Roger, 2026-12-24 (「不少動物的仰躺都是頭頂著身體浮空睡」): its body down
+/// on the floor, the head beside it hung in the air, the fatter the pet
+/// the higher (a panda's 0.6 units). On its back the head lies on the
+/// floor, slim or fat; on its side near it, coming down no further than
+/// the skin of a neckless one (the capybara, the guinea pig) can give.
+/// The body still rests on the floor, not on the head.
+#[test]
+fn asleep_on_its_back_or_side_the_head_lies_on_the_floor() {
+    use chonkgene_render::{lay_head_down, skin::SleepPose};
+    for &id in quads() {
+        let (model, sk) = mesh_model(id).unwrap();
+        let torso: Vec<usize> = ["body", "hips"].iter().filter_map(|b| sk.bone(b)).collect();
+        let head = sk.bone("head").unwrap();
+        let weights = SleepPose::weights(species_of(id));
+        for chonk in [0.33, 1.0] {
+            let mesh = bake(&model, &sk, 0, chonk, 2.0 * model.bake_cell).unwrap();
+            for (k, pose) in SleepPose::ALL.into_iter().enumerate() {
+                let most = match pose {
+                    SleepPose::BellyUp => 0.05,
+                    SleepPose::Side if chonk < 0.5 => 0.25,
+                    SleepPose::Side => 0.6,
+                    _ => continue,
+                };
+                if weights[k] == 0 {
+                    continue;
+                }
+                let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+                walk.sleep_pose(pose);
+                walk.lie(true);
+                let mut bones = sk.pose(&settle(&mut walk, 8.0));
+                lay_head_down(&mesh, &sk, &mut bones, walk.head_down(), 1);
+                let (mut low, mut body, mut head_low) = (f32::MAX, f32::MAX, f32::MAX);
+                for v in &mesh.vertices {
+                    let rest = v3(v.pos[0], v.pos[1], v.pos[2]);
+                    let mut p = V3::ZERO;
+                    let mut main = (0, 0.0);
+                    for (&b, w) in v.bones.iter().zip(v.weights) {
+                        p = p + bones[b as usize].apply(rest) * w;
+                        if w > main.1 {
+                            main = (b as usize, w);
+                        }
+                    }
+                    low = low.min(p.y);
+                    if torso.contains(&main.0) {
+                        body = body.min(p.y);
+                    } else if main.0 == head {
+                        head_low = head_low.min(p.y);
+                    }
+                }
+                assert!(
+                    head_low - low < most,
+                    "{id} {pose:?} {chonk}: its head {:.2} off the floor",
+                    head_low - low
+                );
+                assert!(
+                    body - low < 0.1,
+                    "{id} {pose:?} {chonk}: its body {:.2} off the floor",
+                    body - low
+                );
+            }
+        }
+    }
+}
+
 /// Draped asleep over a narrow edge (the red panda on a window's top or
 /// the branch; PLAN §8): raised in its picture by `DRAPE_ROOM`, the edge
 /// as high again; its belly on the edge, its four paws and its tail's tip

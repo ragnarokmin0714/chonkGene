@@ -1659,6 +1659,11 @@ const SIDE_ROLL: f32 = 85.0;
 /// units (half widths), and how far a wider one is held up for each unit
 /// past that (see [`Walk::fit`]).
 const SIDE_NECK: (f32, f32) = (0.3, 1.6);
+/// The most a head comes down to the floor (see [`crate::lay_head_down`])
+/// on its side and on its back, world units: on its side the chubbiest
+/// capybara and guinea pig, all but neckless, had their skin torn into
+/// spikes by the whole way.
+const HEAD_DOWN_MOST: (f32, f32) = (0.45, 0.8);
 /// How far off the floor a belly may stay lying down before the body sinks
 /// further (its folded hind legs are about this much lower).
 const LIE_GAP: f32 = 0.06;
@@ -2197,6 +2202,10 @@ pub struct Walk {
     /// Out: how far the renderer should settle the pet onto the floor
     /// (rolled over, melted), and flatten it (melted), this frame.
     ground: f32,
+    /// Lying on its side or its back, not held and not afloat: how far its
+    /// head is to be laid down on the floor beside it (0 … 1), and by how
+    /// much at most (world units; see [`Walk::head_down`]).
+    head_down: (f32, f32),
     flatten: f32,
     /// Out: the tip bone of the fox's tail hooking your hand this frame
     /// (her chin scratch), for your hand to go to.
@@ -2367,6 +2376,7 @@ impl Walk {
             side_neck: 0.0,
             lie_more: 0.0,
             ground: 0.0,
+            head_down: (0.0, 0.0),
             flatten: 0.0,
             hook_tip: None,
             fidgets: Fidgets::new("", 1),
@@ -2567,6 +2577,12 @@ impl Walk {
     /// how much to flatten it (see the fields).
     pub fn ground(&self) -> f32 {
         self.ground
+    }
+
+    /// How far its head is to be laid down on the floor this frame (0 … 1),
+    /// and by how much at most (world units; see [`crate::lay_head_down`]).
+    pub fn head_down(&self) -> (f32, f32) {
+        self.head_down
     }
 
     /// How far to lift it this frame so the lowest of it, as the picture
@@ -5191,6 +5207,7 @@ impl Walk {
             .gesture
             .filter(|g| g.act == chonkgene_core::anim::Act::Somersault)
             .map_or(0.0, |g| g.e.min(1.0));
+        self.head_down = (0.0, 0.0);
         self.flatten = 0.0;
         let t = lv.t;
         // Rolling over about its length, belly toward you; on its side to
@@ -5326,6 +5343,9 @@ impl Walk {
             let side = (roll / SIDE_ROLL).min(1.0) * (1.0 - up);
             j[b.head].shift.x -= facing * self.side_neck * side;
             self.ground = (roll / 80.0).min(1.0);
+            let down = self.ground * lie.max(topple).max(flop) * (1.0 - fl) * (1.0 - self.cradle);
+            let (side, back) = HEAD_DOWN_MOST;
+            self.head_down = (down, side + (back - side) * up);
         }
         // Sitting up laughing (several tails): rocking side to side, head
         // thrown back, front paws pedalling; a rub: leaning back into it.
