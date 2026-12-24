@@ -2,7 +2,7 @@
 //! saves, and sends every change to the pet process, which owns the files.
 //! If the pets are not running, it writes the files itself.
 
-use chonkgene_core::i18n::{self, Lang, tr, trf};
+use chonkgene_core::i18n::{Lang, tr, trf};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -1942,7 +1942,7 @@ fn flip_pet(p: &mut PetSave, group: &str, id: &str) -> bool {
 fn use_language(ui: &SettingsWindow, st: &mut State) {
     use slint::Model as _;
     let lang = st.settings.lang();
-    i18n::set(lang);
+    st.settings.speak();
     // Names and 「牠怎麼叫你」 nobody changed follow the language (the pet
     // process does the same to its own copy and its save).
     st.pets.localize_defaults();
@@ -3876,6 +3876,7 @@ pub fn open_folder(path: &std::path::Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chonkgene_core::i18n;
 
     /// The 眼神 row's words (PLAN §8, the thirty-second pass) are there in
     /// Japanese and English.

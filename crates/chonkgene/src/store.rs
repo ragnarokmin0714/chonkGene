@@ -218,13 +218,21 @@ impl Settings {
     /// The language to show: the one chosen, or the computer's.
     pub fn lang(&self) -> chonkgene_core::i18n::Lang {
         use chonkgene_core::i18n::Lang;
-        // (The language is one for the whole process: tests run side by side
-        // must not switch it under each other to whatever this box speaks.)
+        // (Tests speak Chinese whatever this box does.)
         let system = || match cfg!(test) {
             true => Lang::ZhTw,
             false => Lang::for_locale(&sys_locale::get_locale().unwrap_or_default()),
         };
         Lang::from_id(&self.language).unwrap_or_else(system)
+    }
+
+    /// Speak [`Self::lang`] from now on (a test: on its own thread only).
+    pub fn speak(&self) {
+        use chonkgene_core::i18n;
+        match cfg!(test) {
+            true => i18n::set_here(self.lang()),
+            false => i18n::set(self.lang()),
+        }
     }
 
     /// Bring a file written by an older version up to date; true if it

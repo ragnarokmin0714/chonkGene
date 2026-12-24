@@ -725,7 +725,7 @@ impl App {
             .unwrap_or_default();
         let upgraded = settings.upgrade();
         settings.sanitise();
-        chonkgene_core::i18n::set(settings.lang());
+        settings.speak();
         if upgraded && let Err(e) = store::save(&data.settings(), &settings) {
             notes.push(e);
         }
@@ -1877,7 +1877,7 @@ impl App {
                     eprintln!("{e}");
                 }
                 if new_language {
-                    chonkgene_core::i18n::set(self.settings.lang());
+                    self.settings.speak();
                     // The tray's menu is made once: made again in the new
                     // words (the pets' menus are made each time they open).
                     self.tray = None;

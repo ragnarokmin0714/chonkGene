@@ -8,8 +8,10 @@
 //! translation yet shows in Chinese.
 //!
 //! The language is one for the whole process, chosen once at start (and
-//! again when the user changes it): [`set`].
+//! again when the user changes it): [`set`]. A test sets its own thread's
+//! ([`set_here`]).
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
 
@@ -74,6 +76,11 @@ type Table = HashMap<&'static str, &'static str>;
 
 static CURRENT: RwLock<Lang> = RwLock::new(Lang::ZhTw);
 
+thread_local! {
+    /// [`set_here`]'s.
+    static HERE: Cell<Option<Lang>> = const { Cell::new(None) };
+}
+
 fn tables() -> &'static HashMap<Lang, Table> {
     static TABLES: OnceLock<HashMap<Lang, Table>> = OnceLock::new();
     TABLES.get_or_init(|| {
@@ -91,8 +98,15 @@ pub fn set(lang: Lang) {
     }
 }
 
+/// Use `lang` on this thread alone: for tests, which run side by side in one
+/// process and must not switch the language under each other.
+pub fn set_here(lang: Lang) {
+    HERE.set(Some(lang));
+}
+
 pub fn current() -> Lang {
-    CURRENT.read().map_or(Lang::ZhTw, |l| *l)
+    HERE.get()
+        .unwrap_or_else(|| CURRENT.read().map_or(Lang::ZhTw, |l| *l))
 }
 
 /// `zh` in the current language (itself in Chinese, or with no
@@ -202,6 +216,20 @@ fn unquote(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (A test switching it had broken another beside it: CI on Linux,
+    /// 2026-12-24.)
+    #[test]
+    fn a_language_set_here_is_this_threads_alone() {
+        std::thread::spawn(|| {
+            set_here(Lang::Ja);
+            assert_eq!(current(), Lang::Ja);
+            let beside = std::thread::spawn(current).join().unwrap();
+            assert_eq!(beside, Lang::ZhTw);
+        })
+        .join()
+        .unwrap();
+    }
 
     #[test]
     fn a_locale_picks_its_language() {
