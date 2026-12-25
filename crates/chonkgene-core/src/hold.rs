@@ -80,7 +80,7 @@ fn swinging(t: f32) -> f32 {
 /// many it has had, and how long ago the last was.
 pub fn flaps(t: f32) -> Option<(u32, f32)> {
     let since = t - FLAP_FIRST;
-    (since >= 0.0).then(|| ((since / FLAP_EVERY) as u32, since % FLAP_EVERY))
+    (since >= 0.0).then_some(((since / FLAP_EVERY) as u32, since % FLAP_EVERY))
 }
 
 /// The tit `t` seconds after it sat down on the edge, letting go `left`
