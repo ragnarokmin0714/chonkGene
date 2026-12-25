@@ -171,6 +171,9 @@ pub enum Together {
     /// 怕九尾: the giant panda frightened of the fox near it, and she
     /// sneaking up on it. Off for either, it does not mind her.
     Afraid,
+    /// 排隊跟著走: the chicks in a row behind another, as if it were their
+    /// mother.
+    Follow,
 }
 
 impl Switch for Together {
@@ -186,6 +189,7 @@ impl Switch for Together {
         Together::Cling,
         Together::PushHands,
         Together::Afraid,
+        Together::Follow,
     ];
 
     fn id(self) -> &'static str {
@@ -201,6 +205,7 @@ impl Switch for Together {
             Together::Cling => "cling",
             Together::PushHands => "push_hands",
             Together::Afraid => "afraid",
+            Together::Follow => "follow",
         }
     }
 
@@ -253,6 +258,8 @@ pub enum Notice {
     Alarm,
     /// 有聲響: the guinea pig's, stock-still at a bang.
     Bang,
+    /// 天黑了: the owl's, hooting at dusk.
+    Dusk,
 }
 
 impl Switch for Notice {
@@ -264,6 +271,7 @@ impl Switch for Notice {
         Notice::Call,
         Notice::Alarm,
         Notice::Bang,
+        Notice::Dusk,
     ];
 
     fn id(self) -> &'static str {
@@ -275,6 +283,7 @@ impl Switch for Notice {
             Notice::Call => "call",
             Notice::Alarm => "alarm",
             Notice::Bang => "bang",
+            Notice::Dusk => "dusk",
         }
     }
 

@@ -671,7 +671,7 @@
 邀你玩 → Play bow
 撲過去 → Pounce
 撲雪 → Snow pounce
-離開十分鐘以上再回來，牠們會歡迎你；天竺鼠聽到別隻有點心，會叫著要；熊貓被叫時先喊累、躺一下才做；黑熊秋天（九到十一月）會來討吃，一天能吃六份點心；柴犬聽到別隻在叫會歪頭；有誰被九尾狐的法術打到，侏儒兔會跺腳示警，旁邊的都轉頭看；聽到巨響，天竺鼠會先定住不動。 → Back after ten minutes, they welcome you; a guinea pig wheeks when it hears a snack; asked for something, the panda lies down first; in autumn (September to November) the bear begs, and eats six snacks a day; the Shiba tilts its head when another pet calls; when the fox's spell strikes someone, the rabbit thumps a foot and those nearby look up; at a bang, the guinea pig freezes.
+離開十分鐘以上再回來，牠們會歡迎你；天竺鼠聽到別隻有點心，會叫著要；熊貓被叫時先喊累、躺一下才做；黑熊秋天（九到十一月）會來討吃，一天能吃六份點心；柴犬聽到別隻在叫會歪頭；有誰被九尾狐的法術打到，侏儒兔會跺腳示警，旁邊的都轉頭看；聽到巨響，天竺鼠會先定住不動；黃昏（五點到八點），貓頭鷹會咕咕叫。 → Back after ten minutes, they welcome you; a guinea pig wheeks when it hears a snack; asked for something, the panda lies down first; in autumn (September to November) the bear begs, and eats six snacks a day; the Shiba tilts its head when another pet calls; when the fox's spell strikes someone, the rabbit thumps a foot and those nearby look up; at a bang, the guinea pig freezes; at dusk (5 to 8 pm), the owl hoots.
 跺腳 → Foot thump
 兩手洗臉 → Face wash
 佛系坐 → Buddha sit
@@ -685,3 +685,8 @@
 伸頭看清楚 → Crane its neck
 定住不動 → Freeze
 倒栽蔥找吃的 → Dabble for food
+排隊跟著走 → In a row
+黃昏會叫 → Dusk hoots
+追尾巴 → Chase its tail
+麵包坐 → Loaf
+咕咕叫 → Hoot

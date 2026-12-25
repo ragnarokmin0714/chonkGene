@@ -809,7 +809,10 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // Nor of the birds' own: a glance, asleep sitting, its beak up;
         // the duckling's bottom up is its stretch, as near as there is.
         Act::Swivel | Act::Gauge | Act::Sway => (PoseId::LookLeft, eyes),
-        Act::Drowse | Act::Trumpet | Act::Freeze => (PoseId::Sit, eyes),
+        Act::Drowse | Act::Trumpet | Act::Freeze | Act::Hoot => (PoseId::Sit, eyes),
+        // Nor of a tail chased, or of a loaf.
+        Act::TailChase => (PoseId::LookLeft, Look::Happy),
+        Act::Loaf => (PoseId::Sit, eyes),
         Act::Dabble => (PoseId::Stretch, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;

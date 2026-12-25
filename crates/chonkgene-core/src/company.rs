@@ -1,7 +1,8 @@
 //! What pets do in each other's company without a skit (PLAN §8, "New
 //! species"): the small ones climb onto the capybara's back and are carried
 //! about, and it does not mind; the birds and the small furry ones gather
-//! and press together for warmth, the outer ones pushing in to the middle.
+//! and press together for warmth, the outer ones pushing in to the middle;
+//! the chicks go in a row behind another as if it were their mother.
 //!
 //! Who does what, where and when, from numbers alone; the app walks and
 //! draws them (`app/play/ride.rs`, `app/play/huddle.rs`).
@@ -74,6 +75,17 @@ impl Species {
             self,
             Species::Chick | Species::Duck | Species::LongTail | Species::GuineaPig
         )
+    }
+
+    /// Takes another for its mother and goes after it: the chicks.
+    pub fn follows(self) -> bool {
+        matches!(self, Species::Chick | Species::Duck | Species::Penguin)
+    }
+
+    /// Is taken for one: anybody else that gets about (the koala hardly
+    /// does).
+    pub fn leads(self) -> bool {
+        !self.follows() && self != Species::Koala
     }
 
     /// Tries to shake off the one holding on to it; the capybara and the
@@ -194,6 +206,43 @@ pub const RIDE_TWO: f32 = 0.6;
 /// How long a ride lasts, seconds, for `roll` (0 … 1).
 pub fn ride_secs(roll: f32) -> f64 {
     45.0 + 40.0 * f64::from(roll)
+}
+
+/// The first row of chicks behind another comes this long after start,
+/// seconds, and as much again at most; the next ones this long after the
+/// last one, likewise.
+pub const FOLLOW_FIRST: f64 = 90.0;
+pub const FOLLOW_GAP: f64 = 320.0;
+/// The one they are after gets along at this share of a walk, and stops
+/// this long at a time, seconds; waiting for the last of them, no longer
+/// than that.
+pub const FOLLOW_AMBLE: f32 = 0.8;
+pub const FOLLOW_REST: f64 = 2.4;
+pub const FOLLOW_WAIT: f64 = 7.0;
+
+/// How long it goes on before it stops to look back, seconds, for `roll`
+/// (0 … 1).
+pub fn follow_leg(roll: f32) -> f64 {
+    8.0 + 7.0 * f64::from(roll)
+}
+
+/// Which way it goes on from `x`, -1 or 1, having gone `way`, its floor
+/// from `lo` to `hi`: the same way while there is `room` ahead of it.
+/// (Turning about anywhere, it would walk to and fro through the row.)
+pub fn way_on(way: f32, x: f32, (lo, hi): (f32, f32), room: f32) -> f32 {
+    let ahead = if way < 0.0 { x - lo } else { hi - x };
+    if ahead < room { -way } else { way }
+}
+
+/// How long they go after it, seconds, for `roll` (0 … 1).
+pub fn follow_secs(roll: f32) -> f64 {
+    45.0 + 25.0 * f64::from(roll)
+}
+
+/// How fast one in the row goes, `behind` pixels at 100% further off than
+/// it should be, in usual walks: hurrying after on its short legs.
+pub fn row_pace(behind: f32) -> f32 {
+    (0.85 + behind / 70.0).clamp(0.85, 2.3)
 }
 
 /// How fast they come over from `gap` pixels away at 100%, in usual walks:
@@ -335,6 +384,28 @@ mod tests {
         let only: Vec<Species> = (Species::ALL.into_iter()).filter(|s| s.repels()).collect();
         assert_eq!(only, [Species::Panda]);
         assert!(sneak(500.0) > sneak(150.0) && sneak(10.0) == 0.5);
+    }
+
+    #[test]
+    fn the_chicks_go_after_anybody_but_each_other() {
+        for s in Species::ALL {
+            assert!(!(s.follows() && s.leads()), "{s:?}");
+        }
+        assert!(Species::Duck.follows() && Species::Fox.leads());
+        // Slower than the one ahead once it has caught up, faster behind.
+        assert!(row_pace(0.0) < 1.0 && row_pace(60.0) > 1.6);
+        assert!(row_pace(5.0) > FOLLOW_AMBLE && row_pace(9000.0) <= 2.3);
+        // From one end of its floor to the other and back, turning there.
+        let (mut x, mut way, mut turned) = (900.0f32, -1.0, Vec::new());
+        for _ in 0..12 {
+            let on = way_on(way, x, (0.0, 1500.0), 160.0);
+            if on != way {
+                turned.push(x);
+            }
+            way = on;
+            x = (x + 400.0 * way).clamp(0.0, 1500.0);
+        }
+        assert_eq!(turned, [100.0, 1500.0, 0.0]);
     }
 
     #[test]

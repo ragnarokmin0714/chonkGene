@@ -120,9 +120,11 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
         // (At others, not by itself.)
         acts.extend([Act::Repel, Act::Cower]);
     }
-    if species == Species::GuineaPig {
-        // (At a bang.)
-        acts.push(Act::Freeze);
+    // (At a bang; at dusk.)
+    match species {
+        Species::GuineaPig => acts.push(Act::Freeze),
+        Species::Owl => acts.push(Act::Hoot),
+        _ => {}
     }
     out.extend(acts.into_iter().map(|a| (Group::Moves, Try::Act(a))));
     out.push((Group::Food, Try::Eat));
@@ -236,6 +238,9 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::Sway => mark("伸頭看清楚"),
         Act::Freeze => mark("定住不動"),
         Act::Dabble => mark("倒栽蔥找吃的"),
+        Act::TailChase => mark("追尾巴"),
+        Act::Loaf => mark("麵包坐"),
+        Act::Hoot => mark("咕咕叫"),
         _ => return None,
     })
 }

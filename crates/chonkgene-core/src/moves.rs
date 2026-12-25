@@ -5,13 +5,16 @@
 //! the fox's on a mouse under the snow, the rabbit's thump, its wash and the
 //! sea otter's with both paws, the Fold sat like a Buddha, the sea otter
 //! rolling over in the water, the red panda's head swaying, the guinea pig
-//! stock-still; and the birds' ([`birds`]). When each part of one comes,
+//! stock-still; the Shiba after its tail and the cats' loaf ([`furry`]);
+//! and the birds' ([`birds`]). When each part of one comes,
 //! for the renderer that poses it and the app that rolls the window along.
 
 use crate::anim::Act;
 
 mod birds;
+mod furry;
 pub use birds::*;
+pub use furry::*;
 
 /// A somersault ([`Act::Somersault`]): over from [`ROLL_AT`] to
 /// [`ROLL_DOWN`] seconds in, sat there giddy until [`ROLL_UP`], up on its
@@ -509,7 +512,7 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
         Act::Barrel if (60.0..300.0).contains(&barrel(t)) => Some(0.0),
         // (Not a blink out of it.)
         Act::Freeze => Some(1.0),
-        _ => birds::eyes(act, t),
+        _ => birds::eyes(act, t).or(furry::eyes(act, t)),
     }
 }
 
@@ -526,6 +529,7 @@ pub fn bumps(act: Act) -> &'static [f32] {
         Act::Dabble => &birds::DABBLE_SPLASHES,
         // (Not down, but heard as those are: a call.)
         Act::Trumpet => &TRUMPETS,
+        Act::Hoot => &HOOTS,
         // (A cat lands without a sound.)
         Act::MouseDive => &DIVED,
         _ => &[],
@@ -726,8 +730,9 @@ mod tests {
         assert_eq!(does(Act::Buddha), [Species::Fold]);
         assert_eq!(does(Act::Scrub).len(), 2);
         assert!(does(Act::Scrub).contains(&Species::SeaOtter));
-        // (Only in the water, or at a sudden sound: the app's to start.)
-        for act in [Act::Barrel, Act::Dabble, Act::Freeze] {
+        // (Only in the water, at a sudden sound, or at dusk: the app's to
+        // start.)
+        for act in [Act::Barrel, Act::Dabble, Act::Freeze, Act::Hoot] {
             assert!(does(act).is_empty(), "{act:?}");
         }
         for act in [Act::Swivel, Act::Gauge] {
@@ -739,6 +744,8 @@ mod tests {
         assert_eq!(does(Act::Lookout).len(), 3);
         assert!(does(Act::Lookout).contains(&Species::Munchkin));
         assert_eq!(does(Act::PlayBow), [Species::Shiba]);
+        assert_eq!(does(Act::TailChase), [Species::Shiba]);
+        assert_eq!(does(Act::Loaf), does(Act::Pounce), "the cats");
         assert_eq!(does(Act::MouseDive), [Species::Fox]);
         let cats = does(Act::Pounce);
         assert!(cats.len() == 3 && cats.iter().all(|c| c.id() != "fox"));

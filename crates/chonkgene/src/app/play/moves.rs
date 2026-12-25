@@ -45,6 +45,9 @@ fn own(act: Act) -> bool {
             | Act::Dabble
             | Act::Sway
             | Act::Freeze
+            | Act::TailChase
+            | Act::Loaf
+            | Act::Hoot
     )
 }
 
@@ -55,7 +58,7 @@ pub(crate) fn bump(act: Act) -> (Option<Fx>, Sound) {
         Act::MouseDive => (None, Sound::Snow),
         Act::Barrel | Act::Dabble => (Some(Fx::Splash), Sound::Splash),
         // (Nothing comes down: each of its calls.)
-        Act::Trumpet => (None, Sound::Voice),
+        Act::Trumpet | Act::Hoot => (None, Sound::Voice),
         Act::Thump => (Some(Fx::Dust), Sound::Thump),
         _ => (Some(Fx::Dust), Sound::Land),
     }

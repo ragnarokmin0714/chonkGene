@@ -173,10 +173,10 @@ impl Fun {
         })
     }
 
-    /// Carrying others, waited on by them, or held on to by one: it does
-    /// nothing hasty.
+    /// Carrying others, waited on by them, held on to by one, or with a
+    /// row of them behind it: it does nothing hasty.
     pub fn laden(&self) -> bool {
-        self.riders > 0 || self.clung
+        self.riders > 0 || self.clung || self.led.is_some()
     }
 }
 

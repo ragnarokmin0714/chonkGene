@@ -4,7 +4,8 @@
 //! that it is autumn: it asks for more; the Shiba, somebody calling out:
 //! its head goes over to one side; the rabbit, one struck by the 九尾: it
 //! thumps a foot, and those about look up; the guinea pig, a bang: it
-//! stands stock-still till it is sure.
+//! stands stock-still till it is sure; the owl, that it is getting dark:
+//! it hoots, and another owl answers.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::company;
@@ -155,11 +156,12 @@ pub(super) fn about(ground: &mut Playground, pets: &mut [Pet], now: f64) {
             until: at + LATE,
         })
     };
-    let (mut caller, mut banger) = (None, None);
+    let (mut caller, mut banger, mut hoots) = (None, None, false);
     for p in pets.iter_mut() {
         let it = Some((p.save.id, p.center_x()));
         if std::mem::take(&mut p.fun.called) {
             caller = it;
+            hoots = p.anim.doing() == Some(Act::Hoot);
         }
         let struck = p.struck.as_ref().is_some_and(|s| now - s.since < 0.3);
         if std::mem::take(&mut p.fun.banged) || struck {
@@ -181,6 +183,18 @@ pub(super) fn about(ground: &mut Playground, pets: &mut [Pet], now: f64) {
     }
     if let Some((id, x)) = caller {
         for p in pets.iter_mut() {
+            // (It has answered: not back and forth all evening.)
+            let answers = hoots
+                && p.species == Species::Owl
+                && p.save.id != id
+                && now >= p.fun.hears_again
+                && free(p)
+                && on(p, Notice::Dusk);
+            if answers {
+                p.fun.hears_again = now + ANSWERS_AGAIN;
+                p.fun.noticed = noticed(now + ANSWERS, Notice::Dusk, x);
+                continue;
+            }
             let hears = p.species == Species::Shiba
                 && p.save.id != id
                 && now >= p.fun.hears_again
@@ -242,7 +256,12 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Notice::Snack => Line::Wheek,
             // (Not noticed so, see `play::order`, `autumn`; or without a
             // word.)
-            Notice::Lazy | Notice::Autumn | Notice::Call | Notice::Alarm | Notice::Bang => return,
+            Notice::Lazy
+            | Notice::Autumn
+            | Notice::Call
+            | Notice::Alarm
+            | Notice::Bang
+            | Notice::Dusk => return,
         };
         p.say(ctx, line);
     }
@@ -259,6 +278,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         }
         Notice::Alarm if p.species == Species::Rabbit => Act::Thump,
         Notice::Bang => Act::Freeze,
+        Notice::Dusk => Act::Hoot,
         // (To its own left is to the right of the screen.)
         Notice::Alarm if side > 0.0 => Act::LookLeft,
         Notice::Alarm => Act::LookRight,
@@ -347,6 +367,50 @@ pub(super) fn autumn(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>, on:
 fn autumn_test() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "autumn"))
+}
+
+/// Dusk, by the clock: the owl hoots then, first so long after it begins
+/// (or it is out), at least and up to so much more; then as far apart as
+/// this, seconds.
+const DUSK: std::ops::Range<f32> = 17.0..20.0;
+const HOOTS_FIRST: (f64, f64) = (15.0, 60.0);
+const HOOTS_NEXT: (f64, f64) = (150.0, 210.0);
+/// Another owl answers this long after, seconds, and not again for a while.
+const ANSWERS: f64 = 3.6;
+const ANSWERS_AGAIN: f64 = 60.0;
+
+/// The owl at dusk, `on`: now and then it hoots.
+pub(super) fn dusk(p: &mut Pet, ctx: &Ctx, on: bool) {
+    if p.species != Species::Owl {
+        return;
+    }
+    let now = ctx.world.now;
+    if !on || !(DUSK.contains(&ctx.world.hour) || dusk_test()) {
+        p.fun.hoots_at = 0.0;
+        return;
+    }
+    let mut after = |(least, more): (f64, f64)| {
+        let usual = least + more * f64::from(p.rng.f32());
+        now + if dusk_test() { 8.0 } else { usual }
+    };
+    if p.fun.hoots_at == 0.0 {
+        p.fun.hoots_at = after(HOOTS_FIRST);
+    }
+    if now < p.fun.hoots_at {
+        return;
+    }
+    let next = after(HOOTS_NEXT);
+    let free = p.free_to_play(now) && !p.fun.busy(now) && p.anim.doing().is_none();
+    if free && p.leave_at.is_none() && p.fun.noticed.is_none() && p.try_gesture(Act::Hoot) {
+        p.fun.hoots_at = next;
+        diag!("{}: hoots, it is getting dark", p.save.name);
+    }
+}
+
+/// `CHONKGENE_STAGE=dusk`: dusk all day, and hooting every few seconds.
+fn dusk_test() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "dusk"))
 }
 
 /// How it greets you: its favourite of what it does pleased.

@@ -1,7 +1,7 @@
 //! The birds' own moves: the owl's head turned far round, and going from
 //! side to side as it judges how far off a thing is; the chick nodding off
 //! on its feet; the penguin chick calling with its beak to the sky; the
-//! duckling bottom up in the pond.
+//! duckling bottom up in the pond; the owl hooting.
 
 use super::{ease, window};
 
@@ -38,6 +38,13 @@ pub const DABBLE_UP: f32 = 3.9;
 pub const DABBLE_SECS: f32 = 5.2;
 /// Water flying as its head goes in, and as it comes up.
 pub(super) const DABBLE_SPLASHES: [f32; 2] = [0.45, 4.15];
+
+/// The owl hooting ([`crate::anim::Act::Hoot`]), at each of these.
+pub const HOOTS: [f32; 2] = [0.7, 2.5];
+pub const HOOT_SECS: f32 = 4.4;
+/// A hoot is two notes, the second longer: how long after it begins each
+/// comes, and how long it lasts.
+const HOOT_NOTES: [(f32, f32); 2] = [(0.0, 0.4), (0.45, 0.75)];
 
 /// How far its head is turned, 1 as far round as it goes one way, -1 the
 /// other.
@@ -132,6 +139,16 @@ pub fn dabble(t: f32) -> (f32, f32) {
     (over, window(t, DABBLE_DOWN, DABBLE_UP, 0.3))
 }
 
+/// How far it is bent forward to hoot, and its throat full of it, 0 … 1.
+pub fn hoot(t: f32) -> (f32, f32) {
+    let full = (HOOTS
+        .iter()
+        .flat_map(|&at| HOOT_NOTES.map(|(after, secs)| (at + after, secs))))
+    .map(|(at, secs)| window(t, at - 0.08, at + secs, 0.2))
+    .fold(0.0, f32::max);
+    (window(t, 0.15, HOOT_SECS - 0.1, 0.45), full)
+}
+
 /// How far open the eyes are at one of these, if not as they are (see
 /// [`super::eyes`]).
 pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
@@ -143,6 +160,7 @@ pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
         Act::Drowse => Some(1.0 - drowse(t).shut),
         // Shut with the effort of it.
         Act::Trumpet => Some(1.0 - trumpet(t).call),
+        Act::Hoot => Some(1.0 - 0.7 * hoot(t).1),
         _ => None,
     }
 }
@@ -158,7 +176,7 @@ mod tests {
     fn the_birds_moves_are_smooth_and_end_as_they_began() {
         const DT: f32 = 1.0 / 60.0;
         type Parts = fn(f32) -> [f32; 4];
-        let moves: [(&str, f32, Parts); 5] = [
+        let moves: [(&str, f32, Parts); 6] = [
             ("swivel", SWIVEL_SECS, |t| [swivel(t), 0.0, 0.0, 0.0]),
             ("gauge", GAUGE_SECS, |t| {
                 let g = gauge(t);
@@ -175,6 +193,10 @@ mod tests {
             ("dabble", DABBLE_SECS, |t| {
                 let (over, wag) = dabble(t);
                 [over, wag, 0.0, 0.0]
+            }),
+            ("hoot", HOOT_SECS, |t| {
+                let (bent, full) = hoot(t);
+                [bent, full, 0.0, 0.0]
             }),
         ];
         for (name, secs, parts) in moves {

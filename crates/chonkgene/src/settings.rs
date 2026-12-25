@@ -1602,6 +1602,7 @@ impl Chipped for Together {
             Together::Cling => tr("抱著不放"),
             Together::PushHands => tr("推手"),
             Together::Afraid => tr("怕九尾"),
+            Together::Follow => tr("排隊跟著走"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1642,6 +1643,7 @@ impl Chipped for Notice {
             Notice::Call => tr("聽到叫聲"),
             Notice::Alarm => tr("跺腳示警"),
             Notice::Bang => tr("聽到巨響"),
+            Notice::Dusk => tr("黃昏會叫"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1769,6 +1771,7 @@ fn pet_together(species: Species) -> Vec<Together> {
             Together::Ride => species.carries() || species.rides(),
             Together::PushHands => species != Species::Fox,
             Together::Afraid => species.repels() || species == Species::Fox,
+            Together::Follow => species.follows() || species.leads(),
             _ => true,
         })
         .collect()
@@ -1783,6 +1786,7 @@ fn pet_notices(species: Species) -> &'static [Notice] {
         Species::BlackBear => &[Notice::Welcome, Notice::Autumn],
         Species::Shiba => &[Notice::Welcome, Notice::Call],
         Species::Rabbit => &[Notice::Welcome, Notice::Alarm],
+        Species::Owl => &[Notice::Welcome, Notice::Dusk],
         _ => &[Notice::Welcome],
     }
 }
@@ -4006,7 +4010,9 @@ mod tests {
             pet_notices(Species::BlackBear),
             [Notice::Welcome, Notice::Autumn]
         );
-        assert_eq!(pet_notices(Species::Owl), [Notice::Welcome]);
+        assert_eq!(pet_notices(Species::Fold), [Notice::Welcome]);
+        assert_eq!(pet_notices(Species::Owl), [Notice::Welcome, Notice::Dusk]);
+        assert!(has(Species::Chick, Together::Follow) && !has(Species::Koala, Together::Follow));
         assert_eq!(pet_notices(Species::Shiba), [Notice::Welcome, Notice::Call]);
         assert!(pet_notices(Species::Rabbit).contains(&Notice::Alarm));
         assert!(pet_notices(Species::GuineaPig).contains(&Notice::Bang));

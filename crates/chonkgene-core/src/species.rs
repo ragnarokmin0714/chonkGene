@@ -715,6 +715,7 @@ impl Species {
                 (Act::Scratch, 18),
                 (Act::Shake, 12),
                 (Act::PlayBow, 10),
+                (Act::TailChase, 10),
             ],
             // (The 曼赤肯 sits up on its haunches like a kangaroo, to see
             // over what its short legs do not.)
@@ -729,6 +730,7 @@ impl Species {
                 (Act::Shake, 6),
                 (Act::Pounce, 10),
                 (Act::Lookout, 12),
+                (Act::Loaf, 14),
             ],
             Species::Fold => &[
                 (Act::LookLeft, 13),
@@ -741,6 +743,7 @@ impl Species {
                 (Act::Shake, 6),
                 (Act::Pounce, 6),
                 (Act::Buddha, 12),
+                (Act::Loaf, 14),
             ],
             // The red panda washes its face with its paws more than anyone,
             // glances about from its tree, cranes at things, and dozes off
@@ -769,6 +772,7 @@ impl Species {
                 (Act::Groom, 16),
                 (Act::Shake, 8),
                 (Act::Pounce, 14),
+                (Act::Loaf, 14),
             ],
             Species::Fox => &[
                 (Act::LookLeft, 12),

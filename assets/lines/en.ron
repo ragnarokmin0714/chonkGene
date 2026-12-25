@@ -90,6 +90,7 @@
         "joy_peak": ["Woof woof! I could fly!", "Arf~ I love you most!"],
         "paper": ["Let's see the news, woof.", "Hmm… I see, I see."],
         "paper_sale": ["Jerky on SALE?! Woof!", "…It was upside down!"],
+        "led": ["Woof? Where to, everyone?"],
     },
     "munchkin": {
         "laptop": ["Time to work hard!", "I-I'll write my report!"],
@@ -171,6 +172,7 @@
         "to_den": ["I-I'll go rest now..."],
         "called_you": ["{you}... got it!"],
         "joy_peak": ["Purrr! C-can't stop!", "Hehe… I'm melting~"],
+        "led": ["Eh? W-why follow me...?"],
     },
     "fold": {
         "telly": ["...A little TV.", "...What's on today."],
@@ -251,6 +253,7 @@
         "to_den": ["...Your turn. Bye."],
         "called_you": ["...{you}. Fine."],
         "joy_peak": ["...Melted. ...Don't look.", "...Purrrrrr."],
+        "led": ["...I'm not your mother."],
     },
     "owl": {
         "hello": ["Hoo hoo, hi {you}."],
@@ -331,6 +334,7 @@
         "to_den": ["Hoo... shift's over."],
         "called_you": ["Hoo, {you}."],
         "joy_peak": ["Hoo hoo hoo~! Spinning!", "Hoo~! All fluffed up!"],
+        "led": ["Hoo. Wrong bird."],
     },
     "chick": {
         "hello": ["Peep! Hi, {you}!"],
@@ -410,6 +414,7 @@
         "joy_peak": ["Peep peep peep peep!", "Peep! Peep! Boing!"],
         "school": ["Peep! Off to school!", "Peep! Look left, look right!"],
         "school_here": ["Here! Peep!", "Peep! Morning, teacher!"],
+        "follow": ["Peep! Wait for me!", "Mama? Peep!"],
     },
     "duck": {
         "hello": ["...{you}. Quack."],
@@ -489,6 +494,7 @@
         "joy_peak": ["...Spinning~ quack quack!", "...So happy... quack!"],
         "dip": ["…Warm up first. Quack.", "Fully geared up. Quack."],
         "dip_dry": ["…I can swim, actually. Quack.", "…The ring's for looks. Quack."],
+        "follow": ["Quack. Following.", "Wait up. Quack."],
     },
     "fox": {
         "charm": ["Hmph. Watch Sis work.", "A charm to keep you safe.", "Watch. That's real skill."],
@@ -586,6 +592,7 @@
         "joy_peak": ["I-it's NOT that nice!", "Hmph! I'm not happy!"],
         "tail_shy": ["M-my tails are off limits...", "Wh-who said you could...?"],
         "tail_peak": ["D-dummy!", "D-dummy! Don't look!"],
+        "led": ["Stay close to big sister."],
     },
     "sandcat": {
         "hello": ["Hah! The Desert King!", "{you}, I'm here."],
@@ -667,6 +674,7 @@
         "joy_peak": ["Purr... n-not melting!", "Desert king... yields..."],
         "shades": ["Sun? The king is ready.", "Enter: the desert king."],
         "shades_cool": ["…You saw nothing.", "Hmph. That was tactics."],
+        "led": ["The king's guard! Keep up!"],
     },
     "redpanda": {
         "limber": ["Exercise time! 1, 2, 3, 4~", "Mm... up and moving~"],
@@ -748,6 +756,7 @@
         "joy_peak": ["Mmm~! Best tree ever~!", "Haa~ floating on joy~"],
         "eat_fave": ["Grapes!! My favourite~", "(Hugs the grape, beaming)"],
         "fave_tomorrow": ["Grapes… tomorrow?", "Had one today… aww."],
+        "led": ["Mm… footsteps behind me?"],
     },
     "penguin": {
         "commute": ["Peep! Off to work!", "Tie's on, here I go~"],
@@ -827,6 +836,7 @@
         "to_den": ["Off for a nap~", "Off to huddle in the den."],
         "called_you": ["{you}, got it~"],
         "joy_peak": ["Chee-ee! Flappy flaps!", "Chee~ happy enough to fly~"],
+        "follow": ["Line up! Off we go!", "Wait for me~ waddle waddle"],
     },
     "longtail": {
         "hang": ["Chee! Upside down~", "The world's flipped!"],
@@ -907,6 +917,7 @@
         "joy_peak": ["Chirrr! A fluffy ball!", "Chirr~ fluffed to bits~"],
         "knit": ["Time to knit a scarf!", "One stitch, one more…"],
         "knit_warm": ["Mmm, so warm~", "Too long… just right!"],
+        "led": ["Churi~ all in a row~"],
     },
     "guineapig": {
         "dine": ["Let's eat! Wheek!", "Napkin on~ salad!"],
@@ -987,6 +998,7 @@
         "to_den": ["Off to munch in my den~", "My break, nap time."],
         "called_you": ["Got it, {you}!"],
         "joy_peak": ["Wheek! Popcorn time!", "Wheek~ jumping for joy!"],
+        "led": ["Wheek? It's busy back there~"],
     },
     "capybara": {
         "zen": ["Mm— just sitting...", "(in... and out...)"],
@@ -1067,6 +1079,7 @@
         "to_den": ["Off to lie down…", "My break… nap…"],
         "called_you": ["{you}… got it."],
         "joy_peak": ["Mm—... life is complete...", "Mm—... toppling... happy..."],
+        "led": ["…Slowly. Stay close."],
     },
     "panda": {
         "bamboo": ["Bamboo time… comfy…", "Let's eat… crunch…"],
@@ -1149,6 +1162,7 @@
         "to_den": ["Off to lie down…", "My break… flop…"],
         "called_you": ["{you}… got it."],
         "joy_peak": ["Happy... a roll for it...", "Too happy to get up..."],
+        "led": ["Don't follow me… I'm slow…"],
     },
     "blackbear": {
         "hello": ["Morning, {you}!", "Morning! Nice day!"],
@@ -1232,6 +1246,7 @@
         "joy_peak": ["Grr~! Happy wiggles!", "Haha! Love it!"],
         "lift": ["Muscle time! Hup!", "Even stronger today!"],
         "lift_gone": ["Huh?! That was HEAVY!", "…Strong butterfly."],
+        "led": ["Mm. Stay close, little ones."],
     },
     "koala": {
         "trunk": ["Nice tall tree… hug…", "Hold tight… little nap…"],
@@ -1395,6 +1410,7 @@
         "joy_peak": ["Boing! Jumping for joy!", "Teeth purring~ so happy!"],
         "garden": ["Growing a carrot! Hop!", "Water, water… grow!"],
         "garden_tiny": ["…That's IT?!", "So tiny… smells good!"],
+        "led": ["Keeping up? I'll hop slow."],
     },
     "seaotter": {
         "hello": ["Morning, {you}!", "Morning! (rubs face)"],
@@ -1475,5 +1491,6 @@
         "joy_peak": ["Hehe! Rolling with joy!", "Love it! Face rub~"],
         "phone": ["Is my shell ringing?", "Just a quick scroll…"],
         "phone_oops": ["Oh… that was my phone.", "…Habit! It's a habit!"],
+        "led": ["Hehe, I'm the captain now~"],
     },
 }

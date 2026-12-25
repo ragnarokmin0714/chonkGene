@@ -50,6 +50,11 @@ const DABBLE_IN: f32 = 0.2;
 const DABBLE_HEAD: f32 = 30.0;
 const DABBLE_TAIL: (f32, f32) = (40.0, 0.3);
 
+/// Hooting, it bends this far forward, its head kept up, and its throat
+/// and chest fill this much.
+const HOOT_BOW: f32 = 15.0;
+const HOOT_FULL: f32 = 0.09;
+
 impl Waddle {
     /// Whether one of its own is done side-on, for what it does to show.
     pub(super) fn side_on(g: Option<Gesture>) -> bool {
@@ -134,6 +139,14 @@ impl Waddle {
                     j[leg].rot.x += wag * 34.0 * (TAU * 1.9 * g.t + PI * k as f32).sin();
                 }
                 wings(j, 14.0 * over, 0.0);
+            }
+            Act::Hoot => {
+                let (bent, full) = moves::hoot(g.t);
+                j[self.body].rot.x += HOOT_BOW * bent;
+                j[self.head].rot.x -= 0.6 * HOOT_BOW * bent - 5.0 * full;
+                j[self.body].swell += HOOT_FULL * full;
+                j[self.head].swell += 1.0 / (1.0 + HOOT_FULL * full) - 1.0;
+                wings(j, 5.0 * bent + 9.0 * full, 0.0);
             }
             _ => return false,
         }

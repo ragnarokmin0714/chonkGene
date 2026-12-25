@@ -238,6 +238,15 @@ pub enum Act {
     /// Stock-still at a sudden sound, all eyes (the guinea pig; see
     /// [`crate::moves::freeze`]).
     Freeze,
+    /// Round and round after its own tail, and giddy after it (the Shiba;
+    /// see [`crate::moves::tail_chase`]).
+    TailChase,
+    /// Down like a loaf of bread, its paws tucked away under it, dozing
+    /// (the cats; see [`crate::moves::loaf`]).
+    Loaf,
+    /// Hooting of an evening, its throat filling with each (the owl; see
+    /// [`crate::moves::hoot`]).
+    Hoot,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -818,6 +827,9 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Dabble => Some(crate::moves::DABBLE_SECS),
         Act::Sway => Some(crate::moves::SWAY_SECS),
         Act::Freeze => Some(crate::moves::FREEZE_SECS),
+        Act::TailChase => Some(crate::moves::TAIL_CHASE_SECS),
+        Act::Loaf => Some(crate::moves::LOAF_SECS),
+        Act::Hoot => Some(crate::moves::HOOT_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }

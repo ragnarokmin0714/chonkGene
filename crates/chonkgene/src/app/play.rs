@@ -36,6 +36,7 @@ pub(super) mod bury;
 mod cling;
 mod dabble;
 pub(super) mod fish;
+mod follow;
 pub(super) mod hold;
 mod huddle;
 pub(super) mod moves;
@@ -863,6 +864,8 @@ pub(super) struct Fun {
     /// pig) stands stock-still at one again only from then on.
     pub banged: bool,
     bangs_again: f64,
+    /// It (the owl) next hoots of an evening then (0: not yet picked).
+    hoots_at: f64,
     /// Head down in the pond after something to eat (the duckling), next
     /// (0: not yet picked for this visit; see `dabble.rs`).
     dabble_at: f64,
@@ -917,6 +920,9 @@ pub(super) struct Fun {
     /// to like that itself.
     cling: Option<cling::Cling>,
     clung: bool,
+    /// In a row behind another (see `follow.rs`); others in a row behind it.
+    follow: Option<follow::Follow>,
+    led: Option<follow::Led>,
     /// Bothering the giant panda, or it bothered or frightened, and what
     /// that leaves behind (see `panda.rs`).
     wake: panda::Wake,
@@ -971,15 +977,17 @@ impl Fun {
             || self.ride.is_some()
             || self.snug.is_some()
             || self.cling.is_some()
+            || self.follow.is_some()
             || self.wake_on()
     }
 
-    /// Up on the capybara, carrying others, pressed together with them, or
-    /// holding on to one.
+    /// Up on the capybara, carrying others, pressed together with them,
+    /// holding on to one, or in a row with them.
     pub fn in_company(&self) -> bool {
         self.ride.is_some()
             || self.snug.is_some()
             || self.cling.is_some()
+            || self.follow.is_some()
             || self.laden()
             || self.wake_on()
     }
@@ -1022,6 +1030,7 @@ impl Fun {
             || self.ride.is_some()
             || self.snug.is_some()
             || self.cling.is_some()
+            || self.follow.is_some()
             || self.wake_on()
             || self.dizzy(now)
             || now < self.hold_until
@@ -1098,6 +1107,8 @@ pub(super) struct Playground {
     paws_next: f64,
     /// When the koala may take hold of another again.
     cling_next: f64,
+    /// When the chicks may next fall in behind another.
+    follow_next: f64,
     /// The giant panda and one that bothers or frightens it just now; when
     /// the next pest may come, the 九尾 sneak up on it, and it may be
     /// frightened of her again.
@@ -1451,6 +1462,7 @@ impl Pet {
             && self.fun.ride.is_none()
             && self.fun.snug.is_none()
             && self.fun.cling.is_none()
+            && self.fun.follow.is_none()
             && !self.fun.wake_on()
             && !self.fun.dizzy(now)
             && !self.fun.laden()
@@ -2057,6 +2069,7 @@ pub(super) fn tick(
     ground.huddle_step(pets, ctx);
     ground.paws_step(pets, ctx);
     ground.cling_step(pets, ctx);
+    ground.follow_step(pets, ctx);
     ground.panda_step(pets, ctx);
     water_fight(ground, pets, ctx);
     notice::about(ground, pets, now);
@@ -2071,6 +2084,7 @@ pub(super) fn tick(
         let notices = ground.notices.and(p.save.notice_off.on());
         order(p, ctx, cursor, notices.has(Notice::Lazy));
         notice::autumn(p, ctx, cursor, notices.has(Notice::Autumn));
+        notice::dusk(p, ctx, notices.has(Notice::Dusk));
         smell_nip(ground, p, now);
         nip(ground, p, ctx);
         if (swat(p, fire, ctx) || walk_into(p, fire, ctx))

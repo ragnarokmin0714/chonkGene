@@ -1580,6 +1580,18 @@ const SWAY_OVER: (f32, f32) = (0.2, 13.0);
 /// this far, degrees, crouched this low, world units.
 const FREEZE_HEAD: (f32, f32) = (5.0, 11.0);
 const FREEZE_LOW: f32 = 0.03;
+/// After its own tail (`Act::TailChase`): bent round toward it this far,
+/// leaning into the turn this far, its head going round after it this far
+/// (degrees).
+const TAIL_BENT: f32 = 60.0;
+const TAIL_LEAN: f32 = 6.0;
+const TAIL_GIDDY: f32 = 13.0;
+/// A cat like a loaf (`Act::Loaf`): its front paws folded back this far
+/// (degrees), its body plumper, and more with a breath, its head drawn in
+/// this much (world units).
+const BREAD_FRONT: f32 = 78.0;
+const BREAD_FULL: (f32, f32) = (0.05, 0.025);
+const BREAD_IN: f32 = 0.05;
 
 /// The Fold's 佛系坐姿 (`Act::Buddha`): slumped as at its TV, its paws in
 /// on its belly this far (degrees), a breath filling it this much, its
@@ -3159,6 +3171,7 @@ impl Walk {
                         | Act::Binky
                         | Act::Popcorn
                         | Act::Spin
+                        | Act::TailChase
                         | Act::Dance
                         | Act::PlayBow
                 )
@@ -4107,7 +4120,6 @@ impl Walk {
                     }
                     j[b.head].rot.x += e * 4.0 * (TAU * 4.5 * g.t).sin().abs();
                 }
-                // The head tipped right over to one side, listening.
                 // The red panda, its neck stretched up at something, its
                 // head going slowly from side to side, its face toward you.
                 Act::Sway => {
@@ -4128,6 +4140,56 @@ impl Walk {
                     j[b.head].rot.x -= FREEZE_HEAD.1 * k;
                     j[0].shift.y -= FREEZE_LOW * k;
                 }
+                // The Shiba after its own tail: bent round toward it, round
+                // and round, its feet going, and its head going round still
+                // when it has stopped.
+                Act::TailChase => {
+                    let k = chonkgene_core::moves::tail_chase(g.t);
+                    j[0].rot.y += facing * k.turn;
+                    let bent = facing * TAIL_BENT * k.bent;
+                    j[b.body].rot.y += 0.4 * bent;
+                    j[b.hips].rot.y -= 0.9 * bent;
+                    j[b.head].rot.y += bent;
+                    j[b.head].rot.z += facing * 12.0 * k.bent;
+                    j[b.head].rot.x += 8.0 * k.bent;
+                    j[0].rot.z += facing * TAIL_LEAN * k.run;
+                    let mut n = 0.0;
+                    for &(leg, offset, _) in &self.legs {
+                        let p = TAU * (3.6 * g.t + offset + 0.5 * n);
+                        j[leg].rot.x += k.run * 20.0 * p.sin();
+                        j[leg].shift.y += k.run * 0.07 * p.cos().max(0.0);
+                        n += 1.0;
+                    }
+                    j[b.body].shift.y += k.run * 0.05 * (TAU * 3.6 * g.t).sin().abs();
+                    j[b.head].rot.z += TAIL_GIDDY * k.giddy;
+                    j[b.body].rot.z -= 0.35 * TAIL_GIDDY * k.giddy;
+                }
+                // A cat like a loaf of bread: right down, its front paws
+                // folded back under its chest and its hind ones under it,
+                // its head up, drawn in to its shoulders.
+                Act::Loaf => {
+                    let k = chonkgene_core::moves::loaf(g.t);
+                    let down = e * k.down;
+                    j[0].shift.y -= (LIE_DROP * self.leg_len + self.lie_more) * down;
+                    // (Folded as far as they must be for its body to be down
+                    // this low: half down, half folded, its paws would be
+                    // under the floor.)
+                    let fold = |full: f32| {
+                        let short = 1.0 - full.to_radians().cos();
+                        full.signum() * (1.0 - down * short).acos().to_degrees()
+                    };
+                    for &(leg, _, front) in &self.legs {
+                        j[leg].rot.x += fold(if front { BREAD_FRONT } else { SIT_HIND });
+                        if !front {
+                            j[leg].shift.y += self.lie_more * down;
+                        }
+                    }
+                    j[b.body].swell += BREAD_FULL.0 * down + BREAD_FULL.1 * k.breath;
+                    j[b.body].rot.z += e * 3.0 * k.settle;
+                    j[b.head].shift = j[b.head].shift + v3(0.0, -BREAD_IN * down, -BREAD_IN * down);
+                    j[b.head].rot.x += 5.0 * k.shut * down;
+                }
+                // The head tipped right over to one side, listening.
                 Act::Tilt => {
                     let side = facing.signum();
                     j[b.head].rot.z += side * 28.0 * e;

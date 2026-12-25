@@ -157,6 +157,9 @@ pub enum Line {
     /// held on to like that.
     Cling,
     Clung,
+    /// Falling in behind another (the chicks); followed about so.
+    Follow,
+    Led,
     /// Eating its favourite snack, in bliss (the red panda's grapes; PLAN
     /// §8, its three snacks).
     EatFave,
@@ -315,7 +318,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 151] = [
+    pub const ALL: [Line; 153] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -387,6 +390,8 @@ impl Line {
         Line::HoldPaws,
         Line::Cling,
         Line::Clung,
+        Line::Follow,
+        Line::Led,
         Line::EatFave,
         Line::FaveTomorrow,
         Line::ToDen,
@@ -535,6 +540,8 @@ impl Line {
             Line::HoldPaws => "hold_paws",
             Line::Cling => "cling",
             Line::Clung => "clung",
+            Line::Follow => "follow",
+            Line::Led => "led",
             Line::EatFave => "eat_fave",
             Line::FaveTomorrow => "fave_tomorrow",
             Line::PatLove => "pat_love",
@@ -699,6 +706,8 @@ impl Line {
         match self {
             Line::Ride => species.rides(),
             Line::Clung => species.a_trunk(),
+            Line::Follow => species.follows(),
+            Line::Led => species.leads(),
             Line::Pushed => !species.repels() && species.sent() != crate::company::Sent::Nowhere,
             _ => self.only_for().is_none_or(|only| only == species),
         }

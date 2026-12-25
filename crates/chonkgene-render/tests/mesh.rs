@@ -2373,6 +2373,8 @@ fn idle_gestures_move_every_mesh_pet() {
                 Act::Sway => 1.0,
                 Act::Gauge => 3.6,
                 Act::Drowse | Act::Trumpet => 2.9,
+                // (Half round after its tail, and down as a loaf.)
+                Act::TailChase | Act::Loaf => 2.0,
                 _ => 0.18,
             };
             for _ in 0..60 {
@@ -6305,6 +6307,56 @@ fn the_birds_own_moves_take_their_heads_where_they_should() {
     let (head, body) = (sk.bone("head").unwrap(), sk.bone("body").unwrap());
     let up = -(j[head].rot.x + j[body].rot.x);
     assert!(up > 30.0, "its beak is up only {up:.0}°");
+}
+
+/// The Shiba round and round after its tail, the owl calling, the cats sat
+/// like loaves.
+#[test]
+fn after_its_tail_and_calling_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[("shiba", Act::TailChase), ("owl", Act::Hoot)]);
+}
+
+#[test]
+fn sat_like_loaves_the_cats_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("munchkin", Act::Loaf),
+        ("fold", Act::Loaf),
+        ("sandcat", Act::Loaf),
+        ("sandcat-sheet", Act::Loaf),
+    ]);
+}
+
+/// A cat sat like a loaf is down on its paws, all four of them out of
+/// sight under it; the Shiba after its tail has its head round towards it.
+#[test]
+fn a_loaf_has_no_legs_and_a_tail_is_looked_round_at() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_render::skin::Gesture;
+    let posed = |id: &str, act: Act, t: f32| {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.still();
+        let mut joints = Vec::new();
+        for _ in 0..90 {
+            walk.gesture(Some(Gesture { act, e: 1.0, t }));
+            joints = walk.step(1.0 / 60.0, false, 1.0);
+        }
+        (sk, joints)
+    };
+    for id in ["munchkin", "fold", "sandcat", "sandcat-sheet"] {
+        let (sk, up) = posed(id, Act::Rest, 2.0);
+        let (_, down) = posed(id, Act::Loaf, 3.0);
+        let body = sk.bone("body").unwrap();
+        let y = |j: &[skin::Joint]| sk.pose(j)[body].apply(sk.pivots[body]).y;
+        let sunk = y(&up) - y(&down);
+        assert!(sunk > 0.08, "{id}: down only {sunk:.3}");
+    }
+    let (sk, j) = posed("shiba", Act::TailChase, 1.5);
+    let (head, body) = (sk.bone("head").unwrap(), sk.bone("body").unwrap());
+    let round = (j[head].rot.y + j[body].rot.y).abs();
+    assert!(round > 40.0, "it looks round only {round:.0}°");
 }
 
 /// And thumping a foot, washing with both paws, sat like a Buddha.
