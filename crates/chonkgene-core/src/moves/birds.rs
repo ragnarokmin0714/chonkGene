@@ -1,0 +1,223 @@
+//! The birds' own moves: the owl's head turned far round, and going from
+//! side to side as it judges how far off a thing is; the chick nodding off
+//! on its feet; the penguin chick calling with its beak to the sky; the
+//! duckling bottom up in the pond.
+
+use super::{ease, window};
+
+/// The owl looks far round behind it ([`crate::anim::Act::Swivel`]), then
+/// as quickly the other way, not as far.
+pub const SWIVEL_SECS: f32 = 5.4;
+/// It blinks there, this far in.
+const SWIVEL_BLINKS: [f32; 2] = [1.75, 3.75];
+
+/// The owl's head going from side to side ([`crate::anim::Act::Gauge`]),
+/// and tipped right over at the end.
+pub const GAUGE_SECS: f32 = 4.6;
+/// To one side and the other this often, seconds from the first.
+const GAUGE_SIDES: [(f32, f32); 5] = [
+    (0.3, 1.0),
+    (0.85, -1.0),
+    (1.4, 1.0),
+    (1.95, -1.0),
+    (2.5, 0.0),
+];
+
+/// Asleep on its feet ([`crate::anim::Act::Drowse`]): it starts awake.
+pub const DROWSE_START: f32 = 5.1;
+pub const DROWSE_SECS: f32 = 7.2;
+
+/// Calling to the sky ([`crate::anim::Act::Trumpet`]), once for each.
+pub const TRUMPETS: [f32; 3] = [0.75, 1.7, 2.65];
+pub const TRUMPET_SECS: f32 = 4.0;
+const TRUMPET_CALL: f32 = 0.75;
+
+/// Bottom up in the water ([`crate::anim::Act::Dabble`]): over, and back.
+pub const DABBLE_DOWN: f32 = 0.7;
+pub const DABBLE_UP: f32 = 3.9;
+pub const DABBLE_SECS: f32 = 5.2;
+/// Water flying as its head goes in, and as it comes up.
+pub(super) const DABBLE_SPLASHES: [f32; 2] = [0.45, 4.15];
+
+/// How far its head is turned, 1 as far round as it goes one way, -1 the
+/// other.
+pub fn swivel(t: f32) -> f32 {
+    // Slowly round, a long look, and over to the other side in one go.
+    let one = ease((t - 0.2) / 1.1) * (1.0 - ease((t - 2.4) / 0.85));
+    let other = ease((t - 2.4) / 0.85) * (1.0 - ease((t - 4.3) / 0.8));
+    one - 0.8 * other
+}
+
+/// The owl judging how far off a thing is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Gauge {
+    /// Its head over to one side (1) or the other (-1).
+    pub aside: f32,
+    /// And down as it crosses the middle, 0 … 1.
+    pub down: f32,
+    /// Tipped over, 0 … 1.
+    pub tilt: f32,
+}
+
+pub fn gauge(t: f32) -> Gauge {
+    let mut aside = 0.0;
+    let mut down = 0.0;
+    let mut was = 0.0;
+    for (at, side) in GAUGE_SIDES {
+        // (Each move quick, then held a moment.)
+        let u = (t - at) / 0.36;
+        aside += (side - was) * ease(u);
+        if (0.0..1.0).contains(&u) {
+            down = (std::f32::consts::PI * u).sin();
+        }
+        was = side;
+    }
+    Gauge {
+        aside,
+        down,
+        tilt: window(t, 3.0, GAUGE_SECS - 0.1, 0.4),
+    }
+}
+
+/// The chick asleep on its feet.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Drowse {
+    /// Its head sunk forward, 0 … 1.
+    pub sink: f32,
+    /// Its eyes shut, 0 … 1.
+    pub shut: f32,
+    /// Starting awake, 0 … 1.
+    pub start: f32,
+    /// Looking round after it, as if nothing had happened: -1 … 1.
+    pub look: f32,
+}
+
+pub fn drowse(t: f32) -> Drowse {
+    // Down a little and caught, further and caught, then right down.
+    let nod = |at: f32, secs: f32, deep: f32| {
+        let u = t - at;
+        deep * ease(u / secs) * (1.0 - ease((u - secs - 0.1) / 0.35))
+    };
+    let last = ease((t - 3.4) / 1.5) * (1.0 - ease((t - DROWSE_START) / 0.12));
+    let look = window(t, 5.6, 6.3, 0.25) - window(t, 6.2, DROWSE_SECS - 0.1, 0.25);
+    Drowse {
+        sink: nod(0.6, 0.8, 0.35).max(nod(1.9, 0.9, 0.6)).max(last),
+        shut: ease((t - 0.3) / 1.6) * (1.0 - ease((t - DROWSE_START) / 0.1)),
+        start: ease((t - DROWSE_START) / 0.1) * (1.0 - ease((t - DROWSE_START - 0.15) / 0.45)),
+        look,
+    }
+}
+
+/// The penguin chick calling.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Trumpet {
+    /// Its beak up at the sky, 0 … 1.
+    pub up: f32,
+    /// In a call, its chest heaving, 0 … 1.
+    pub call: f32,
+}
+
+pub fn trumpet(t: f32) -> Trumpet {
+    let call = |at: f32| window(t, at - 0.05, at + TRUMPET_CALL, 0.16);
+    Trumpet {
+        up: window(t, 0.1, TRUMPET_SECS - 0.1, 0.5),
+        call: TRUMPETS.iter().map(|&at| call(at)).fold(0.0, f32::max),
+    }
+}
+
+/// How far over the duckling has tipped, bottom up, 0 … 1; and how hard it
+/// waggles its tail there.
+pub fn dabble(t: f32) -> (f32, f32) {
+    let over = ease((t - 0.1) / (DABBLE_DOWN - 0.1)) * (1.0 - ease((t - DABBLE_UP) / 0.55));
+    (over, window(t, DABBLE_DOWN, DABBLE_UP, 0.3))
+}
+
+/// How far open the eyes are at one of these, if not as they are (see
+/// [`super::eyes`]).
+pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
+    use crate::anim::Act;
+    match act {
+        Act::Swivel => (SWIVEL_BLINKS.iter())
+            .any(|&at| (at..at + 0.16).contains(&t))
+            .then_some(0.0),
+        Act::Drowse => Some(1.0 - drowse(t).shut),
+        // Shut with the effort of it.
+        Act::Trumpet => Some(1.0 - trumpet(t).call),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::anim::Act;
+
+    /// From one frame to the next nothing jumps, and all of it is over by
+    /// the end.
+    #[test]
+    fn the_birds_moves_are_smooth_and_end_as_they_began() {
+        const DT: f32 = 1.0 / 60.0;
+        type Parts = fn(f32) -> [f32; 4];
+        let moves: [(&str, f32, Parts); 5] = [
+            ("swivel", SWIVEL_SECS, |t| [swivel(t), 0.0, 0.0, 0.0]),
+            ("gauge", GAUGE_SECS, |t| {
+                let g = gauge(t);
+                [g.aside, g.down, g.tilt, 0.0]
+            }),
+            ("drowse", DROWSE_SECS, |t| {
+                let d = drowse(t);
+                [d.sink, d.shut, d.start, d.look]
+            }),
+            ("trumpet", TRUMPET_SECS, |t| {
+                let c = trumpet(t);
+                [c.up, c.call, 0.0, 0.0]
+            }),
+            ("dabble", DABBLE_SECS, |t| {
+                let (over, wag) = dabble(t);
+                [over, wag, 0.0, 0.0]
+            }),
+        ];
+        for (name, secs, parts) in moves {
+            for k in 0..(secs / DT) as usize {
+                let t = k as f32 * DT;
+                for (i, (a, b)) in parts(t).iter().zip(parts(t + DT)).enumerate() {
+                    assert!((a - b).abs() < 0.26, "{name} {t:.2} s, {i}: {a} to {b}");
+                }
+            }
+            for v in parts(0.0).into_iter().chain(parts(secs)) {
+                assert!(v.abs() < 0.02, "{name}: {v}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_owl_looks_both_ways_and_judges_from_both_sides() {
+        assert!(swivel(1.8) > 0.99 && swivel(3.8) < -0.79);
+        assert!(gauge(0.75).aside > 0.99 && gauge(1.3).aside < -0.99);
+        assert!(gauge(3.6).tilt == 1.0 && gauge(3.6).aside.abs() < 0.01);
+        assert_eq!(super::super::eyes(Act::Swivel, 1.8), Some(0.0), "it blinks");
+        assert_eq!(super::super::eyes(Act::Swivel, 1.0), None);
+    }
+
+    #[test]
+    fn the_chick_sinks_further_each_time_and_starts_awake() {
+        let deepest = |a: f32, b: f32| {
+            (0..100)
+                .map(|k| drowse(a + (b - a) * k as f32 / 100.0).sink)
+                .fold(0.0, f32::max)
+        };
+        let nods = [deepest(0.6, 1.9), deepest(1.9, 3.3), deepest(3.4, 5.1)];
+        assert!(nods[0] < nods[1] && nods[1] < nods[2] && nods[2] > 0.99);
+        assert!(drowse(5.0).shut > 0.99, "fast asleep");
+        assert!(drowse(DROWSE_START + 0.13).start > 0.99);
+        assert!(drowse(DROWSE_START + 0.13).shut < 0.01, "wide awake");
+    }
+
+    #[test]
+    fn the_duckling_is_bottom_up_between_its_splashes() {
+        let [goes_in, comes_up] = DABBLE_SPLASHES;
+        assert!((0.3..0.95).contains(&dabble(goes_in).0));
+        assert!((0.3..0.95).contains(&dabble(comes_up).0));
+        assert_eq!(dabble(2.0), (1.0, 1.0));
+    }
+}

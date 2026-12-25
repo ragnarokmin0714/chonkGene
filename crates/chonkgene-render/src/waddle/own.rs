@@ -1,0 +1,142 @@
+//! The birds' own moves (their timelines are `chonkgene_core::moves`): the
+//! owl's head turned far round and judging a distance, the chick nodding
+//! off on its feet, the penguin chick calling to the sky, the duckling
+//! bottom up in the pond.
+
+use std::f32::consts::{PI, TAU};
+
+use chonkgene_core::anim::Act;
+use chonkgene_core::moves;
+use chonkgene_rig::math::{M3, v3};
+
+use super::Waddle;
+use crate::skin::{Gesture, Joint, ROOT_PIVOT};
+
+/// The owl looking round behind it: this far, degrees, its head taking so
+/// much of it (it has no neck: a head turned much further on its own
+/// creases its skin), the round body turning under it for the rest, its
+/// feet where they are.
+const SWIVEL: f32 = 150.0;
+const SWIVEL_HEAD: f32 = 0.4;
+const SWIVEL_TIP: f32 = 7.0;
+
+/// Judging a distance: its head goes this far to one side, and this far
+/// down between, world units; leaning so much the other way, keeping its
+/// face level, and tipped over at the end, degrees (the body its share).
+const GAUGE_ASIDE: f32 = 0.2;
+const GAUGE_DOWN: f32 = 0.09;
+const GAUGE_LEAN: f32 = 5.0;
+const GAUGE_TILT: (f32, f32) = (30.0, 9.0);
+
+/// Asleep on its feet, its head hangs this far, and its body leans,
+/// degrees; starting awake its wings fly out this far.
+const DROWSE_HEAD: f32 = 30.0;
+const DROWSE_BODY: f32 = 17.0;
+const DROWSE_WINGS: f32 = 52.0;
+
+/// Its beak up at the sky, so much of it its head's, so much its body's;
+/// its flippers held out behind it, and further with each call.
+const TRUMPET_HEAD: f32 = 34.0;
+const TRUMPET_BODY: f32 = 9.0;
+const TRUMPET_FLIPPERS: (f32, f32) = (24.0, 16.0);
+
+/// Bottom up, it has tipped over this far, about so far up its body (the
+/// waterline), and sinks a little further in.
+const DABBLE_OVER: f32 = 122.0;
+const DABBLE_ABOUT: f32 = 0.62;
+const DABBLE_IN: f32 = 0.2;
+/// Its head reaches further down than that; its tail is up at the sky,
+/// and a little bigger, all there is to see of it.
+const DABBLE_HEAD: f32 = 30.0;
+const DABBLE_TAIL: (f32, f32) = (40.0, 0.3);
+
+impl Waddle {
+    /// Whether one of its own is done side-on, for what it does to show.
+    pub(super) fn side_on(g: Option<Gesture>) -> bool {
+        g.is_some_and(|g| matches!(g.act, Act::Dabble | Act::Trumpet | Act::Drowse))
+    }
+
+    /// Its own moves, over its standing (or, the duckling's, its swimming)
+    /// turned to `yaw`; true if `g` is one.
+    pub(super) fn own_moves(&self, j: &mut [Joint], g: Gesture, yaw: f32, facing: f32) -> bool {
+        let e = g.e;
+        let wings = |j: &mut [Joint], out: f32, back: f32| {
+            for (wing, sign) in self.wings.iter().zip([1.0, -1.0]) {
+                if let Some(w) = *wing {
+                    j[w].rot.z += sign * out;
+                    j[w].rot.x += back;
+                }
+            }
+        };
+        match g.act {
+            // Round one way, the far one first, so you see its back; then
+            // right round the other.
+            Act::Swivel => {
+                let k = moves::swivel(g.t);
+                let turn = -facing * SWIVEL * k;
+                j[self.body].rot.y += (1.0 - SWIVEL_HEAD) * turn;
+                j[self.head].rot.y += SWIVEL_HEAD * turn;
+                j[self.head].rot.z += facing * SWIVEL_TIP * k;
+            }
+            Act::Gauge => {
+                let k = moves::gauge(g.t);
+                j[self.head].shift.x += e * GAUGE_ASIDE * k.aside;
+                j[self.head].shift.y -= e * GAUGE_DOWN * k.down;
+                j[self.body].rot.z -= e * GAUGE_LEAN * k.aside;
+                j[self.head].rot.z += e * GAUGE_LEAN * k.aside;
+                j[self.head].rot.z += e * facing * GAUGE_TILT.0 * k.tilt;
+                j[self.body].rot.z += e * facing * GAUGE_TILT.1 * k.tilt;
+            }
+            Act::Drowse => {
+                let k = moves::drowse(g.t);
+                j[self.body].rot.x += DROWSE_BODY * k.sink - 7.0 * k.start;
+                j[self.head].rot.x += DROWSE_HEAD * k.sink - 14.0 * k.start;
+                j[self.head].rot.z += facing * 8.0 * k.sink;
+                j[self.body].shift.y += 0.06 * k.start;
+                let look = 34.0 * k.look;
+                j[self.head].rot.y += self.neck.min(0.6) * look;
+                j[self.body].rot.y += (1.0 - self.neck.min(0.6)) * look;
+                wings(j, DROWSE_WINGS * k.start, 0.0);
+            }
+            Act::Trumpet => {
+                let k = moves::trumpet(g.t);
+                j[self.head].rot.x -= TRUMPET_HEAD * k.up;
+                j[self.body].rot.x -= TRUMPET_BODY * k.up;
+                j[self.body].shift.y += 0.04 * k.call;
+                j[self.body].swell += 0.05 * k.call;
+                // (The head no bigger for it.)
+                j[self.head].swell += 1.0 / (1.0 + 0.05 * k.call) - 1.0;
+                let shake = 3.0 * k.call * (TAU * 9.0 * g.t).sin();
+                j[self.head].rot.z += 0.5 * shake;
+                let out = TRUMPET_FLIPPERS.0 * k.up + TRUMPET_FLIPPERS.1 * k.call + shake;
+                wings(j, out, 26.0 * k.up);
+            }
+            Act::Dabble => {
+                let (over, wag) = moves::dabble(g.t);
+                let pitch = DABBLE_OVER * over;
+                j[0].rot.x += pitch;
+                // About the waterline, not its feet.
+                let d = v3(0.0, DABBLE_ABOUT, -ROOT_PIVOT.z);
+                let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+                j[0].shift.y -= DABBLE_IN * over;
+                // Rummaging about down there, its bottom going with it.
+                let w = TAU * 1.6 * g.t;
+                j[self.head].rot.x += DABBLE_HEAD * over + wag * 9.0 * w.sin();
+                j[self.body].rot.z += wag * 6.0 * (0.5 * w).sin();
+                if let Some(t) = self.tail {
+                    j[t].rot.x -= DABBLE_TAIL.0 * over;
+                    j[t].swell += DABBLE_TAIL.1 * over;
+                    j[t].rot.z += wag * 34.0 * (TAU * 3.4 * g.t).sin();
+                }
+                // Its feet treading air, to stay up.
+                for (k, &leg) in self.legs.iter().enumerate() {
+                    j[leg].rot.x += wag * 34.0 * (TAU * 1.9 * g.t + PI * k as f32).sin();
+                }
+                wings(j, 14.0 * over, 0.0);
+            }
+            _ => return false,
+        }
+        true
+    }
+}

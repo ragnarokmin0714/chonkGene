@@ -422,6 +422,8 @@ fn gesture(act: Act) -> (f32, Script) {
             let at = t - 1.0;
             let on = (0.0..secs).contains(&at);
             w.sit(if on { act.seated() } else { true });
+            // (Bottom up in the pond it is swimming.)
+            w.swim(act == Act::Dabble);
             // A pastime (half a minute or so) eases in and out as the app
             // has it; the rest over all their length.
             let pastime = chonkgene_core::pastime::at_it(act);
@@ -476,7 +478,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 62] = [
+const GESTURES: [(&str, Act); 69] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -502,6 +504,13 @@ const GESTURES: [(&str, Act); 62] = [
     ("thump", Act::Thump),
     ("scrub", Act::Scrub),
     ("buddha", Act::Buddha),
+    ("swivel", Act::Swivel),
+    ("gauge", Act::Gauge),
+    ("drowse", Act::Drowse),
+    ("trumpet", Act::Trumpet),
+    ("dabble", Act::Dabble),
+    ("sway", Act::Sway),
+    ("freeze", Act::Freeze),
     ("bow", Act::PlayBow),
     ("pounce", Act::Pounce),
     ("mousedive", Act::MouseDive),

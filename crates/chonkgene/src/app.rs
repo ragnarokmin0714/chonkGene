@@ -51,6 +51,7 @@ use crate::touch::{self, Held, LetGo, QUICK_SECS, TapAction, tap_on};
 use chonkgene_render::props::{self, Fx};
 
 mod play;
+pub(crate) use play::POND_DEEP;
 pub(crate) use play::bury::DEN_COVER;
 pub(crate) use play::moves::bump;
 
@@ -5141,6 +5142,7 @@ impl Pet {
                 Grumpiness::Freeze => {
                     self.body.motion = Motion::Idle;
                     self.body.speed = 0.0;
+                    self.anim.burst(Act::Freeze);
                     self.switch_at = self.switch_at.max(ctx.world.now + ACT_SECS);
                 }
                 _ => {}
@@ -5257,6 +5259,7 @@ impl Pet {
                 }
                 self.anim.land(landing.speed);
                 if landing.speed > 600.0 {
+                    self.fun.banged = true;
                     self.fun.effect(chonkgene_render::props::Fx::Dust, t);
                 }
                 if ctx.sound_on && landing.speed > 600.0 {
@@ -6884,7 +6887,7 @@ impl ApplicationHandler<UserEvent> for App {
                     self.start_scene(el, bear, Scene::Pond, world, now);
                     diag!("CHONKGENE_STAGE=fish: the black bear's pond");
                 }
-            } else if self.stage_test == "pond" || self.stage_test == "beach" {
+            } else if matches!(self.stage_test.as_str(), "pond" | "beach" | "duck") {
                 let duck = self.pets.iter().find(|p| p.species == Species::Duck);
                 if let Some(duck) = duck.map(|p| p.save.id) {
                     self.start_scene(el, duck, Scene::Pond, world, now);

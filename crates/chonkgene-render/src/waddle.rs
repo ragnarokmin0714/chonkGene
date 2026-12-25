@@ -20,6 +20,7 @@ use chonkgene_core::Zone;
 use crate::fidget::{Fidgets, Kind, Out};
 
 mod human;
+mod own;
 use crate::skin::{
     ATTEND_YAW, Feel, Gesture, HUG_ROCK, HUG_ROCK_LAG, HUG_SWAY_HZ, HUG_YAW, Joint, Levels,
     MAX_SWING, Mood, Moods, REST_YAW, SIT_YAW, SPEED_UP, STILL_GOING, SULK_BACK, SULK_YAW,
@@ -1121,11 +1122,18 @@ impl Waddle {
         let dives = self.gesture.is_some_and(|g| g.act == Act::MouseDive);
         // Picking a thing up it stays side-on, the beak over it.
         let picking = self.gesture.is_some_and(|g| g.act == Act::Pick);
+        let side_on = Self::side_on(self.gesture);
         let yaw = self.yaw.step(
             facing
                 * if self.aloft_on.over > 0.0 {
                     crate::skin::hold::UNDER_YAW
-                } else if going || self.flying || self.travel != Travel::None || picking || dives {
+                } else if going
+                    || self.flying
+                    || self.travel != Travel::None
+                    || picking
+                    || side_on
+                    || dives
+                {
                     WALK_YAW
                 } else if hugging || pushing {
                     HUG_YAW
@@ -1358,6 +1366,7 @@ impl Waddle {
         }) {
             let e = g.e;
             match g.act {
+                _ if self.own_moves(&mut j, g, yaw, facing) => {}
                 // Wings spread wide and the chest out: a stretch.
                 Act::Stretch => {
                     j[self.body].rot.x -= 6.0 * e;

@@ -34,6 +34,7 @@ use bury::Bury;
 
 pub(super) mod bury;
 mod cling;
+mod dabble;
 pub(super) mod fish;
 pub(super) mod hold;
 mod huddle;
@@ -693,7 +694,7 @@ impl Wade {
 /// A pet in a pond stands this far into it by default, as a share of the
 /// pond's height up from its near edge (its feet were on the near edge:
 /// Roger's seventeenth pass, item 3, they looked to stand above the water).
-const POND_DEEP: f32 = 0.30;
+pub(crate) const POND_DEEP: f32 = 0.30;
 
 impl Fun {
     /// How far up its window goes while it is in a pond, pixels: its feet
@@ -858,6 +859,13 @@ pub(super) struct Fun {
     /// It has just called out (its voice, not a sigh or a purr), for
     /// those about to hear.
     pub called: bool,
+    /// It has just come down with a bang, likewise; and it (the guinea
+    /// pig) stands stock-still at one again only from then on.
+    pub banged: bool,
+    bangs_again: f64,
+    /// Head down in the pond after something to eat (the duckling), next
+    /// (0: not yet picked for this visit; see `dabble.rs`).
+    dabble_at: f64,
     /// Its own moves (see `moves.rs`).
     moves: moves::Moves,
     /// How far into the pond it stands, as a share of the pond's height up
@@ -3987,6 +3995,9 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
                         float_about(p, ctx, &run, pond);
                     }
                 }
+                Scene::Pond if dabble::step(p, ctx) => {
+                    p.fun.hold_until = 0.0;
+                }
                 Scene::Pond => {
                     // Paddling slowly to and fro, well inside the water:
                     // over to one side, a stop, round, and back.
@@ -4013,6 +4024,7 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
             p.fun.next_zoom = 0.0;
             p.fun.float_rest = 0.0;
             (p.fun.crack_at, p.fun.barrel_at) = (0.0, 0.0);
+            p.fun.dabble_at = 0.0;
             if run.scene == Scene::Pond {
                 let Some(pond) = prop else {
                     return end(ground, p, &run);

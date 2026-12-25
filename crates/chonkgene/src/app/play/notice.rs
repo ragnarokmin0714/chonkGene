@@ -3,7 +3,8 @@
 //! somebody else is having: it wheeks when it hears one; the black bear,
 //! that it is autumn: it asks for more; the Shiba, somebody calling out:
 //! its head goes over to one side; the rabbit, one struck by the 九尾: it
-//! thumps a foot, and those about look up.
+//! thumps a foot, and those about look up; the guinea pig, a bang: it
+//! stands stock-still till it is sure.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::company;
@@ -41,6 +42,10 @@ const THUMPS: f64 = 0.7;
 const THUMPS_AGAIN: f64 = 30.0;
 const LOOK_UP: usize = 4;
 const LOOKS: (f64, f64) = (1.5, 0.22);
+/// Somebody comes down with a bang, or is struck: the guinea pig stands
+/// stock-still almost at once, at another only so long after.
+const FREEZES: f64 = 0.12;
+const FREEZES_AGAIN: f64 = 40.0;
 /// Looked at again this soon while it is still walking or turning round,
 /// and no later than so long after its turn, seconds.
 const AGAIN: f64 = 0.1;
@@ -150,10 +155,28 @@ pub(super) fn about(ground: &mut Playground, pets: &mut [Pet], now: f64) {
             until: at + LATE,
         })
     };
-    let mut caller = None;
+    let (mut caller, mut banger) = (None, None);
     for p in pets.iter_mut() {
+        let it = Some((p.save.id, p.center_x()));
         if std::mem::take(&mut p.fun.called) {
-            caller = Some((p.save.id, p.center_x()));
+            caller = it;
+        }
+        let struck = p.struck.as_ref().is_some_and(|s| now - s.since < 0.3);
+        if std::mem::take(&mut p.fun.banged) || struck {
+            banger = it;
+        }
+    }
+    if let Some((id, x)) = banger {
+        for p in pets.iter_mut() {
+            let hears = p.species == Species::GuineaPig
+                && p.save.id != id
+                && now >= p.fun.bangs_again
+                && free(p)
+                && on(p, Notice::Bang);
+            if hears {
+                p.fun.bangs_again = now + if call_test() { 5.0 } else { FREEZES_AGAIN };
+                p.fun.noticed = noticed(now + FREEZES, Notice::Bang, x);
+            }
         }
     }
     if let Some((id, x)) = caller {
@@ -196,7 +219,8 @@ pub(super) fn about(ground: &mut Playground, pets: &mut [Pet], now: f64) {
     }
 }
 
-/// `CHONKGENE_STAGE=calls`: the Shiba hears every one.
+/// `CHONKGENE_STAGE=calls`: the Shiba hears every one, the guinea pig
+/// nearly every bang.
 fn call_test() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "calls"))
@@ -218,7 +242,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Notice::Snack => Line::Wheek,
             // (Not noticed so, see `play::order`, `autumn`; or without a
             // word.)
-            Notice::Lazy | Notice::Autumn | Notice::Call | Notice::Alarm => return,
+            Notice::Lazy | Notice::Autumn | Notice::Call | Notice::Alarm | Notice::Bang => return,
         };
         p.say(ctx, line);
     }
@@ -234,6 +258,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Act::Tilt
         }
         Notice::Alarm if p.species == Species::Rabbit => Act::Thump,
+        Notice::Bang => Act::Freeze,
         // (To its own left is to the right of the screen.)
         Notice::Alarm if side > 0.0 => Act::LookLeft,
         Notice::Alarm => Act::LookRight,

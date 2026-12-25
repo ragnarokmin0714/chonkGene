@@ -1641,6 +1641,7 @@ impl Chipped for Notice {
             Notice::Autumn => tr("秋天特別餓"),
             Notice::Call => tr("聽到叫聲"),
             Notice::Alarm => tr("跺腳示警"),
+            Notice::Bang => tr("聽到巨響"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1777,7 +1778,7 @@ fn pet_together(species: Species) -> Vec<Together> {
 /// its own besides.
 fn pet_notices(species: Species) -> &'static [Notice] {
     match species {
-        Species::GuineaPig => &[Notice::Welcome, Notice::Snack],
+        Species::GuineaPig => &[Notice::Welcome, Notice::Snack, Notice::Bang],
         Species::Panda => &[Notice::Welcome, Notice::Lazy],
         Species::BlackBear => &[Notice::Welcome, Notice::Autumn],
         Species::Shiba => &[Notice::Welcome, Notice::Call],
@@ -4008,6 +4009,7 @@ mod tests {
         assert_eq!(pet_notices(Species::Owl), [Notice::Welcome]);
         assert_eq!(pet_notices(Species::Shiba), [Notice::Welcome, Notice::Call]);
         assert!(pet_notices(Species::Rabbit).contains(&Notice::Alarm));
+        assert!(pet_notices(Species::GuineaPig).contains(&Notice::Bang));
     }
 
     /// Roger's forty-second pass, item 2: every one of the fox's own
@@ -5491,6 +5493,8 @@ mod tests {
             // Roger's forty-second pass, item 6: the owl reading its book
             // (「像人一樣」), its pages open, a few seconds in.
             ("playroom-owl", 0, false),
+            // The duckling bottom up on its small pond.
+            ("playroom-dabble", 0, false),
         ];
         // Only those whose name starts so, for a look at one page.
         let only = std::env::var("CHONKGENE_SHOTS").ok();
@@ -5533,6 +5537,7 @@ mod tests {
                 "playroom" | "playroom-sounds" | "playroom-narrow" | "playroom-hug" => "7",
                 "playroom-squeeze" => "2",
                 "playroom-owl" => "5",
+                "playroom-dabble" => "3",
                 _ => "1",
             };
             ui.invoke_select_pet(pet.into());
@@ -5690,6 +5695,7 @@ mod tests {
                 "playroom-shiba" => Some(("scene-bone", 3.0)),
                 "playroom-singed" => Some(("singed", 1.7)),
                 "playroom-owl" => Some(("pastime-read", 3.0)),
+                "playroom-dabble" => Some(("act-dabble", 2.6)),
                 _ => None,
             };
             if let Some((id, at)) = trying {

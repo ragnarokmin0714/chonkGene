@@ -216,6 +216,28 @@ pub enum Act {
     /// Rolling right over about its length, afloat (the sea otter washing
     /// its fur; see [`crate::moves::barrel`]).
     Barrel,
+    /// Its head turned as far round as it goes, one way and the other (the
+    /// owl; see [`crate::moves::swivel`]).
+    Swivel,
+    /// Its head going from side to side at something, judging how far off
+    /// it is, and tipped right over (the owl; see [`crate::moves::gauge`]).
+    Gauge,
+    /// Nodding off on its feet, sinking forward, and starting awake (the
+    /// chick; see [`crate::moves::drowse`]).
+    Drowse,
+    /// Its beak to the sky, its flippers out behind, calling (the penguin
+    /// chick; see [`crate::moves::trumpet`]).
+    Trumpet,
+    /// Bottom up in the water after something on the floor of it (the
+    /// duckling; see [`crate::moves::dabble`]).
+    Dabble,
+    /// Its neck stretched, its head swaying slowly from side to side at
+    /// something it cannot make out (the red panda; see
+    /// [`crate::moves::sway`]).
+    Sway,
+    /// Stock-still at a sudden sound, all eyes (the guinea pig; see
+    /// [`crate::moves::freeze`]).
+    Freeze,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -789,6 +811,13 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Scrub => Some(crate::moves::SCRUB_SECS),
         Act::Buddha => Some(crate::moves::BUDDHA_SECS),
         Act::Barrel => Some(crate::moves::BARREL_SECS),
+        Act::Swivel => Some(crate::moves::SWIVEL_SECS),
+        Act::Gauge => Some(crate::moves::GAUGE_SECS),
+        Act::Drowse => Some(crate::moves::DROWSE_SECS),
+        Act::Trumpet => Some(crate::moves::TRUMPET_SECS),
+        Act::Dabble => Some(crate::moves::DABBLE_SECS),
+        Act::Sway => Some(crate::moves::SWAY_SECS),
+        Act::Freeze => Some(crate::moves::FREEZE_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }
@@ -2039,14 +2068,14 @@ impl Animator {
         if let Some((act, _, until)) = self.gesture {
             // The 肉肉舞 hops on its own beat, and a hug (and shoving head
             // to head, two at it as well) outlasts the happy hops it starts
-            // with: only a press or a walk stops them. The
-            // threat pose and a thump come with a cross face (fed up,
-            // sulking): only a walk stops them. Off to work, the penguin chick walks (its own
-            // walk, see `on_its_way`).
+            // with: only a press or a walk stops them. The threat pose, a
+            // thump and a freeze come with a cross face (fed up, sulking):
+            // only a walk stops them. Off to work, the penguin chick walks
+            // (its own walk, see `on_its_way`).
             let dancing = (matches!(act, Act::Dance | Act::Hug | Act::Push)
                 && !self.walking
                 && !self.pressed)
-                || (matches!(act, Act::Rear | Act::Thump) && !self.walking)
+                || (matches!(act, Act::Rear | Act::Thump | Act::Freeze) && !self.walking)
                 || (!self.walking && self.at_ease() && self.leaping_at_it())
                 || (self.walking && self.unhindered() && self.on_its_way());
             if !(self.free() || dancing) || self.t >= until {

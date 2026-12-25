@@ -743,16 +743,18 @@ impl Species {
                 (Act::Buddha, 12),
             ],
             // The red panda washes its face with its paws more than anyone,
-            // glances about from its tree, and dozes off (yawns).
+            // glances about from its tree, cranes at things, and dozes off
+            // (yawns).
             Species::RedPanda => &[
-                (Act::LookLeft, 14),
-                (Act::LookRight, 14),
+                (Act::LookLeft, 9),
+                (Act::LookRight, 9),
                 (Act::Stretch, 10),
                 (Act::Yawn, 14),
                 (Act::Wave, 6),
                 (Act::Groom, 28),
                 (Act::Sniff, 8),
                 (Act::Shake, 6),
+                (Act::Sway, 14),
             ],
             // The sand cat digs (it naps in a hole in the sand) and keeps
             // watch, as much as it washes.
@@ -790,6 +792,7 @@ impl Species {
                 (Act::Preen, 14),
                 (Act::Flap, 10),
                 (Act::Shake, 6),
+                (Act::Drowse, 10),
             ],
             Species::Duck => &[
                 (Act::LookLeft, 12),
@@ -803,18 +806,20 @@ impl Species {
                 (Act::Shake, 8),
             ],
             Species::Owl => &[
-                (Act::LookLeft, 18),
-                (Act::LookRight, 18),
+                (Act::LookLeft, 8),
+                (Act::LookRight, 8),
                 (Act::Stretch, 8),
                 (Act::Yawn, 12),
                 (Act::Wave, 6),
                 (Act::Preen, 18),
                 (Act::Flap, 10),
                 (Act::Shake, 10),
+                (Act::Swivel, 16),
+                (Act::Gauge, 14),
             ],
             // The penguin chick preens its down and shakes it out (tufts
-            // come loose), flaps its flippers, waves one at you, and now
-            // and then topples over.
+            // come loose), flaps its flippers, waves one at you, calls at
+            // the sky, and now and then topples over.
             Species::Penguin => &[
                 (Act::LookLeft, 12),
                 (Act::LookRight, 12),
@@ -826,6 +831,7 @@ impl Species {
                 (Act::Peck, 6),
                 (Act::Shake, 12),
                 (Act::Topple, 7),
+                (Act::Trumpet, 12),
             ],
             // The tit never keeps still: glancing about, pecking, flapping.
             Species::LongTail => &[

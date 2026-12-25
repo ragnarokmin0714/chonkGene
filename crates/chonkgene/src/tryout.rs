@@ -28,8 +28,8 @@ use chonkgene_render::skin::SleepPose;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::app::{
-    ACT_SECS, COUGH_AT, DEN_COVER, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING, SPELL_GLOW_SECS,
-    ZAP_SWAY, ZAP_SWAY_HZ, bump, glow, puff_up, singed_hold, singed_looks,
+    ACT_SECS, COUGH_AT, DEN_COVER, POND_DEEP, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING,
+    SPELL_GLOW_SECS, ZAP_SWAY, ZAP_SWAY_HZ, bump, glow, puff_up, singed_hold, singed_looks,
 };
 
 /// Something to try out on the preview.
@@ -120,6 +120,10 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
         // (At others, not by itself.)
         acts.extend([Act::Repel, Act::Cower]);
     }
+    if species == Species::GuineaPig {
+        // (At a bang.)
+        acts.push(Act::Freeze);
+    }
     out.extend(acts.into_iter().map(|a| (Group::Moves, Try::Act(a))));
     out.push((Group::Food, Try::Eat));
     if species == Species::Fox {
@@ -154,6 +158,9 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
             Scene::Pond => species == Species::SeaOtter,
             _ => false,
         };
+        if scene == Scene::Pond && species == Species::Duck {
+            out.push((Group::Scenes, Try::Act(Act::Dabble)));
+        }
         if shown {
             out.push((Group::Scenes, Try::Scene(scene)));
         }
@@ -222,6 +229,13 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::MouseDive => mark("撲雪"),
         Act::Repel => mark("推手"),
         Act::Cower => mark("遮住眼睛"),
+        Act::Swivel => mark("轉頭看後面"),
+        Act::Gauge => mark("擺頭量距離"),
+        Act::Drowse => mark("站著打瞌睡"),
+        Act::Trumpet => mark("仰頭叫"),
+        Act::Sway => mark("伸頭看清楚"),
+        Act::Freeze => mark("定住不動"),
+        Act::Dabble => mark("倒栽蔥找吃的"),
         _ => return None,
     })
 }
@@ -359,6 +373,12 @@ impl Playing {
         let mut p = Playing::new(what, species, magic, spell);
         let mut sound = None;
         p.secs = match what {
+            DABBLES => {
+                anim.posture = Posture::Swim;
+                // In the water, not lifted to be seen whole.
+                renderer.set_framed(false);
+                ACT_MOST
+            }
             Try::Act(act) => {
                 anim.burst(act);
                 ACT_MOST
@@ -396,10 +416,8 @@ impl Playing {
                     }
                     Grumpiness::Rear => anim.rear(),
                     Grumpiness::Thump => anim.burst(Act::Thump),
-                    Grumpiness::Dizzy
-                    | Grumpiness::Spin
-                    | Grumpiness::Freeze
-                    | Grumpiness::Unbothered => {}
+                    Grumpiness::Freeze => anim.burst(Act::Freeze),
+                    Grumpiness::Dizzy | Grumpiness::Spin | Grumpiness::Unbothered => {}
                 }
                 sound = Some(Sound::Grumpy);
                 ACT_SECS as f32
@@ -496,6 +514,9 @@ impl Playing {
         if self.what == Try::Scene(Scene::Bone) {
             renderer.set_holding(true);
         }
+        if self.what == DABBLES {
+            renderer.set_framed(false);
+        }
     }
 
     /// Seconds since it began (the screenshots wait on it).
@@ -552,6 +573,13 @@ impl Playing {
         }
         self.bumped = bumped;
         match self.what {
+            // Settled on the water first.
+            DABBLES if self.done == 0 => {
+                if t >= SETTLES {
+                    self.done = 1;
+                    anim.burst(Act::Dabble);
+                }
+            }
             Try::Act(_) => {
                 if t > 0.2 && anim.doing().is_none() && !anim.hopping() {
                     return false;
@@ -753,6 +781,20 @@ impl Playing {
                 props::pastime::window_piece(canvas, edge, under, facing, s);
             }
         }
+        // On the water of a small pond of its own, just as wide.
+        let pond = (self.what == DABBLES).then(|| {
+            let s = w / Thing::Pond.size().0;
+            let deep = (0.45 + 0.02 - POND_DEEP) * Thing::Pond.size().1;
+            let up = deep * scale(renderer) - 0.45 * Thing::Pond.size().1 * s;
+            ((w / 2.0, floor - up), s)
+        });
+        if let Some((at, s)) = pond {
+            let look = props::Look {
+                t,
+                ..props::Look::default()
+            };
+            props::draw(canvas, Thing::Pond, at, s, look);
+        }
         if let Some(act) = self.at_it() {
             props::pastime::behind(canvas, act, t, &renderer.stage(floor, facing, s));
         }
@@ -776,6 +818,10 @@ impl Playing {
         }
         if let Some(d) = &drift {
             props::snow::front(canvas, d);
+        }
+        if let Some((at, s)) = pond {
+            let (x, cy, _, ry) = props::pond_oval(at, s);
+            props::pond_front(canvas, at, x, cy - 0.05 * ry, s, t);
         }
         match self.what {
             Try::Scene(Scene::Sunbeam) => props::sunlit(canvas, (t / 1.5).min(1.0)),
@@ -853,6 +899,11 @@ impl Playing {
     }
 }
 
+/// The duckling head down after something to eat, on a pond, and how long
+/// it settles on the water first, seconds.
+const DABBLES: Try = Try::Act(Act::Dabble);
+const SETTLES: f32 = 0.8;
+
 /// How far in from the preview's edges what is drawn behind the pet fades
 /// out, of its picture's shorter side.
 const EDGE_FADE: f32 = 0.12;
@@ -900,6 +951,7 @@ pub fn reset(anim: &mut Animator, renderer: &mut Renderer) {
     anim.scratch_chin(None);
     renderer.sleep_in(None);
     renderer.set_holding(false);
+    renderer.set_framed(true);
 }
 
 #[cfg(test)]
@@ -953,6 +1005,8 @@ mod tests {
         assert!(!list(Species::Koala).contains(&(Group::Moves, Try::Act(Act::Repel))));
         assert!(list(Species::SeaOtter).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
         assert!(!list(Species::Duck).contains(&(Group::Scenes, Try::Scene(Scene::Pond))));
+        assert!(list(Species::Duck).contains(&(Group::Scenes, DABBLES)));
+        assert!(list(Species::GuineaPig).contains(&(Group::Moves, Try::Act(Act::Freeze))));
         // Its pastimes (「像人一樣」): the owl's book, both ways; the fox's
         // charm and tea; the Fold's TV, the 曼赤肯's laptop; the red
         // panda's exercises, the capybara's meditation, the penguin
@@ -1042,6 +1096,7 @@ mod tests {
             Species::Fox,
             Species::Owl,
             Species::SeaOtter,
+            Species::Duck,
         ] {
             for (_, what) in list(s) {
                 let mut anim = Animator::new(1, 0.3, s.waddle()).with_habits(s.habits());

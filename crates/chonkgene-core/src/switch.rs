@@ -251,6 +251,8 @@ pub enum Notice {
     /// 有動靜: the rabbit's, thumping a foot when the 九尾 strikes, and
     /// those about look up.
     Alarm,
+    /// 有聲響: the guinea pig's, stock-still at a bang.
+    Bang,
 }
 
 impl Switch for Notice {
@@ -261,6 +263,7 @@ impl Switch for Notice {
         Notice::Autumn,
         Notice::Call,
         Notice::Alarm,
+        Notice::Bang,
     ];
 
     fn id(self) -> &'static str {
@@ -271,6 +274,7 @@ impl Switch for Notice {
             Notice::Autumn => "autumn",
             Notice::Call => "call",
             Notice::Alarm => "alarm",
+            Notice::Bang => "bang",
         }
     }
 

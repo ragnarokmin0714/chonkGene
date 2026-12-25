@@ -4,10 +4,14 @@
 //! hides its eyes from the 九尾, the Shiba's play bow, a cat's pounce and
 //! the fox's on a mouse under the snow, the rabbit's thump, its wash and the
 //! sea otter's with both paws, the Fold sat like a Buddha, the sea otter
-//! rolling over in the water. When each part of one comes, for the
-//! renderer that poses it and the app that rolls the window along.
+//! rolling over in the water, the red panda's head swaying, the guinea pig
+//! stock-still; and the birds' ([`birds`]). When each part of one comes,
+//! for the renderer that poses it and the app that rolls the window along.
 
 use crate::anim::Act;
+
+mod birds;
+pub use birds::*;
 
 /// A somersault ([`Act::Somersault`]): over from [`ROLL_AT`] to
 /// [`ROLL_DOWN`] seconds in, sat there giddy until [`ROLL_UP`], up on its
@@ -73,6 +77,14 @@ pub const BARREL_DONE: f32 = 1.75;
 pub const BARREL_SECS: f32 = 2.2;
 /// Water flying as it goes under, and as it comes up again.
 const BARREL_SPLASHES: [f32; 2] = [0.55, 1.35];
+
+/// The red panda's head swaying slowly from side to side at something
+/// ([`Act::Sway`]), this long over there and back.
+pub const SWAY_SECS: f32 = 5.0;
+const SWAY_EVERY: f32 = 2.0;
+
+/// Stock-still at a sudden sound ([`Act::Freeze`]).
+pub const FREEZE_SECS: f32 = 2.8;
 
 /// A pounce: how long it gathers for it, seconds; off the floor at `off`
 /// this fast (picture pixels a second), landing [`Leap::down`]; held there
@@ -451,6 +463,21 @@ pub fn barrel(t: f32) -> f32 {
     360.0 * ease((t - BARREL_AT) / (BARREL_DONE - BARREL_AT))
 }
 
+/// The red panda at something it cannot make out: how far its neck is
+/// stretched up at it, 0 … 1, and its head over to one side, -1 … 1.
+pub fn sway(t: f32) -> (f32, f32) {
+    let up = window(t, 0.0, SWAY_SECS, 0.5);
+    let over = (std::f32::consts::TAU * (t - 0.4) / SWAY_EVERY).sin();
+    let on = window(t, 0.4, 0.4 + 2.0 * SWAY_EVERY, 0.3);
+    (up, on * over)
+}
+
+/// How stiff with fright it is `t` seconds after a sudden sound, 0 … 1: at
+/// once, and let go slowly.
+pub fn freeze(t: f32) -> f32 {
+    ease(t / 0.1) * (1.0 - ease((t - FREEZE_SECS + 0.7) / 0.7))
+}
+
 /// How far it is down on its side `t` seconds into a flop, 0 … 1, at once
 /// rather than little by little; and how it winds up for it, its head up.
 pub fn flop(t: f32) -> (f32, f32) {
@@ -480,7 +507,9 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
         }
         // Its face under the water.
         Act::Barrel if (60.0..300.0).contains(&barrel(t)) => Some(0.0),
-        _ => None,
+        // (Not a blink out of it.)
+        Act::Freeze => Some(1.0),
+        _ => birds::eyes(act, t),
     }
 }
 
@@ -494,6 +523,9 @@ pub fn bumps(act: Act) -> &'static [f32] {
         Act::Flop => &[FLOP_DOWN],
         Act::Thump => &THUMPS,
         Act::Barrel => &BARREL_SPLASHES,
+        Act::Dabble => &birds::DABBLE_SPLASHES,
+        // (Not down, but heard as those are: a call.)
+        Act::Trumpet => &TRUMPETS,
         // (A cat lands without a sound.)
         Act::MouseDive => &DIVED,
         _ => &[],
@@ -672,6 +704,14 @@ mod tests {
     }
 
     #[test]
+    fn the_red_panda_sways_both_ways_and_the_guinea_pig_stiffens_at_once() {
+        assert!(sway(0.9) == (1.0, 1.0) && sway(1.9).1 < -0.99);
+        assert_eq!((sway(0.0), sway(SWAY_SECS)), ((0.0, 0.0), (0.0, 0.0)));
+        assert!(freeze(0.1) == 1.0 && freeze(2.0) == 1.0 && freeze(FREEZE_SECS) == 0.0);
+        assert_eq!(eyes(Act::Freeze, 1.0), Some(1.0));
+    }
+
+    #[test]
     fn each_move_is_its_own_pets() {
         let does = |act: Act| -> Vec<Species> {
             (Species::ALL.into_iter())
@@ -686,8 +726,16 @@ mod tests {
         assert_eq!(does(Act::Buddha), [Species::Fold]);
         assert_eq!(does(Act::Scrub).len(), 2);
         assert!(does(Act::Scrub).contains(&Species::SeaOtter));
-        // (Only in the water: the app's to start.)
-        assert!(does(Act::Barrel).is_empty());
+        // (Only in the water, or at a sudden sound: the app's to start.)
+        for act in [Act::Barrel, Act::Dabble, Act::Freeze] {
+            assert!(does(act).is_empty(), "{act:?}");
+        }
+        for act in [Act::Swivel, Act::Gauge] {
+            assert_eq!(does(act), [Species::Owl]);
+        }
+        assert_eq!(does(Act::Drowse), [Species::Chick]);
+        assert_eq!(does(Act::Trumpet), [Species::Penguin]);
+        assert_eq!(does(Act::Sway), [Species::RedPanda]);
         assert_eq!(does(Act::Lookout).len(), 3);
         assert!(does(Act::Lookout).contains(&Species::Munchkin));
         assert_eq!(does(Act::PlayBow), [Species::Shiba]);

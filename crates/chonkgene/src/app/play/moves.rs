@@ -3,11 +3,12 @@
 //! panda's somersault rolls it along, a cat and the fox pounce, and
 //! whoever comes down with a bump (the panda, the toppling penguin chick,
 //! the flopping rabbit, its foot thumped) raises dust, the fox snow, the
-//! sea otter rolling over water.
+//! sea otter rolling over water, the duckling going head down for
+//! something to eat; the penguin chick, its head thrown back, calls.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::moves::{along, bumped, sets_off};
-use chonkgene_core::sound::Sound;
+use chonkgene_core::sound::{Class, Sound};
 use chonkgene_render::props::Fx;
 
 use super::{Fun, way_to_go};
@@ -37,6 +38,13 @@ fn own(act: Act) -> bool {
             | Act::Scrub
             | Act::Buddha
             | Act::Barrel
+            | Act::Swivel
+            | Act::Gauge
+            | Act::Drowse
+            | Act::Trumpet
+            | Act::Dabble
+            | Act::Sway
+            | Act::Freeze
     )
 }
 
@@ -45,7 +53,9 @@ pub(crate) fn bump(act: Act) -> (Option<Fx>, Sound) {
     match act {
         // (Her snow comes with its own: `props::snow`.)
         Act::MouseDive => (None, Sound::Snow),
-        Act::Barrel => (Some(Fx::Splash), Sound::Splash),
+        Act::Barrel | Act::Dabble => (Some(Fx::Splash), Sound::Splash),
+        // (Nothing comes down: each of its calls.)
+        Act::Trumpet => (None, Sound::Voice),
         Act::Thump => (Some(Fx::Dust), Sound::Thump),
         _ => (Some(Fx::Dust), Sound::Land),
     }
@@ -99,14 +109,24 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
     roll_along(p, ctx, doing);
     let bumps = doing.map_or(0, |(act, at)| bumped(act, at));
     if let Some((act, _)) = doing.filter(|_| bumps > p.fun.moves.bumped) {
-        diag!("{}: comes down with a bump", p.save.name);
         let (fx, sound) = bump(act);
         if let Some(fx) = fx {
             p.fun.effect(fx, now);
         }
+        // Heard by those about (see `notice.rs`).
+        let calls = sound.class() == Class::Call;
+        p.fun.called |= calls;
+        p.fun.banged |= fx == Some(Fx::Dust);
+        let what = if calls {
+            "calls out"
+        } else {
+            "comes down with a bump"
+        };
+        diag!("{}: {what}", p.save.name);
         if ctx.sound_on {
+            let pitch = if calls { p.pitch() } else { 1.2 };
             ctx.sounds
-                .play(p.save.id, p.species, sound, now, ctx.volume, 1.2);
+                .play(p.save.id, p.species, sound, now, ctx.volume, pitch);
         }
     }
     p.fun.moves.bumped = bumps;

@@ -1571,6 +1571,16 @@ const SCRUB_BOW: f32 = 20.0;
 const SCRUB_EAR: (f32, f32) = (134.0, 30.0);
 const SCRUB_EAR_OFF: (f32, f32, f32) = (0.26, 0.16, 0.24);
 const SCRUB_EAR_PAWS: (f32, f32, f32) = (0.46, 0.66, 0.4);
+/// The red panda's head swaying (`Act::Sway`): its front up this far,
+/// degrees, its head this much higher, world units; and over to one side
+/// so far, tipped the other way so much.
+const SWAY_UP: (f32, f32) = (7.0, 0.1);
+const SWAY_OVER: (f32, f32) = (0.2, 13.0);
+/// The guinea pig stock-still (`Act::Freeze`): its front and its head up
+/// this far, degrees, crouched this low, world units.
+const FREEZE_HEAD: (f32, f32) = (5.0, 11.0);
+const FREEZE_LOW: f32 = 0.03;
+
 /// The Fold's 佛系坐姿 (`Act::Buddha`): slumped as at its TV, its paws in
 /// on its belly this far (degrees), a breath filling it this much, its
 /// head sinking as it nods off this far (degrees).
@@ -4098,6 +4108,26 @@ impl Walk {
                     j[b.head].rot.x += e * 4.0 * (TAU * 4.5 * g.t).sin().abs();
                 }
                 // The head tipped right over to one side, listening.
+                // The red panda, its neck stretched up at something, its
+                // head going slowly from side to side, its face toward you.
+                Act::Sway => {
+                    let (up, over) = chonkgene_core::moves::sway(g.t);
+                    j[b.body].rot.x -= SWAY_UP.0 * up;
+                    j[b.head].rot.x += 0.6 * SWAY_UP.0 * up;
+                    j[b.head].shift = j[b.head].shift
+                        + v3(SWAY_OVER.0 * over, SWAY_UP.1 * up, 0.3 * SWAY_UP.1 * up);
+                    j[b.head].rot.z -= SWAY_OVER.1 * over;
+                    j[b.head].rot.y += 0.6 * SWAY_OVER.1 * over;
+                    j[b.body].rot.z -= 0.2 * SWAY_OVER.1 * over;
+                }
+                // The guinea pig at a bang: low on its feet, its head up,
+                // and not a hair of it moving.
+                Act::Freeze => {
+                    let k = chonkgene_core::moves::freeze(g.t);
+                    j[b.body].rot.x -= FREEZE_HEAD.0 * k;
+                    j[b.head].rot.x -= FREEZE_HEAD.1 * k;
+                    j[0].shift.y -= FREEZE_LOW * k;
+                }
                 Act::Tilt => {
                     let side = facing.signum();
                     j[b.head].rot.z += side * 28.0 * e;

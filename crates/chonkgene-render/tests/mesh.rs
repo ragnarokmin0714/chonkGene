@@ -2365,8 +2365,16 @@ fn idle_gestures_move_every_mesh_pet() {
             let rest_joints = rest_joints(act.seated());
             let mut joints = Vec::new();
             // 0.18 s in: a bite's head right down. (The Buddha sit is slid
-            // down into, slowly: seen once it is there.)
-            let t = if act == Act::Buddha { 1.5 } else { 0.18 };
+            // down into, slowly: seen once it is there. So are the ones
+            // that start with a look, or a yawn's worth of stillness; the
+            // owl judging how far shifts its head, tipping it at the end.)
+            let t = match act {
+                Act::Buddha | Act::Swivel => 1.5,
+                Act::Sway => 1.0,
+                Act::Gauge => 3.6,
+                Act::Drowse | Act::Trumpet => 2.9,
+                _ => 0.18,
+            };
             for _ in 0..60 {
                 walk.gesture(Some(Gesture { act, e: 1.0, t }));
                 joints = walk.step(1.0 / 60.0, false, 1.0);
@@ -6230,6 +6238,73 @@ fn at_its_own_moves_the_rabbit_stays_inside_its_picture() {
         ("rabbit-cute", Act::Flop),
         ("rabbit-hood", Act::Flop),
     ]);
+}
+
+/// The birds' own: the owl turned right round to look behind it, moving
+/// its head about to judge how far off a thing is, the chick asleep on its
+/// feet, the penguin chick calling at the sky; and the red panda craning
+/// at something, the guinea pig stock-still.
+#[test]
+fn at_the_birds_own_moves_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("owl", Act::Swivel),
+        ("owl", Act::Gauge),
+        ("chick", Act::Drowse),
+        ("penguin", Act::Trumpet),
+    ]);
+}
+
+#[test]
+fn craning_or_stock_still_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("redpanda", Act::Sway),
+        ("redpanda-sheet", Act::Sway),
+        ("guineapig", Act::Freeze),
+    ]);
+}
+
+/// Where the birds' own moves take their heads: the owl's face round
+/// behind it, with its body and neck doing a share each; the duckling's
+/// under the water, its tail above everything; the penguin chick's beak at
+/// the sky.
+#[test]
+fn the_birds_own_moves_take_their_heads_where_they_should() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_render::skin::Gesture;
+    let posed = |id: &str, act: Act, t: f32| {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.still();
+        walk.swim(act == Act::Dabble);
+        let mut joints = Vec::new();
+        for _ in 0..90 {
+            walk.gesture(Some(Gesture { act, e: 1.0, t }));
+            joints = walk.step(1.0 / 60.0, false, 1.0);
+        }
+        (sk, joints)
+    };
+    let (sk, j) = posed("owl", Act::Swivel, 1.5);
+    let (head, body) = (sk.bone("head").unwrap(), sk.bone("body").unwrap());
+    let turned = (j[0].rot.y + j[head].rot.y + j[body].rot.y).abs();
+    assert!(turned > 100.0, "the owl looks round only {turned:.0}°");
+    assert!(j[head].rot.y.abs() < 75.0, "its neck would tear");
+
+    let (sk, j) = posed("duck", Act::Dabble, 2.0);
+    let pose = sk.pose(&j);
+    let y = |bone: &str| {
+        let b = sk.bone(bone).unwrap();
+        pose[b].apply(sk.pivots[b]).y
+    };
+    let (head, body, tail) = (y("head"), y("body"), y("tail"));
+    assert!(head < 0.0, "the duckling's head is up at {head:.2}");
+    assert!(tail > body && tail > head + 0.5, "its tail is at {tail:.2}");
+
+    let (sk, j) = posed("penguin", Act::Trumpet, 2.9);
+    let (head, body) = (sk.bone("head").unwrap(), sk.bone("body").unwrap());
+    let up = -(j[head].rot.x + j[body].rot.x);
+    assert!(up > 30.0, "its beak is up only {up:.0}°");
 }
 
 /// And thumping a foot, washing with both paws, sat like a Buddha.

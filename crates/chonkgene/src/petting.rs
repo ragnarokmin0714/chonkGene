@@ -1186,6 +1186,7 @@ impl Petting {
             }
             Grumpiness::Rear => anim.rear(),
             Grumpiness::Thump => anim.burst(Act::Thump),
+            Grumpiness::Freeze => anim.burst(Act::Freeze),
             _ => {}
         }
     }
