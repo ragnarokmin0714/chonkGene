@@ -2100,79 +2100,91 @@ mod tests {
         stay_inside(&[(Act::Bamboo, "panda", false)]);
     }
 
+    /// Every case, a few at a time (one after another they took minutes).
     fn stay_inside(cases: &[(Act, &str, bool)]) {
-        for &(act, id, human) in cases {
-            let model = if human {
-                crate::skin::human_model(id).unwrap()
-            } else {
-                crate::skin::mesh_model(id).unwrap().0
-            };
-            for scale in [0.5, 1.0, 2.0] {
-                let (w, h) = crate::mesh_pixel_size(&model, scale);
-                let (wf, hf) = (w as f32, h as f32);
-                let floor = hf - crate::raymarch::FLOOR_PX * scale;
-                for facing in [-1.0f32, 1.0] {
-                    // (The Shiba's paws hold its paper low, where it turns
-                    // round between them.)
-                    let low = if act == Act::Paper { 0.82 } else { 0.6 };
-                    for paws in [None, Some((0.5 + 0.12 * facing, low))] {
-                        // Turned most of the way it faces, as it walks.
-                        let ppu = crate::raymarch::PPU * scale;
-                        let (sin, cos) = (55.0 * facing).to_radians().sin_cos();
-                        let turned = |up: f32| {
-                            paws.map(|_| Frame {
-                                at: (0.5 * wf, floor - up * ppu),
-                                x: (cos * ppu, 0.0),
-                                y: (0.0, -ppu),
-                                z: (sin * ppu, 0.0),
-                                half: v3(0.95, 0.66, 0.72),
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..cases.len().min(4) {
+                scope.spawn(|| {
+                    while let Some(&(act, id, human)) =
+                        cases.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                    {
+                        stays_inside(act, id, human);
+                    }
+                });
+            }
+        });
+    }
+
+    fn stays_inside(act: Act, id: &str, human: bool) {
+        let model = if human {
+            crate::skin::human_model(id).unwrap()
+        } else {
+            crate::skin::mesh_model(id).unwrap().0
+        };
+        for scale in [0.5, 1.0, 2.0] {
+            let (w, h) = crate::mesh_pixel_size(&model, scale);
+            let (wf, hf) = (w as f32, h as f32);
+            let floor = hf - crate::raymarch::FLOOR_PX * scale;
+            for facing in [-1.0f32, 1.0] {
+                // (The Shiba's paws hold its paper low, where it turns
+                // round between them.)
+                let low = if act == Act::Paper { 0.82 } else { 0.6 };
+                for paws in [None, Some((0.5 + 0.12 * facing, low))] {
+                    // Turned most of the way it faces, as it walks.
+                    let ppu = crate::raymarch::PPU * scale;
+                    let (sin, cos) = (55.0 * facing).to_radians().sin_cos();
+                    let turned = |up: f32| {
+                        paws.map(|_| Frame {
+                            at: (0.5 * wf, floor - up * ppu),
+                            x: (cos * ppu, 0.0),
+                            y: (0.0, -ppu),
+                            z: (sin * ppu, 0.0),
+                            half: v3(0.95, 0.66, 0.72),
+                        })
+                    };
+                    let st = Stage {
+                        size: (wf, hf),
+                        floor,
+                        facing,
+                        s: scale,
+                        mouth: (wf * (0.5 + 0.2 * facing), 0.38 * hf),
+                        paws: paws.map(|(x, y)| (x * wf, y * hf)),
+                        crown: (0.5 * wf, 0.22 * hf),
+                        brow: paws.map(|_| ((0.5 + 0.03 * facing) * wf, 0.4 * hf)),
+                        // By its side, low, and a tie down its front.
+                        flipper: paws.map(|_| {
+                            let x = 0.5 * wf - 58.0 * facing * scale;
+                            [(x, floor - 46.0 * scale), (x, floor - 20.0 * scale)]
+                        }),
+                        bib: paws.map(|_| {
+                            TIE.map(|(y, half)| {
+                                [-half, 0.0, half]
+                                    .map(|x| (0.5 * wf + 58.0 * x * scale, hf * (0.6 - 0.3 * y)))
                             })
-                        };
-                        let st = Stage {
-                            size: (wf, hf),
-                            floor,
-                            facing,
-                            s: scale,
-                            mouth: (wf * (0.5 + 0.2 * facing), 0.38 * hf),
-                            paws: paws.map(|(x, y)| (x * wf, y * hf)),
-                            crown: (0.5 * wf, 0.22 * hf),
-                            brow: paws.map(|_| ((0.5 + 0.03 * facing) * wf, 0.4 * hf)),
-                            // By its side, low, and a tie down its front.
-                            flipper: paws.map(|_| {
-                                let x = 0.5 * wf - 58.0 * facing * scale;
-                                [(x, floor - 46.0 * scale), (x, floor - 20.0 * scale)]
-                            }),
-                            bib: paws.map(|_| {
-                                TIE.map(|(y, half)| {
-                                    [-half, 0.0, half].map(|x| {
-                                        (0.5 * wf + 58.0 * x * scale, hf * (0.6 - 0.3 * y))
-                                    })
-                                })
-                            }),
-                            each_paw: paws
-                                .map(|(x, y)| [0.06, -0.06].map(|d| ((x + d) * wf, y * hf))),
-                            head: turned(1.46),
-                            body: turned(0.64),
-                            cap: turned(1.46),
-                            human,
-                            magic: Magic::default(),
-                        };
-                        let secs = pastime::secs(act).unwrap();
-                        for k in 0..=(secs * 4.0) as usize {
-                            let t = k as f32 / 4.0;
-                            let mut pm = Pixmap::new(w, h).unwrap();
-                            behind(&mut pm, act, t, &st);
-                            front(&mut pm, act, t, &st);
-                            let a = |x: u32, y: u32| pm.pixel(x, y).unwrap().alpha();
-                            let what = format!("{act:?} {id} human {human} {scale} {facing} {t}");
-                            for x in 0..w {
-                                assert_eq!(a(x, 0), 0, "{what}: off its top at {x}");
-                                assert_eq!(a(x, h - 1), 0, "{what}: off its bottom at {x}");
-                            }
-                            for y in 0..h {
-                                assert_eq!(a(0, y), 0, "{what}: off its left at {y}");
-                                assert_eq!(a(w - 1, y), 0, "{what}: off its right at {y}");
-                            }
+                        }),
+                        each_paw: paws.map(|(x, y)| [0.06, -0.06].map(|d| ((x + d) * wf, y * hf))),
+                        head: turned(1.46),
+                        body: turned(0.64),
+                        cap: turned(1.46),
+                        human,
+                        magic: Magic::default(),
+                    };
+                    let secs = pastime::secs(act).unwrap();
+                    for k in 0..=(secs * 4.0) as usize {
+                        let t = k as f32 / 4.0;
+                        let mut pm = Pixmap::new(w, h).unwrap();
+                        behind(&mut pm, act, t, &st);
+                        front(&mut pm, act, t, &st);
+                        let a = |x: u32, y: u32| pm.pixel(x, y).unwrap().alpha();
+                        let what = format!("{act:?} {id} human {human} {scale} {facing} {t}");
+                        for x in 0..w {
+                            assert_eq!(a(x, 0), 0, "{what}: off its top at {x}");
+                            assert_eq!(a(x, h - 1), 0, "{what}: off its bottom at {x}");
+                        }
+                        for y in 0..h {
+                            assert_eq!(a(0, y), 0, "{what}: off its left at {y}");
+                            assert_eq!(a(w - 1, y), 0, "{what}: off its right at {y}");
                         }
                     }
                 }
