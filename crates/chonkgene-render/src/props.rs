@@ -3055,8 +3055,9 @@ fn star(pm: &mut Pixmap, x: f32, y: f32, r: f32, c: [u8; 4]) {
 /// under it still shows), it is drawn over a pet in it instead: from the
 /// line down only, the pet's own pixels mixed into the water (deep: hardly
 /// any of it shows), so the body goes down into the same water as the pond
-/// behind it.
-fn water(pm: &mut Pixmap, oval: (f32, f32, f32, f32), t: f32, over: Option<(f32, f32)>) {
+/// behind it, out of sight over the last so many pixels of its picture (it
+/// was cut off flat along the bottom: the duckling, head down in it).
+fn water(pm: &mut Pixmap, oval: (f32, f32, f32, f32), t: f32, over: Option<(f32, f32, f32)>) {
     let (cx, cy, rx, ry) = oval;
     let (w, h) = (pm.width() as usize, pm.height() as usize);
     let x0 = (cx - rx).floor().max(0.0) as usize;
@@ -3074,7 +3075,7 @@ fn water(pm: &mut Pixmap, oval: (f32, f32, f32, f32), t: f32, over: Option<(f32,
             if d >= 1.0 {
                 continue;
             }
-            if let Some((line, _)) = over
+            if let Some((line, ..)) = over
                 && (py as f32) < line
             {
                 continue;
@@ -3105,7 +3106,7 @@ fn water(pm: &mut Pixmap, oval: (f32, f32, f32, f32), t: f32, over: Option<(f32,
                     }
                     data[i + 3] = (255.0 * a + f32::from(data[i + 3]) * keep).min(255.0) as u8;
                 }
-                Some((_, through)) => {
+                Some((_, through, last)) => {
                     // Only over the pet itself (the pond behind shows
                     // through the rest of its window: a second layer of
                     // water there boxed the pet in): the body turned to
@@ -3119,6 +3120,8 @@ fn water(pm: &mut Pixmap, oval: (f32, f32, f32, f32), t: f32, over: Option<(f32,
                     }
                     // Where the water thins out to nothing, so does what
                     // is under it (it poked out past the pond's edge).
+                    let left = h as f32 - 0.5 - py as f32;
+                    let edge = edge * smooth(0.0, last, left);
                     for v in &mut data[i..i + 4] {
                         *v = (f32::from(*v) * edge) as u8;
                     }
@@ -4624,8 +4627,10 @@ pub fn clear_under_rim(pm: &mut Pixmap, oval: (f32, f32, f32, f32), line: f32) {
         let rim = cy + ry * (1.0 - u * u).sqrt();
         let wipe = 1.0 - smoothstep(0.7, 1.0, u);
         for py in y0..h {
-            // A pixel's worth of soft edge along the rim itself.
-            let under = (py as f32 + 0.5 - rim).clamp(0.0, 1.0);
+            // A pixel's worth of soft edge just inside the rim (the water
+            // has thinned out to nothing there: outside it, a line of the
+            // body was left).
+            let under = (py as f32 + 1.5 - rim).clamp(0.0, 1.0);
             let keep = 1.0 - wipe * under;
             if keep >= 1.0 {
                 continue;
@@ -4637,6 +4642,10 @@ pub fn clear_under_rim(pm: &mut Pixmap, oval: (f32, f32, f32, f32), line: f32) {
         }
     }
 }
+
+/// What is under the water is out of sight over this much of the bottom of
+/// its picture, pixels at 100%.
+const UNDER_FADES: f32 = 16.0;
 
 /// The pond's water over a duckling swimming in it (PLAN §8 "Roger's
 /// tenth pass", item 2): from the waterline `line` down, the pond's own
@@ -4651,7 +4660,7 @@ pub fn pond_front(pm: &mut Pixmap, pond: (f32, f32), x: f32, line: f32, s: f32, 
     clear_under_rim(pm, (cx, cy, rx, ry), line);
     // The water over the body from the waterline down: deep, a little of
     // the body showing through.
-    water(pm, (cx, cy, rx, ry), t, Some((line, 0.22)));
+    water(pm, (cx, cy, rx, ry), t, Some((line, 0.22, UNDER_FADES * s)));
     // A bright line along the waterline and rings spreading from the body.
     let id = Transform::identity();
     let (Some(oval), Some(mut inside)) = (
