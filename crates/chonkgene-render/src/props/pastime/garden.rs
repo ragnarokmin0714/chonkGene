@@ -345,8 +345,8 @@ pub(super) fn can(pm: &mut Pixmap, c: &Gardening, st: &Stage) {
         return;
     }
     let (s, side, a) = (st.s, st.side(), c.can.min(1.0));
-    let paw = st.each_paw.map_or_else(
-        || (st.mouth.0 + side * 12.0 * s, st.mouth.1 + 26.0 * s),
+    let paw = st.each_paw.map_or(
+        (st.mouth.0 + side * 12.0 * s, st.mouth.1 + 26.0 * s),
         |[l, r]| if (l.0 - r.0) * side > 0.0 { l } else { r },
     );
     let (x, y) = (
