@@ -89,7 +89,7 @@ The font's licence and the recordings' credits are in the files beside this one.
 * event-listener-strategy 0.5.4 | Apache-2.0 OR MIT | https://github.com/smol-rs/event-listener-strategy
 * fastrand 2.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/fastrand
 * fdeflate 0.3.7 | MIT OR Apache-2.0 | https://github.com/image-rs/fdeflate
-* field-offset 0.3.6 | MIT OR Apache-2.0 | https://github.com/Diggsey/rust-field-offset
+* field-offset 0.3.8 | MIT OR Apache-2.0 | https://github.com/Diggsey/rust-field-offset
 * fixed_decimal 0.7.2 | Unicode-3.0 | https://github.com/unicode-org/icu4x
 * flate2 1.1.10 | MIT OR Apache-2.0 | https://github.com/rust-lang/flate2-rs
 * float-cmp 0.9.0 | MIT | https://github.com/mikedilger/float-cmp
@@ -362,10 +362,10 @@ The font's licence and the recordings' credits are in the files beside this one.
 * yeslogic-fontconfig-sys 6.0.1 | MIT | https://github.com/yeslogic/fontconfig-rs
 * yoke 0.8.3 | Unicode-3.0 | https://github.com/unicode-org/icu4x
 * yoke-derive 0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x
-* zbus 5.19.0 | MIT | https://github.com/z-galaxy/zbus/
+* zbus 5.19.1 | MIT | https://github.com/z-galaxy/zbus/
 * zbus-lockstep 0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep
 * zbus-lockstep-macros 0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep
-* zbus_macros 5.19.0 | MIT | https://github.com/z-galaxy/zbus/
+* zbus_macros 5.19.1 | MIT | https://github.com/z-galaxy/zbus/
 * zbus_names 4.3.5 | MIT | https://github.com/z-galaxy/zbus/
 * zbus_xml 5.2.1 | MIT | https://github.com/z-galaxy/zbus/
 * zcheapstr 1.1.0 | MIT | https://github.com/z-galaxy/zcheapstr/
@@ -1253,7 +1253,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-Of: arboard 3.7.0, fdeflate 0.3.7, field-offset 0.3.6, half 2.7.1, image 0.25.10, image-webp 0.2.4, linebender_resource_handle 0.1.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, naga 30.0.1, naga-types 30.0.1, pin-project 1.1.13, pin-project-internal 1.1.13, pin-project-lite 0.2.19, portable-atomic 1.15.0, range-alloc 0.1.5, raw-window-handle 0.6.2, resvg 0.48.1, tiny-xlib 0.2.5, usvg 0.48.1, wgpu 30.0.1, wgpu-core 30.0.1, wgpu-core-deps-windows-linux-android 30.0.1, wgpu-hal 30.0.1, wgpu-naga-bridge 30.0.1, wgpu-types 30.0.1, widestring 1.2.1
+Of: arboard 3.7.0, fdeflate 0.3.7, field-offset 0.3.8, half 2.7.1, image 0.25.10, image-webp 0.2.4, linebender_resource_handle 0.1.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, naga 30.0.1, naga-types 30.0.1, pin-project 1.1.13, pin-project-internal 1.1.13, pin-project-lite 0.2.19, portable-atomic 1.15.0, range-alloc 0.1.5, raw-window-handle 0.6.2, resvg 0.48.1, tiny-xlib 0.2.5, usvg 0.48.1, wgpu 30.0.1, wgpu-core 30.0.1, wgpu-core-deps-windows-linux-android 30.0.1, wgpu-hal 30.0.1, wgpu-naga-bridge 30.0.1, wgpu-types 30.0.1, widestring 1.2.1
 ==============================================================================
 
 Apache License
@@ -4898,7 +4898,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-Of: field-offset 0.3.6
+Of: field-offset 0.3.8
 ==============================================================================
 
 MIT License
@@ -11699,7 +11699,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Of: zbus 5.19.0, zbus_macros 5.19.0, zbus_names 4.3.5, zbus_xml 5.2.1, zvariant 5.15.1, zvariant_derive 5.15.1
+Of: zbus 5.19.1, zbus_macros 5.19.1, zbus_names 4.3.5, zbus_xml 5.2.1, zvariant 5.15.1, zvariant_derive 5.15.1
 ==============================================================================
 
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors

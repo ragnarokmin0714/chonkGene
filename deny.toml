@@ -17,6 +17,9 @@ ignore = [
     # through Slint's spin_on, which has no release without it. Remove once
     # Slint or spin_on drops it.
     { id = "RUSTSEC-2026-0441", reason = "pin-utils archived; via Slint's spin_on, no release without it" },
+    # Fixed in the 5.19.1 we are on; the advisory lists only 6.9.0 so far
+    # (rustsec/advisory-db#3841 adds 5.19.1). Remove once that is in.
+    { id = "RUSTSEC-2026-0724", reason = "fixed in zbus 5.19.1, which the advisory does not list yet" },
     # chrono was declared unmaintained (not a vulnerability); only Slint's
     # core pulls it in, and Slint 1.19 still requires it. We never call it.
     # Remove once Slint moves to jiff or time.
