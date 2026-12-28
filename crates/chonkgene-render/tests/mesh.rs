@@ -6447,6 +6447,118 @@ fn washing_both_paws_are_at_its_face_and_an_ear_comes_down() {
     }
 }
 
+/// The rabbit's ear in its paws hangs where they hold it, whichever way it
+/// was turned to listen before (it turned on, into its forehead).
+#[test]
+fn an_ear_held_to_be_washed_does_not_turn_by_itself() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::moves::SCRUB_EAR;
+    use chonkgene_render::skin::Gesture;
+    const DT: f32 = 1.0 / 30.0;
+    for id in ["rabbit", "rabbit-cute"] {
+        let (model, sk) = mesh_model(id).unwrap();
+        let part = &model.parts[model.part("ear_l").unwrap()];
+        let head = sk.bone("head").unwrap();
+        // Where the ear's middle is by its head, held.
+        let held = |still: bool, wait: f32| {
+            let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+            if still {
+                walk.still();
+            }
+            settle(&mut walk, wait);
+            let mut t = 0.0;
+            let mut j = Vec::new();
+            while t < SCRUB_EAR + 0.7 {
+                walk.sit(true);
+                let act = Act::Scrub;
+                walk.gesture(Some(Gesture { act, e: 1.0, t }));
+                j = walk.step(DT, false, 1.0);
+                t += DT;
+            }
+            let bones = sk.pose(&j);
+            let at = bones[part.bone].apply(part.at) - bones[head].t;
+            bones[head].m.transpose().apply(at)
+        };
+        let usual = held(true, 1.0);
+        for k in 0..12 {
+            let off = (held(false, 1.0 + 2.3 * k as f32) - usual).length();
+            assert!(off < 0.03, "{id}, {k}: its ear is {off:.2} off");
+        }
+    }
+}
+
+/// Washing, with one paw or both, no arm goes through its head: it stands
+/// along the front of it, from the paw down to its top, whatever the
+/// head's shape. (They once came out of its face from inside, the paws cut
+/// off; under a cat's muzzle they sank into it.)
+#[test]
+fn washing_no_arm_goes_through_its_head() {
+    use chonkgene_core::anim::{Act, gesture_secs};
+    use chonkgene_core::species::Species;
+    use chonkgene_render::front::Front;
+    use chonkgene_render::skin::Gesture;
+    const DT: f32 = 1.0 / 30.0;
+    // About half as thick as an arm: the rest is fur, pressed in.
+    const THICK: f32 = 0.05;
+    let mut through = Vec::new();
+    let mut seen = 0;
+    for &id in quads() {
+        let species = Species::from_id(id.split('-').next().unwrap()).unwrap();
+        let washes = |act| species.habits().iter().any(|&(a, _)| a == act);
+        let (model, sk) = mesh_model(id).unwrap();
+        let front = Front::of(&model);
+        let head = sk.bone("head").unwrap();
+        for act in [Act::Groom, Act::Scrub].into_iter().filter(|&a| washes(a)) {
+            seen += 1;
+            let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+            walk.still();
+            settle(&mut walk, 1.0);
+            let secs = gesture_secs(act).unwrap() as f32;
+            let mut deepest = (0.0f32, 0.0);
+            for k in 0..(secs / DT) as usize {
+                let t = k as f32 * DT;
+                walk.sit(true);
+                // (On its way up, and down again, it is not there yet.)
+                let e = (t / 0.4).min((secs - t) / 0.4).min(1.0);
+                walk.gesture(Some(Gesture { act, e, t }));
+                let bones = sk.pose(&walk.step(DT, false, 1.0));
+                if !(0.6..secs - 0.6).contains(&t) {
+                    continue;
+                }
+                // Back to where its head is at rest.
+                let back = bones[head].m.transpose();
+                // (With one paw, the other stays on the floor.)
+                let both = act == Act::Scrub;
+                for side in ["fl", "fr"].into_iter().take(1 + usize::from(both)) {
+                    let leg = sk.bone(&format!("leg_{side}")).unwrap();
+                    let (top, bone) = (sk.pivots[leg], bones[leg]);
+                    // (Without a paw of its own, its leg's round end.)
+                    let paw = model.part(&format!("paw_{side}"));
+                    let end = v3(top.x, chonkgene_rig::FLOOR + 0.15, top.z);
+                    let paw = paw.map_or(end, |i| model.parts[i].at);
+                    for s in 0..=4 {
+                        let p = bone.apply(paw + (top - paw) * (s as f32 / 4.0));
+                        let p = back.apply(p - bones[head].t);
+                        let deep = front.at(p.x, p.y).map_or(0.0, |z| z + THICK - p.z);
+                        if deep > deepest.0 {
+                            deepest = (deep, t);
+                        }
+                    }
+                }
+            }
+            eprintln!("{id} {act:?}: {:.3} in at {:.1} s", deepest.0, deepest.1);
+            if deepest.0 > 0.06 {
+                through.push(format!(
+                    "{id} {act:?}: {:.2} at {:.1} s",
+                    deepest.0, deepest.1
+                ));
+            }
+        }
+    }
+    assert!(seen > 12, "only {seen} wash");
+    assert!(through.is_empty(), "an arm through its head: {through:#?}");
+}
+
 /// Afloat, it rolls right over: its nose up out of the water, under it
 /// half way, up again; its picture holds all of it.
 #[test]

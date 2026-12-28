@@ -2716,6 +2716,17 @@ On `feat/more-habits`. From the standing list "Activities true to each animal". 
 - Tests: `after_its_tail_and_calling_the_pets_stay_inside_their_pictures`, `sat_like_loaves_the_cats_stay_inside_their_pictures`, `a_loaf_has_no_legs_and_a_tail_is_looked_round_at`, the timelines in `moves/furry.rs` and `moves/birds.rs`, and in `company.rs` who follows whom and where the row turns round (`way_on`). The rest of the row was watched in the app under Xvfb. Picture: `inbox/row-loaf-tail-2026-12-25.png`.
 - **Not yet**: Roger's look.
 
+### A paw at its face lies on its face (2026-12-28)
+
+Roger, of the fifth batch's picture: 「兩手洗臉是不是有破圖」. It was broken, and small in the picture it had not been seen: the paws sank into the face, cut off at the wrist, and the chest tore. So did, less plainly, the one-paw washing they have had all along (`Act::Groom`; the fidgets licking a paw and wiping a cheek).
+
+- **Why**: the arm was held out level. At the mouth it runs under the chin; any higher it comes out of the face from inside.
+- **Now the arm stands up along the face** (`Walk::paw_on_face`), and the head comes down to the paws, as a real one's does. How far out the fur is, is measured from the model (`front.rs`, `Front`), so it holds for every shape: the one-to-one cats, the hood.
+- **The rabbit's ear** is folded forward over its brow and hangs down on one paw, the other by its mouth; it was flung out behind its head, out of their reach. Held, it no longer turns to listen (`ear_held`): it turned on into the forehead.
+- **The guinea pig**, low as it sits, bows less and licks its paw beside its mouth: bowed right down its mouth was under the floor and it was held up in the air.
+- Tests: `washing_no_arm_goes_through_its_head` (every shape that washes, every frame; the old poses fail it, up to 0.54 deep), `an_ear_held_to_be_washed_does_not_turn_by_itself`. Picture, before and after: `inbox/face-washing-2026-12-28.png`.
+- **For the next moves**: look at each one large, as the app draws it, before it goes into a picture of many.
+
 ### The first run of a packaged build (2026-12-24)
 
 Before the first public test version, a build packed as `release.yml` packs it was unpacked in an empty folder and started under Xvfb in each language. The two starters moved in, and settings, pets and log were written beside the program. What it showed in the settings window, all fixed:

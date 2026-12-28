@@ -10,6 +10,7 @@
 pub mod bubble;
 pub mod cursor;
 pub mod fidget;
+pub mod front;
 pub mod gpu;
 pub mod gpu_check;
 mod gpu_frames;
