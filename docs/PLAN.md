@@ -2727,6 +2727,14 @@ Roger, of the fifth batch's picture: 「兩手洗臉是不是有破圖」. It wa
 - Tests: `washing_no_arm_goes_through_its_head` (every shape that washes, every frame; the old poses fail it, up to 0.54 deep), `an_ear_held_to_be_washed_does_not_turn_by_itself`. Picture, before and after: `inbox/face-washing-2026-12-28.png`.
 - **For the next moves**: look at each one large, as the app draws it, before it goes into a picture of many.
 
+### Chips of a page left stop being drawn (2026-12-28)
+
+Linux x86_64 CI was red three times out of four from 2026-12-25 on. Its log was not read (it needs a login); kept to two cores and without a GPU here, one test alone failed, every time: `a_pets_page_opens_at_once_and_its_gaze_chips_follow` gave the fox's six 眼神 chips 60 s to come, and drawn on the processor beside the other tests they took longer.
+
+- Settings drew the chips of every page looked at to the end, also of those already left, all side by side. Another pet picked or the window closed, they now stop after the picture they are on (`Chips`, `ChipJob`). The app's tests take 22 s instead of 54 on four cores.
+- The test waits as long as it takes: its limit (10 min) is only for chips that never come.
+- `zbus` 5.19.1 (RUSTSEC-2026-0724) and `field-offset` 0.3.8 (0.3.6 was yanked). The advisory does not list 5.19.1 yet, so `deny.toml` names it: remove that once rustsec/advisory-db#3841 is in.
+
 ### The first run of a packaged build (2026-12-24)
 
 Before the first public test version, a build packed as `release.yml` packs it was unpacked in an empty folder and started under Xvfb in each language. The two starters moved in, and settings, pets and log were written beside the program. What it showed in the settings window, all fixed:

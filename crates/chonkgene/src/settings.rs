@@ -1135,10 +1135,16 @@ const GAZE_CHIP: (u32, u32) = (104, 88);
 #[derive(Default)]
 struct Chips {
     drawn: HashMap<String, Vec<Image>>,
-    job: Option<(
-        String,
-        std::sync::mpsc::Receiver<Vec<Option<tiny_skia::Pixmap>>>,
-    )>,
+    job: Option<ChipJob>,
+}
+
+/// Chips being drawn. Dropped (another pet picked, the window closed),
+/// its thread stops after the picture it is on.
+struct ChipJob {
+    key: String,
+    landed: std::sync::mpsc::Receiver<Vec<Option<tiny_skia::Pixmap>>>,
+    /// Held for as long as the pictures are wanted.
+    _wanted: Arc<()>,
 }
 
 impl Chips {
@@ -1147,28 +1153,44 @@ impl Chips {
         self.drawn.get(key).map(Vec::as_slice)
     }
 
-    /// Starts drawing the pictures for `key` on another thread with `draw`
-    /// (made only then: it may cost), unless they are being drawn.
-    fn draw<F>(&mut self, key: String, draw: impl FnOnce() -> F)
+    /// Starts drawing the pictures for `key` on another thread, each as
+    /// `draw`'s iterator comes to it (made only then: it may cost), unless
+    /// they are being drawn. Those being drawn for another key are given
+    /// up: page after page looked at, they had all been drawn to the end
+    /// side by side.
+    fn draw<I>(&mut self, key: String, draw: impl FnOnce() -> I)
     where
-        F: FnOnce() -> Vec<Option<tiny_skia::Pixmap>> + Send + 'static,
+        I: Iterator<Item = Option<tiny_skia::Pixmap>> + Send + 'static,
     {
-        if self.job.as_ref().is_some_and(|(k, _)| *k == key) {
+        if self.job.as_ref().is_some_and(|job| job.key == key) {
             return;
         }
-        let draw = draw();
-        let (tx, rx) = std::sync::mpsc::channel();
+        let mut pictures = draw();
+        let (tx, landed) = std::sync::mpsc::channel();
+        let wanted = Arc::new(());
+        let still = Arc::downgrade(&wanted);
         std::thread::spawn(move || {
-            let _ = tx.send(draw());
+            let mut drawn = Vec::new();
+            while still.strong_count() > 0 {
+                let Some(picture) = pictures.next() else {
+                    let _ = tx.send(drawn);
+                    return;
+                };
+                drawn.push(picture);
+            }
         });
-        self.job = Some((key, rx));
+        self.job = Some(ChipJob {
+            key,
+            landed,
+            _wanted: wanted,
+        });
     }
 
     /// Takes in the pictures being drawn, if they have landed: the key
     /// they were drawn for.
     fn take(&mut self) -> Option<String> {
-        let pictures = self.job.as_ref()?.1.try_recv().ok()?;
-        let (key, _) = self.job.take()?;
+        let pictures = self.job.as_ref()?.landed.try_recv().ok()?;
+        let key = self.job.take()?.key;
         let pictures = pictures
             .iter()
             .map(|pm| pm.as_ref().map(image).unwrap_or_default())
@@ -1205,24 +1227,17 @@ fn show_gazes(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
         st.gaze_chips.draw(key, || {
             let model = colors::painted(p, &kinds.get(species, p.form()).model);
             let coat = model.coat(&p.coat).unwrap_or(0);
-            let order: Vec<Gaze> = std::iter::once(species_gaze(species))
+            let threads = chip_threads();
+            std::iter::once(species_gaze(species))
                 .chain(Gaze::ALL)
-                .collect();
-            move || {
-                let threads = chip_threads();
-                order
-                    .into_iter()
-                    .map(|g| {
-                        let chip = chonkgene_render::sprites::face_chip(
-                            &model, coat, g, GAZE_CHIP, threads,
-                        );
-                        chip.map(|mut pm| {
-                            round_corners(&mut pm, 22.0);
-                            pm
-                        })
+                .map(move |g| {
+                    let chip =
+                        chonkgene_render::sprites::face_chip(&model, coat, g, GAZE_CHIP, threads);
+                    chip.map(|mut pm| {
+                        round_corners(&mut pm, 22.0);
+                        pm
                     })
-                    .collect()
-            }
+                })
         });
     }
     ui.set_gaze(p.gaze.clone().into());
@@ -1359,23 +1374,18 @@ fn show_forms(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
             })
             .collect();
         let gaze = p.gaze();
-        move || {
-            let threads = chip_threads();
-            models
-                .iter()
-                .map(|(model, coat)| {
-                    let variant = Variant {
-                        coat: *coat,
-                        chonk: 0.33,
-                        scale: FORM_CHIP_SCALE,
-                        gaze,
-                    };
-                    let s = render_one(model, variant, KEYS[0], threads);
-                    let size = tiny_skia::IntSize::from_wh(s.width, s.height)?;
-                    trimmed(&tiny_skia::Pixmap::from_vec(s.rgba, size)?, 6)
-                })
-                .collect()
-        }
+        let threads = chip_threads();
+        models.into_iter().map(move |(model, coat)| {
+            let variant = Variant {
+                coat,
+                chonk: 0.33,
+                scale: FORM_CHIP_SCALE,
+                gaze,
+            };
+            let s = render_one(&model, variant, KEYS[0], threads);
+            let size = tiny_skia::IntSize::from_wh(s.width, s.height)?;
+            trimmed(&tiny_skia::Pixmap::from_vec(s.rgba, size)?, 6)
+        })
     });
 }
 
@@ -1434,18 +1444,14 @@ fn show_human_looks(ui: &SettingsWindow, st: &mut State, p: &PetSave) {
     ui.set_human_looks(look_rows(&[]));
     st.look_chips.draw(key, || {
         let p = p.clone();
-        move || {
-            let drawn = |look| {
-                let (model, _) =
-                    chonkgene_render::skin::human_look(&p.species, look, &p.hairdo, &p.hair)
-                        .ok()?;
-                let model = colors::painted(&p, &Arc::new(model));
-                let coat = model.coat(&p.coat).unwrap_or(0);
-                let pm = chonkgene_render::portrait(&model, coat, LOOK_CHIP_SCALE, p.gaze())?;
-                trimmed(&pm, 6)
-            };
-            HumanLook::ALL.into_iter().map(drawn).collect()
-        }
+        HumanLook::ALL.into_iter().map(move |look| {
+            let (model, _) =
+                chonkgene_render::skin::human_look(&p.species, look, &p.hairdo, &p.hair).ok()?;
+            let model = colors::painted(&p, &Arc::new(model));
+            let coat = model.coat(&p.coat).unwrap_or(0);
+            let pm = chonkgene_render::portrait(&model, coat, LOOK_CHIP_SCALE, p.gaze())?;
+            trimmed(&pm, 6)
+        })
     });
 }
 
@@ -4214,6 +4220,12 @@ mod tests {
         static CLOCK: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
     }
 
+    /// How long a test waits for chips drawn on another thread: only ever
+    /// reached if they never come. (60 s were not enough on two cores
+    /// without a GPU, beside the other tests: by all signs what kept CI's
+    /// x86 machine red, 2026-12-25 to 28.)
+    const NEVER: Duration = Duration::from_secs(600);
+
     /// Time passing for the headless platform.
     fn pass(d: Duration) {
         CLOCK.with(|c| c.set(c.get() + d));
@@ -4257,7 +4269,33 @@ mod tests {
         assert_eq!(asked("bye"), None);
     }
 
-    /// Roger, 2026-11-19: names are dragged between 「出場中」 and
+    /// Another pet picked, the chips of the one before stop being drawn
+    /// after the picture they are on, and its own land.
+    #[test]
+    fn chips_of_a_page_left_are_not_drawn_to_the_end() {
+        let (begin, begun) = std::sync::mpsc::channel();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let mut chips = Chips::default();
+        chips.draw("fox".into(), || {
+            (0..6).map(move |k| {
+                let _ = begin.send(k);
+                let _ = wait.recv();
+                None
+            })
+        });
+        assert_eq!(begun.recv(), Ok(0), "her first is being drawn");
+        chips.draw("shiba".into(), || std::iter::repeat_n(None, 6));
+        drop(go);
+        assert!(begun.recv().is_err(), "her second is not begun");
+        let until = Instant::now() + NEVER;
+        while chips.busy() && Instant::now() < until {
+            chips.take();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(chips.get("shiba").map(<[Image]>::len), Some(6));
+        assert!(chips.get("fox").is_none());
+    }
+
     /// Roger, 2026-12-03: double-clicking a name to make it 常駐 lagged,
     /// and the fox's never took. Picking a pet drew its six 眼神 chips on
     /// the window's thread (hers took 1.5 s), so the click before the
@@ -4296,7 +4334,7 @@ mod tests {
         );
         assert!(faces(&ui).iter().all(|w| *w == 0), "shown empty meanwhile");
         // They land.
-        let until = Instant::now() + Duration::from_secs(60);
+        let until = Instant::now() + NEVER;
         while st.borrow().gaze_chips.busy() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
             take_chips(&ui, &mut st.borrow_mut());
@@ -4939,7 +4977,7 @@ mod tests {
         assert_eq!(ui.get_form(), "sheet");
         let ids: Vec<String> = rows(&ui).into_iter().map(|r| r.0).collect();
         assert_eq!(ids, ["sheet", "chubby"]);
-        let until = Instant::now() + Duration::from_secs(120);
+        let until = Instant::now() + NEVER;
         while st.borrow().form_chips.busy() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
             take_chips(&ui, &mut st.borrow_mut());
@@ -4960,6 +4998,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Roger, 2026-11-19: names are dragged between 「出場中」 and
     /// 「在寵物窩休息」, a double-click makes one 常駐. Real pointer events
     /// on the window: the eighth pet, resting, dropped on the left half of
     /// the second name out goes before it, and the last one out rests in
