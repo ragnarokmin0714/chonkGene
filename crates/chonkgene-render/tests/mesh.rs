@@ -2378,6 +2378,14 @@ fn idle_gestures_move_every_mesh_pet() {
                 // (Its nose up for it, down in the sand, at her tail.)
                 Act::Sneeze => 1.0,
                 Act::DustBath | Act::Comb => 3.0,
+                // (Its paw at the cup, up against its trunk, its hips out
+                // to one side, its head back, nodding in its feathers, over
+                // to one side on one foot.)
+                Act::TipCup => 1.75,
+                Act::BackRub | Act::Rumble => 2.0,
+                Act::Bellow => 1.5,
+                Act::Fluff => 6.8,
+                Act::OneLeg => 4.8,
                 _ => 0.18,
             };
             for _ in 0..60 {
@@ -6296,6 +6304,45 @@ fn at_her_tail_and_her_gourd_the_fox_stays_inside_her_picture() {
     ]);
 }
 
+/// The next: the cats at a cup on its stool, side-on; the black bear up
+/// against its trunk, the Shiba braced and flat; the guinea pig's hips out
+/// to a side, the koala's head thrown back; the tit in a ball, the owl on
+/// one foot, its wings out as it catches itself. In all their shapes.
+#[test]
+fn at_a_cup_the_cats_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("munchkin", Act::TipCup),
+        ("munchkin-sheet", Act::TipCup),
+        ("fold", Act::TipCup),
+        ("sandcat", Act::TipCup),
+        ("sandcat-sheet", Act::TipCup),
+    ]);
+}
+
+#[test]
+fn at_its_trunk_and_on_its_lead_the_bear_and_the_shiba_stay_inside() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("blackbear", Act::BackRub),
+        ("blackbear-sheet", Act::BackRub),
+        ("shiba", Act::Balk),
+    ]);
+}
+
+#[test]
+fn rumbling_bellowing_in_a_ball_and_on_one_foot_they_stay_inside() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("guineapig", Act::Rumble),
+        ("koala", Act::Bellow),
+        ("koala-sheet", Act::Bellow),
+        ("longtail", Act::Fluff),
+        ("longtail-sheet", Act::Fluff),
+        ("owl", Act::OneLeg),
+    ]);
+}
+
 /// Each of those that wash another, and the widest of those washed.
 #[test]
 fn washing_another_the_pets_stay_inside_their_pictures() {
@@ -6408,6 +6455,121 @@ fn the_next_moves_take_them_where_they_should() {
         combs < sits - 0.1,
         "a tail comes from {sits:.2} to {combs:.2}"
     );
+}
+
+/// And the next: a push of a cat's paw reaches the cup; the bear is up on
+/// its hind legs, lower down its trunk with each rub; the Shiba, pulled at,
+/// leans back, and lies lower after; the guinea pig's hips go to either
+/// side; the koala's head goes back; the tit is rounder, the owl's foot up.
+#[test]
+fn the_moves_after_those_take_them_where_they_should() {
+    use chonkgene_core::anim::{Act, Expression, PoseParams, Posture};
+    use chonkgene_core::moves::{BELLOWS, RUBS, TIP_PUSHES};
+    use chonkgene_render::props::things::cup_side;
+    use chonkgene_render::skin::Gesture;
+    for id in [
+        "munchkin",
+        "munchkin-sheet",
+        "fold",
+        "sandcat",
+        "sandcat-sheet",
+    ] {
+        let Some(mut r) = model_renderer(mesh_model(id).unwrap().0, 0.33) else {
+            return;
+        };
+        let mut pushes = TIP_PUSHES.into_iter().peekable();
+        for k in 0..200 {
+            let clock = k as f32 / 30.0;
+            let p = PoseParams {
+                clock,
+                facing: 1.0,
+                posture: Posture::Sit,
+                act: if clock < 1.0 { Act::Rest } else { Act::TipCup },
+                ..Default::default()
+            };
+            r.render(&p, Expression::Neutral);
+            r.finish();
+            let Some(&at) = pushes.peek() else { break };
+            if clock - 1.0 < at {
+                continue;
+            }
+            pushes.next();
+            let (w, h) = (r.pixmap().width() as f32, r.pixmap().height() as f32);
+            let paw = r.each_paw().unwrap()[1];
+            let (x, y) = (paw.0 - 0.5 * w, h - 2.0 - paw.1);
+            let cup = cup_side(clock - 1.0);
+            eprintln!(
+                "{id} {at}: its paw {x:.0}, {y:.0}, the cup {:.0}, {:.0}",
+                cup.0, cup.1
+            );
+            // (The paw is some 6 px round.)
+            assert!(
+                (-12.0..4.0).contains(&(x - cup.0)) && (y - cup.1).abs() < 12.0,
+                "{id}: its paw at {x:.0}, {y:.0}, the cup's side at {:.0}, {:.0}",
+                cup.0,
+                cup.1
+            );
+        }
+    }
+
+    // The pose this long into it, coming to it as it does in the app.
+    let posed = |id: &str, act: Act, t: f32| {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.still();
+        walk.sit(act.seated());
+        let mut joints = Vec::new();
+        for k in 0..(60.0 * (1.0 + t)) as usize {
+            let at = k as f32 / 60.0 - 1.0;
+            let on = Gesture { act, e: 1.0, t: at };
+            walk.gesture((at >= 0.0).then_some(on));
+            joints = walk.step(1.0 / 60.0, false, 1.0);
+        }
+        (sk, joints)
+    };
+    // Where a bone is.
+    let at = |id: &str, act: Act, t: f32, bone: &str| {
+        let (sk, j) = posed(id, act, t);
+        let b = sk.bone(bone).unwrap();
+        sk.pose(&j)[b].apply(sk.pivots[b])
+    };
+    let head = |t| at("blackbear", Act::BackRub, t, "head").y;
+    let (stood, up, down) = (head(0.0), head(RUBS[1]), head(RUBS[1] + 0.45));
+    eprintln!("the bear's head {stood:.2}, up {up:.2}, down its trunk {down:.2}");
+    assert!(up > stood + 0.2 && down < up - 0.05);
+
+    let head = |t| at("shiba", Act::Balk, t, "head").y;
+    let (stood, flat) = (head(0.0), head(5.0));
+    eprintln!("the Shiba's head {stood:.2}, flat {flat:.2}");
+    assert!(flat < stood - 0.2);
+
+    let hips =
+        |t| at("guineapig", Act::Rumble, t, "hips").x - at("guineapig", Act::Rumble, t, "head").x;
+    let (one, other) = (hips(1.97), hips(1.34));
+    eprintln!("the guinea pig's hips {one:.2} and {other:.2} from its head");
+    assert!((one - other).abs() > 0.15);
+
+    let nose = |t| {
+        let (sk, j) = posed("koala", Act::Bellow, t);
+        j[sk.bone("head").unwrap()].rot.x
+    };
+    let (rests, calls) = (nose(0.0), nose(BELLOWS[1] + 1.2));
+    assert!(
+        calls < rests - 15.0,
+        "its head from {rests:.0}° to {calls:.0}°"
+    );
+
+    let round = |t| {
+        let (sk, j) = posed("longtail", Act::Fluff, t);
+        j[sk.bone("body").unwrap()].swell
+    };
+    assert!(round(4.0) > round(0.0) + 0.15);
+
+    let foot = |t, leg| at("owl", Act::OneLeg, t, leg).y;
+    let rise = |leg| foot(3.0, leg) - foot(0.0, leg);
+    let (l, r) = (rise("leg_l"), rise("leg_r"));
+    eprintln!("the owl's feet up {l:.2} and {r:.2}");
+    assert!(l.max(r) > 0.1 && l.min(r) < 0.06);
 }
 
 /// Where the birds' own moves take their heads: the owl's face round

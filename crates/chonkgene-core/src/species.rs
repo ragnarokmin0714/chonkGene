@@ -735,6 +735,7 @@ impl Species {
                 (Act::Pounce, 10),
                 (Act::Lookout, 12),
                 (Act::Loaf, 14),
+                (Act::TipCup, 8),
             ],
             Species::Fold => &[
                 (Act::LookLeft, 13),
@@ -748,6 +749,7 @@ impl Species {
                 (Act::Pounce, 6),
                 (Act::Buddha, 12),
                 (Act::Loaf, 14),
+                (Act::TipCup, 10),
             ],
             // The red panda washes its face with its paws more than anyone,
             // glances about from its tree, cranes at things, and dozes off
@@ -777,6 +779,7 @@ impl Species {
                 (Act::Shake, 8),
                 (Act::Pounce, 14),
                 (Act::Loaf, 14),
+                (Act::TipCup, 6),
             ],
             Species::Fox => &[
                 (Act::LookLeft, 12),
@@ -826,6 +829,7 @@ impl Species {
                 (Act::Shake, 10),
                 (Act::Swivel, 16),
                 (Act::Gauge, 14),
+                (Act::OneLeg, 14),
             ],
             // The penguin chick preens its down and shakes it out (tufts
             // come loose), flaps its flippers, waves one at you, calls at
@@ -854,6 +858,7 @@ impl Species {
                 (Act::Preen, 14),
                 (Act::Flap, 14),
                 (Act::Shake, 8),
+                (Act::Fluff, 14),
             ],
             // The guinea pig never stops chewing, sniffs and glances about
             // (it startles easily), washes its face with its paws.
@@ -866,6 +871,7 @@ impl Species {
                 (Act::Sniff, 14),
                 (Act::Groom, 14),
                 (Act::Shake, 6),
+                (Act::Rumble, 12),
             ],
             // The capybara chews slowly, yawns, and does very little.
             Species::Capybara => &[
@@ -901,6 +907,7 @@ impl Species {
                 (Act::Groom, 10),
                 (Act::Shake, 8),
                 (Act::Lookout, 12),
+                (Act::BackRub, 14),
             ],
             // The koala chews its eucalyptus very slowly, yawns, scratches
             // with a hind foot, and does little else.
@@ -912,6 +919,7 @@ impl Species {
                 (Act::Chew, 30),
                 (Act::Scratch, 10),
                 (Act::Shake, 2),
+                (Act::Bellow, 7),
             ],
             // The rabbit's nose never stops; it washes its face with its
             // front paws, both at once and an ear after it, glances about

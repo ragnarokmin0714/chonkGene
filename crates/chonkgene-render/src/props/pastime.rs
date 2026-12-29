@@ -124,7 +124,13 @@ impl Frame {
     /// its left, on toward its front) and where, pixels, from your left to
     /// your right. The picture shows it edge on: it is tipped toward you by
     /// `lean`, that much lower for each unit nearer you.
-    fn hoop(&self, y: f32, round: (f32, f32), lean: f32, front: bool) -> Vec<(f32, (f32, f32))> {
+    pub(super) fn hoop(
+        &self,
+        y: f32,
+        round: (f32, f32),
+        lean: f32,
+        front: bool,
+    ) -> Vec<(f32, (f32, f32))> {
         const SPOTS: usize = 72;
         let ppu = self.y.0.hypot(self.y.1);
         // Where on it is nearest you.
@@ -223,7 +229,7 @@ pub struct Stage {
 }
 
 impl Stage {
-    fn side(&self) -> f32 {
+    pub(super) fn side(&self) -> f32 {
         if self.facing < 0.0 { -1.0 } else { 1.0 }
     }
 
@@ -413,14 +419,14 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
 }
 
 /// Fills `pb` with `c`.
-fn fill(pm: &mut Pixmap, pb: PathBuilder, c: [u8; 4], ts: Transform) {
+pub(super) fn fill(pm: &mut Pixmap, pb: PathBuilder, c: [u8; 4], ts: Transform) {
     if let Some(p) = pb.finish() {
         pm.fill_path(&p, &paint(c), FillRule::Winding, ts, None);
     }
 }
 
 /// A closed path through `pts`.
-fn poly(pts: &[(f32, f32)]) -> PathBuilder {
+pub(super) fn poly(pts: &[(f32, f32)]) -> PathBuilder {
     let mut pb = PathBuilder::new();
     for (i, &(x, y)) in pts.iter().enumerate() {
         if i == 0 {
@@ -434,7 +440,7 @@ fn poly(pts: &[(f32, f32)]) -> PathBuilder {
 }
 
 /// A rectangle `w` by `h` from `x`, `y` with corners rounded `r`.
-fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> PathBuilder {
+pub(super) fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> PathBuilder {
     let r = r.min(0.5 * w).min(0.5 * h).max(0.0);
     let mut pb = PathBuilder::new();
     pb.move_to(x + r, y);
@@ -450,7 +456,7 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> PathBuilder {
     pb
 }
 
-fn lerp2(a: (f32, f32), b: (f32, f32), k: f32) -> (f32, f32) {
+pub(super) fn lerp2(a: (f32, f32), b: (f32, f32), k: f32) -> (f32, f32) {
     (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k)
 }
 

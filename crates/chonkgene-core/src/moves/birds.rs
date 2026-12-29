@@ -1,8 +1,9 @@
 //! The birds' own moves: the owl's head turned far round, and going from
 //! side to side as it judges how far off a thing is; the chick nodding off
 //! on its feet; the penguin chick calling with its beak to the sky; the
-//! duckling bottom up in the pond; the owl hooting, and making itself big
-//! at a fright; the chick bathing in the sand.
+//! duckling bottom up in the pond; the owl hooting, making itself big at a
+//! fright, and dozing on one foot; the chick bathing in the sand; the tit
+//! fluffed up into a ball.
 
 use super::{ease, window};
 
@@ -59,6 +60,17 @@ const BRISTLE_ROCK: f32 = 1.5;
 pub const DUSTS: [f32; 5] = [1.1, 2.05, 3.0, 3.95, 4.9];
 pub const DUST_UP: f32 = 5.7;
 pub const DUST_SECS: f32 = 7.6;
+
+/// The tit fluffed up against the cold ([`crate::anim::Act::Fluff`]): a
+/// shiver, up into a ball, and smooth again from [`FLUFF_SMOOTH`] on.
+pub const FLUFF_SECS: f32 = 8.2;
+pub const FLUFF_SMOOTH: f32 = 6.4;
+const FLUFF_BREATH: f32 = 2.2;
+
+/// The owl dozing on one foot ([`crate::anim::Act::OneLeg`]): nearly over
+/// at this, it is wide awake; then off again.
+pub const ONE_LEG_SLIP: f32 = 5.0;
+pub const ONE_LEG_SECS: f32 = 10.0;
 
 /// How far its head is turned, 1 as far round as it goes one way, -1 the
 /// other.
@@ -222,6 +234,65 @@ pub fn dust_bath(t: f32) -> DustBath {
     }
 }
 
+/// The tit in a ball.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Fluff {
+    /// Shivering, 0 … 1.
+    pub cold: f32,
+    /// Its feathers out all round it, 0 … 1.
+    pub puff: f32,
+    /// Filling with each slow breath, 0 … 1.
+    pub breath: f32,
+    /// Its eyes shut, 0 … 1.
+    pub shut: f32,
+    /// Shaking itself smooth, -1 … 1.
+    pub shake: f32,
+}
+
+pub fn fluff(t: f32) -> Fluff {
+    let puff = ease((t - 1.3) / 0.55) * (1.0 - ease((t - FLUFF_SMOOTH) / 0.6));
+    let shakes = window(t, FLUFF_SMOOTH + 0.1, FLUFF_SECS - 0.2, 0.3);
+    let round = std::f32::consts::TAU * t / FLUFF_BREATH;
+    Fluff {
+        cold: window(t, 0.1, 1.5, 0.3),
+        puff,
+        breath: puff * (0.5 - 0.5 * round.cos()),
+        shut: window(t, 2.4, FLUFF_SMOOTH - 0.2, 0.6),
+        shake: shakes * (std::f32::consts::TAU * (t - FLUFF_SMOOTH - 0.1) / 0.5).sin(),
+    }
+}
+
+/// The owl on one foot.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct OneLeg {
+    /// The other foot drawn up into its feathers, 0 … 1.
+    pub up: f32,
+    /// Its eyes shut, 0 … 1.
+    pub shut: f32,
+    /// Asleep there, going over to one side, 0 … 1.
+    pub tip: f32,
+    /// Awake with a start, its wings out, 0 … 1.
+    pub start: f32,
+}
+
+pub fn one_leg(t: f32) -> OneLeg {
+    let slip = ONE_LEG_SLIP;
+    let first = ease((t - 1.3) / 1.3) * (1.0 - ease((t - slip) / 0.12));
+    let again = window(t, slip + 1.3, ONE_LEG_SECS - 0.9, 0.8);
+    OneLeg {
+        // (Down with the start, and up again.)
+        up: (ease((t - 0.3) / 0.6) * (1.0 - ease((t - slip) / 0.22))).max(window(
+            t,
+            slip + 0.7,
+            ONE_LEG_SECS - 0.2,
+            0.6,
+        )),
+        shut: first.max(again),
+        tip: ease((t - 2.8) / 2.1) * (1.0 - ease((t - slip) / 0.2)),
+        start: ease((t - slip) / 0.12) * (1.0 - ease((t - slip - 0.25) / 0.5)),
+    }
+}
+
 /// How far open the eyes are at one of these, if not as they are (see
 /// [`super::eyes`]).
 pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
@@ -240,6 +311,11 @@ pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
             let d = dust_bath(t);
             Some(1.0 - (0.75 * d.down).max(d.shake.abs()))
         }
+        Act::Fluff => {
+            let f = fluff(t);
+            Some(1.0 - f.shut.max(f.shake.abs()))
+        }
+        Act::OneLeg => Some(1.0 - one_leg(t).shut),
         _ => None,
     }
 }
@@ -255,7 +331,7 @@ mod tests {
     fn the_birds_moves_are_smooth_and_end_as_they_began() {
         const DT: f32 = 1.0 / 60.0;
         type Parts = fn(f32) -> [f32; 4];
-        let moves: [(&str, f32, Parts); 8] = [
+        let moves: [(&str, f32, Parts); 10] = [
             ("swivel", SWIVEL_SECS, |t| [swivel(t), 0.0, 0.0, 0.0]),
             ("gauge", GAUGE_SECS, |t| {
                 let g = gauge(t);
@@ -284,6 +360,14 @@ mod tests {
             ("dust", DUST_SECS, |t| {
                 let d = dust_bath(t);
                 [d.down, 0.5 * d.over, d.flick, d.shake]
+            }),
+            ("fluff", FLUFF_SECS, |t| {
+                let f = fluff(t);
+                [f.cold, f.puff, f.shut, f.shake]
+            }),
+            ("one leg", ONE_LEG_SECS, |t| {
+                let o = one_leg(t);
+                [o.up, o.shut, o.tip, o.start]
             }),
         ];
         for (name, secs, parts) in moves {
@@ -320,6 +404,22 @@ mod tests {
         assert!(drowse(5.0).shut > 0.99, "fast asleep");
         assert!(drowse(DROWSE_START + 0.13).start > 0.99);
         assert!(drowse(DROWSE_START + 0.13).shut < 0.01, "wide awake");
+    }
+
+    #[test]
+    fn the_owl_goes_over_asleep_catches_itself_and_dozes_off_again() {
+        let near = one_leg(ONE_LEG_SLIP - 0.05);
+        assert!(near.up == 1.0 && near.shut == 1.0 && near.tip > 0.98);
+        let awake = one_leg(ONE_LEG_SLIP + 0.2);
+        assert!(awake.start > 0.95 && awake.shut < 0.01 && awake.up < 0.95);
+        let again = one_leg(ONE_LEG_SECS - 2.0);
+        assert!(again.up == 1.0 && again.shut == 1.0 && again.tip == 0.0);
+    }
+
+    #[test]
+    fn the_tit_shivers_first_and_is_a_ball_after() {
+        assert!(fluff(0.8).cold == 1.0 && fluff(0.8).puff == 0.0);
+        assert!(fluff(4.0).puff == 1.0 && fluff(4.0).shut == 1.0 && fluff(4.0).cold == 0.0);
     }
 
     #[test]

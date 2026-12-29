@@ -29,8 +29,7 @@ use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::app::{
     ACT_SECS, COUGH_AT, DEN_COVER, POND_DEEP, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING,
-    SPELL_GLOW_SECS, ZAP_SWAY, ZAP_SWAY_HZ, bristled, bump, glow, puff_up, singed_hold,
-    singed_looks,
+    SPELL_GLOW_SECS, ZAP_SWAY, ZAP_SWAY_HZ, bump, glow, on_end, puff_up, singed_hold, singed_looks,
 };
 
 /// Something to try out on the preview.
@@ -121,11 +120,11 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
         // (At others, not by itself.)
         acts.extend([Act::Repel, Act::Cower]);
     }
-    // (At a bang; at dusk; poked too far.)
+    // (At a bang; at dusk; poked too far; called over.)
     match species {
         Species::GuineaPig => acts.push(Act::Freeze),
         Species::Owl => acts.extend([Act::Hoot, Act::Bristle]),
-        Species::Shiba => acts.push(Act::Scream),
+        Species::Shiba => acts.extend([Act::Scream, Act::Balk]),
         _ => {}
     }
     out.extend(acts.into_iter().map(|a| (Group::Moves, Try::Act(a))));
@@ -248,6 +247,13 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::Bristle => mark("炸毛"),
         Act::DustBath => mark("洗沙浴"),
         Act::Comb => mark("梳尾巴"),
+        Act::TipCup => mark("推杯子"),
+        Act::BackRub => mark("蹭背"),
+        Act::Balk => mark("賴著不走"),
+        Act::Rumble => mark("搖屁股咕嚕咕嚕"),
+        Act::Bellow => mark("低吼"),
+        Act::Fluff => mark("蓬成毛球"),
+        Act::OneLeg => mark("單腳打盹"),
         _ => return None,
     })
 }
@@ -330,6 +336,9 @@ pub struct Playing {
     rolls: bool,
     /// A dive into the snow, this far in.
     dive: Option<f32>,
+    /// A move done with a thing of its own (a cup, a tree, a lead), this
+    /// far in.
+    thing: Option<(Act, f32)>,
     /// How often it has come down with a bump in what it does.
     bumped: usize,
     /// A sound due now (a cough), for [`Playing::take_sound`].
@@ -349,7 +358,7 @@ const FIRE_SECS: f32 = 7.0;
 const TIPSY_SECS: f32 = 7.0;
 const TIPSY_MOST: f32 = 0.8;
 /// A gesture is given at most this long.
-const ACT_MOST: f32 = 8.0;
+const ACT_MOST: f32 = 10.5;
 
 impl Playing {
     fn new(what: Try, species: Species, magic: Magic, spell: f32) -> Self {
@@ -363,6 +372,7 @@ impl Playing {
             done: 0,
             rolls: false,
             dive: None,
+            thing: None,
             bumped: 0,
             due: None,
             magic,
@@ -577,6 +587,7 @@ impl Playing {
         let doing = anim.doing_for();
         self.rolls = matches!(doing, Some((Act::Barrel, _)));
         self.dive = doing.and_then(|(act, at)| (act == Act::MouseDive).then_some(at));
+        self.thing = doing.filter(|&(act, _)| props::things::with_one(act));
         // Down on the floor, in the snow or in the water, as on the desktop.
         let bumped = doing.map_or(0, |(act, at)| bumped(act, at));
         if let Some((act, _)) = doing.filter(|_| bumped > self.bumped) {
@@ -708,7 +719,7 @@ impl Playing {
             Try::Grumpy if self.species.grumpiness() == Grumpiness::PuffUp => {
                 params.frazzle = puff_up(t);
             }
-            Try::Act(Act::Bristle) => params.frazzle = bristled(t),
+            Try::Act(act) => params.frazzle = on_end(act, t),
             Try::Drink => {
                 // Tipsy after the swigs: up over a second, fading at the end.
                 let after = t - DRINK_SECS;
@@ -819,6 +830,10 @@ impl Playing {
         if let Some(d) = &drift {
             props::snow::behind(canvas, d);
         }
+        let stage = self.thing.map(|_| renderer.stage(floor, facing, s));
+        if let (Some((act, at)), Some(stage)) = (self.thing, &stage) {
+            props::things::behind(canvas, act, at, stage);
+        }
         canvas.draw_pixmap(
             shake.round() as i32,
             rise.round() as i32,
@@ -832,6 +847,9 @@ impl Playing {
         }
         if let Some(d) = &drift {
             props::snow::front(canvas, d);
+        }
+        if let (Some((act, at)), Some(stage)) = (self.thing, &stage) {
+            props::things::front(canvas, act, at, stage);
         }
         if let Some((at, s)) = pond {
             let (x, cy, _, ry) = props::pond_oval(at, s);

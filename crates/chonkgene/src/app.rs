@@ -3674,10 +3674,15 @@ pub(crate) fn puff_up(age: f32) -> f32 {
     MOST * rise.min(fall)
 }
 
-/// How far the owl's feathers stand on end, `at` seconds into making
-/// itself big (`Act::Bristle`).
-pub(crate) fn bristled(at: f32) -> f32 {
-    0.8 * chonkgene_core::moves::bristle(at).out
+/// How far a bird's feathers stand on end, `at` seconds into `act`: the
+/// owl's as it makes itself big, the tit's in a ball.
+pub(crate) fn on_end(act: Act, at: f32) -> f32 {
+    use chonkgene_core::moves::{bristle, fluff};
+    match act {
+        Act::Bristle => 0.8 * bristle(at).out,
+        Act::Fluff => 0.6 * fluff(at).puff,
+        _ => 0.0,
+    }
 }
 
 /// Pressed, its own window shakes this long and this far (pixels at
@@ -5744,9 +5749,8 @@ impl Pet {
         if let Some((Grumpiness::PuffUp, until)) = self.act {
             looks.frazzle = looks.frazzle.max(puff_up((t - (until - ACT_SECS)) as f32));
         }
-        // The owl making itself big at a bang.
-        if let Some((Act::Bristle, at)) = self.anim.doing_for() {
-            looks.frazzle = looks.frazzle.max(bristled(at));
+        if let Some((act, at)) = self.anim.doing_for() {
+            looks.frazzle = looks.frazzle.max(on_end(act, at));
         }
         looks
     }

@@ -5,14 +5,16 @@
 //! the flopping rabbit, its foot thumped) raises dust, the fox snow, the
 //! sea otter rolling over water, the duckling going head down for
 //! something to eat, the chick sand as it bathes in it; the penguin chick,
-//! its head thrown back, calls, and the Shiba sneezes and screams.
+//! its head thrown back, calls, and the Shiba sneezes and screams; a cat's
+//! cup breaks on the floor, a bang to those that mind one.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::moves::{along, bumped, sets_off};
 use chonkgene_core::sound::{Class, Sound};
+use chonkgene_core::species::Species;
 use chonkgene_render::props::Fx;
 
-use super::{Fun, way_to_go};
+use super::{Command, Fun, way_to_go};
 use crate::app::{Ctx, Pet};
 use crate::diag::diag;
 
@@ -56,8 +58,20 @@ fn own(act: Act) -> bool {
             | Act::Comb
             | Act::Lick
             | Act::Licked
+            | Act::TipCup
+            | Act::BackRub
+            | Act::Balk
+            | Act::Rumble
+            | Act::Bellow
+            | Act::Fluff
+            | Act::OneLeg
     )
 }
+
+/// The room a thing it does one with needs beside it, pixels at 100%; it
+/// turns to where there is some this early in it, seconds.
+const ROOM: f32 = 70.0;
+const TURNS: f32 = 0.1;
 
 /// What coming down with a bump in `act` raises, and how it sounds.
 pub(crate) fn bump(act: Act) -> (Option<Fx>, Sound) {
@@ -72,6 +86,11 @@ pub(crate) fn bump(act: Act) -> (Option<Fx>, Sound) {
         // (Sand, thrown up by its wings.)
         Act::DustBath => (Some(Fx::Sand), Sound::Sand),
         Act::Thump => (Some(Fx::Dust), Sound::Thump),
+        // (Its bits and the bark come with them: `props::things`.)
+        Act::TipCup => (None, Sound::Clink),
+        Act::BackRub => (None, Sound::Sand),
+        Act::Rumble => (None, Sound::Purr),
+        Act::Bellow => (None, Sound::Bellow),
         _ => (Some(Fx::Dust), Sound::Land),
     }
 }
@@ -107,9 +126,21 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
     let now = ctx.world.now;
     if moves_test() && now >= p.fun.moves.trial_at && p.free_to_play(now) {
         let habits = p.species.habits().iter();
-        let mine: Vec<Act> = habits.map(|&(a, _)| a).filter(|&a| own(a)).collect();
+        // (Called, not by itself.)
+        let balks = (p.species == Species::Shiba).then_some(Act::Balk);
+        let mine: Vec<Act> = habits
+            .map(|&(a, _)| a)
+            .filter(|&a| own(a))
+            .chain(balks)
+            .collect();
         if let Some(&act) = mine.get(p.fun.moves.trial % mine.len().max(1))
-            && p.try_gesture(act)
+            && if act == Act::Balk {
+                p.fun.willing_until = 0.0;
+                p.fun.order = Some((Command::Come, now, false));
+                true
+            } else {
+                p.try_gesture(act)
+            }
         {
             p.fun.moves.trial += 1;
             p.fun.moves.trial_at = now + 10.0;
@@ -121,6 +152,19 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         // Not off for a walk in the middle of it.
         p.switch_at = p.switch_at.max(now + 1.0);
     }
+    if let Some((act, _)) = doing.filter(|&(_, at)| at < TURNS) {
+        // Its cup, its lead or its tree on the side there is room.
+        let side = match act {
+            Act::TipCup | Act::Balk => 1.0,
+            Act::BackRub => -1.0,
+            _ => 0.0,
+        };
+        if side != 0.0 {
+            let reach = p.body.reach(ctx.terrain);
+            let far = ROOM * p.fun.scale;
+            p.body.facing = side * way_to_go(p.body.feet().0, side * p.body.facing, reach, far);
+        }
+    }
     roll_along(p, ctx, doing);
     let bumps = doing.map_or(0, |(act, at)| bumped(act, at));
     if let Some((act, _)) = doing.filter(|_| bumps > p.fun.moves.bumped) {
@@ -131,8 +175,10 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         // Heard by those about (see `notice.rs`).
         let calls = sound.class() == Class::Call;
         p.fun.called |= calls;
-        p.fun.banged |= fx == Some(Fx::Dust);
-        let what = if calls {
+        p.fun.banged |= fx == Some(Fx::Dust) || sound == Sound::Clink;
+        let what = if act == Act::TipCup {
+            "breaks a cup"
+        } else if calls {
             "calls out"
         } else {
             "comes down with a bump"

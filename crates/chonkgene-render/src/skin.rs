@@ -1644,6 +1644,60 @@ const SCREAM_SHIVER: f32 = 2.2;
 const SCREAM_EARS: f32 = 26.0;
 const SCREAM_STAMP: (f32, f32) = (30.0, 0.13);
 const SCREAM_HUFF: (f32, f32) = (46.0, 14.0);
+/// A cat at a cup on its stool (`Act::TipCup`): sat side-on to it, back
+/// from it in its picture (world units); its near paw out at it, further
+/// with each push (degrees; from its shoulder, world units, more by a
+/// share of what its legs are short of so much), its chest with it; its head round to you, and
+/// down over the edge after it (degrees: down, round).
+const TIP_YAW: f32 = 62.0;
+const TIP_BACK: f32 = 0.12;
+const TIP_PAW: (f32, f32) = (78.0, 8.0);
+const TIP_OUT: (f32, f32) = (0.16, 0.3);
+const TIP_LEGS: (f32, f32) = (0.65, 0.5);
+const TIP_LEAN: (f32, f32, f32) = (3.0, 9.0, 6.0);
+const TIP_LOOK: f32 = 56.0;
+const TIP_PEER: (f32, f32) = (24.0, 7.0);
+/// The black bear at its trunk (`Act::BackRub`): up on its hind legs as for
+/// `Act::Rear`, turned this far side-on (degrees), back against it so far
+/// (world units, degrees), its arms loose before it (degrees: forward,
+/// out); over to
+/// one side so far (world units, degrees) and down so far; its head back,
+/// and rolling with it (degrees).
+const RUB_YAW: f32 = 58.0;
+const RUB_BACK: (f32, f32) = (0.0, 6.0);
+const RUB_ARMS: (f32, f32) = (52.0, 14.0);
+const RUB_OVER: (f32, f32) = (0.13, 8.0);
+const RUB_DOWN: f32 = 0.16;
+const RUB_HEAD: (f32, f32) = (16.0, 9.0);
+/// The Shiba that will not come (`Act::Balk`): turned this far, its front
+/// legs braced out ahead and its hind ones under it (degrees), leaning
+/// back on them (degrees, world units), its head pulled forward out of its
+/// shoulders by the lead (degrees, world units), its ears laid back.
+const BALK_YAW: f32 = 46.0;
+const BALK_LEGS: (f32, f32) = (38.0, 34.0);
+const BALK_LEAN: (f32, f32) = (17.0, 0.22);
+const BALK_HEAD: (f32, f32) = (10.0, 0.12);
+const BALK_EARS: f32 = 22.0;
+/// Flat then, all four legs out along the floor (degrees), its chin on it
+/// (its head forward and down, world units).
+const BALK_OUT: (f32, f32) = (80.0, 72.0);
+const BALK_CHIN: (f32, f32) = (0.12, 0.24);
+/// The guinea pig's rumble (`Act::Rumble`): this low (world units), its
+/// hips over to a side and round so far (world units, degrees), its feet
+/// treading in time (world units); turned a little for them to show, and
+/// rolling with them (degrees).
+const RUMBLE_LOW: f32 = 0.05;
+const RUMBLE_HIPS: (f32, f32) = (0.22, 30.0);
+const RUMBLE_TREAD: f32 = 0.07;
+const RUMBLE_TURN: f32 = 24.0;
+const RUMBLE_ROLL: f32 = 5.0;
+/// The koala's bellow (`Act::Bellow`): its head thrown back, and up with
+/// each breath drawn (degrees), its chest filling with it; shaking with the
+/// call; then looking to either side (degrees).
+const BELLOW_BACK: (f32, f32) = (24.0, 7.0);
+const BELLOW_FULL: f32 = 0.07;
+const BELLOW_SHAKE: f32 = 1.6;
+const BELLOW_LOOK: f32 = 40.0;
 /// Tipped back with her gourd (`Act::Drink`), her tails are kept up by this
 /// many times as much.
 const DRINK_TAILS: f32 = 1.3;
@@ -3045,12 +3099,13 @@ impl Walk {
         let picking = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Pick);
-        // Rearing up, it does it at you; its exercises and 太極 too.
+        // Rearing up, it does it at you; its exercises and 太極 too; and the
+        // guinea pig rumbling, its hips out to either side of it.
         let rearing = self.gesture.is_some_and(|g| {
             use chonkgene_core::anim::Act;
             matches!(
                 g.act,
-                Act::Rear | Act::Limber | Act::TaiChi | Act::Lift | Act::Lookout
+                Act::Rear | Act::Limber | Act::TaiChi | Act::Lift | Act::Lookout | Act::Rumble
             )
         });
         // Swatting, it turns side-on to the other: sat facing you, its paw
@@ -3062,6 +3117,17 @@ impl Walk {
         let pushing = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Push);
+        // At the cup on its stool, side-on to it (its head comes round to
+        // you by itself); its back to a trunk; pulled at, along the lead.
+        let tipping = self
+            .gesture
+            .is_some_and(|g| g.act == chonkgene_core::anim::Act::TipCup);
+        let rubbing_back = self
+            .gesture
+            .is_some_and(|g| g.act == chonkgene_core::anim::Act::BackRub);
+        let balking = self
+            .gesture
+            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Balk);
         // (Bowing to play as well: its bottom up behind it shows; and the
         // rabbit's hind foot as it thumps it.)
         let repelling = self.gesture.is_some_and(|g| {
@@ -3084,6 +3150,12 @@ impl Walk {
                     DRINK_YAW
                 } else if swatting || pushing {
                     SWAT_YAW
+                } else if tipping {
+                    TIP_YAW
+                } else if rubbing_back {
+                    RUB_YAW
+                } else if balking {
+                    BALK_YAW
                 } else if repelling {
                     REPEL_YAW
                 } else if rearing {
@@ -4419,6 +4491,130 @@ impl Walk {
                         }
                     }
                     self.chin.v += e * k.loud * (TAU * 9.0 * g.t).cos() * dt * 30.0;
+                }
+                // A cat at a cup: its paw out at it, a push; its head round
+                // to you before each, down over the edge after the last.
+                Act::TipCup => {
+                    let k = chonkgene_core::moves::tip(g.t);
+                    let reach = e * k.reach;
+                    let away = M3::rot_y(yaw.to_radians()).apply(v3(0.0, 0.0, -TIP_BACK));
+                    j[0].shift = j[0].shift + away * e;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front && side * facing < 0.0 {
+                            j[leg].rot.x -= reach * (TIP_PAW.0 + TIP_PAW.1 * k.along);
+                            // (Short legs, further out.)
+                            let short = TIP_LEGS.1 * (TIP_LEGS.0 - self.leg_len);
+                            let out = TIP_OUT.0 + TIP_OUT.1 * k.along + short;
+                            j[leg].shift = j[leg].shift + v3(0.0, 0.05, out) * reach;
+                        }
+                    }
+                    let lean = reach * (TIP_LEAN.0 + TIP_LEAN.1 * k.along);
+                    j[b.body].rot.x += lean + e * TIP_LEAN.2 * k.peer;
+                    j[b.head].rot.x += e * TIP_PEER.0 * k.peer - 0.7 * lean;
+                    j[b.head].rot.y -= e * facing * TIP_LOOK * k.look;
+                    j[b.head].rot.z += e * facing * TIP_PEER.1 * k.peer;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x += e * 9.0 * (k.peer - k.reach) * self.ear_k;
+                    }
+                }
+                // The black bear up against its trunk: its back rubbed on
+                // it, over and down and up again, its arms loose, its head
+                // back for the bliss of it.
+                Act::BackRub => {
+                    let w = chonkgene_core::moves::back_rub(g.t);
+                    let k = e * w.up;
+                    let pitch = -REAR_PITCH * k;
+                    j[0].rot.x += pitch;
+                    let d = self.hips_at - ROOT_PIVOT;
+                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+                    let over = v3(RUB_OVER.0 * w.side, -RUB_DOWN * w.down, -RUB_BACK.0) * k;
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped + over);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            j[leg].rot.x += k * (REAR_PITCH - RUB_ARMS.0 + 10.0 * w.down);
+                            j[leg].rot.z += side * k * RUB_ARMS.1;
+                            j[leg].shift =
+                                j[leg].shift + v3(side * REAR_SHOULDER.1, 0.0, REAR_SHOULDER.0) * k;
+                        } else {
+                            // (Its feet stay where they are.)
+                            j[leg].rot.x += REAR_PITCH * k;
+                            j[leg].rot.z -= k * 9.0 * w.side;
+                        }
+                    }
+                    self.plant(&mut j, (k, 0.0));
+                    j[b.body].rot.z -= k * RUB_OVER.1 * w.side;
+                    j[b.body].rot.y += k * RUB_OVER.1 * w.side;
+                    j[b.body].rot.x -= k * RUB_BACK.1;
+                    j[b.head].rot.x += k * (0.8 * REAR_PITCH - RUB_HEAD.0 * w.shut);
+                    j[b.head].rot.z += k * (RUB_HEAD.1 + 0.5 * RUB_OVER.1) * w.side;
+                    for tail in &self.tails {
+                        if let Some(&root) = tail.bones.first() {
+                            j[root].rot.x += REAR_TAIL * k;
+                        }
+                    }
+                }
+                // The Shiba on its lead: braced against it, its head pulled
+                // out of its shoulders; then flat on the floor.
+                Act::Balk => {
+                    let k = chonkgene_core::moves::balk(g.t);
+                    let (plant, flat) = (e * k.plant * (1.0 - k.flat), e * k.flat);
+                    let back = v3(0.0, 0.0, -BALK_LEAN.1 * plant * (0.6 + 0.4 * k.pull));
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(back);
+                    j[0].shift.y -= (LIE_DROP * self.leg_len + self.lie_more) * flat;
+                    j[b.body].rot.x -= plant * BALK_LEAN.0;
+                    for &(leg, _, front) in &self.legs {
+                        let (out, laid) = if front {
+                            (-BALK_LEGS.0 + BALK_LEAN.0, -BALK_OUT.0)
+                        } else {
+                            (-BALK_LEGS.1, BALK_OUT.1)
+                        };
+                        j[leg].rot.x += plant * out + flat * laid;
+                    }
+                    self.plant(&mut j, (1.0, 1.0));
+                    let pull = plant * k.pull;
+                    j[b.head].rot.x += plant * BALK_LEAN.0 + BALK_HEAD.0 * pull;
+                    j[b.head].shift.z += BALK_HEAD.1 * pull;
+                    j[b.head].rot.z += pull * 2.0 * (TAU * 7.0 * g.t).sin();
+                    j[b.head].shift = j[b.head].shift + v3(0.0, -BALK_CHIN.1, BALK_CHIN.0) * flat;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x -= BALK_EARS * (0.4 * plant + 0.6 * pull + 0.7 * flat);
+                    }
+                }
+                // The guinea pig rumbling: low, its hips going slowly from
+                // side to side, treading.
+                Act::Rumble => {
+                    let k = chonkgene_core::moves::rumble(g.t);
+                    j[0].shift.y -= e * RUMBLE_LOW * k.low;
+                    // (Turned a little, or its hips are all behind its head.)
+                    j[0].rot.y += facing * RUMBLE_TURN * e * k.low;
+                    j[0].rot.z += e * RUMBLE_ROLL * k.sway;
+                    let (over, round) = (RUMBLE_HIPS.0 * k.sway, RUMBLE_HIPS.1 * k.sway);
+                    j[b.body].shift.x += e * 0.4 * over;
+                    j[b.hips].shift.x += e * over;
+                    j[b.hips].rot.y += e * round;
+                    j[b.hips].rot.z -= e * 0.5 * round;
+                    j[b.head].rot.y -= e * 0.4 * round;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        let up = (-side * k.sway).max(0.0);
+                        let part = if front { 0.4 } else { 1.0 };
+                        j[leg].shift.y += e * part * RUMBLE_TREAD * up;
+                    }
+                    // (The purr of it, all through.)
+                    j[b.body].rot.z += e * 0.7 * k.low * (TAU * 11.0 * g.t).sin();
+                }
+                // The koala bellowing: its head thrown back, its chest
+                // filling, shaking with it; then: who, me?
+                Act::Bellow => {
+                    let k = chonkgene_core::moves::bellow(g.t);
+                    let shake = BELLOW_SHAKE * k.call * (TAU * 12.0 * g.t).sin();
+                    j[b.head].rot.x -=
+                        e * (BELLOW_BACK.0 * k.back + BELLOW_BACK.1 * (k.draw - 0.5 * k.call));
+                    j[b.head].rot.z += e * shake;
+                    j[b.head].rot.y += e * BELLOW_LOOK * k.look;
+                    // (Fuller, its seat would go down through the floor.)
+                    j[b.body].swell += e * BELLOW_FULL * k.draw;
+                    j[b.body].shift.y += e * BELLOW_FULL * k.draw;
+                    self.chin.v += e * k.call * (TAU * 9.0 * g.t).cos() * dt * 30.0;
                 }
                 // The fox at a tail of hers brought round to her: her head
                 // bent to it, licking down along it (the tails: above).

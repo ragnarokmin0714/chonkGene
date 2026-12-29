@@ -1651,6 +1651,7 @@ impl Chipped for Notice {
             Notice::Alarm => tr("跺腳示警"),
             Notice::Bang => tr("聽到巨響"),
             Notice::Dusk => tr("黃昏會叫"),
+            Notice::Balk => tr("叫牠會拒走"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1792,7 +1793,7 @@ fn pet_notices(species: Species) -> &'static [Notice] {
         Species::GuineaPig => &[Notice::Welcome, Notice::Snack, Notice::Bang],
         Species::Panda => &[Notice::Welcome, Notice::Lazy],
         Species::BlackBear => &[Notice::Welcome, Notice::Autumn],
-        Species::Shiba => &[Notice::Welcome, Notice::Call],
+        Species::Shiba => &[Notice::Welcome, Notice::Call, Notice::Balk],
         Species::Rabbit => &[Notice::Welcome, Notice::Alarm],
         Species::Owl => &[Notice::Welcome, Notice::Bang, Notice::Dusk],
         _ => &[Notice::Welcome],
@@ -4025,7 +4026,10 @@ mod tests {
         );
         assert!(has(Species::Koala, Together::Wash) && !has(Species::Owl, Together::Wash));
         assert!(has(Species::Chick, Together::Follow) && !has(Species::Koala, Together::Follow));
-        assert_eq!(pet_notices(Species::Shiba), [Notice::Welcome, Notice::Call]);
+        assert_eq!(
+            pet_notices(Species::Shiba),
+            [Notice::Welcome, Notice::Call, Notice::Balk]
+        );
         assert!(pet_notices(Species::Rabbit).contains(&Notice::Alarm));
         assert!(pet_notices(Species::GuineaPig).contains(&Notice::Bang));
     }

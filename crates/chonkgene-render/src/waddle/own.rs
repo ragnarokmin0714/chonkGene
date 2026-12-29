@@ -80,6 +80,25 @@ const DUST_HEAD: (f32, f32) = (8.0, 13.0);
 const DUST_WINGS: (f32, f32) = (16.0, 58.0);
 const DUST_SHAKE: (f32, f32) = (15.0, 20.0);
 
+/// In a ball: its body fuller by so much, and more with a breath, its feet
+/// drawn up into it and it down on the floor (world units); its head a
+/// little fuller (its body's share taken off it) and down into it (world
+/// units), its wings in under its feathers (degrees, world units); shaken
+/// smooth (degrees).
+const FLUFF_FULL: (f32, f32) = (0.24, 0.035);
+const FLUFF_FEET: (f32, f32) = (0.13, 0.0);
+const FLUFF_WINGS: (f32, f32) = (-16.0, 0.13);
+const FLUFF_HEAD: (f32, f32) = (-0.12, 0.22);
+const FLUFF_SHAKE: (f32, f32) = (13.0, 20.0);
+/// On one foot: the other drawn up and forward this far (world units,
+/// degrees), its body over the one it stands on (world units, degrees);
+/// asleep, over the other way this far (degrees), its wings out this far
+/// as it catches itself.
+const ONE_UP: (f32, f32, f32) = (0.17, 0.04, 25.0);
+const ONE_OVER: (f32, f32) = (0.06, 3.0);
+const ONE_TIP: f32 = 17.0;
+const ONE_WINGS: f32 = 62.0;
+
 impl Waddle {
     /// Whether one of its own is done side-on, for what it does to show.
     pub(super) fn side_on(g: Option<Gesture>) -> bool {
@@ -89,7 +108,7 @@ impl Waddle {
     /// Whether one is done at you: the owl, its wings spread as wide as its
     /// picture (turned aside, one was cut off).
     pub(super) fn at_you(g: Option<Gesture>) -> bool {
-        g.is_some_and(|g| g.act == Act::Bristle)
+        g.is_some_and(|g| matches!(g.act, Act::Bristle | Act::Fluff | Act::OneLeg))
     }
 
     /// Its own moves, over its standing (or, the duckling's, its swimming)
@@ -200,6 +219,50 @@ impl Waddle {
                 let shaken = 14.0 * k.shake.abs();
                 let out = BRISTLE_WINGS.0 * k.out + 12.0 * k.start + quiver + shaken;
                 wings(j, out, BRISTLE_WINGS.1 * k.out);
+            }
+            // The tit in a ball: its feathers out all round it, its feet
+            // and its neck gone in them; then shaken smooth.
+            Act::Fluff => {
+                let k = moves::fluff(g.t);
+                let full = FLUFF_FULL.0 * k.puff + FLUFF_FULL.1 * k.breath;
+                j[self.body].swell += e * full;
+                j[0].shift.y -= e * FLUFF_FEET.1 * k.puff;
+                for &leg in &self.legs {
+                    j[leg].shift.y += e * FLUFF_FEET.0 * k.puff;
+                }
+                for (wing, sign) in self.wings.iter().zip([1.0, -1.0]) {
+                    if let Some(w) = *wing {
+                        j[w].shift.x -= e * sign * FLUFF_WINGS.1 * k.puff;
+                    }
+                }
+                j[self.head].swell += e * FLUFF_HEAD.0 * k.puff;
+                j[self.head].shift.y -= e * FLUFF_HEAD.1 * k.puff;
+                j[self.head].rot.x += e * 5.0 * k.shut;
+                let shiver = k.cold * (TAU * 11.0 * g.t).sin();
+                j[self.body].shift.x += e * 0.012 * shiver;
+                j[self.body].rot.z += e * 1.6 * shiver;
+                j[self.body].rot.z += e * FLUFF_SHAKE.0 * k.shake;
+                j[self.head].rot.y -= e * FLUFF_SHAKE.1 * k.shake;
+                wings(j, e * (FLUFF_WINGS.0 * k.puff + 16.0 * k.shake.abs()), 0.0);
+            }
+            // The owl asleep on one foot: the other drawn up into its
+            // feathers, going over to one side; caught, its wings out.
+            Act::OneLeg => {
+                let k = moves::one_leg(g.t);
+                let near = self.legs[usize::from(facing > 0.0)];
+                let side = if facing > 0.0 { -1.0 } else { 1.0 };
+                j[near].shift.y += e * ONE_UP.0 * k.up;
+                j[near].shift.z += e * ONE_UP.1 * k.up;
+                j[near].rot.x -= e * ONE_UP.2 * k.up;
+                // Its weight over the other foot.
+                j[self.body].shift.x -= e * side * ONE_OVER.0 * k.up;
+                let tip = side * (ONE_TIP * k.tip - ONE_OVER.1 * k.up);
+                j[self.body].rot.z += e * tip;
+                j[self.head].rot.z -= e * 0.4 * tip;
+                j[self.head].rot.x += e * (9.0 * k.shut - 12.0 * k.start);
+                j[self.body].swell += e * 0.02 * k.shut;
+                j[self.body].shift.y += e * 0.05 * k.start;
+                wings(j, e * ONE_WINGS * k.start, 0.0);
             }
             Act::DustBath => {
                 let k = moves::dust_bath(g.t);

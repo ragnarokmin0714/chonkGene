@@ -259,6 +259,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             // (Not noticed so, see `play::order`, `autumn`; or without a
             // word.)
             Notice::Lazy
+            | Notice::Balk
             | Notice::Autumn
             | Notice::Call
             | Notice::Alarm

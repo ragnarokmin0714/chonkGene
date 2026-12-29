@@ -1,6 +1,7 @@
 //! The furry ones' own: a dog after its own tail, its sneezes and the
-//! Shiba's scream; a cat sat like a loaf of bread; the fox combing her
-//! tails; one washing another.
+//! Shiba's scream, and it refusing to come; a cat sat like a loaf of
+//! bread; the fox combing her tails; one washing another; the guinea pig's
+//! rumble and the koala's bellow.
 
 use super::{ease, window};
 
@@ -204,6 +205,98 @@ pub fn lick(t: f32) -> Lick {
     }
 }
 
+/// The Shiba not coming ([`crate::anim::Act::Balk`]): its feet planted
+/// against each pull of its lead, then flat down on the
+/// floor from [`BALK_FLAT`] on.
+pub const BALK_FLAT: f32 = 3.5;
+pub const BALK_SECS: f32 = 6.2;
+const BALK_PULLS: [f32; 3] = [0.7, 1.6, 2.5];
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Balk {
+    /// The lead is there, 0 … 1.
+    pub there: f32,
+    /// Its feet planted, leaning back against it, 0 … 1.
+    pub plant: f32,
+    /// Pulled at, its cheeks up round its face, 0 … 1.
+    pub pull: f32,
+    /// Flat on the floor, 0 … 1.
+    pub flat: f32,
+}
+
+pub fn balk(t: f32) -> Balk {
+    Balk {
+        there: window(t, 0.0, BALK_SECS, 0.35),
+        plant: window(t, 0.1, BALK_FLAT + 0.4, 0.35),
+        pull: (BALK_PULLS.iter())
+            .map(|&at| window(t, at, at + 0.75, 0.22))
+            .fold(0.0, f32::max),
+        flat: window(t, BALK_FLAT, BALK_SECS - 0.1, 0.4),
+    }
+}
+
+/// The guinea pig's rumble ([`crate::anim::Act::Rumble`]): low, its hips
+/// going slowly from side to side, purring all through, from each of
+/// these.
+pub const RUMBLES: [f32; 3] = [0.5, 2.1, 3.7];
+pub const RUMBLE_SECS: f32 = 5.8;
+const RUMBLE_SWAY: f32 = 1.25;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rumble {
+    /// Down low, 0 … 1.
+    pub low: f32,
+    /// Its hips to one side (1) and the other (-1).
+    pub sway: f32,
+    /// Its eyes half shut, 0 … 1.
+    pub shut: f32,
+}
+
+pub fn rumble(t: f32) -> Rumble {
+    let at_it = window(t, 0.4, RUMBLE_SECS - 0.3, 0.5);
+    Rumble {
+        low: window(t, 0.05, RUMBLE_SECS - 0.05, 0.45),
+        sway: at_it * (std::f32::consts::TAU * (t - 0.4) / RUMBLE_SWAY).sin(),
+        shut: 0.45 * at_it,
+    }
+}
+
+/// The koala bellowing ([`crate::anim::Act::Bellow`]): from each of these a
+/// long breath snored in, then the call, as they are in its recording
+/// ([`crate::sound::Sound::Bellow`]); then it looks about, as if it had
+/// been someone else.
+pub const BELLOWS: [f32; 2] = [0.8, 3.1];
+pub const BELLOW_IN: f32 = 0.95;
+pub const BELLOW_LONG: f32 = 0.95;
+pub const BELLOW_SECS: f32 = 7.8;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Bellow {
+    /// Its head thrown back, 0 … 1.
+    pub back: f32,
+    /// Its chest filling with the breath for one, 0 … 1.
+    pub draw: f32,
+    /// In one, its mouth open, 0 … 1.
+    pub call: f32,
+    /// Looking to one side (1) and the other (-1) after it.
+    pub look: f32,
+}
+
+pub fn bellow(t: f32) -> Bellow {
+    let each = |from: f32, to: f32, ramp: f32| {
+        (BELLOWS.iter())
+            .map(|&at| window(t, at + from, at + to, ramp))
+            .fold(0.0, f32::max)
+    };
+    let last = BELLOWS[BELLOWS.len() - 1] + BELLOW_IN + BELLOW_LONG;
+    Bellow {
+        back: window(t, 0.3, last + 0.4, 0.45),
+        draw: each(0.0, BELLOW_IN + 0.1, 0.35),
+        call: each(BELLOW_IN - 0.05, BELLOW_IN + BELLOW_LONG, 0.16),
+        look: window(t, last + 0.7, last + 1.6, 0.3) - window(t, last + 1.55, last + 2.5, 0.3),
+    }
+}
+
 /// How far open the eyes are at one of these, if not as they are (see
 /// [`super::eyes`]).
 pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
@@ -215,6 +308,10 @@ pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
         Act::Scream => Some(1.0 - scream(t).huff),
         Act::Comb => Some(1.0 - comb(t).shut),
         Act::Lick => Some(1.0 - 0.5 * lick(t).at_it),
+        // Screwed up with each pull; flat, it looks up at you.
+        Act::Balk => Some(1.0 - 0.85 * balk(t).pull),
+        Act::Rumble => Some(1.0 - rumble(t).shut),
+        Act::Bellow => Some(1.0 - bellow(t).back * (0.4 + 0.6 * bellow(t).call)),
         _ => None,
     }
 }
@@ -227,7 +324,7 @@ mod tests {
     fn they_are_smooth_and_end_as_they_began() {
         const DT: f32 = 1.0 / 60.0;
         type Parts = fn(f32) -> [f32; 4];
-        let moves: [(&str, f32, Parts); 7] = [
+        let moves: [(&str, f32, Parts); 10] = [
             ("tail", TAIL_CHASE_SECS, |t| {
                 let c = tail_chase(t);
                 [(c.turn / 360.0).fract(), c.bent, c.run, c.giddy]
@@ -254,6 +351,18 @@ mod tests {
             ("lick", LICK_SECS, |t| {
                 let l = lick(t);
                 [l.over, l.at_it, l.stroke, 0.0]
+            }),
+            ("balk", BALK_SECS, |t| {
+                let b = balk(t);
+                [b.plant, b.pull, b.flat, 0.0]
+            }),
+            ("rumble", RUMBLE_SECS, |t| {
+                let r = rumble(t);
+                [r.low, 0.5 * r.sway, r.shut, 0.0]
+            }),
+            ("bellow", BELLOW_SECS, |t| {
+                let b = bellow(t);
+                [b.back, b.draw, b.call, b.look]
             }),
         ];
         for (name, secs, parts) in moves {
@@ -324,6 +433,31 @@ mod tests {
         assert!(lick(2.0).at_it == 1.0 && lick(9.0).at_it == 1.0);
         let look = lick(5.97);
         assert!(look.at_it < 0.01 && look.over == 1.0, "{look:?}");
+    }
+
+    #[test]
+    fn it_will_not_come_then_lies_down_flat() {
+        for at in BALK_PULLS {
+            let b = balk(at + 0.35);
+            assert!(
+                b.plant == 1.0 && b.pull == 1.0 && b.flat == 0.0,
+                "{at}: {b:?}"
+            );
+        }
+        let flat = balk(BALK_FLAT + 1.0);
+        assert!(flat.flat == 1.0 && flat.plant == 0.0 && flat.pull == 0.0);
+    }
+
+    #[test]
+    fn it_breathes_in_before_each_bellow_and_looks_about_after() {
+        for at in BELLOWS {
+            let breath = bellow(at + 0.6);
+            assert!(breath.draw > 0.95 && breath.call < 0.01);
+            let on = bellow(at + BELLOW_IN + 0.5);
+            assert!(on.call == 1.0 && on.draw < 0.01 && on.back == 1.0);
+        }
+        assert!(bellow(6.15).look == 1.0 && bellow(7.05).look < -0.95);
+        assert!(bellow(6.15).back < 0.01);
     }
 
     #[test]

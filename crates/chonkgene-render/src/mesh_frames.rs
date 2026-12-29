@@ -711,6 +711,10 @@ impl MeshRenderer {
             let b = chonkgene_core::moves::bristle(into);
             self.wide = self.wide.max(b.start.max(b.out));
         }
+        if params.act == Act::OneLeg {
+            // (Caught as it tips over.)
+            self.wide = self.wide.max(chonkgene_core::moves::one_leg(into).start);
+        }
         // Catnip: rolled over, eyes glazed.
         if params.act == Act::Bliss {
             look = Look::Half;
@@ -1599,7 +1603,9 @@ impl MeshRenderer {
         // went under. And bowing to play, its elbows down, or coming down
         // from a pounce with its front paws out. And sat side-on washing
         // another, being washed, at a tail of her own or at her gourd:
-        // their seats. And the chick rolling in the sand.
+        // their seats. And the chick rolling in the sand; a cat side-on
+        // to its cup, the bear down along its trunk, the Shiba flat, the
+        // koala thrown back, the tit in a ball.
         let pastime = matches!(
             params.act,
             Act::Lick
@@ -1607,6 +1613,12 @@ impl MeshRenderer {
                 | Act::Comb
                 | Act::Drink
                 | Act::DustBath
+                | Act::TipCup
+                | Act::BackRub
+                | Act::Balk
+                | Act::Rumble
+                | Act::Bellow
+                | Act::Fluff
                 | Act::Push
                 | Act::Cower
                 | Act::Repel
@@ -2575,6 +2587,25 @@ fn own_look(act: Act, t: f32) -> Option<Look> {
         Act::Comb => (moves::comb(t).bow > 0.4).then_some(Look::Happy),
         Act::Lick => (moves::lick(t).at_it > 0.4).then_some(Look::Blep),
         Act::Licked => (moves::lick(t).over > 0.4).then_some(Look::Happy),
+        // (Its paw at the cup, its eyes on you or on it: not a smile.)
+        Act::TipCup => Some(Look::Open),
+        Act::BackRub => (moves::back_rub(t).shut > 0.5).then_some(Look::Happy),
+        // Pulled at, its face all squeezed up.
+        Act::Balk => Some(if moves::balk(t).pull > 0.4 {
+            Look::Pout
+        } else {
+            Look::Open
+        }),
+        Act::Bellow => {
+            let b = moves::bellow(t);
+            Some(if b.call > 0.4 { Look::Yawn } else { Look::Open })
+        }
+        Act::Rumble => (moves::rumble(t).shut > 0.2).then_some(Look::Happy),
+        Act::Fluff => {
+            let f = moves::fluff(t);
+            (f.shut > 0.5 || f.shake.abs() > 0.2).then_some(Look::Happy)
+        }
+        Act::OneLeg => (moves::one_leg(t).start > 0.4).then_some(Look::Open),
         _ => None,
     }
 }

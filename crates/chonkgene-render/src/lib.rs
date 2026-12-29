@@ -823,6 +823,14 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Comb => (PoseId::LookLeft, Look::Happy),
         Act::Lick => (PoseId::Stretch, Look::Blep),
         Act::Licked => (PoseId::Sit, Look::Happy),
+        // Nor of a cup pushed off its stool, a back rubbed on a trunk, a
+        // lead pulled at, a rumble, a bellow, a ball, one foot.
+        Act::TipCup => (PoseId::Wave, eyes),
+        Act::BackRub => (PoseId::Wave, Look::Happy),
+        Act::Balk => (PoseId::Melt, eyes),
+        Act::Rumble => (PoseId::Stretch, eyes),
+        Act::Bellow => (PoseId::Yawn, Look::Yawn),
+        Act::Fluff | Act::OneLeg => (PoseId::Sit, eyes),
         Act::Dabble => (PoseId::Stretch, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;

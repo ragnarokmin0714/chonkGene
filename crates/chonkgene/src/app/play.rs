@@ -11,6 +11,7 @@ use chonkgene_core::activity::{Activity, Watcher};
 use chonkgene_core::anim::{Act, Expression, Hug, PICK_GRAB, PICK_SECS, Posture};
 use chonkgene_core::mind::Line;
 use chonkgene_core::motion::{Heading, Motion};
+use chonkgene_core::moves::BALK_SECS;
 use chonkgene_core::pastime::{self, Pastime, Way};
 use chonkgene_core::play::{
     Chase, Command, Fetch, Order, Prop, SCENE_GAP, Scene, Thing, dune_height, obey_delay, stay_secs,
@@ -1624,11 +1625,14 @@ impl Pet {
             || vanished
             || hide.is_some()
             || self.fun.bury.is_some_and(|b| b.heap(t).0 > 0.0)
-            // The fox's gourd or 醉仙桃 in her paws; a pastime's props.
+            // The fox's gourd or 醉仙桃 in her paws; a pastime's props, a
+            // move's.
             || match self.anim.doing() {
                 Some(Act::Drink) => true,
                 Some(Act::Eat) => t < self.peach_until,
-                Some(act) => act == Act::MouseDive || pastime::at_it(act),
+                Some(act) => {
+                    act == Act::MouseDive || pastime::at_it(act) || props::things::with_one(act)
+                }
                 None => false,
             }
             || self.fun.grip.is_some_and(|g| g.doze > 0.0);
@@ -1687,8 +1691,16 @@ impl Pet {
             .anim
             .doing_for()
             .filter(|&(act, _)| pastime::at_it(act));
-        let stage =
-            (pastime.is_some() || bath.is_some()).then(|| self.renderer.stage(floor, facing, s));
+        // A move with a thing of its own: a cup, a tree, a lead.
+        let thing = self
+            .anim
+            .doing_for()
+            .filter(|&(act, _)| props::things::with_one(act));
+        let stage = (pastime.is_some() || thing.is_some() || bath.is_some())
+            .then(|| self.renderer.stage(floor, facing, s));
+        if let (Some((act, at)), Some(stage)) = (thing, &stage) {
+            props::things::behind(canvas, act, at, stage);
+        }
         if let (Some((act, at)), Some(stage)) = (pastime, &stage) {
             props::pastime::behind(canvas, act, at, stage);
         }
@@ -1794,6 +1806,9 @@ impl Pet {
             _ => {
                 if let (Some((act, at)), Some(stage)) = (pastime, &stage) {
                     props::pastime::front(canvas, act, at, stage);
+                }
+                if let (Some((act, at)), Some(stage)) = (thing, &stage) {
+                    props::things::front(canvas, act, at, stage);
                 }
             }
         }
@@ -2093,7 +2108,7 @@ pub(super) fn tick(
         let p = &mut pets[i];
         tickled_loose(ground, p, ctx);
         let notices = ground.notices.and(p.save.notice_off.on());
-        order(p, ctx, cursor, notices.has(Notice::Lazy));
+        order(p, ctx, cursor, notices);
         notice::autumn(p, ctx, cursor, notices.has(Notice::Autumn));
         notice::dusk(p, ctx, notices.has(Notice::Dusk));
         smell_nip(ground, p, now);
@@ -2790,10 +2805,13 @@ fn cheer(p: &mut Pet, ctx: &mut Ctx) {
 const TOO_TIRED: f32 = 0.75;
 const LIES_FIRST: f64 = 6.0;
 const WILLING: f64 = 25.0;
+/// Called over, the Shiba this often will not budge at first.
+const WONT_BUDGE: f32 = 0.45;
 
 /// Doing as it was asked, once it gets round to it.
-/// `lazy`: the giant panda has its 「好累喔」 first.
-fn order(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>, lazy: bool) {
+/// `notices`: whether the giant panda has its 「好累喔」 first, and the
+/// Shiba its 拒走.
+fn order(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>, notices: On<Notice>) {
     let now = ctx.world.now;
     if let Some(x) = p.fun.goto {
         if p.walk_to(x, 1.6, ctx.terrain) != Heading::Going || p.mind.asleep() {
@@ -2822,6 +2840,7 @@ fn order(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>, lazy: bool) {
     }
     // Asked, the giant panda is so tired: down it lies first, and gets
     // round to it after; asked again meanwhile, it does it.
+    let lazy = notices.has(Notice::Lazy);
     if lazy && p.species == Species::Panda && command != Command::Lie && now >= p.fun.willing_until
     {
         p.fun.willing_until = now + LIES_FIRST + WILLING;
@@ -2835,6 +2854,19 @@ fn order(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>, lazy: bool) {
         p.fun.order = Some((command, now + LIES_FIRST, false));
         p.say(ctx, Line::ObeyLater);
         return;
+    }
+    // Called over, the Shiba plants its feet, then lies flat; then comes.
+    if notices.has(Notice::Balk)
+        && p.species == Species::Shiba
+        && command == Command::Come
+        && now >= p.fun.willing_until
+    {
+        p.fun.willing_until = now + f64::from(BALK_SECS) + WILLING;
+        if p.rng.f32() < WONT_BUDGE && p.try_gesture(Act::Balk) {
+            p.fun.order = Some((command, now + f64::from(BALK_SECS), false));
+            p.say(ctx, Line::Balk);
+            return;
+        }
     }
     // A mood passes once it gets round to it.
     if matches!(

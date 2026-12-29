@@ -267,6 +267,27 @@ pub enum Act {
     Lick,
     /// Having its own washed, its eyes shut, content (as [`Act::Lick`]).
     Licked,
+    /// Pushing a cup off its stool, a look at you before each push (the
+    /// cats; see [`crate::moves::tip`]).
+    TipCup,
+    /// Up against a trunk, scratching its back on it (the black bear; see
+    /// [`crate::moves::back_rub`]).
+    BackRub,
+    /// Not coming: its feet planted, then flat on the floor (the Shiba,
+    /// called; see [`crate::moves::balk`]).
+    Balk,
+    /// Low, its hips swaying, purring (the guinea pig; see
+    /// [`crate::moves::rumble`]).
+    Rumble,
+    /// Bellowing, its head thrown back, far lower than it looks (the
+    /// koala; see [`crate::moves::bellow`]).
+    Bellow,
+    /// Fluffed up into a ball against the cold (the tit; see
+    /// [`crate::moves::fluff`]).
+    Fluff,
+    /// Dozing on one foot, and nearly over (the owl; see
+    /// [`crate::moves::one_leg`]).
+    OneLeg,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -638,6 +659,8 @@ impl Act {
                 | Act::Comb
                 | Act::Lick
                 | Act::Licked
+                | Act::TipCup
+                | Act::Bellow
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -859,6 +882,13 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::DustBath => Some(crate::moves::DUST_SECS),
         Act::Comb => Some(crate::moves::COMB_SECS),
         Act::Lick | Act::Licked => Some(crate::moves::LICK_SECS),
+        Act::TipCup => Some(crate::moves::TIP_SECS),
+        Act::BackRub => Some(crate::moves::RUB_SECS),
+        Act::Balk => Some(crate::moves::BALK_SECS),
+        Act::Rumble => Some(crate::moves::RUMBLE_SECS),
+        Act::Bellow => Some(crate::moves::BELLOW_SECS),
+        Act::Fluff => Some(crate::moves::FLUFF_SECS),
+        Act::OneLeg => Some(crate::moves::ONE_LEG_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }

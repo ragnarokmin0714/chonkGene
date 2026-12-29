@@ -69,10 +69,15 @@ pub enum Sound {
     /// The Shiba's scream (`Act::Scream`): its own voice, high, long and
     /// wavering.
     Scream,
+    /// A cup on the floor (a cat's `Act::TipCup`): 「鏘」, and its pieces.
+    Clink,
+    /// The koala's bellow (`Act::Bellow`): a breath snored in, then a
+    /// growl far too deep for it.
+    Bellow,
 }
 
 impl Sound {
-    pub const ALL: [Sound; 24] = [
+    pub const ALL: [Sound; 26] = [
         Sound::Voice,
         Sound::Poke,
         Sound::Laugh,
@@ -97,13 +102,18 @@ impl Sound {
         Sound::Sneeze,
         Sound::Sand,
         Sound::Scream,
+        Sound::Clink,
+        Sound::Bellow,
     ];
 
     pub fn class(self) -> Class {
         match self {
-            Sound::Voice | Sound::Laugh | Sound::Grumpy | Sound::Greet | Sound::Scream => {
-                Class::Call
-            }
+            Sound::Voice
+            | Sound::Laugh
+            | Sound::Grumpy
+            | Sound::Greet
+            | Sound::Scream
+            | Sound::Bellow => Class::Call,
             Sound::Poke
             | Sound::Land
             | Sound::Bell
@@ -114,7 +124,8 @@ impl Sound {
             | Sound::Thunder
             | Sound::Thud
             | Sound::Thump
-            | Sound::Snow => Class::Knock,
+            | Sound::Snow
+            | Sound::Clink => Class::Knock,
             Sound::Sigh
             | Sound::Snore
             | Sound::Eat
@@ -566,6 +577,9 @@ impl Clip {
 /// How much of [`Clip::PenguinSqueak`] is its first squeak alone.
 const PENGUIN_ONE: f32 = 0.45;
 
+/// This much of the koala's recorded bellow for one ([`Sound::Bellow`]).
+const BELLOW_KEEP: f32 = 0.8;
+
 /// How much of [`Clip::PandaBleat`] is its long first bleat alone.
 const PANDA_ONE: f32 = 0.64;
 
@@ -773,6 +787,9 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
             &[(1.26, 1.0, 0.9), (1.42, 1.0, 1.0), (1.34, 1.0, 0.95)],
             &[-0.05],
         ),
+        // The whole of its bellow but the end: a breath snored in, then the
+        // growl of it.
+        Sound::Bellow if species == Koala => b.clip(0.0, call, 0.98, BELLOW_KEEP, 1.0),
         Sound::Grumpy => match species {
             Shiba => b.clip(0.0, Clip::ShibaGrowl, 1.0, 1.0, 1.0),
             Fox => b.clip(0.0, Clip::ShibaGrowl, 1.3, 1.0, 1.0),
@@ -1535,6 +1552,29 @@ pub fn synth(species: Species, sound: Sound, take: u32) -> Vec<i16> {
             }
             0.46
         }
+        Sound::Clink => {
+            // China on the floor: a hard crack that rings high a moment,
+            // then the pieces skipping off, each with its own little ring.
+            b.noise(0.0, 0.03, 5200.0, 0.8, &|t| (1.0 - t).powi(3), 1.0);
+            b.tone(0.0, 0.05, 420.0, 260.0, 0.35);
+            for (hz, secs, gain) in [
+                (2350.0, 0.3, 0.5),
+                (3720.0, 0.22, 0.35),
+                (5480.0, 0.14, 0.2),
+            ] {
+                b.tone(0.0, secs, hz, 0.995 * hz, gain);
+            }
+            for k in 0..6 {
+                let kf = k as f32;
+                let at = 0.07 + 0.055 * kf + 0.03 * b.rng.f();
+                let hz = 2600.0 + 2600.0 * b.rng.f();
+                let gain = 0.36 - 0.05 * kf;
+                b.noise(at, 0.012, 6000.0, 1.2, &|t| (1.0 - t).powi(2), gain);
+                b.tone(at, 0.09, hz, 0.99 * hz, 0.8 * gain);
+            }
+            0.55
+        }
+        Sound::Bellow => call(&mut b, kind, 0.0, 0.6, 1.9, 1.0),
         Sound::Snow => {
             // Powder giving way, soft, then crunching under her.
             let puff = |t: f32| (18.0 * t).min(1.0) * (1.0 - t).powi(2);
@@ -1801,9 +1841,16 @@ mod tests {
             ] {
                 assert!(recorded(&mut b, s, sound, 0).is_some(), "{s:?} {sound:?}");
             }
-            // (Only the Shiba screams.)
+            // (Only the Shiba screams, only the koala bellows.)
             let screams = recorded(&mut b, s, Sound::Scream, 0).is_some();
             assert_eq!(screams, s == Species::Shiba);
+            let bellows = recorded(&mut b, s, Sound::Bellow, 0);
+            assert_eq!(bellows.is_some(), s == Species::Koala);
+            if let Some(long) = bellows {
+                // As long as its head is back for it.
+                let there = crate::moves::BELLOW_IN + crate::moves::BELLOW_LONG;
+                assert!((long - there).abs() < 0.15, "{long:.2} s, {there:.2} s");
+            }
             for sound in [
                 Sound::Poke,
                 Sound::Land,
@@ -1811,6 +1858,7 @@ mod tests {
                 Sound::Sneeze,
                 Sound::Sand,
                 Sound::Snow,
+                Sound::Clink,
                 Sound::Eat,
                 Sound::Bell,
                 Sound::Flutter,

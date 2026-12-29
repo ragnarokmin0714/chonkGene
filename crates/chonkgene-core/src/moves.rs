@@ -6,16 +6,19 @@
 //! sea otter's with both paws, the Fold sat like a Buddha, the sea otter
 //! rolling over in the water, the red panda's head swaying, the guinea pig
 //! stock-still; the Shiba after its tail, its sneeze and its scream, the
-//! cats' loaf, the fox combing her tails, one washing another ([`furry`]);
-//! and the birds' ([`birds`]). When each part of one comes, for the
+//! cats' loaf, the fox combing her tails, one washing another, the guinea
+//! pig's rumble, the koala's bellow ([`furry`]); a cat and a cup, the black
+//! bear and a tree ([`things`]); and the birds' ([`birds`]). When each part of one comes, for the
 //! renderer that poses it and the app that rolls the window along.
 
 use crate::anim::Act;
 
 mod birds;
 mod furry;
+mod things;
 pub use birds::*;
 pub use furry::*;
+pub use things::*;
 
 /// A somersault ([`Act::Somersault`]): over from [`ROLL_AT`] to
 /// [`ROLL_DOWN`] seconds in, sat there giddy until [`ROLL_UP`], up on its
@@ -513,7 +516,9 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
         Act::Barrel if (60.0..300.0).contains(&barrel(t)) => Some(0.0),
         // (Not a blink out of it.)
         Act::Freeze => Some(1.0),
-        _ => birds::eyes(act, t).or(furry::eyes(act, t)),
+        _ => birds::eyes(act, t)
+            .or(furry::eyes(act, t))
+            .or(things::eyes(act, t)),
     }
 }
 
@@ -535,6 +540,12 @@ pub fn bumps(act: Act) -> &'static [f32] {
         Act::Scream => &SCREAMS,
         // (Its wings throwing the sand up.)
         Act::DustBath => &DUSTS,
+        // (The cup, not the cat.)
+        Act::TipCup => &[TIP_BREAK],
+        // (Its back on the bark; its purr; its voice.)
+        Act::BackRub => &RUBS,
+        Act::Rumble => &RUMBLES,
+        Act::Bellow => &BELLOWS,
         // (A cat lands without a sound.)
         Act::MouseDive => &DIVED,
         _ => &[],
@@ -746,6 +757,7 @@ mod tests {
             Act::Scream,
             Act::Lick,
             Act::Licked,
+            Act::Balk,
         ] {
             assert!(does(act).is_empty(), "{act:?}");
         }
@@ -763,6 +775,12 @@ mod tests {
         assert_eq!(does(Act::DustBath), [Species::Chick]);
         assert_eq!(does(Act::Comb), [Species::Fox]);
         assert_eq!(does(Act::Loaf), does(Act::Pounce), "the cats");
+        assert_eq!(does(Act::TipCup), does(Act::Pounce), "the cats");
+        assert_eq!(does(Act::BackRub), [Species::BlackBear]);
+        assert_eq!(does(Act::Rumble), [Species::GuineaPig]);
+        assert_eq!(does(Act::Bellow), [Species::Koala]);
+        assert_eq!(does(Act::Fluff), [Species::LongTail]);
+        assert_eq!(does(Act::OneLeg), [Species::Owl]);
         assert_eq!(does(Act::MouseDive), [Species::Fox]);
         let cats = does(Act::Pounce);
         assert!(cats.len() == 3 && cats.iter().all(|c| c.id() != "fox"));

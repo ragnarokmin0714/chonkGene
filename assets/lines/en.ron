@@ -41,6 +41,7 @@
         "skit_shrug": ["(tilts head)"],
         "obey": ["Okay! Watch me!", "Like this? Like this?"],
         "obey_later": ["...Fine, I'll do it."],
+        "balk": ["Nope! Not budging!", "(glued to the floor)"],
         "bottom_pat": ["Woof! Right there~ again!", "Hehe, right at my tail~"],
         "cheek_squeeze": ["Awoo… face squished!", "Arf… (rubs cheeks)"],
         "chin_scratch": ["Arf~ my chins jiggle!", "Awoo~ chin scritches!"],
