@@ -3673,6 +3673,13 @@ pub(crate) fn puff_up(age: f32) -> f32 {
     let fall = ((ACT_SECS as f32 - age) / 0.8).clamp(0.0, 1.0);
     MOST * rise.min(fall)
 }
+
+/// How far the owl's feathers stand on end, `at` seconds into making
+/// itself big (`Act::Bristle`).
+pub(crate) fn bristled(at: f32) -> f32 {
+    0.8 * chonkgene_core::moves::bristle(at).out
+}
+
 /// Pressed, its own window shakes this long and this far (pixels at
 /// 100%; never the whole screen).
 pub(crate) const PRESS_SHAKE_SECS: f64 = 0.35;
@@ -5121,18 +5128,25 @@ impl Pet {
                     self.body.motion = Motion::Walk;
                     self.body.pace = 4.0;
                 }
-                // Up on its hind legs at you, or thumping a hind foot, where
-                // it stands (woken grumpy, or poked too far before it
-                // sulks).
-                Grumpiness::Rear | Grumpiness::Thump => {
+                // Up on its hind legs at you, thumping a hind foot, or
+                // screaming, where it stands (woken grumpy, or poked too
+                // far before it sulks).
+                Grumpiness::Rear | Grumpiness::Thump | Grumpiness::Scream => {
                     self.body.motion = Motion::Idle;
                     self.body.speed = 0.0;
-                    let secs = if kind == Grumpiness::Rear {
-                        self.anim.rear();
-                        chonkgene_core::anim::REAR_SECS
-                    } else {
-                        self.anim.burst(Act::Thump);
-                        chonkgene_core::moves::THUMP_SECS
+                    let secs = match kind {
+                        Grumpiness::Rear => {
+                            self.anim.rear();
+                            chonkgene_core::anim::REAR_SECS
+                        }
+                        Grumpiness::Scream => {
+                            self.anim.burst(Act::Scream);
+                            chonkgene_core::moves::SCREAM_SECS
+                        }
+                        _ => {
+                            self.anim.burst(Act::Thump);
+                            chonkgene_core::moves::THUMP_SECS
+                        }
                     };
                     // Not off for a walk before it is done.
                     let down = ctx.world.now + f64::from(secs) + 0.5;
@@ -5445,7 +5459,8 @@ impl Pet {
                     | Grumpiness::Rear
                     | Grumpiness::Freeze
                     | Grumpiness::Unbothered
-                    | Grumpiness::Thump => {}
+                    | Grumpiness::Thump
+                    | Grumpiness::Scream => {}
                 }
             }
         }
@@ -5683,6 +5698,7 @@ impl Pet {
             || self.fun.rolls()
             || self.fun.drifts()
             || self.fun.cling_moves()
+            || self.fun.wash_moves()
             || self.act.is_some_and(|(k, _)| {
                 matches!(
                     k,
@@ -5727,6 +5743,10 @@ impl Pet {
             });
         if let Some((Grumpiness::PuffUp, until)) = self.act {
             looks.frazzle = looks.frazzle.max(puff_up((t - (until - ACT_SECS)) as f32));
+        }
+        // The owl making itself big at a bang.
+        if let Some((Act::Bristle, at)) = self.anim.doing_for() {
+            looks.frazzle = looks.frazzle.max(bristled(at));
         }
         looks
     }
@@ -6707,10 +6727,11 @@ impl ApplicationHandler<UserEvent> for App {
                     | "panda"
                     | "autumn"
                     | "dusk"
+                    | "wash"
             ) {
                 // Begun by themselves, only sooner (`play::ride`,
                 // `play::huddle`, `play::moves`, `play::cling`,
-                // `play::panda`, `play::notice`): nothing to
+                // `play::wash`, `play::panda`, `play::notice`): nothing to
                 // put down.
                 diag!("CHONKGENE_STAGE={}: soon, by themselves", self.stage_test);
                 // (The bear is fed over and over.)

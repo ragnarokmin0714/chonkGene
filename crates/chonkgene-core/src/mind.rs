@@ -160,6 +160,9 @@ pub enum Line {
     /// Falling in behind another (the chicks); followed about so.
     Follow,
     Led,
+    /// Washing another's head; having its own washed.
+    Wash,
+    Washed,
     /// Eating its favourite snack, in bliss (the red panda's grapes; PLAN
     /// §8, its three snacks).
     EatFave,
@@ -318,7 +321,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 153] = [
+    pub const ALL: [Line; 155] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -392,6 +395,8 @@ impl Line {
         Line::Clung,
         Line::Follow,
         Line::Led,
+        Line::Wash,
+        Line::Washed,
         Line::EatFave,
         Line::FaveTomorrow,
         Line::ToDen,
@@ -542,6 +547,8 @@ impl Line {
             Line::Clung => "clung",
             Line::Follow => "follow",
             Line::Led => "led",
+            Line::Wash => "wash",
+            Line::Washed => "washed",
             Line::EatFave => "eat_fave",
             Line::FaveTomorrow => "fave_tomorrow",
             Line::PatLove => "pat_love",
@@ -707,6 +714,8 @@ impl Line {
             Line::Ride => species.rides(),
             Line::Clung => species.a_trunk(),
             Line::Follow => species.follows(),
+            Line::Wash => species.washes(),
+            Line::Washed => species.has_fur(),
             Line::Led => species.leads(),
             Line::Pushed => !species.repels() && species.sent() != crate::company::Sent::Nowhere,
             _ => self.only_for().is_none_or(|only| only == species),
@@ -1052,12 +1061,10 @@ impl Mind {
         };
         out.line = Some(line);
         out.expression = expression;
-        // Poked too far, a pet with a threat pose rears up at you first
-        // (the red panda; PLAN §8), and the rabbit thumps its foot, then
-        // they sulk as the others do.
-        let warns = self.species.grumpiness();
-        if line == Line::Overdone && matches!(warns, Grumpiness::Rear | Grumpiness::Thump) {
-            out.act = Some(warns);
+        // Poked too far, some let you know first (PLAN §8), then they sulk
+        // as the others do.
+        if line == Line::Overdone {
+            out.act = self.species.had_enough();
         }
         out
     }
@@ -1985,7 +1992,7 @@ mod tests {
 
     /// The red panda rears up at you (PLAN §8, its threat pose): shaken
     /// awake, and poked too far, before it sulks as the others do; the
-    /// Shiba, poked as far, only sulks.
+    /// Shiba, poked as far, screams; the duckling only sulks.
     #[test]
     fn a_red_panda_rears_up_woken_or_poked_too_far() {
         let mut r = rng();
@@ -2003,7 +2010,8 @@ mod tests {
         let red = overdone(Species::RedPanda);
         assert_eq!(red.act, Some(Grumpiness::Rear));
         assert_eq!(red.expression, Some(Expression::Sulk), "then sulks");
-        assert_eq!(overdone(Species::Shiba).act, None);
+        assert_eq!(overdone(Species::Shiba).act, Some(Grumpiness::Scream));
+        assert_eq!(overdone(Species::Duck).act, None);
         let rabbit = overdone(Species::Rabbit);
         assert_eq!(rabbit.act, Some(Grumpiness::Thump), "it thumps a foot");
     }

@@ -1628,6 +1628,48 @@ const BREAD_FRONT: f32 = 78.0;
 const BREAD_FULL: (f32, f32) = (0.05, 0.025);
 const BREAD_IN: f32 = 0.05;
 
+/// A sneeze (`Act::Sneeze`): its head drawn up and thrown down this far,
+/// its chest its share (degrees), its front sinking with it (world units);
+/// its ears flung after it, and its head shaken (degrees).
+const SNEEZE_HEAD: (f32, f32) = (24.0, 34.0);
+const SNEEZE_BODY: (f32, f32) = (8.0, 10.0);
+const SNEEZE_SINK: f32 = 0.06;
+const SNEEZE_EARS: f32 = 20.0;
+const SNEEZE_SHAKE: (f32, f32) = (24.0, 9.0);
+/// The Shiba's scream (`Act::Scream`): its head and its chest thrown back,
+/// trembling (degrees), its ears laid back; a front paw up for a stamp
+/// (degrees, world units); then its head turned away, its nose up.
+const SCREAM_BACK: (f32, f32) = (30.0, 9.0);
+const SCREAM_SHIVER: f32 = 2.2;
+const SCREAM_EARS: f32 = 26.0;
+const SCREAM_STAMP: (f32, f32) = (30.0, 0.13);
+const SCREAM_HUFF: (f32, f32) = (46.0, 14.0);
+/// Tipped back with her gourd (`Act::Drink`), her tails are kept up by this
+/// many times as much.
+const DRINK_TAILS: f32 = 1.3;
+/// The fox combing a tail brought round to her (`Act::Comb`, see `hook`):
+/// sat side-on, it comes along her near side, this way, curled in so far
+/// (degrees); her head bent to it and turned to it (degrees), going down
+/// it with each stroke (degrees).
+const COMB_DIR: (f32, f32, f32) = (0.8, -0.05, 0.6);
+const COMB_CURL: f32 = 30.0;
+const COMB_CLOSED: f32 = 0.55;
+/// The other of the two waits this much higher than it sits by itself.
+const COMB_WAITS: f32 = 0.45;
+const COMB_HEAD: (f32, f32) = (24.0, 34.0);
+const COMB_ALONG: (f32, f32) = (9.0, 10.0);
+/// Washing another's head (`Act::Lick`): leant over to it, its head up or
+/// down for one bigger or smaller (degrees, a world unit up or down), no
+/// further than this; a lick up its fur (degrees). The one washed
+/// (`Act::Licked`): its head bowed and tipped to the other, pushed a
+/// little with each lick (degrees).
+const LICK_OVER: (f32, f32) = (12.0, 6.0);
+const LICK_AIM: f32 = 34.0;
+const LICK_AIM_MOST: (f32, f32) = (-34.0, 30.0);
+const LICK_UP: f32 = 13.0;
+const LICKED_BOW: (f32, f32) = (14.0, 13.0);
+const LICKED_PUSH: (f32, f32) = (5.0, 4.0);
+
 /// The Fold's 佛系坐姿 (`Act::Buddha`): slumped as at its TV, its paws in
 /// on its belly this far (degrees), a breath filling it this much, its
 /// head sinking as it nods off this far (degrees).
@@ -2994,7 +3036,9 @@ impl Walk {
         let rolled_over = !many_tails && up;
         let sits_up = many_tails && up;
         let hugging = self.gesture.is_some_and(|g| {
-            g.act == chonkgene_core::anim::Act::Hug && !matches!(self.hug, Hug::ByYou(_))
+            use chonkgene_core::anim::Act;
+            matches!(g.act, Act::Lick | Act::Licked | Act::Comb)
+                || g.act == Act::Hug && !matches!(self.hug, Hug::ByYou(_))
         }) || (self.reach_to > 0.5 && !self.floats);
         // Picking a thing up it stays side-on: the mouth out over the thing
         // it walked up to (turned toward you, the mouth drew back from it).
@@ -3375,18 +3419,32 @@ impl Walk {
             _ => None,
         };
         let side = if facing < 0.0 { 1.0 } else { -1.0 };
-        let hooker = hooking.and_then(|_| {
-            (0..self.tails.len()).max_by(|&a, &b| {
-                (self.tails[a].dir.x * side).total_cmp(&(self.tails[b].dir.x * side))
-            })
+        // The tails on that side, the furthest round first.
+        let mut round: Vec<usize> = (0..self.tails.len()).collect();
+        round.sort_by(|&a, &b| {
+            (self.tails[b].dir.x * side).total_cmp(&(self.tails[a].dir.x * side))
         });
+        let hooker = hooking.and(round.first().copied());
+        // Combing them, the lowest of those on that side, which has the
+        // least way to come (the skin between two pulled far apart tears),
+        // and then the next.
+        let mut low: Vec<usize> = (round.iter().copied())
+            .filter(|&k| self.tails[k].dir.x * side > 0.0)
+            .collect();
+        low.sort_by(|&a, &b| self.tails[a].dir.y.total_cmp(&self.tails[b].dir.y));
         self.hook_tip = hooker.and_then(|h| self.tails[h].bones.last().copied());
+        let combed = self
+            .gesture
+            .filter(|g| g.act == chonkgene_core::anim::Act::Comb)
+            .map(|g| chonkgene_core::moves::comb(g.t).tail.map(|k| k * g.e));
+        let combing = combed.map_or(0.0, |[a, b]| (a + b).min(1.0));
         for (k, tail) in self.tails.iter_mut().enumerate() {
             tail.wave(&mut j, &wave, dt);
             // Sulking, back to you, the tails stay together: a fan seen
             // from behind stretches the skin between them.
             let base = tail.bones[0];
-            let fan = sit * (1.0 - lv.sulk);
+            // (Combing them, sat side-on, half as wide, for the same reason.)
+            let fan = sit * (1.0 - lv.sulk) * (1.0 - COMB_CLOSED * combing);
             // Dancing, her tails open in the wide fan (`dance_turn`), however
             // they sit.
             let mut peacock = 0.0;
@@ -3413,7 +3471,24 @@ impl Walk {
             if let (Some(e), Some(h)) = (hooking, hooker)
                 && h == k
             {
-                hook(&mut j, tail, side, turn, e);
+                hook(&mut j, tail, side, turn, e, HOOK_DIR, HOOK_CURL);
+            }
+            if let Some(brought) = combed {
+                for (&which, e) in low.iter().zip(brought) {
+                    if which == k && e > 0.0 {
+                        // (Held still under her tongue.)
+                        for &bone in &tail.bones[1..] {
+                            j[bone].rot = j[bone].rot * (1.0 - 0.8 * e);
+                        }
+                        hook(&mut j, tail, side, turn, e, COMB_DIR, COMB_CURL);
+                    }
+                    // (The one not at her tongue kept up off the floor: it
+                    // swung down through it and pushed her up into the air.)
+                    if which == k {
+                        let up = (tail.dir.x * side, tail.dir.y + COMB_WAITS, tail.dir.z);
+                        hook(&mut j, tail, side, turn, (combing - e).max(0.0), up, 0.0);
+                    }
+                }
             }
             // Flustered (see `Fluster`): the tail stroked curls round the
             // finger; all of them fluffed up (and at her peak swung round
@@ -3695,8 +3770,14 @@ impl Walk {
                 // with each swig.
                 Act::Drink => {
                     let up = chonkgene_core::anim::swig(g.t);
-                    j[b.body].rot.x -= e * (10.0 + 8.0 * up);
+                    let back = e * (10.0 + 8.0 * up);
+                    j[b.body].rot.x -= back;
                     j[b.head].rot.x -= e * (6.0 + 30.0 * up);
+                    // (Her tails stay up off the floor: tipped back with
+                    // her they went down through it.)
+                    for tail in &self.tails {
+                        j[tail.bones[0]].rot.x += DRINK_TAILS * back;
+                    }
                     for &(leg, _, front) in &self.legs {
                         if front {
                             j[leg].rot.x -= e * (58.0 + 14.0 * up);
@@ -4288,6 +4369,86 @@ impl Walk {
                     j[b.body].rot.z += e * 3.0 * k.settle;
                     j[b.head].shift = j[b.head].shift + v3(0.0, -BREAD_IN * down, -BREAD_IN * down);
                     j[b.head].rot.x += 5.0 * k.shut * down;
+                }
+                // Its head up for it, in two goes, and flung down; then
+                // shaken.
+                Act::Sneeze => {
+                    let k = chonkgene_core::moves::sneeze(g.t);
+                    let chest = e * (SNEEZE_BODY.1 * k.down - SNEEZE_BODY.0 * k.up);
+                    j[b.body].rot.x += chest;
+                    j[b.head].rot.x += e * (SNEEZE_HEAD.1 * k.down - SNEEZE_HEAD.0 * k.up);
+                    j[b.head].rot.y += e * SNEEZE_SHAKE.0 * k.shake;
+                    j[b.head].rot.z += e * SNEEZE_SHAKE.1 * k.shake;
+                    j[b.body].rot.z += e * 0.3 * SNEEZE_SHAKE.1 * k.shake;
+                    j[0].shift.y -= e * SNEEZE_SINK * k.down;
+                    for (ear, out) in b.ears.into_iter().zip([1.0, -1.0]) {
+                        if let Some(ear) = ear {
+                            j[ear].rot.x -= e * SNEEZE_EARS * (k.down - 0.5 * k.up);
+                            j[ear].rot.z += e * out * 0.8 * SNEEZE_EARS * k.shake;
+                        }
+                    }
+                    for &(leg, _, front) in &self.legs {
+                        if front {
+                            j[leg].rot.x -= chest;
+                        }
+                    }
+                    self.plant(&mut j, (1.0, 1.0));
+                    self.chin.v -= e * 1.6 * k.down * dt * 30.0;
+                }
+                // The Shiba's scream: its head thrown back, trembling with
+                // it, its front paws stamping; then, its nose up, it will
+                // not look at you.
+                Act::Scream => {
+                    let k = chonkgene_core::moves::scream(g.t);
+                    let shiver = SCREAM_SHIVER * k.loud * (TAU * 9.0 * g.t).sin();
+                    let chest = e * SCREAM_BACK.1 * k.back;
+                    j[b.body].rot.x -= chest;
+                    j[b.body].rot.z += e * 0.6 * shiver;
+                    j[b.head].rot.x -= e * (SCREAM_BACK.0 * k.back + 4.0 * k.loud);
+                    j[b.head].rot.z += e * shiver;
+                    j[b.head].rot.y += e * facing * SCREAM_HUFF.0 * k.huff;
+                    j[b.head].rot.x -= e * SCREAM_HUFF.1 * k.huff;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x -= e * SCREAM_EARS * k.back;
+                    }
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            let up = (side * k.stamp).max(0.0);
+                            j[leg].rot.x += chest - e * SCREAM_STAMP.0 * up;
+                            j[leg].shift.y += e * SCREAM_STAMP.1 * up;
+                        }
+                    }
+                    self.chin.v += e * k.loud * (TAU * 9.0 * g.t).cos() * dt * 30.0;
+                }
+                // The fox at a tail of hers brought round to her: her head
+                // bent to it, licking down along it (the tails: above).
+                Act::Comb => {
+                    let k = chonkgene_core::moves::comb(g.t);
+                    let to = -facing;
+                    j[b.head].rot.x += e * (COMB_HEAD.0 * k.bow + COMB_ALONG.0 * k.stroke);
+                    j[b.head].rot.y += e * to * (COMB_HEAD.1 * k.bow + COMB_ALONG.1 * k.stroke);
+                    j[b.head].rot.z += e * to * 6.0 * k.bow;
+                    j[b.body].rot.x += e * 4.0 * k.bow;
+                }
+                // Leant over to another, washing its head; and the one
+                // washed.
+                Act::Lick => {
+                    let k = chonkgene_core::moves::lick(g.t);
+                    let aim = (LICK_AIM * self.hug_down).clamp(LICK_AIM_MOST.0, LICK_AIM_MOST.1);
+                    j[b.body].rot.x += e * LICK_OVER.0 * k.over;
+                    j[b.head].rot.x +=
+                        e * (k.over * (LICK_OVER.1 + aim) + LICK_UP * (0.5 * k.at_it - k.stroke));
+                    j[b.head].rot.z += e * facing * 5.0 * k.over;
+                }
+                Act::Licked => {
+                    let k = chonkgene_core::moves::lick(g.t);
+                    let bow = 0.35 * k.over + 0.65 * k.at_it;
+                    j[b.head].rot.x += e * (LICKED_BOW.0 * bow - LICKED_PUSH.0 * k.stroke);
+                    j[b.head].rot.z += e * facing * (LICKED_BOW.1 * bow - LICKED_PUSH.1 * k.stroke);
+                    j[b.head].shift.y -= e * 0.03 * bow;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x -= e * (6.0 * bow + 12.0 * k.stroke);
+                    }
                 }
                 // The head tipped right over to one side, listening.
                 Act::Tilt => {
@@ -6218,12 +6379,20 @@ impl Walk {
 /// her left), and the rest of it curled in round the hand. A tail is too
 /// short to reach her chin: the hand comes to its tip (see
 /// `MeshRenderer::hook_at`).
-fn hook(j: &mut [Joint], tail: &Tail, side: f32, fanned: V3, e: f32) {
-    let want = v3(side * HOOK_DIR.0, HOOK_DIR.1, HOOK_DIR.2);
+fn hook(
+    j: &mut [Joint],
+    tail: &Tail,
+    side: f32,
+    fanned: V3,
+    e: f32,
+    dir: (f32, f32, f32),
+    curl: f32,
+) {
+    let want = v3(side * dir.0, dir.1, dir.2);
     let turn = aim(tail.dir, want) - fanned;
     let root = tail.bones[0];
     j[root].rot = j[root].rot + turn * e;
-    let curl = HOOK_CURL / (tail.bones.len() - 1).max(1) as f32;
+    let curl = curl / (tail.bones.len() - 1).max(1) as f32;
     for &bone in &tail.bones[1..] {
         j[bone].rot.y -= side * curl * e;
         j[bone].rot.x -= 0.4 * curl * e;

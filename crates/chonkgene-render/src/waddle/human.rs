@@ -213,6 +213,19 @@ impl Place {
 const HANG: Place = arm(0.16, -0.92, 0.22).pole(0.4, -0.2, -1.0);
 /// In her lap, sitting.
 const LAP: Place = arm(-0.15, -0.65, 0.52).pole(0.7, -0.4, -0.5);
+/// Combing a tail in her lap: the near hand, high up it;
+const COMB_NEAR: Place = arm(0.0, -0.22, 0.84).pole(1.0, -0.4, -0.2);
+/// how far out along it that hand is drawn; and the other, holding it.
+const COMB_OUT: Place = arm(0.3, -0.42, 0.82).pole(1.0, -0.4, -0.2);
+const COMB_HOLD: Place = arm(-0.42, -0.42, 0.72).pole(0.7, -0.6, -0.3);
+/// Out over the head of another beside her, and how far down it her hand
+/// goes with each stroke, arm lengths (straight before her, seen from the
+/// side, it was across her own face: her head is big, her arms are short).
+/// Higher or lower for a taller or a shorter one only so far: further up,
+/// her hand came back in beside her own face.
+const STROKE: Place = arm(0.68, 0.25, 0.8).pole(0.9, -0.6, 0.0);
+const STROKE_DOWN: f32 = 0.24;
+const STROKE_MOST: (f32, f32) = (-0.12, 0.3);
 /// Clasped behind her back.
 const BEHIND: Place = arm(-0.21, -0.69, -0.36).pole(0.7, -0.4, -0.6);
 /// Together in front of her tummy.
@@ -709,10 +722,27 @@ impl Waddle {
             let swish = gesture.filter(|g| g.act == Act::Swish).map_or(0.0, |g| {
                 (TAU * g.t / gesture_secs(Act::Swish).unwrap_or(1.2)).sin() * g.e
             });
+            // Combing them, one and then the next of those on the side toward
+            // you lies round her lap, as they all do when she dozes.
+            let near = if k.facing < 0.0 { 1.0 } else { -1.0 };
+            let combed = gesture.filter(|g| g.act == Act::Comb).map(|g| {
+                let brought = chonkgene_core::moves::comb(g.t).tail;
+                let mut low: Vec<usize> = (0..n)
+                    .filter(|&i| self.tails[i].dir.x * near > 0.0)
+                    .collect();
+                low.sort_by(|&a, &b| self.tails[a].dir.y.total_cmp(&self.tails[b].dir.y));
+                (low, brought.map(|e| e * g.e * seat))
+            });
             let turns = self.quilts.iter().zip(&self.laps);
             for (i, (tail, (quilt, lap))) in self.tails.iter_mut().zip(turns).enumerate() {
                 tail.wave(j, &wave, dt);
                 let root = tail.bones[0];
+                let lap_of = combed.as_ref().map_or(0.0, |(low, brought)| {
+                    (low.iter().zip(brought))
+                        .find(|&(&which, _)| which == i)
+                        .map_or(0.0, |(_, &e)| e)
+                });
+                let doze = doze.max(lap_of);
                 // Sitting on her heels, fanned up behind her as the beast
                 // form sits (the lotus of Roger's 三視圖): lying round her
                 // on the floor, their fronts hung down out of her picture
@@ -1078,6 +1108,40 @@ impl Waddle {
                 set(&mut layer, n, place, e);
                 let sg = if n == 0 { 1.0 } else { -1.0 };
                 j[self.head].rot.z -= sg * 10.0 * e;
+            }
+            // A tail of hers in her lap (above), a hand drawn down along it
+            // again and again, the other holding it.
+            Act::Comb => {
+                let k = chonkgene_core::moves::comb(t);
+                let has = e * k.tail[0].max(k.tail[1]);
+                let along = COMB_NEAR.at.lerp(COMB_OUT.at, k.stroke);
+                set(
+                    &mut layer,
+                    n,
+                    Place {
+                        at: along,
+                        ..COMB_NEAR
+                    },
+                    has,
+                );
+                set(&mut layer, far, COMB_HOLD, has);
+                let sg = if n == 0 { 1.0 } else { -1.0 };
+                j[self.head].rot.x += e * (13.0 * k.bow + 3.0 * k.stroke);
+                j[self.head].rot.y += e * sg * (10.0 * k.bow + 6.0 * k.stroke);
+                j[self.head].rot.z -= e * sg * 5.0 * k.bow;
+            }
+            // Another's fur, by hand: stroked down its head, again and
+            // again, with the hand on its side.
+            Act::Lick => {
+                let k = chonkgene_core::moves::lick(t);
+                let aim = self.hug_down.clamp(STROKE_MOST.0, STROKE_MOST.1);
+                let down = PINCH_DOWN * aim + STROKE_DOWN * k.stroke;
+                let at = STROKE.plus(v3(0.0, -down, 0.0));
+                set(&mut layer, far, at, e * k.over);
+                j[self.body].rot.x += e * 5.0 * k.over;
+                j[self.body].rot.z -= e * facing * 5.0 * k.over;
+                j[self.head].rot.x += e * 5.0 * k.over;
+                j[self.head].rot.z -= e * facing * (4.0 + 5.0 * k.at_it);
             }
             Act::Shake => {
                 let fade = 1.0 - (t / 1.2).clamp(0.0, 1.0) * 0.6;

@@ -2375,6 +2375,9 @@ fn idle_gestures_move_every_mesh_pet() {
                 Act::Drowse | Act::Trumpet => 2.9,
                 // (Half round after its tail, and down as a loaf.)
                 Act::TailChase | Act::Loaf => 2.0,
+                // (Its nose up for it, down in the sand, at her tail.)
+                Act::Sneeze => 1.0,
+                Act::DustBath | Act::Comb => 3.0,
                 _ => 0.18,
             };
             for _ in 0..60 {
@@ -6267,6 +6270,146 @@ fn craning_or_stock_still_the_pets_stay_inside_their_pictures() {
     ]);
 }
 
+/// And at the next ones: the Shiba sneezing and screaming, the owl puffed
+/// up with its wings out, the chick in the sand, the fox at a tail of hers
+/// (and at her gourd, sat the same way: it had been cut off flat).
+#[test]
+fn sneezing_and_screaming_the_shiba_stays_inside_its_picture() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[("shiba", Act::Sneeze), ("shiba", Act::Scream)]);
+}
+
+#[test]
+fn bristling_and_in_the_sand_the_birds_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[("owl", Act::Bristle), ("chick", Act::DustBath)]);
+}
+
+#[test]
+fn at_her_tail_and_her_gourd_the_fox_stays_inside_her_picture() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("fox", Act::Comb),
+        ("fox-sheet", Act::Comb),
+        ("fox", Act::Drink),
+        ("fox-sheet", Act::Drink),
+    ]);
+}
+
+/// Each of those that wash another, and the widest of those washed.
+#[test]
+fn washing_another_the_pets_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("shiba", Act::Lick),
+        ("fold", Act::Lick),
+        ("munchkin", Act::Lick),
+        ("sandcat", Act::Lick),
+    ]);
+}
+
+#[test]
+fn washing_another_the_fox_and_the_rabbit_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("fox", Act::Lick),
+        ("fox-sheet", Act::Lick),
+        ("rabbit", Act::Lick),
+        ("rabbit-cute", Act::Lick),
+    ]);
+}
+
+#[test]
+fn washed_the_wide_ones_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("panda", Act::Licked),
+        ("blackbear", Act::Licked),
+        ("koala", Act::Licked),
+        ("seaotter", Act::Licked),
+    ]);
+}
+
+/// Where the next moves take them: the Shiba's nose up before a sneeze and
+/// down with it, and up for its scream; the one washing another leant over,
+/// the one washed with its head bowed; the owl's wings out from its sides;
+/// a tail of the fox's round to her front, nearer to her head than it sits.
+#[test]
+fn the_next_moves_take_them_where_they_should() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::moves::{LICK_SECS, SCREAMS, SNEEZES};
+    use chonkgene_render::skin::Gesture;
+    // The pose this long into it, coming to it as it does in the app.
+    let posed = |id: &str, act: Act, t: f32| {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.still();
+        walk.sit(act.seated());
+        let mut joints = Vec::new();
+        for k in 0..(60.0 * (1.0 + t)) as usize {
+            let at = k as f32 / 60.0 - 1.0;
+            let on = Gesture { act, e: 1.0, t: at };
+            walk.gesture((at >= 0.0).then_some(on));
+            joints = walk.step(1.0 / 60.0, false, 1.0);
+        }
+        (sk, joints)
+    };
+    // How far its head is tipped forward.
+    let nose = |id: &str, act: Act, t: f32| {
+        let (sk, j) = posed(id, act, t);
+        j[sk.bone("head").unwrap()].rot.x + j[sk.bone("body").unwrap()].rot.x
+    };
+    let up = nose("shiba", Act::Sneeze, SNEEZES[0] - 0.12);
+    let down = nose("shiba", Act::Sneeze, SNEEZES[0] + 0.08);
+    assert!(up < -5.0 && down > 15.0, "a sneeze: {up:.0}° to {down:.0}°");
+    let howls = nose("shiba", Act::Scream, SCREAMS[0] + 0.5);
+    assert!(howls < -20.0, "its head is back only {howls:.0}°");
+    let (rests, leans) = (
+        nose("fold", Act::Lick, 0.0),
+        nose("fold", Act::Lick, LICK_SECS / 2.0),
+    );
+    let bows = nose("panda", Act::Licked, LICK_SECS / 2.0);
+    eprintln!(
+        "a sneeze {up:.0}° to {down:.0}°, a scream {howls:.0}°, leant {rests:.0}° to {leans:.0}°, bowed {bows:.0}°"
+    );
+    assert!(
+        leans > rests + 8.0,
+        "leant over from {rests:.0}° to {leans:.0}°"
+    );
+    assert!(bows > 8.0, "bowed {bows:.0}°");
+
+    // Where a bone is.
+    let at = |(sk, j): &(Skeleton, Vec<chonkgene_render::skin::Joint>), bone: usize| {
+        sk.pose(j)[bone].apply(sk.pivots[bone])
+    };
+    let wide = |t: f32| {
+        let p = posed("owl", Act::Bristle, t);
+        let wing = p.0.bone("wing_l").unwrap();
+        p.1[wing].rot.length()
+    };
+    let (flat, out) = (wide(0.0), wide(2.5));
+    assert!(
+        out > flat + 50.0,
+        "its wings go from {flat:.0}° to {out:.0}°"
+    );
+
+    // The nearest end of a tail to her mouth, roughly.
+    let nearest = |t: f32| {
+        let p = posed("fox", Act::Comb, t);
+        let head = at(&p, p.0.bone("head").unwrap());
+        (0..p.0.names.len())
+            .filter(|&b| p.0.names[b].starts_with("tail"))
+            .map(|b| (at(&p, b) - head).length())
+            .fold(f32::MAX, f32::min)
+    };
+    let (sits, combs) = (nearest(0.0), nearest(3.0));
+    eprintln!("wings {flat:.0}° to {out:.0}°, a tail {sits:.2} to {combs:.2} from her head");
+    assert!(
+        combs < sits - 0.1,
+        "a tail comes from {sits:.2} to {combs:.2}"
+    );
+}
+
 /// Where the birds' own moves take their heads: the owl's face round
 /// behind it, with its body and neck doing a share each; the duckling's
 /// under the water, its tail above everything; the penguin chick's beak at
@@ -6882,6 +7025,10 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     const CUTE_LIFT: f32 = 0.16;
     // The giant panda's, 0.141, back to just sitting there as its act ends.
     const SAT_LIFT: f32 = 0.145;
+    // Sat side-on (washing another, washed, at her tail or her gourd) the
+    // seat goes further down through the floor, and is lifted back onto it:
+    // the sea otter's 0.21, the fox's, tipped back with her gourd, 0.24.
+    const SIDE_ON_LIFT: f32 = 0.25;
     let mut cut = Vec::new();
     for &(id, act) in cases {
         for facing in [1.0, -1.0] {
@@ -6973,6 +7120,9 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
             // line sitting plainly too, wide as they are: see
             // `Walk::lift`.)
             let most_lift = match id {
+                _ if matches!(act, Act::Lick | Act::Licked | Act::Comb | Act::Drink) => {
+                    SIDE_ON_LIFT
+                }
                 "rabbit-cute" | "rabbit-hood" => CUTE_LIFT,
                 "panda" | "panda-sheet" => SAT_LIFT,
                 _ => MOST_LIFT,

@@ -174,6 +174,9 @@ pub enum Together {
     /// 排隊跟著走: the chicks in a row behind another, as if it were their
     /// mother.
     Follow,
+    /// 互相理毛: one washing another's head, and now and then the other
+    /// washing it back.
+    Wash,
 }
 
 impl Switch for Together {
@@ -190,6 +193,7 @@ impl Switch for Together {
         Together::PushHands,
         Together::Afraid,
         Together::Follow,
+        Together::Wash,
     ];
 
     fn id(self) -> &'static str {
@@ -206,6 +210,7 @@ impl Switch for Together {
             Together::PushHands => "push_hands",
             Together::Afraid => "afraid",
             Together::Follow => "follow",
+            Together::Wash => "wash",
         }
     }
 
@@ -256,7 +261,8 @@ pub enum Notice {
     /// 有動靜: the rabbit's, thumping a foot when the 九尾 strikes, and
     /// those about look up.
     Alarm,
-    /// 有聲響: the guinea pig's, stock-still at a bang.
+    /// 有聲響: the guinea pig's, stock-still at a bang, and the owl's,
+    /// making itself big at one.
     Bang,
     /// 天黑了: the owl's, hooting at dusk.
     Dusk,

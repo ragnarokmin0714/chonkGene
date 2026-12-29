@@ -4,8 +4,9 @@
 //! that it is autumn: it asks for more; the Shiba, somebody calling out:
 //! its head goes over to one side; the rabbit, one struck by the 九尾: it
 //! thumps a foot, and those about look up; the guinea pig, a bang: it
-//! stands stock-still till it is sure; the owl, that it is getting dark:
-//! it hoots, and another owl answers.
+//! stands stock-still till it is sure; and the owl: it makes itself big.
+//! The owl, too, that it is getting dark: it hoots, and another owl
+//! answers.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::company;
@@ -44,7 +45,8 @@ const THUMPS_AGAIN: f64 = 30.0;
 const LOOK_UP: usize = 4;
 const LOOKS: (f64, f64) = (1.5, 0.22);
 /// Somebody comes down with a bang, or is struck: the guinea pig stands
-/// stock-still almost at once, at another only so long after.
+/// stock-still almost at once (and the owl's feathers go up), at another
+/// only so long after.
 const FREEZES: f64 = 0.12;
 const FREEZES_AGAIN: f64 = 40.0;
 /// Looked at again this soon while it is still walking or turning round,
@@ -170,7 +172,7 @@ pub(super) fn about(ground: &mut Playground, pets: &mut [Pet], now: f64) {
     }
     if let Some((id, x)) = banger {
         for p in pets.iter_mut() {
-            let hears = p.species == Species::GuineaPig
+            let hears = matches!(p.species, Species::GuineaPig | Species::Owl)
                 && p.save.id != id
                 && now >= p.fun.bangs_again
                 && free(p)
@@ -277,6 +279,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Act::Tilt
         }
         Notice::Alarm if p.species == Species::Rabbit => Act::Thump,
+        Notice::Bang if p.species == Species::Owl => Act::Bristle,
         Notice::Bang => Act::Freeze,
         Notice::Dusk => Act::Hoot,
         // (To its own left is to the right of the screen.)

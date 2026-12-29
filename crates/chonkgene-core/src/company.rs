@@ -2,10 +2,11 @@
 //! species"): the small ones climb onto the capybara's back and are carried
 //! about, and it does not mind; the birds and the small furry ones gather
 //! and press together for warmth, the outer ones pushing in to the middle;
-//! the chicks go in a row behind another as if it were their mother.
+//! the chicks go in a row behind another as if it were their mother; one
+//! washes another's head.
 //!
 //! Who does what, where and when, from numbers alone; the app walks and
-//! draws them (`app/play/ride.rs`, `app/play/huddle.rs`).
+//! draws them (`app/play/ride.rs`, `app/play/huddle.rs`, …).
 
 use crate::species::Species;
 
@@ -86,6 +87,28 @@ impl Species {
     /// does).
     pub fn leads(self) -> bool {
         !self.follows() && self != Species::Koala
+    }
+
+    /// Washes others, as it does itself: the cats, the fox, the rabbit and
+    /// the Shiba.
+    pub fn washes(self) -> bool {
+        matches!(
+            self,
+            Species::Munchkin
+                | Species::Fold
+                | Species::SandCat
+                | Species::Fox
+                | Species::Rabbit
+                | Species::Shiba
+        )
+    }
+
+    /// Has fur to be washed: all but the birds.
+    pub fn has_fur(self) -> bool {
+        !matches!(
+            self,
+            Species::Owl | Species::Chick | Species::Duck | Species::Penguin | Species::LongTail
+        )
     }
 
     /// Tries to shake off the one holding on to it; the capybara and the
@@ -189,6 +212,13 @@ pub fn cling_lids(t: f64, ago: Option<f64>) -> f32 {
     ago.filter(|&ago| ago >= 0.0)
         .map_or(drowsy(t - 1.0), |ago| drowsy(ago - 1.6))
 }
+
+/// The first time one washes another comes this long after start, seconds,
+/// and as much again at most; the next ones this long after the last one,
+/// likewise; the other washes it back this often.
+pub const WASH_FIRST: f64 = 100.0;
+pub const WASH_GAP: f64 = 330.0;
+pub const WASH_BACK: f32 = 0.5;
 
 /// The most that ride at once: one on its back, the other on top of that
 /// one (side by side they do not fit).
@@ -364,6 +394,15 @@ pub fn huddle_depth(k: usize, n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whoever_washes_can_be_washed_back() {
+        for s in Species::ALL {
+            assert!(!s.washes() || s.has_fur(), "{s:?}");
+        }
+        assert!(Species::Capybara.has_fur() && !Species::Capybara.washes());
+        assert!(!Species::Chick.has_fur());
+    }
 
     #[test]
     fn the_tit_lines_the_small_ones_up() {

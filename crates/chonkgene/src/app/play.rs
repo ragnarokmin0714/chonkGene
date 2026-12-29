@@ -45,6 +45,7 @@ mod onsen;
 mod panda;
 mod paws;
 mod ride;
+mod wash;
 
 /// A thrown toy stays this long after it comes to rest unplayed with,
 /// seconds; catnip is used up over this long.
@@ -923,6 +924,9 @@ pub(super) struct Fun {
     /// In a row behind another (see `follow.rs`); others in a row behind it.
     follow: Option<follow::Follow>,
     led: Option<follow::Led>,
+    /// Washing another (see `wash.rs`); washed by one.
+    wash: Option<wash::Wash>,
+    washed: bool,
     /// Bothering the giant panda, or it bothered or frightened, and what
     /// that leaves behind (see `panda.rs`).
     wake: panda::Wake,
@@ -978,6 +982,7 @@ impl Fun {
             || self.snug.is_some()
             || self.cling.is_some()
             || self.follow.is_some()
+            || self.wash.is_some()
             || self.wake_on()
     }
 
@@ -988,6 +993,7 @@ impl Fun {
             || self.snug.is_some()
             || self.cling.is_some()
             || self.follow.is_some()
+            || self.wash.is_some()
             || self.laden()
             || self.wake_on()
     }
@@ -1031,6 +1037,7 @@ impl Fun {
             || self.snug.is_some()
             || self.cling.is_some()
             || self.follow.is_some()
+            || self.wash.is_some()
             || self.wake_on()
             || self.dizzy(now)
             || now < self.hold_until
@@ -1109,6 +1116,8 @@ pub(super) struct Playground {
     cling_next: f64,
     /// When the chicks may next fall in behind another.
     follow_next: f64,
+    /// When one may next wash another.
+    wash_next: f64,
     /// The giant panda and one that bothers or frightens it just now; when
     /// the next pest may come, the 九尾 sneak up on it, and it may be
     /// frightened of her again.
@@ -1463,6 +1472,7 @@ impl Pet {
             && self.fun.snug.is_none()
             && self.fun.cling.is_none()
             && self.fun.follow.is_none()
+            && self.fun.wash.is_none()
             && !self.fun.wake_on()
             && !self.fun.dizzy(now)
             && !self.fun.laden()
@@ -2070,6 +2080,7 @@ pub(super) fn tick(
     ground.paws_step(pets, ctx);
     ground.cling_step(pets, ctx);
     ground.follow_step(pets, ctx);
+    ground.wash_step(pets, ctx);
     ground.panda_step(pets, ctx);
     water_fight(ground, pets, ctx);
     notice::about(ground, pets, now);
@@ -2306,6 +2317,7 @@ fn stack_key(p: &Pet, now: f64) -> (Rank, f32) {
         + p.fun.ride_depth()
         + p.fun.snug_depth()
         + p.fun.cling_depth()
+        + p.fun.wash_depth()
         + p.panda_depth();
     match p.fun.in_bath(now) {
         _ if top => (Rank::Top, depth),

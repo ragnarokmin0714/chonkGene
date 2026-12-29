@@ -5,9 +5,10 @@
 //! the fox's on a mouse under the snow, the rabbit's thump, its wash and the
 //! sea otter's with both paws, the Fold sat like a Buddha, the sea otter
 //! rolling over in the water, the red panda's head swaying, the guinea pig
-//! stock-still; the Shiba after its tail and the cats' loaf ([`furry`]);
-//! and the birds' ([`birds`]). When each part of one comes,
-//! for the renderer that poses it and the app that rolls the window along.
+//! stock-still; the Shiba after its tail, its sneeze and its scream, the
+//! cats' loaf, the fox combing her tails, one washing another ([`furry`]);
+//! and the birds' ([`birds`]). When each part of one comes, for the
+//! renderer that poses it and the app that rolls the window along.
 
 use crate::anim::Act;
 
@@ -530,6 +531,10 @@ pub fn bumps(act: Act) -> &'static [f32] {
         // (Not down, but heard as those are: a call.)
         Act::Trumpet => &TRUMPETS,
         Act::Hoot => &HOOTS,
+        Act::Sneeze => &SNEEZES,
+        Act::Scream => &SCREAMS,
+        // (Its wings throwing the sand up.)
+        Act::DustBath => &DUSTS,
         // (A cat lands without a sound.)
         Act::MouseDive => &DIVED,
         _ => &[],
@@ -730,9 +735,18 @@ mod tests {
         assert_eq!(does(Act::Buddha), [Species::Fold]);
         assert_eq!(does(Act::Scrub).len(), 2);
         assert!(does(Act::Scrub).contains(&Species::SeaOtter));
-        // (Only in the water, at a sudden sound, or at dusk: the app's to
-        // start.)
-        for act in [Act::Barrel, Act::Dabble, Act::Freeze, Act::Hoot] {
+        // (Only in the water, at a sudden sound, at dusk, poked too far, or
+        // two of them together: the app's to start.)
+        for act in [
+            Act::Barrel,
+            Act::Dabble,
+            Act::Freeze,
+            Act::Hoot,
+            Act::Bristle,
+            Act::Scream,
+            Act::Lick,
+            Act::Licked,
+        ] {
             assert!(does(act).is_empty(), "{act:?}");
         }
         for act in [Act::Swivel, Act::Gauge] {
@@ -745,6 +759,9 @@ mod tests {
         assert!(does(Act::Lookout).contains(&Species::Munchkin));
         assert_eq!(does(Act::PlayBow), [Species::Shiba]);
         assert_eq!(does(Act::TailChase), [Species::Shiba]);
+        assert_eq!(does(Act::Sneeze), [Species::Shiba]);
+        assert_eq!(does(Act::DustBath), [Species::Chick]);
+        assert_eq!(does(Act::Comb), [Species::Fox]);
         assert_eq!(does(Act::Loaf), does(Act::Pounce), "the cats");
         assert_eq!(does(Act::MouseDive), [Species::Fox]);
         let cats = does(Act::Pounce);

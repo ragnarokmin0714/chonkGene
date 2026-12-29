@@ -4,7 +4,8 @@
 //! whoever comes down with a bump (the panda, the toppling penguin chick,
 //! the flopping rabbit, its foot thumped) raises dust, the fox snow, the
 //! sea otter rolling over water, the duckling going head down for
-//! something to eat; the penguin chick, its head thrown back, calls.
+//! something to eat, the chick sand as it bathes in it; the penguin chick,
+//! its head thrown back, calls, and the Shiba sneezes and screams.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::moves::{along, bumped, sets_off};
@@ -48,6 +49,13 @@ fn own(act: Act) -> bool {
             | Act::TailChase
             | Act::Loaf
             | Act::Hoot
+            | Act::Sneeze
+            | Act::Scream
+            | Act::Bristle
+            | Act::DustBath
+            | Act::Comb
+            | Act::Lick
+            | Act::Licked
     )
 }
 
@@ -59,6 +67,10 @@ pub(crate) fn bump(act: Act) -> (Option<Fx>, Sound) {
         Act::Barrel | Act::Dabble => (Some(Fx::Splash), Sound::Splash),
         // (Nothing comes down: each of its calls.)
         Act::Trumpet | Act::Hoot => (None, Sound::Voice),
+        Act::Sneeze => (None, Sound::Sneeze),
+        Act::Scream => (None, Sound::Scream),
+        // (Sand, thrown up by its wings.)
+        Act::DustBath => (Some(Fx::Sand), Sound::Sand),
         Act::Thump => (Some(Fx::Dust), Sound::Thump),
         _ => (Some(Fx::Dust), Sound::Land),
     }

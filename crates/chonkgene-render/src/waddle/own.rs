@@ -1,7 +1,8 @@
 //! The birds' own moves (their timelines are `chonkgene_core::moves`): the
-//! owl's head turned far round and judging a distance, the chick nodding
-//! off on its feet, the penguin chick calling to the sky, the duckling
-//! bottom up in the pond.
+//! owl's head turned far round and judging a distance, and the owl making
+//! itself big; the chick nodding off on its feet and bathing in the sand,
+//! the penguin chick calling to the sky, the duckling bottom up in the
+//! pond.
 
 use std::f32::consts::{PI, TAU};
 
@@ -55,10 +56,40 @@ const DABBLE_TAIL: (f32, f32) = (40.0, 0.3);
 const HOOT_BOW: f32 = 15.0;
 const HOOT_FULL: f32 = 0.09;
 
+/// Making itself big: up with a start this far, thin, then bent forward
+/// this far, its head low, its body fuller, its wings out and turned
+/// forward this far (degrees); rocking so far from foot to foot, and
+/// shaken smooth, its body and its head this far.
+const BRISTLE_START: (f32, f32) = (0.08, 0.05);
+const BRISTLE_BOW: (f32, f32) = (11.0, 5.0);
+const BRISTLE_FULL: f32 = 0.13;
+const BRISTLE_UP: f32 = 0.07;
+const BRISTLE_WINGS: (f32, f32) = (94.0, -30.0);
+const BRISTLE_ROCK: (f32, f32) = (7.0, 0.07);
+const BRISTLE_SHAKE: (f32, f32) = (13.0, 18.0);
+
+/// Bathing in the sand: right down on its belly, its feet folded (world
+/// units, degrees), over on a side this far about the middle of its body
+/// (so far up it), its head laid to the sand; its wings half open and
+/// throwing it up.
+const DUST_DOWN: (f32, f32) = (0.08, 80.0);
+const DUST_UP: f32 = 0.1;
+const DUST_OVER: f32 = 33.0;
+const DUST_MIDDLE: f32 = 0.55;
+const DUST_HEAD: (f32, f32) = (8.0, 13.0);
+const DUST_WINGS: (f32, f32) = (16.0, 58.0);
+const DUST_SHAKE: (f32, f32) = (15.0, 20.0);
+
 impl Waddle {
     /// Whether one of its own is done side-on, for what it does to show.
     pub(super) fn side_on(g: Option<Gesture>) -> bool {
         g.is_some_and(|g| matches!(g.act, Act::Dabble | Act::Trumpet | Act::Drowse))
+    }
+
+    /// Whether one is done at you: the owl, its wings spread as wide as its
+    /// picture (turned aside, one was cut off).
+    pub(super) fn at_you(g: Option<Gesture>) -> bool {
+        g.is_some_and(|g| g.act == Act::Bristle)
     }
 
     /// Its own moves, over its standing (or, the duckling's, its swimming)
@@ -147,6 +178,57 @@ impl Waddle {
                 j[self.body].swell += HOOT_FULL * full;
                 j[self.head].swell += 1.0 / (1.0 + HOOT_FULL * full) - 1.0;
                 wings(j, 5.0 * bent + 9.0 * full, 0.0);
+            }
+            Act::Bristle => {
+                let k = moves::bristle(g.t);
+                // (Fuller, its bottom would be under the floor.)
+                j[self.body].shift.y += BRISTLE_START.0 * k.start + BRISTLE_UP * k.out;
+                j[self.body].swell += BRISTLE_FULL * k.out - BRISTLE_START.1 * k.start;
+                // (Its head a little fuller too, not as much.)
+                j[self.head].swell += (1.0 + 0.4 * BRISTLE_FULL * k.out)
+                    / (1.0 + BRISTLE_FULL * k.out - BRISTLE_START.1 * k.start)
+                    - 1.0;
+                j[self.body].rot.x += BRISTLE_BOW.0 * k.out;
+                j[self.head].rot.x -= BRISTLE_BOW.1 * k.out;
+                j[self.body].rot.z += BRISTLE_ROCK.0 * k.rock;
+                // (Its wings stay as far from either edge of its picture.)
+                j[self.body].shift.x += BRISTLE_ROCK.1 * k.rock;
+                j[self.head].rot.z -= 0.7 * BRISTLE_ROCK.0 * k.rock;
+                j[self.body].rot.z += BRISTLE_SHAKE.0 * k.shake;
+                j[self.head].rot.y -= BRISTLE_SHAKE.1 * k.shake;
+                let quiver = 2.0 * k.out * (TAU * 8.0 * g.t).sin();
+                let shaken = 14.0 * k.shake.abs();
+                let out = BRISTLE_WINGS.0 * k.out + 12.0 * k.start + quiver + shaken;
+                wings(j, out, BRISTLE_WINGS.1 * k.out);
+            }
+            Act::DustBath => {
+                let k = moves::dust_bath(g.t);
+                // (Over on a side its belly is lower, a round one's less.)
+                j[0].shift.y += DUST_UP * k.over.abs() - DUST_DOWN.0 * k.down;
+                for &leg in &self.legs {
+                    j[leg].rot.x -= DUST_DOWN.1 * k.down;
+                }
+                // Over on a side, about the middle of it, not its feet.
+                let roll = DUST_OVER * k.over;
+                j[0].rot.z += roll;
+                let d = v3(0.0, DUST_MIDDLE, -ROOT_PIVOT.z);
+                let tipped = d - M3::rot_z(roll.to_radians()).apply(d);
+                j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+                // Wriggling its way in, its head rubbed along it.
+                let w = TAU * 2.4 * g.t;
+                j[self.body].rot.y += 5.0 * k.down * w.sin();
+                j[self.head].rot.x += DUST_HEAD.0 * k.down;
+                j[self.head].rot.z += DUST_HEAD.1 * k.over;
+                j[self.head].rot.y += 7.0 * k.down * (w - 1.1).sin();
+                j[self.body].swell += 0.05 * k.down;
+                j[self.head].swell += 1.0 / (1.0 + 0.05 * k.down) - 1.0;
+                j[self.body].rot.z += DUST_SHAKE.0 * k.shake;
+                j[self.head].rot.y -= DUST_SHAKE.1 * k.shake;
+                let out = DUST_WINGS.0 * k.down + DUST_WINGS.1 * k.flick;
+                wings(j, out + 26.0 * k.shake.abs(), -12.0 * k.flick);
+                if let Some(t) = self.tail {
+                    j[t].rot.z += 20.0 * k.down * w.sin();
+                }
             }
             _ => return false,
         }

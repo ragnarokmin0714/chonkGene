@@ -1,7 +1,8 @@
 //! The birds' own moves: the owl's head turned far round, and going from
 //! side to side as it judges how far off a thing is; the chick nodding off
 //! on its feet; the penguin chick calling with its beak to the sky; the
-//! duckling bottom up in the pond; the owl hooting.
+//! duckling bottom up in the pond; the owl hooting, and making itself big
+//! at a fright; the chick bathing in the sand.
 
 use super::{ease, window};
 
@@ -45,6 +46,19 @@ pub const HOOT_SECS: f32 = 4.4;
 /// A hoot is two notes, the second longer: how long after it begins each
 /// comes, and how long it lasts.
 const HOOT_NOTES: [(f32, f32); 2] = [(0.0, 0.4), (0.45, 0.75)];
+
+/// The owl making itself big ([`crate::anim::Act::Bristle`]): up with a
+/// start, its feathers on end and its wings spread, rocking from side to
+/// side at it; then it shakes itself smooth from [`BRISTLE_SMOOTH`] on.
+pub const BRISTLE_SECS: f32 = 6.4;
+pub const BRISTLE_SMOOTH: f32 = 4.6;
+const BRISTLE_ROCK: f32 = 1.5;
+
+/// The chick bathing in the sand ([`crate::anim::Act::DustBath`]): its
+/// wings throw sand up at each of these; up again from [`DUST_UP`] on.
+pub const DUSTS: [f32; 5] = [1.1, 2.05, 3.0, 3.95, 4.9];
+pub const DUST_UP: f32 = 5.7;
+pub const DUST_SECS: f32 = 7.6;
 
 /// How far its head is turned, 1 as far round as it goes one way, -1 the
 /// other.
@@ -149,6 +163,65 @@ pub fn hoot(t: f32) -> (f32, f32) {
     (window(t, 0.15, HOOT_SECS - 0.1, 0.45), full)
 }
 
+/// The owl making itself big.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Bristle {
+    /// Drawn up thin with the start of it, 0 … 1.
+    pub start: f32,
+    /// Its feathers on end and its wings spread, 0 … 1.
+    pub out: f32,
+    /// Rocking to one side (1) and the other (-1).
+    pub rock: f32,
+    /// Shaking itself smooth, -1 … 1.
+    pub shake: f32,
+}
+
+pub fn bristle(t: f32) -> Bristle {
+    let out = ease((t - 0.35) / 0.45) * (1.0 - ease((t - BRISTLE_SMOOTH) / 1.1));
+    let rocks = window(t, 0.9, BRISTLE_SMOOTH, 0.5);
+    let shakes = window(t, BRISTLE_SMOOTH + 0.15, BRISTLE_SECS - 0.15, 0.3);
+    let round = |every: f32, from: f32| (std::f32::consts::TAU * (t - from) / every).sin();
+    Bristle {
+        start: ease(t / 0.18) * (1.0 - ease((t - 0.35) / 0.4)),
+        out,
+        rock: rocks * round(BRISTLE_ROCK, 0.9),
+        shake: shakes * round(0.58, BRISTLE_SMOOTH + 0.15),
+    }
+}
+
+/// The chick bathing in the sand.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DustBath {
+    /// Down in it on its belly, 0 … 1.
+    pub down: f32,
+    /// Rolled over to one side (1) or the other (-1).
+    pub over: f32,
+    /// Its wings throwing sand up, 0 … 1.
+    pub flick: f32,
+    /// Up again, shaking it out, -1 … 1.
+    pub shake: f32,
+}
+
+pub fn dust_bath(t: f32) -> DustBath {
+    // One throw of its wings after another, over on one side and the other.
+    let mut flick = 0.0f32;
+    let (mut over, mut was) = (0.0, 0.0);
+    for (k, at) in DUSTS.into_iter().enumerate() {
+        flick = flick.max(ease((t - at + 0.3) / 0.3) * (1.0 - ease((t - at) / 0.45)));
+        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+        over += (side - was) * ease((t - at + 0.45) / 0.5);
+        was = side;
+    }
+    over += (0.0 - was) * ease((t - DUST_UP + 0.25) / 0.5);
+    let shakes = window(t, DUST_UP + 0.6, DUST_SECS - 0.1, 0.3);
+    DustBath {
+        down: window(t, 0.1, DUST_UP + 0.5, 0.5),
+        over,
+        flick,
+        shake: shakes * (std::f32::consts::TAU * (t - DUST_UP - 0.6) / 0.58).sin(),
+    }
+}
+
 /// How far open the eyes are at one of these, if not as they are (see
 /// [`super::eyes`]).
 pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
@@ -161,6 +234,12 @@ pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
         // Shut with the effort of it.
         Act::Trumpet => Some(1.0 - trumpet(t).call),
         Act::Hoot => Some(1.0 - 0.7 * hoot(t).1),
+        // (All eyes: not a blink till it is smooth again.)
+        Act::Bristle => Some(1.0 - bristle(t).shake.abs().min(1.0)),
+        Act::DustBath => {
+            let d = dust_bath(t);
+            Some(1.0 - (0.75 * d.down).max(d.shake.abs()))
+        }
         _ => None,
     }
 }
@@ -176,7 +255,7 @@ mod tests {
     fn the_birds_moves_are_smooth_and_end_as_they_began() {
         const DT: f32 = 1.0 / 60.0;
         type Parts = fn(f32) -> [f32; 4];
-        let moves: [(&str, f32, Parts); 6] = [
+        let moves: [(&str, f32, Parts); 8] = [
             ("swivel", SWIVEL_SECS, |t| [swivel(t), 0.0, 0.0, 0.0]),
             ("gauge", GAUGE_SECS, |t| {
                 let g = gauge(t);
@@ -197,6 +276,14 @@ mod tests {
             ("hoot", HOOT_SECS, |t| {
                 let (bent, full) = hoot(t);
                 [bent, full, 0.0, 0.0]
+            }),
+            ("bristle", BRISTLE_SECS, |t| {
+                let b = bristle(t);
+                [b.start, b.out, b.rock, b.shake]
+            }),
+            ("dust", DUST_SECS, |t| {
+                let d = dust_bath(t);
+                [d.down, 0.5 * d.over, d.flick, d.shake]
             }),
         ];
         for (name, secs, parts) in moves {

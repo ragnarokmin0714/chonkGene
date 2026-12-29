@@ -202,6 +202,9 @@ pub enum Grumpiness {
     Unbothered,
     /// Thumps a hind foot on the floor (the rabbit's warning).
     Thump,
+    /// Screams, its head thrown back (the Shiba; see
+    /// [`crate::anim::Act::Scream`]).
+    Scream,
 }
 
 /// How it shows high到不行, the peak of joy under your hand (see
@@ -716,6 +719,7 @@ impl Species {
                 (Act::Shake, 12),
                 (Act::PlayBow, 10),
                 (Act::TailChase, 10),
+                (Act::Sneeze, 9),
             ],
             // (The 曼赤肯 sits up on its haunches like a kangaroo, to see
             // over what its short legs do not.)
@@ -785,6 +789,7 @@ impl Species {
                 (Act::Groom, 18),
                 (Act::Shake, 10),
                 (Act::MouseDive, 10),
+                (Act::Comb, 16),
             ],
             Species::Chick => &[
                 (Act::LookLeft, 12),
@@ -797,6 +802,7 @@ impl Species {
                 (Act::Flap, 10),
                 (Act::Shake, 6),
                 (Act::Drowse, 10),
+                (Act::DustBath, 12),
             ],
             Species::Duck => &[
                 (Act::LookLeft, 12),
@@ -954,6 +960,7 @@ impl Species {
                 (Act::Wave, 12),
                 (Act::Stretch, 8),
                 (Act::PlayBow, 20),
+                (Act::Sneeze, 10),
             ],
             Species::Fox => &[
                 (Act::Wiggle, 22),
@@ -1232,6 +1239,17 @@ impl Species {
             // Lively at dawn and dusk, dozing through the middle of the day.
             Species::Rabbit => (10.0, 16.0),
             _ => (23.0, 7.0),
+        }
+    }
+
+    /// What it does poked too far, before it sulks as the others do, if
+    /// anything: a pet with a threat pose rears up at you, the rabbit
+    /// thumps its foot, the Shiba screams.
+    pub fn had_enough(self) -> Option<Grumpiness> {
+        match self {
+            Species::Shiba => Some(Grumpiness::Scream),
+            _ => Some(self.grumpiness())
+                .filter(|g| matches!(g, Grumpiness::Rear | Grumpiness::Thump)),
         }
     }
 

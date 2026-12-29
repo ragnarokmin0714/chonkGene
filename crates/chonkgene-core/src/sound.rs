@@ -60,10 +60,19 @@ pub enum Sound {
     /// Into the snow, nose first (the fox's `Act::MouseDive`): a soft
     /// 「噗」 and a crunch.
     Snow,
+    /// A dog's sneeze (`Act::Sneeze`): a short sharp breath through the
+    /// nose, hardly any voice in it.
+    Sneeze,
+    /// Sand thrown up by little wings (the chick's `Act::DustBath`): a dry
+    /// rustle.
+    Sand,
+    /// The Shiba's scream (`Act::Scream`): its own voice, high, long and
+    /// wavering.
+    Scream,
 }
 
 impl Sound {
-    pub const ALL: [Sound; 21] = [
+    pub const ALL: [Sound; 24] = [
         Sound::Voice,
         Sound::Poke,
         Sound::Laugh,
@@ -85,11 +94,16 @@ impl Sound {
         Sound::Cough,
         Sound::Thump,
         Sound::Snow,
+        Sound::Sneeze,
+        Sound::Sand,
+        Sound::Scream,
     ];
 
     pub fn class(self) -> Class {
         match self {
-            Sound::Voice | Sound::Laugh | Sound::Grumpy | Sound::Greet => Class::Call,
+            Sound::Voice | Sound::Laugh | Sound::Grumpy | Sound::Greet | Sound::Scream => {
+                Class::Call
+            }
             Sound::Poke
             | Sound::Land
             | Sound::Bell
@@ -101,9 +115,14 @@ impl Sound {
             | Sound::Thud
             | Sound::Thump
             | Sound::Snow => Class::Knock,
-            Sound::Sigh | Sound::Snore | Sound::Eat | Sound::Purr | Sound::Pant | Sound::Cough => {
-                Class::Soft
-            }
+            Sound::Sigh
+            | Sound::Snore
+            | Sound::Eat
+            | Sound::Purr
+            | Sound::Pant
+            | Sound::Cough
+            | Sound::Sneeze
+            | Sound::Sand => Class::Soft,
         }
     }
 }
@@ -746,6 +765,14 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
                 .collect();
             row(b, clip, &calls, &[0.05, 0.09, 0.04, 0.11])
         }
+        // The whimper pitched well up, run together three times, up and
+        // down: a shriek that wavers.
+        Sound::Scream if species == Shiba => row(
+            b,
+            Clip::ShibaWhimper,
+            &[(1.26, 1.0, 0.9), (1.42, 1.0, 1.0), (1.34, 1.0, 0.95)],
+            &[-0.05],
+        ),
         Sound::Grumpy => match species {
             Shiba => b.clip(0.0, Clip::ShibaGrowl, 1.0, 1.0, 1.0),
             Fox => b.clip(0.0, Clip::ShibaGrowl, 1.3, 1.0, 1.0),
@@ -1467,6 +1494,47 @@ pub fn synth(species: Species, sound: Sound, take: u32) -> Vec<i16> {
             b.noise(0.0, 0.02, 1100.0, 1.2, &|t| (1.0 - t).powi(3), 0.5);
             0.16
         }
+        Sound::Scream => call(&mut b, kind, 0.0, 2.2, 1.35, 1.0),
+        Sound::Sneeze => {
+            // 「哈——啾」: a breath in, then all of it out at once, a snap
+            // of the nose and a little of the voice behind it.
+            let (f0, hiss) = match kind {
+                Kind::Chirp => (1200.0, 4200.0),
+                Kind::Yip | Kind::Meow => (480.0, 3200.0),
+                _ => (380.0, 2700.0),
+            };
+            b.noise(0.0, 0.16, 0.6 * hiss, 0.8, &|t| t * t * (1.0 - t), 0.5);
+            let out = |t: f32| (t / 0.05).min(1.0) * (1.0 - t).powi(2);
+            b.noise(0.17, 0.2, hiss, 0.6, &out, 1.0);
+            b.noise(0.17, 0.08, 1100.0, 0.9, &out, 0.7);
+            let p = [(0.0, f0), (1.0, 0.6 * f0)];
+            b.voice(&Syllable {
+                at: 0.17,
+                secs: 0.1,
+                pitch: &p,
+                formants: [&[(0.0, 600.0)], &[(0.0, 1700.0)], &[(0.0, 2900.0)]],
+                gains: [0.8, 0.6, 0.3],
+                breath: &[(0.0, 0.8)],
+                buzz: 0.4,
+                attack: 0.006,
+                release: 0.06,
+                gain: 0.5,
+                ..Syllable::default()
+            });
+            0.4
+        }
+        Sound::Sand => {
+            // A dry rush of grains, then the last of them pattering down.
+            let rush = |t: f32| (6.0 * t).min(1.0) * (1.0 - t).powi(2);
+            b.noise(0.0, 0.26, 4200.0, 0.6, &rush, 0.8);
+            b.noise(0.02, 0.2, 2200.0, 0.7, &rush, 0.5);
+            for k in 0..7 {
+                let at = 0.14 + 0.04 * k as f32 + 0.02 * b.rng.f();
+                let g = 0.35 - 0.04 * k as f32;
+                b.noise(at, 0.012, 5200.0, 2.0, &|t| (1.0 - t).powi(2), g);
+            }
+            0.46
+        }
         Sound::Snow => {
             // Powder giving way, soft, then crunching under her.
             let puff = |t: f32| (18.0 * t).min(1.0) * (1.0 - t).powi(2);
@@ -1733,10 +1801,15 @@ mod tests {
             ] {
                 assert!(recorded(&mut b, s, sound, 0).is_some(), "{s:?} {sound:?}");
             }
+            // (Only the Shiba screams.)
+            let screams = recorded(&mut b, s, Sound::Scream, 0).is_some();
+            assert_eq!(screams, s == Species::Shiba);
             for sound in [
                 Sound::Poke,
                 Sound::Land,
                 Sound::Thump,
+                Sound::Sneeze,
+                Sound::Sand,
                 Sound::Snow,
                 Sound::Eat,
                 Sound::Bell,

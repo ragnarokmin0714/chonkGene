@@ -247,6 +247,26 @@ pub enum Act {
     /// Hooting of an evening, its throat filling with each (the owl; see
     /// [`crate::moves::hoot`]).
     Hoot,
+    /// Sneezing at its play, twice, and shaking its head after (the Shiba;
+    /// see [`crate::moves::sneeze`]).
+    Sneeze,
+    /// The Shiba's scream: its head thrown back, stamping; then it turns
+    /// away in a huff (poked too far; see [`crate::moves::scream`]).
+    Scream,
+    /// Making itself big at a fright: its feathers on end, its wings
+    /// spread, rocking (the owl; see [`crate::moves::bristle`]).
+    Bristle,
+    /// Bathing in the sand, over on one side and the other, its wings
+    /// throwing it up (the chick; see [`crate::moves::dust_bath`]).
+    DustBath,
+    /// Combing her tails, one and then another brought round to her (the
+    /// fox; see [`crate::moves::comb`]).
+    Comb,
+    /// Washing another's head, leant over to it ([`Animator::hug_down`] how
+    /// far up or down; see [`crate::moves::lick`]).
+    Lick,
+    /// Having its own washed, its eyes shut, content (as [`Act::Lick`]).
+    Licked,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -615,6 +635,9 @@ impl Act {
                 | Act::Garden
                 | Act::Bamboo
                 | Act::Cower
+                | Act::Comb
+                | Act::Lick
+                | Act::Licked
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -830,6 +853,12 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::TailChase => Some(crate::moves::TAIL_CHASE_SECS),
         Act::Loaf => Some(crate::moves::LOAF_SECS),
         Act::Hoot => Some(crate::moves::HOOT_SECS),
+        Act::Sneeze => Some(crate::moves::SNEEZE_SECS),
+        Act::Scream => Some(crate::moves::SCREAM_SECS),
+        Act::Bristle => Some(crate::moves::BRISTLE_SECS),
+        Act::DustBath => Some(crate::moves::DUST_SECS),
+        Act::Comb => Some(crate::moves::COMB_SECS),
+        Act::Lick | Act::Licked => Some(crate::moves::LICK_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }
@@ -2079,15 +2108,16 @@ impl Animator {
         self.was_happy = happy;
         if let Some((act, _, until)) = self.gesture {
             // The 肉肉舞 hops on its own beat, and a hug (and shoving head
-            // to head, two at it as well) outlasts the happy hops it starts
-            // with: only a press or a walk stops them. The threat pose, a
-            // thump and a freeze come with a cross face (fed up, sulking):
-            // only a walk stops them. Off to work, the penguin chick walks
-            // (its own walk, see `on_its_way`).
-            let dancing = (matches!(act, Act::Dance | Act::Hug | Act::Push)
-                && !self.walking
-                && !self.pressed)
-                || (matches!(act, Act::Rear | Act::Thump | Act::Freeze) && !self.walking)
+            // to head and washing one another, two at it as well) outlasts
+            // the happy hops it starts with, or its turn to the other: only
+            // a press or a walk stops them. The threat pose, a
+            // thump, a scream and a freeze come with a cross face (fed up,
+            // sulking): only a walk stops them. Off to work, the penguin
+            // chick walks (its own walk, see `on_its_way`).
+            let cross = matches!(act, Act::Rear | Act::Thump | Act::Scream | Act::Freeze);
+            let two = matches!(act, Act::Hug | Act::Push | Act::Lick | Act::Licked);
+            let dancing = ((act == Act::Dance || two) && !self.walking && !self.pressed)
+                || (cross && !self.walking)
                 || (!self.walking && self.at_ease() && self.leaping_at_it())
                 || (self.walking && self.unhindered() && self.on_its_way());
             if !(self.free() || dancing) || self.t >= until {

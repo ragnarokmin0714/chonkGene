@@ -1609,6 +1609,7 @@ impl Chipped for Together {
             Together::PushHands => tr("推手"),
             Together::Afraid => tr("怕九尾"),
             Together::Follow => tr("排隊跟著走"),
+            Together::Wash => tr("互相理毛"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1768,7 +1769,7 @@ fn spell_chips(spells: &[Spell], off: &Off, everyone: Option<&Off>) -> ModelRc<C
 /// What a pet of `species` may get up to with another: 雞同鴨講 only the
 /// chick and the duckling, 坐水豚 only the capybara and those that climb,
 /// 推手 all but the fox (it does nothing to her), 怕九尾 only the giant
-/// panda and her.
+/// panda and her, 互相理毛 all but the birds.
 fn pet_together(species: Species) -> Vec<Together> {
     let talks = matches!(species, Species::Chick | Species::Duck);
     (Together::ALL.iter().copied())
@@ -1778,6 +1779,7 @@ fn pet_together(species: Species) -> Vec<Together> {
             Together::PushHands => species != Species::Fox,
             Together::Afraid => species.repels() || species == Species::Fox,
             Together::Follow => species.follows() || species.leads(),
+            Together::Wash => species.has_fur(),
             _ => true,
         })
         .collect()
@@ -1792,7 +1794,7 @@ fn pet_notices(species: Species) -> &'static [Notice] {
         Species::BlackBear => &[Notice::Welcome, Notice::Autumn],
         Species::Shiba => &[Notice::Welcome, Notice::Call],
         Species::Rabbit => &[Notice::Welcome, Notice::Alarm],
-        Species::Owl => &[Notice::Welcome, Notice::Dusk],
+        Species::Owl => &[Notice::Welcome, Notice::Bang, Notice::Dusk],
         _ => &[Notice::Welcome],
     }
 }
@@ -4017,7 +4019,11 @@ mod tests {
             [Notice::Welcome, Notice::Autumn]
         );
         assert_eq!(pet_notices(Species::Fold), [Notice::Welcome]);
-        assert_eq!(pet_notices(Species::Owl), [Notice::Welcome, Notice::Dusk]);
+        assert_eq!(
+            pet_notices(Species::Owl),
+            [Notice::Welcome, Notice::Bang, Notice::Dusk]
+        );
+        assert!(has(Species::Koala, Together::Wash) && !has(Species::Owl, Together::Wash));
         assert!(has(Species::Chick, Together::Follow) && !has(Species::Koala, Together::Follow));
         assert_eq!(pet_notices(Species::Shiba), [Notice::Welcome, Notice::Call]);
         assert!(pet_notices(Species::Rabbit).contains(&Notice::Alarm));

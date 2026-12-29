@@ -1116,6 +1116,9 @@ impl Waddle {
         let hugging = self
             .gesture
             .is_some_and(|g| g.act == Act::Hug && !matches!(self.hug, Hug::ByYou(_)));
+        // (The fox's human form, a hand out to another's head beside her:
+        // side-on it was across her own face.)
+        let strokes = self.gesture.is_some_and(|g| g.act == Act::Lick);
         // Shoving head to head too, up on its feet.
         let pushing = self.gesture.is_some_and(|g| g.act == Act::Push);
         // (The fox's human form at her pounce: side-on, the way it goes.)
@@ -1137,9 +1140,11 @@ impl Waddle {
                     WALK_YAW
                 } else if hugging || pushing {
                     HUG_YAW
+                } else if strokes {
+                    REST_YAW
                 } else if self.feel.mood == Mood::Sulk {
                     SULK_YAW
-                } else if touched {
+                } else if touched || Self::at_you(self.gesture) {
                     ATTEND_YAW
                 } else if self.sitting || self.lying || eating {
                     SIT_YAW

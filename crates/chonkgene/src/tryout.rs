@@ -29,7 +29,8 @@ use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use crate::app::{
     ACT_SECS, COUGH_AT, DEN_COVER, POND_DEEP, PRESS_SHAKE_PX, PRESS_SHAKE_SECS, PRESS_SPRING,
-    SPELL_GLOW_SECS, ZAP_SWAY, ZAP_SWAY_HZ, bump, glow, puff_up, singed_hold, singed_looks,
+    SPELL_GLOW_SECS, ZAP_SWAY, ZAP_SWAY_HZ, bristled, bump, glow, puff_up, singed_hold,
+    singed_looks,
 };
 
 /// Something to try out on the preview.
@@ -120,10 +121,11 @@ pub fn list(species: Species) -> Vec<(Group, Try)> {
         // (At others, not by itself.)
         acts.extend([Act::Repel, Act::Cower]);
     }
-    // (At a bang; at dusk.)
+    // (At a bang; at dusk; poked too far.)
     match species {
         Species::GuineaPig => acts.push(Act::Freeze),
-        Species::Owl => acts.push(Act::Hoot),
+        Species::Owl => acts.extend([Act::Hoot, Act::Bristle]),
+        Species::Shiba => acts.push(Act::Scream),
         _ => {}
     }
     out.extend(acts.into_iter().map(|a| (Group::Moves, Try::Act(a))));
@@ -241,6 +243,11 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::TailChase => mark("追尾巴"),
         Act::Loaf => mark("麵包坐"),
         Act::Hoot => mark("咕咕叫"),
+        Act::Sneeze => mark("打噴嚏"),
+        Act::Scream => mark("尖叫抗議"),
+        Act::Bristle => mark("炸毛"),
+        Act::DustBath => mark("洗沙浴"),
+        Act::Comb => mark("梳尾巴"),
         _ => return None,
     })
 }
@@ -422,6 +429,7 @@ impl Playing {
                     Grumpiness::Rear => anim.rear(),
                     Grumpiness::Thump => anim.burst(Act::Thump),
                     Grumpiness::Freeze => anim.burst(Act::Freeze),
+                    Grumpiness::Scream => anim.burst(Act::Scream),
                     Grumpiness::Dizzy | Grumpiness::Spin | Grumpiness::Unbothered => {}
                 }
                 sound = Some(Sound::Grumpy);
@@ -700,6 +708,7 @@ impl Playing {
             Try::Grumpy if self.species.grumpiness() == Grumpiness::PuffUp => {
                 params.frazzle = puff_up(t);
             }
+            Try::Act(Act::Bristle) => params.frazzle = bristled(t),
             Try::Drink => {
                 // Tipsy after the swigs: up over a second, fading at the end.
                 let after = t - DRINK_SECS;

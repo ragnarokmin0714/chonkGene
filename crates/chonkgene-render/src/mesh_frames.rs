@@ -697,6 +697,20 @@ impl MeshRenderer {
         if params.glow > 0.0 && expression != Expression::Asleep {
             look = Look::Open;
         }
+        // A sneeze coming and gone, a scream, a tail or another washed.
+        let into = (self.gesture)
+            .filter(|&(act, _)| act == params.act)
+            .map_or(0.0, |(_, since)| (params.clock - since).max(0.0));
+        if expression != Expression::Asleep
+            && let Some(own) = own_look(params.act, into)
+        {
+            look = own;
+        }
+        // Startled, its eyes are round, whatever its 眼神.
+        if params.act == Act::Bristle {
+            let b = chonkgene_core::moves::bristle(into);
+            self.wide = self.wide.max(b.start.max(b.out));
+        }
         // Catnip: rolled over, eyes glazed.
         if params.act == Act::Bliss {
             look = Look::Half;
@@ -1225,9 +1239,9 @@ impl MeshRenderer {
         let mood = match expression {
             // Catnip rolls it over like a laugh, paws kicking.
             _ if params.act == Act::Bliss => Mood::Laugh,
-            // Rearing up it neither melts (fed up) nor sits sulking: those
-            // come after.
-            _ if params.act == Act::Rear => Mood::Calm,
+            // Rearing up or screaming it neither melts (fed up) nor sits
+            // sulking: those come after.
+            _ if matches!(params.act, Act::Rear | Act::Scream) => Mood::Calm,
             // (Nor over onto its back, melted or turned round where it
             // holds on to something.)
             _ if params.hold.grip != chonkgene_core::hold::Grip::None => match expression {
@@ -1583,10 +1597,17 @@ impl MeshRenderer {
         // under the floor behind it).
         // Shoving head to head as well: leaning into it, its front feet
         // went under. And bowing to play, its elbows down, or coming down
-        // from a pounce with its front paws out.
+        // from a pounce with its front paws out. And sat side-on washing
+        // another, being washed, at a tail of her own or at her gourd:
+        // their seats. And the chick rolling in the sand.
         let pastime = matches!(
             params.act,
-            Act::Push
+            Act::Lick
+                | Act::Licked
+                | Act::Comb
+                | Act::Drink
+                | Act::DustBath
+                | Act::Push
                 | Act::Cower
                 | Act::Repel
                 | Act::PlayBow
@@ -2519,6 +2540,42 @@ fn joy_look(stage: JoyStage, dog: bool, gaze: Gaze) -> Option<Option<Look>> {
         JoyStage::Overjoyed | JoyStage::Peak => {
             Some(Some(if dog { Look::Pant } else { Look::Laugh }))
         }
+    }
+}
+
+/// The face that goes with some moves, `t` seconds into them, over any
+/// other (a scream comes with a sulk): the mouth open and the eyes
+/// squeezed shut as a sneeze comes or it screams, a frown with it; the
+/// tongue out as it washes a tail or another.
+fn own_look(act: Act, t: f32) -> Option<Look> {
+    use chonkgene_core::moves;
+    match act {
+        Act::Sneeze => {
+            let s = moves::sneeze(t);
+            if s.down > 0.35 {
+                Some(Look::Pout)
+            } else if s.up > 0.7 {
+                Some(Look::Yawn)
+            } else {
+                None
+            }
+        }
+        Act::Scream => {
+            let s = moves::scream(t);
+            Some(if s.loud > 0.4 {
+                Look::Yawn
+            } else if s.huff > 0.4 {
+                Look::Pout
+            } else {
+                Look::Open
+            })
+        }
+        Act::Bristle => (moves::bristle(t).shake.abs() < 0.5).then_some(Look::Open),
+        Act::DustBath => (moves::dust_bath(t).down > 0.5).then_some(Look::Happy),
+        Act::Comb => (moves::comb(t).bow > 0.4).then_some(Look::Happy),
+        Act::Lick => (moves::lick(t).at_it > 0.4).then_some(Look::Blep),
+        Act::Licked => (moves::lick(t).over > 0.4).then_some(Look::Happy),
+        _ => None,
     }
 }
 

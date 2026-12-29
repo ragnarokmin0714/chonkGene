@@ -814,6 +814,15 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // Nor of a tail chased, or of a loaf.
         Act::TailChase => (PoseId::LookLeft, Look::Happy),
         Act::Loaf => (PoseId::Sit, eyes),
+        // Nor of a sneeze, a scream, an owl made big, a bath in the sand,
+        // or a tail or another's head washed.
+        Act::Sneeze => (PoseId::Sit, eyes),
+        Act::Scream => (PoseId::Yawn, Look::Yawn),
+        Act::Bristle => (PoseId::Wave, eyes),
+        Act::DustBath => (PoseId::Melt, Look::Happy),
+        Act::Comb => (PoseId::LookLeft, Look::Happy),
+        Act::Lick => (PoseId::Stretch, Look::Blep),
+        Act::Licked => (PoseId::Sit, Look::Happy),
         Act::Dabble => (PoseId::Stretch, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;
@@ -840,8 +849,9 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         _ if params.posture == Posture::Float && expression != Expression::Asleep => {
             (PoseId::BellyUp, eyes)
         }
-        // Rearing up at you, cross whatever comes after (fed up, a sulk).
-        _ if params.act == Act::Rear => gesture(eyes),
+        // Rearing up at you, screaming, cross whatever comes after (fed up,
+        // a sulk).
+        _ if matches!(params.act, Act::Rear | Act::Scream) => gesture(eyes),
         Expression::Neutral => gesture(eyes),
         // Smiling ^ ^ at rest; open-eyed in a gesture, blinking too.
         Expression::Happy => match params.act {

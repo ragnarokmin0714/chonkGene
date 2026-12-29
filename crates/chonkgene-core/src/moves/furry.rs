@@ -1,5 +1,6 @@
-//! Two of the furry ones' own: a dog after its own tail, a cat sat like a
-//! loaf of bread.
+//! The furry ones' own: a dog after its own tail, its sneezes and the
+//! Shiba's scream; a cat sat like a loaf of bread; the fox combing her
+//! tails; one washing another.
 
 use super::{ease, window};
 
@@ -65,10 +66,157 @@ pub fn loaf(t: f32) -> Loaf {
     }
 }
 
+/// Sneezing ([`crate::anim::Act::Sneeze`]), at each of these, as a dog
+/// does at play; then it shakes its head.
+pub const SNEEZES: [f32; 2] = [1.05, 1.95];
+pub const SNEEZE_SECS: f32 = 3.7;
+/// Its head is thrown down over this long.
+const SNEEZE_DOWN: f32 = 0.16;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sneeze {
+    /// Its head drawn up and back for it, 0 … 1.
+    pub up: f32,
+    /// Thrown down with it, 0 … 1.
+    pub down: f32,
+    /// How far shut its eyes are, 0 … 1.
+    pub shut: f32,
+    /// Shaking its head after, -1 … 1.
+    pub shake: f32,
+}
+
+pub fn sneeze(t: f32) -> Sneeze {
+    let mut s = Sneeze::default();
+    let mut from = 0.15;
+    for at in SNEEZES {
+        // Up in two goes, 「哈……哈」, the second further.
+        let off = at - 0.6 * SNEEZE_DOWN;
+        let half = 0.5 * (off - from);
+        let drawn = 0.45 * ease((t - from) / (0.8 * half))
+            + 0.55 * ease((t - from - 1.1 * half) / (0.7 * half));
+        s.up += drawn * (1.0 - ease((t - off) / SNEEZE_DOWN));
+        s.down += ease((t - off) / SNEEZE_DOWN) * (1.0 - ease((t - at - 0.14) / 0.32));
+        from = at + 0.3;
+    }
+    let last = SNEEZES[SNEEZES.len() - 1];
+    s.shut = ease((t - 0.35) / 0.5) * (1.0 - ease((t - last - 0.35) / 0.25));
+    s.shake = window(t, last + 0.55, SNEEZE_SECS - 0.1, 0.25)
+        * (std::f32::consts::TAU * 1.7 * (t - last - 0.55)).sin();
+    s
+}
+
+/// The Shiba's scream ([`crate::anim::Act::Scream`]), at each of these,
+/// this long: its head thrown back, its front paws stamping; then it
+/// wants nothing more to do with you.
+pub const SCREAMS: [f32; 2] = [0.5, 1.75];
+const SCREAM_LONG: [f32; 2] = [0.9, 1.25];
+pub const SCREAM_HUFF: f32 = 3.35;
+pub const SCREAM_SECS: f32 = 5.6;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Scream {
+    /// Its head thrown back, 0 … 1.
+    pub back: f32,
+    /// In a scream, its mouth wide, 0 … 1.
+    pub loud: f32,
+    /// Stamping its front paws, one (above 0) and the other, -1 … 1.
+    pub stamp: f32,
+    /// Its head turned away after it, its nose up, 0 … 1.
+    pub huff: f32,
+}
+
+pub fn scream(t: f32) -> Scream {
+    let loud = SCREAMS
+        .iter()
+        .zip(SCREAM_LONG)
+        .map(|(&at, long)| window(t, at - 0.06, at + long, 0.16))
+        .fold(0.0, f32::max);
+    let on = window(t, 0.35, SCREAM_HUFF - 0.1, 0.3);
+    Scream {
+        back: window(t, 0.1, SCREAM_HUFF, 0.35),
+        loud,
+        stamp: on * (std::f32::consts::TAU * 1.6 * (t - 0.35)).sin(),
+        huff: window(t, SCREAM_HUFF - 0.15, SCREAM_SECS - 0.05, 0.4),
+    }
+}
+
+/// The fox combing her tails ([`crate::anim::Act::Comb`]): one brought
+/// round to her, then another from the other side; and a stroke of it,
+/// down the tail, this long.
+const COMB_FROM: [f32; 2] = [0.35, 4.55];
+const COMB_LONG: f32 = 4.2;
+const COMB_STROKE: f32 = 0.92;
+pub const COMB_SECS: f32 = 9.1;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Comb {
+    /// Each tail brought round to her, 0 … 1.
+    pub tail: [f32; 2],
+    /// Her head bent to it, 0 … 1.
+    pub bow: f32,
+    /// How far down it she is with this stroke, 0 … 1.
+    pub stroke: f32,
+    /// How far shut her eyes are, 0 … 1.
+    pub shut: f32,
+}
+
+pub fn comb(t: f32) -> Comb {
+    let tail = COMB_FROM.map(|from| window(t, from, from + COMB_LONG, 0.75));
+    let at_it = |from: f32| window(t, from + 0.55, from + COMB_LONG - 0.45, 0.4);
+    let bow = COMB_FROM.map(at_it).into_iter().fold(0.0, f32::max);
+    Comb {
+        tail,
+        bow,
+        stroke: bow * (0.5 - 0.5 * (std::f32::consts::TAU * t / COMB_STROKE).cos()),
+        shut: 0.62 * bow,
+    }
+}
+
+/// Washing another's head ([`crate::anim::Act::Lick`]) and having one's
+/// own washed ([`crate::anim::Act::Licked`]), begun together: a lick this
+/// long, a few in a row, a look at it, and on.
+pub const LICK_STROKE: f32 = 0.72;
+const LICK_ROWS: [(f32, f32); 2] = [(0.55, 5.6), (6.35, 11.4)];
+pub const LICK_SECS: f32 = 12.2;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lick {
+    /// The washer leaning over to it, 0 … 1.
+    pub over: f32,
+    /// Licking, 0 … 1 (between the rows it looks at its work).
+    pub at_it: f32,
+    /// How far up it the tongue has come, 0 … 1.
+    pub stroke: f32,
+}
+
+pub fn lick(t: f32) -> Lick {
+    let at_it = LICK_ROWS
+        .iter()
+        .map(|&(from, to)| window(t, from, to, 0.3))
+        .fold(0.0, f32::max);
+    // (Slowly up the fur, quicker back for the next.)
+    let u = ((t - LICK_ROWS[0].0) / LICK_STROKE).rem_euclid(1.0);
+    let up = ease(u / 0.62) * (1.0 - ease((u - 0.62) / 0.38));
+    Lick {
+        over: window(t, 0.05, LICK_SECS - 0.05, 0.6),
+        at_it,
+        stroke: at_it * up,
+    }
+}
+
 /// How far open the eyes are at one of these, if not as they are (see
 /// [`super::eyes`]).
 pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
-    (act == crate::anim::Act::Loaf).then(|| 1.0 - loaf(t).shut)
+    use crate::anim::Act;
+    match act {
+        Act::Loaf => Some(1.0 - loaf(t).shut),
+        Act::Sneeze => Some(1.0 - sneeze(t).shut),
+        // Shut in its huff; screaming, it is all eyes.
+        Act::Scream => Some(1.0 - scream(t).huff),
+        Act::Comb => Some(1.0 - comb(t).shut),
+        Act::Lick => Some(1.0 - 0.5 * lick(t).at_it),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -79,7 +227,7 @@ mod tests {
     fn they_are_smooth_and_end_as_they_began() {
         const DT: f32 = 1.0 / 60.0;
         type Parts = fn(f32) -> [f32; 4];
-        let moves: [(&str, f32, Parts); 2] = [
+        let moves: [(&str, f32, Parts); 7] = [
             ("tail", TAIL_CHASE_SECS, |t| {
                 let c = tail_chase(t);
                 [(c.turn / 360.0).fract(), c.bent, c.run, c.giddy]
@@ -87,6 +235,25 @@ mod tests {
             ("loaf", LOAF_SECS, |t| {
                 let l = loaf(t);
                 [l.down, l.settle, l.breath, l.shut]
+            }),
+            ("sneeze", SNEEZE_SECS, |t| {
+                let s = sneeze(t);
+                [s.up, s.down, s.shut, s.shake]
+            }),
+            ("scream", SCREAM_SECS, |t| {
+                let s = scream(t);
+                [s.back, s.loud, s.stamp, s.huff]
+            }),
+            ("comb", COMB_SECS, |t| {
+                let c = comb(t);
+                [c.tail[0], c.bow, c.stroke, c.shut]
+            }),
+            ("the other tail", COMB_SECS, |t| {
+                [comb(t).tail[1], 0.0, 0.0, 0.0]
+            }),
+            ("lick", LICK_SECS, |t| {
+                let l = lick(t);
+                [l.over, l.at_it, l.stroke, 0.0]
             }),
         ];
         for (name, secs, parts) in moves {
@@ -112,6 +279,51 @@ mod tests {
         assert_eq!(tail_chase(TAIL_SEEN).turn, 0.0, "it looks first");
         assert_eq!(tail_chase(TAIL_LOST).turn, 360.0 * TAIL_ROUNDS);
         assert!(tail_chase(TAIL_SEEN).bent > 0.99);
+    }
+
+    #[test]
+    fn it_draws_its_head_up_then_throws_it_down_with_each_sneeze() {
+        for at in SNEEZES {
+            let (before, on) = (sneeze(at - 0.12), sneeze(at + 0.08));
+            assert!(before.up > 0.95 && before.down < 0.02, "{at}: {before:?}");
+            assert!(on.down > 0.95 && on.up < 0.02, "{at}: {on:?}");
+            assert!(on.shut > 0.95, "its eyes shut");
+        }
+        let after = sneeze(SNEEZE_SECS - 0.9);
+        assert!(after.shut == 0.0 && after.down < 0.01, "{after:?}");
+    }
+
+    #[test]
+    fn the_shiba_screams_twice_then_turns_away_in_a_huff() {
+        for at in SCREAMS {
+            let s = scream(at + 0.2);
+            assert!(
+                s.loud > 0.95 && s.back > 0.95 && s.huff == 0.0,
+                "{at}: {s:?}"
+            );
+        }
+        assert!(scream(SCREAMS[1] - 0.15).loud < 0.05, "a breath between");
+        let huff = scream(SCREAM_HUFF + 0.8);
+        assert!(huff.huff == 1.0 && huff.loud == 0.0 && huff.stamp == 0.0);
+        let stamps: Vec<f32> = (0..30).map(|k| scream(k as f32 * 0.1).stamp).collect();
+        assert!(stamps.iter().any(|&s| s > 0.8) && stamps.iter().any(|&s| s < -0.8));
+    }
+
+    #[test]
+    fn she_combs_one_tail_then_the_other() {
+        assert_eq!(comb(2.5).tail, [1.0, 0.0]);
+        assert_eq!(comb(6.7).tail, [0.0, 1.0]);
+        let most =
+            |from: f32| (0..30).fold(0.0f32, |m, k| m.max(comb(from + 0.05 * k as f32).stroke));
+        assert!(most(1.5) > 0.95 && most(5.9) > 0.95);
+        assert!(comb(4.5).bow < 0.05, "up between them");
+    }
+
+    #[test]
+    fn it_licks_in_two_rows_with_a_look_between() {
+        assert!(lick(2.0).at_it == 1.0 && lick(9.0).at_it == 1.0);
+        let look = lick(5.97);
+        assert!(look.at_it < 0.01 && look.over == 1.0, "{look:?}");
     }
 
     #[test]
