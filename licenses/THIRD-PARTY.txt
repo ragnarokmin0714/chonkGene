@@ -362,10 +362,10 @@ The font's licence and the recordings' credits are in the files beside this one.
 * yeslogic-fontconfig-sys 6.0.1 | MIT | https://github.com/yeslogic/fontconfig-rs
 * yoke 0.8.3 | Unicode-3.0 | https://github.com/unicode-org/icu4x
 * yoke-derive 0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x
-* zbus 5.19.1 | MIT | https://github.com/z-galaxy/zbus/
+* zbus 5.19.2 | MIT | https://github.com/z-galaxy/zbus/
 * zbus-lockstep 0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep
 * zbus-lockstep-macros 0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep
-* zbus_macros 5.19.1 | MIT | https://github.com/z-galaxy/zbus/
+* zbus_macros 5.19.2 | MIT | https://github.com/z-galaxy/zbus/
 * zbus_names 4.3.5 | MIT | https://github.com/z-galaxy/zbus/
 * zbus_xml 5.2.1 | MIT | https://github.com/z-galaxy/zbus/
 * zcheapstr 1.1.0 | MIT | https://github.com/z-galaxy/zcheapstr/
@@ -380,9 +380,9 @@ The font's licence and the recordings' credits are in the files beside this one.
 * zmij 1.0.23 | MIT | https://github.com/dtolnay/zmij
 * zune-core 0.5.3 | MIT OR Apache-2.0 OR Zlib | https://github.com/etemesi254/zune-image
 * zune-jpeg 0.5.15 | MIT OR Apache-2.0 OR Zlib | https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
-* zvariant 5.15.1 | MIT | https://github.com/z-galaxy/zbus/
+* zvariant 5.15.2 | MIT | https://github.com/z-galaxy/zbus/
 * zvariant_derive 5.15.1 | MIT | https://github.com/z-galaxy/zbus/
-* zvariant_utils 4.2.0 | MIT | https://github.com/z-galaxy/zbus/
+* zvariant_utils 4.2.1 | MIT | https://github.com/z-galaxy/zbus/
 
 ==============================================================================
 Of: adler2 2.0.1
@@ -608,7 +608,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-Of: adler2 2.0.1, allocator-api2 0.2.21, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.4.2, async-process 2.5.0, async-recursion 1.2.0, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, countme 3.0.1, displaydoc 0.2.7, endi 1.1.1, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, glow 0.17.0, itoa 1.0.18, khronos-egl 6.0.0, lazy_static 1.5.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, num_enum 0.7.6, num_enum_derive 0.7.6, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, pastey 0.2.3, pin-project 1.1.13, pin-project-internal 1.1.13, pin-project-lite 0.2.19, piper 0.2.5, polling 3.11.0, portable-atomic 1.15.0, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, rowan 0.17.0, rustc-hash 1.1.0, rustix 0.38.44, rustix 1.1.5, rustversion 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_repr 0.1.21, smol_str 0.2.2, smol_str 0.3.2, spin_on 0.1.1, syn 2.0.119, syn 3.0.9, text-size 1.1.1, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, x11-dl 2.21.0, zbus-lockstep 0.5.2, zbus-lockstep-macros 0.5.2, zmij 1.0.23, zvariant_utils 4.2.0
+Of: adler2 2.0.1, allocator-api2 0.2.21, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.4.2, async-process 2.5.0, async-recursion 1.2.0, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atomic-waker 1.1.2, blocking 1.7.0, concurrent-queue 2.5.0, countme 3.0.1, displaydoc 0.2.7, endi 1.1.1, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, glow 0.17.0, itoa 1.0.18, khronos-egl 6.0.0, lazy_static 1.5.1, linux-raw-sys 0.12.1, linux-raw-sys 0.4.15, num_enum 0.7.6, num_enum_derive 0.7.6, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, pastey 0.2.3, pin-project 1.1.13, pin-project-internal 1.1.13, pin-project-lite 0.2.19, piper 0.2.5, polling 3.11.0, portable-atomic 1.15.0, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, rowan 0.17.0, rustc-hash 1.1.0, rustix 0.38.44, rustix 1.1.5, rustversion 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_repr 0.1.21, smol_str 0.2.2, smol_str 0.3.2, spin_on 0.1.1, syn 2.0.119, syn 3.0.9, text-size 1.1.1, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, x11-dl 2.21.0, zbus-lockstep 0.5.2, zbus-lockstep-macros 0.5.2, zmij 1.0.23, zvariant_utils 4.2.1
 ==============================================================================
 
 Permission is hereby granted, free of charge, to any
@@ -11699,7 +11699,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Of: zbus 5.19.1, zbus_macros 5.19.1, zbus_names 4.3.5, zbus_xml 5.2.1, zvariant 5.15.1, zvariant_derive 5.15.1
+Of: zbus 5.19.2, zbus_macros 5.19.2, zbus_names 4.3.5, zbus_xml 5.2.1, zvariant 5.15.2, zvariant_derive 5.15.1
 ==============================================================================
 
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
