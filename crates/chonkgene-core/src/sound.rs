@@ -74,10 +74,13 @@ pub enum Sound {
     /// The koala's bellow (`Act::Bellow`): a breath snored in, then a
     /// growl far too deep for it.
     Bellow,
+    /// A cat's jaw going at what it cannot get at (`Act::Chatter`): little
+    /// high bits of its voice, one right after another.
+    Chatter,
 }
 
 impl Sound {
-    pub const ALL: [Sound; 26] = [
+    pub const ALL: [Sound; 27] = [
         Sound::Voice,
         Sound::Poke,
         Sound::Laugh,
@@ -104,6 +107,7 @@ impl Sound {
         Sound::Scream,
         Sound::Clink,
         Sound::Bellow,
+        Sound::Chatter,
     ];
 
     pub fn class(self) -> Class {
@@ -113,7 +117,8 @@ impl Sound {
             | Sound::Grumpy
             | Sound::Greet
             | Sound::Scream
-            | Sound::Bellow => Class::Call,
+            | Sound::Bellow
+            | Sound::Chatter => Class::Call,
             Sound::Poke
             | Sound::Land
             | Sound::Bell
@@ -577,6 +582,11 @@ impl Clip {
 /// How much of [`Clip::PenguinSqueak`] is its first squeak alone.
 const PENGUIN_ONE: f32 = 0.45;
 
+/// So many bits to one of a cat's chatters ([`Sound::Chatter`]), each this
+/// much of its recorded trill.
+const CHATTERS: usize = 12;
+const CHATTER_KEEP: f32 = 0.17;
+
 /// This much of the koala's recorded bellow for one ([`Sound::Bellow`]).
 const BELLOW_KEEP: f32 = 0.8;
 
@@ -790,6 +800,20 @@ fn recorded(b: &mut Buf, species: Species, sound: Sound, take: u32) -> Option<f3
         // The whole of its bellow but the end: a breath snored in, then the
         // growl of it.
         Sound::Bellow if species == Koala => b.clip(0.0, call, 0.98, BELLOW_KEEP, 1.0),
+        // The start of its trill, up high and cut off short, over and over,
+        // its teeth in between.
+        Sound::Chatter if cat => {
+            const UPS: [f32; 5] = [1.52, 1.6, 1.46, 1.64, 1.55];
+            let mut at = 0.0;
+            for k in 0..CHATTERS {
+                let up = small * UPS[(k + take as usize) % UPS.len()];
+                let gain = 0.75 + 0.25 * ((k * 7 + 3) % 5) as f32 / 4.0;
+                b.noise(at, 0.012, 3400.0, 1.4, &|t| (1.0 - t).powi(2), 0.3 * gain);
+                at += b.clip(at + 0.008, Clip::CatTrill, up, CHATTER_KEEP, gain);
+                at += [0.05, 0.062, 0.044][k % 3];
+            }
+            at
+        }
         Sound::Grumpy => match species {
             Shiba => b.clip(0.0, Clip::ShibaGrowl, 1.0, 1.0, 1.0),
             Fox => b.clip(0.0, Clip::ShibaGrowl, 1.3, 1.0, 1.0),
@@ -1575,6 +1599,14 @@ pub fn synth(species: Species, sound: Sound, take: u32) -> Vec<i16> {
             0.55
         }
         Sound::Bellow => call(&mut b, kind, 0.0, 0.6, 1.9, 1.0),
+        Sound::Chatter => {
+            let mut at = 0.0;
+            for k in 0..CHATTERS {
+                b.noise(at, 0.012, 3400.0, 1.4, &|t| (1.0 - t).powi(2), 0.4);
+                at += call(&mut b, kind, at, 1.7, 0.22, 0.8) + [0.05, 0.062, 0.044][k % 3];
+            }
+            at
+        }
         Sound::Snow => {
             // Powder giving way, soft, then crunching under her.
             let puff = |t: f32| (18.0 * t).min(1.0) * (1.0 - t).powi(2);
@@ -1846,6 +1878,11 @@ mod tests {
             assert_eq!(screams, s == Species::Shiba);
             let bellows = recorded(&mut b, s, Sound::Bellow, 0);
             assert_eq!(bellows.is_some(), s == Species::Koala);
+            let chatters = recorded(&mut b, s, Sound::Chatter, 0);
+            assert_eq!(chatters.is_some(), s.snubs(), "{s:?}: the cats");
+            if let Some(long) = chatters {
+                assert!((1.0..1.5).contains(&long), "{long:.2} s");
+            }
             if let Some(long) = bellows {
                 // As long as its head is back for it.
                 let there = crate::moves::BELLOW_IN + crate::moves::BELLOW_LONG;

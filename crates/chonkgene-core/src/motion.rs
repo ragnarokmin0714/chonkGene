@@ -111,7 +111,7 @@ pub enum Heading {
 const TURN_GAP: f32 = 0.8;
 /// Stood still that close to a spot, a pet sets off again only once it is
 /// this many times further than its stopping distance.
-const RESTART: f32 = 2.0;
+pub const RESTART: f32 = 2.0;
 
 /// Where a pet window is and how it moves. `pos` is the window's top-left;
 /// `size` is the window size; the feet are `foot` pixels above its bottom

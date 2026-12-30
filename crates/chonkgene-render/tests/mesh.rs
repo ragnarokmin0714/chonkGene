@@ -2394,6 +2394,14 @@ fn idle_gestures_move_every_mesh_pet() {
                 Act::HoldFeet => 3.4,
                 Act::Pebble => 1.4,
                 Act::Tiptoe => 1.6,
+                // (Its head up to the butterfly, back under the pot, down
+                // at the hole and at the leaf, its chin on the rim, sighing,
+                // its turn to them.)
+                Act::Chatter | Act::Cache | Act::ChinMark => 3.0,
+                Act::Honey => 8.2,
+                Act::Unearth => 3.4,
+                Act::PickLeaf | Act::Droop => 1.6,
+                Act::Scold => 1.2,
                 _ => 0.18,
             };
             for _ in 0..60 {
@@ -6810,6 +6818,43 @@ fn the_moves_after_those_take_them_where_they_should() {
     assert!(l.max(r) > 0.1 && l.min(r) < 0.06);
 }
 
+/// The eleventh round, what they come upon: the cats and a butterfly, the
+/// bear and its honey, the fox and her snack, the koala and its leaves, the
+/// rabbit and a flowerpot; and the Shiba left out, the owl telling them off.
+#[test]
+fn after_a_butterfly_the_cats_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("munchkin", Act::Chatter),
+        ("munchkin-sheet", Act::Chatter),
+        ("fold", Act::Chatter),
+        ("sandcat", Act::Chatter),
+        ("sandcat-sheet", Act::Chatter),
+    ]);
+}
+
+#[test]
+fn with_honey_and_a_leaf_they_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("blackbear", Act::Honey),
+        ("koala", Act::PickLeaf),
+        ("shiba", Act::Droop),
+        ("owl", Act::Scold),
+    ]);
+}
+
+#[test]
+fn hiding_a_snack_the_fox_stays_inside_her_picture() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("fox", Act::Cache),
+        ("fox-sheet", Act::Cache),
+        ("fox", Act::Unearth),
+        ("fox-sheet", Act::Unearth),
+    ]);
+}
+
 /// Down to a thing on the floor for it, on all fours: the long-legged fox
 /// of the design sheet was on her front paws alone, those cut off below.
 #[test]
@@ -6821,6 +6866,95 @@ fn picking_a_thing_up_they_stay_inside_their_pictures() {
         ("shiba", Act::Pick),
         ("munchkin-sheet", Act::Pick),
     ]);
+}
+
+#[test]
+fn at_a_flowerpot_the_rabbit_stays_inside_its_picture() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("rabbit", Act::ChinMark),
+        ("rabbit-cute", Act::ChinMark),
+        ("rabbit-hood", Act::ChinMark),
+    ]);
+}
+
+/// Where a pet's mouth is `t` seconds into a move, in its picture: ahead of
+/// its middle, over its bottom line, pixels.
+fn mouth_at(id: &str, act: chonkgene_core::anim::Act, t: f32, facing: f32) -> Option<(f32, f32)> {
+    use chonkgene_core::anim::{Act, Expression, PoseParams};
+    let mut r = model_renderer(mesh_model(id).unwrap().0, 0.33)?;
+    for k in 0..=(30.0 * (1.0 + t)) as usize {
+        let clock = k as f32 / 30.0;
+        let p = PoseParams {
+            clock,
+            facing,
+            act: if clock < 1.0 { Act::Rest } else { act },
+            ..Default::default()
+        };
+        r.render(&p, Expression::Neutral);
+        r.finish();
+    }
+    let (w, h) = (r.pixmap().width() as f32, r.pixmap().height() as f32);
+    let mouth = r.mouth().unwrap();
+    Some((facing * (mouth.0 - 0.5 * w), h - 2.0 - mouth.1))
+}
+
+/// The fox lets go of her snack over the hole, and has it out of there
+/// again; the rabbit's chin is on its flowerpot's rim.
+#[test]
+fn they_get_to_what_they_came_upon() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::moves::{CACHE_DOWN, UNEARTH_UP};
+    use chonkgene_render::props::things::{HOLE_AT, PLANTER};
+    for facing in [1.0, -1.0] {
+        for id in ["fox", "fox-sheet"] {
+            for (act, t) in [(Act::Cache, CACHE_DOWN), (Act::Unearth, UNEARTH_UP)] {
+                let Some((x, y)) = mouth_at(id, act, t, facing) else {
+                    return;
+                };
+                eprintln!("{id} {act:?} {facing}: her mouth {x:.0} ahead, {y:.0} up");
+                assert!((x - HOLE_AT).abs() < 14.0 && y < 40.0, "{x:.0}, {y:.0}");
+            }
+        }
+        for id in ["rabbit", "rabbit-cute", "rabbit-hood"] {
+            let (x, y) = mouth_at(id, Act::ChinMark, 3.0, facing).unwrap();
+            let (at, half, _, tall) = PLANTER;
+            eprintln!("{id} {facing}: its mouth {x:.0} ahead, {y:.0} up");
+            assert!((x - at).abs() < half + 8.0, "{id}: {x:.0} ahead");
+            // (Its chin on it, its mouth that much higher.)
+            assert!((10.0..28.0).contains(&(y - tall)), "{id}: {y:.0} up");
+        }
+    }
+}
+
+/// The bear's head goes back under the pot, the koala's down in its sleep,
+/// the cat's up to the butterfly, the owl's round to those at it.
+#[test]
+fn the_eleventh_rounds_moves_take_their_heads_where_they_should() {
+    use chonkgene_core::anim::Act;
+    let nose = |id: &str, act: Act, t: f32| {
+        let (sk, j) = posed(id, act, t);
+        let (head, neck) = (sk.bone("head").unwrap(), sk.bone("neck"));
+        j[head].rot.x + neck.map_or(0.0, |b| j[b].rot.x)
+    };
+    let bear = (
+        nose("blackbear", Act::Honey, 6.2),
+        nose("blackbear", Act::Honey, 8.2),
+    );
+    let koala = (
+        nose("koala", Act::PickLeaf, 8.0),
+        nose("koala", Act::PickLeaf, 11.5),
+    );
+    eprintln!("the bear's nose {bear:.0?}, the koala's {koala:.0?}");
+    assert!(bear.1 < bear.0 - 12.0, "back under the pot");
+    assert!(koala.1 > koala.0 + 10.0, "sunk, asleep");
+    for id in ["munchkin", "fold", "sandcat"] {
+        let (at_rest, up) = (nose(id, Act::Chatter, 0.0), nose(id, Act::Chatter, 2.0));
+        eprintln!("{id}: its nose {at_rest:.0}, up {up:.0}");
+        assert!(up < at_rest - 8.0, "{id}: up to the butterfly");
+    }
+    let low = |t| bone_at("shiba", Act::Droop, t, "head").y;
+    assert!(low(1.6) < low(0.0) - 0.05, "the Shiba's head hangs");
 }
 
 /// Where the birds' own moves take their heads: the owl's face round
@@ -7436,7 +7570,8 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     // The rabbit's cute shape needs 0.156 just sat there, all through its
     // act: no more than that.
     const CUTE_LIFT: f32 = 0.16;
-    // The giant panda's, 0.141, back to just sitting there as its act ends.
+    // The giant panda's, 0.141, back to just sitting there as its act ends;
+    // and the black bear's, its pot of honey gone, 0.133.
     const SAT_LIFT: f32 = 0.145;
     // Sat side-on (washing another, washed, at her tail or her gourd) the
     // seat goes further down through the floor, and is lifted back onto it:
@@ -7546,6 +7681,7 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
                 "penguin" if act == Act::Pebble => BENT_LIFT,
                 "rabbit-cute" | "rabbit-hood" => CUTE_LIFT,
                 "panda" | "panda-sheet" => SAT_LIFT,
+                "blackbear" if act == Act::Honey => SAT_LIFT,
                 _ => MOST_LIFT,
             };
             if lifted.0 > most_lift && !matches!(act, Act::Zen | Act::Dine) {

@@ -260,6 +260,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             // word.)
             Notice::Lazy
             | Notice::Balk
+            | Notice::Squabble
             | Notice::Autumn
             | Notice::Call
             | Notice::Alarm

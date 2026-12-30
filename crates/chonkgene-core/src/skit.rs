@@ -996,6 +996,18 @@ impl Director {
         }
     }
 
+    /// The two of a squabble under way that somebody may put a stop to:
+    /// staring, chasing, huffing, back to back; not once one of them has
+    /// come over to say sorry.
+    pub fn squabble(&self) -> Option<(u64, u64)> {
+        let s = self.skit.filter(|s| s.kind == Kind::GlareChase)?;
+        matches!(
+            s.phase,
+            Phase::Glare | Phase::Chase | Phase::Argue(_) | Phase::Sulk
+        )
+        .then_some((s.a, s.b))
+    }
+
     fn make_up(&mut self, now: f64, actors: &[Actor]) -> Vec<Cmd> {
         let Some(s) = &mut self.skit else {
             return Vec::new();
@@ -4337,6 +4349,28 @@ mod tests {
             id: 1,
             line: Line::SkitMakeUp
         }));
+    }
+
+    /// The owl may put a stop to it while it goes on, and to nothing but a
+    /// squabble; stopped, they make up and it is over.
+    #[test]
+    fn a_squabble_may_be_stopped_till_they_make_up() {
+        for (kind, stops) in [(Kind::GlareChase, true), (Kind::Play, false)] {
+            let cast = actors([Species::Shiba, Species::Fold], [100.0, 190.0]);
+            let (mut dir, t) = started_as(kind, &cast);
+            let mut rng = fastrand::Rng::with_seed(3);
+            let mut now = t;
+            while dir.squabble().is_none() && now < t + 5.0 {
+                let _ = dir.tick(now, true, 2, &cast, &mut rng);
+                now += 0.05;
+            }
+            assert_eq!(dir.squabble().is_some(), stops, "{kind:?}");
+            if let Some((a, b)) = dir.squabble() {
+                assert_eq!(a.min(b), 1);
+                assert!(!dir.interrupt(a, now, &cast).is_empty());
+                assert_eq!(dir.squabble(), None, "they make up");
+            }
+        }
     }
 
     #[test]

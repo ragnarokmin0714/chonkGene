@@ -1610,6 +1610,7 @@ impl Chipped for Together {
             Together::Afraid => tr("怕九尾"),
             Together::Follow => tr("排隊跟著走"),
             Together::Wash => tr("互相理毛"),
+            Together::Invite => tr("邀貓玩"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1652,6 +1653,7 @@ impl Chipped for Notice {
             Notice::Bang => tr("聽到巨響"),
             Notice::Dusk => tr("黃昏會叫"),
             Notice::Balk => tr("叫牠會拒走"),
+            Notice::Squabble => tr("看到會勸架"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1770,7 +1772,8 @@ fn spell_chips(spells: &[Spell], off: &Off, everyone: Option<&Off>) -> ModelRc<C
 /// What a pet of `species` may get up to with another: 雞同鴨講 only the
 /// chick and the duckling, 坐水豚 only the capybara and those that climb,
 /// 推手 all but the fox (it does nothing to her), 怕九尾 only the giant
-/// panda and her, 互相理毛 all but the birds.
+/// panda and her, 互相理毛 all but the birds, 邀貓玩 the Shiba and the
+/// cats.
 fn pet_together(species: Species) -> Vec<Together> {
     let talks = matches!(species, Species::Chick | Species::Duck);
     (Together::ALL.iter().copied())
@@ -1781,6 +1784,7 @@ fn pet_together(species: Species) -> Vec<Together> {
             Together::Afraid => species.repels() || species == Species::Fox,
             Together::Follow => species.follows() || species.leads(),
             Together::Wash => species.has_fur(),
+            Together::Invite => species == Species::Shiba || species.snubs(),
             _ => true,
         })
         .collect()
@@ -1795,7 +1799,12 @@ fn pet_notices(species: Species) -> &'static [Notice] {
         Species::BlackBear => &[Notice::Welcome, Notice::Autumn],
         Species::Shiba => &[Notice::Welcome, Notice::Call, Notice::Balk],
         Species::Rabbit => &[Notice::Welcome, Notice::Alarm],
-        Species::Owl => &[Notice::Welcome, Notice::Bang, Notice::Dusk],
+        Species::Owl => &[
+            Notice::Welcome,
+            Notice::Bang,
+            Notice::Dusk,
+            Notice::Squabble,
+        ],
         _ => &[Notice::Welcome],
     }
 }
@@ -4022,9 +4031,16 @@ mod tests {
         assert_eq!(pet_notices(Species::Fold), [Notice::Welcome]);
         assert_eq!(
             pet_notices(Species::Owl),
-            [Notice::Welcome, Notice::Bang, Notice::Dusk]
+            [
+                Notice::Welcome,
+                Notice::Bang,
+                Notice::Dusk,
+                Notice::Squabble
+            ]
         );
         assert!(has(Species::Koala, Together::Wash) && !has(Species::Owl, Together::Wash));
+        assert!(has(Species::Shiba, Together::Invite) && has(Species::Fold, Together::Invite));
+        assert!(!has(Species::Fox, Together::Invite));
         assert!(has(Species::Chick, Together::Follow) && !has(Species::Koala, Together::Follow));
         assert_eq!(
             pet_notices(Species::Shiba),

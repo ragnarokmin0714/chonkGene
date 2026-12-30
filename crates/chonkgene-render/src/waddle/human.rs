@@ -572,7 +572,7 @@ impl Waddle {
             .gesture
             .filter(|g| s < 0.5 && (k.sit < 0.5 || g.act.seated() || g.act == Act::Hug));
         let kneel = gesture.map_or(0.0, |g| match g.act {
-            Act::Dig | Act::Pick => g.e,
+            Act::Dig | Act::Pick | Act::Cache | Act::Unearth => g.e,
             Act::Sniff | Act::Peck => 0.7 * g.e,
             // (Low before she springs, and down on her hands after.)
             Act::MouseDive => {
@@ -1065,6 +1065,29 @@ impl Waddle {
                 }
                 j[self.body].rot.x += 18.0 * e;
                 j[self.head].rot.x += 10.0 * e;
+            }
+            // A snack of hers into the ground and out of it: her hands at
+            // it, pat, pat; then is anybody looking? Eating, both hands at
+            // her mouth with it.
+            Act::Cache | Act::Unearth => {
+                let k = chonkgene_core::moves::buried(g.act, t);
+                let low = k.dig.max(k.bow).max(k.push).max(0.6 * k.sniff);
+                for side in 0..2 {
+                    let pat = (TAU * 2.4 * t + PI * side as f32).sin().max(0.0);
+                    let up = 0.08 * pat * k.dig + 0.14 * (1.0 - k.push) * (1.0 - k.dig.max(k.bow));
+                    set(
+                        &mut layer,
+                        side,
+                        FLOOR_FRONT.plus(v3(0.0, up, 0.0)),
+                        e * (1.0 - k.chew),
+                    );
+                }
+                if k.chew > 0.0 {
+                    both(&mut layer, SNACK, e * k.chew);
+                }
+                j[self.body].rot.x += e * 18.0 * low;
+                j[self.head].rot.x += e * (10.0 * low + 3.0 * k.chew * (TAU * 2.2 * t).sin());
+                j[self.head].rot.y -= e * facing * 40.0 * k.look;
             }
             // Her pounce, as her beast form's: listening, and after the
             // leap both hands down on it.

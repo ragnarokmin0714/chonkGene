@@ -320,12 +320,23 @@ pub enum Line {
     Balk,
     /// A pebble put down before you (the penguin chick).
     Pebble,
+    /// Asking a cat to play; the cat not having it; and left out of it
+    /// (the Shiba and the cats).
+    Invite,
+    Snub,
+    LeftOut,
+    /// Two of them squabbling: that will do (the owl).
+    Scold,
+    /// Her snack in the ground: did anybody see? (the fox).
+    Hidden,
+    /// Its chin on a thing: that is its own now (the rabbit).
+    Mine,
     /// Pressed together with the others for warmth.
     Huddle,
 }
 
 impl Line {
-    pub const ALL: [Line; 157] = [
+    pub const ALL: [Line; 163] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -482,6 +493,12 @@ impl Line {
         Line::Wheek,
         Line::Balk,
         Line::Pebble,
+        Line::Invite,
+        Line::Snub,
+        Line::LeftOut,
+        Line::Scold,
+        Line::Hidden,
+        Line::Mine,
         Line::Huddle,
     ];
 
@@ -644,6 +661,12 @@ impl Line {
             Line::Wheek => "wheek",
             Line::Balk => "balk",
             Line::Pebble => "pebble",
+            Line::Invite => "invite",
+            Line::Snub => "snub",
+            Line::LeftOut => "left_out",
+            Line::Scold => "scold",
+            Line::Hidden => "hidden",
+            Line::Mine => "mine",
             Line::Huddle => "huddle",
         }
     }
@@ -712,7 +735,10 @@ impl Line {
             Line::Bamboo | Line::BambooMore => Some(Species::Panda),
             Line::Carry => Some(Species::Capybara),
             Line::Wheek => Some(Species::GuineaPig),
-            Line::Balk => Some(Species::Shiba),
+            Line::Balk | Line::Invite | Line::LeftOut => Some(Species::Shiba),
+            Line::Scold => Some(Species::Owl),
+            Line::Hidden => Some(Species::Fox),
+            Line::Mine => Some(Species::Rabbit),
             Line::Pebble => Some(Species::Penguin),
             _ => None,
         }
@@ -725,6 +751,7 @@ impl Line {
             Line::Clung => species.a_trunk(),
             Line::Follow => species.follows(),
             Line::Wash => species.washes(),
+            Line::Snub => species.snubs(),
             Line::Washed => species.has_fur(),
             Line::Led => species.leads(),
             Line::Pushed => !species.repels() && species.sent() != crate::company::Sent::Nowhere,

@@ -10,17 +10,21 @@
 //! pig's rumble, the koala's bellow ([`furry`]); a cat and a cup, the black
 //! bear and a tree ([`things`]); a cat in a box, the capybara and its yuzu,
 //! the sea otter and its stone, the giant panda holding its feet, the red
-//! panda its tail ([`leisure`]); and the birds' ([`birds`]). When
+//! panda its tail ([`leisure`]); a cat and a butterfly, the black bear's
+//! honey, the fox's snack, the koala's leaves, the rabbit's pot
+//! ([`finds`]); and the birds' ([`birds`]). When
 //! each part of one comes, for the renderer that poses it and the app that
 //! rolls the window along.
 
 use crate::anim::Act;
 
 mod birds;
+mod finds;
 mod furry;
 mod leisure;
 mod things;
 pub use birds::*;
+pub use finds::*;
 pub use furry::*;
 pub use leisure::*;
 pub use things::*;
@@ -524,7 +528,8 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
         _ => birds::eyes(act, t)
             .or(furry::eyes(act, t))
             .or(things::eyes(act, t))
-            .or(leisure::eyes(act, t)),
+            .or(leisure::eyes(act, t))
+            .or(finds::eyes(act, t)),
     }
 }
 
@@ -556,6 +561,15 @@ pub fn bumps(act: Act) -> &'static [f32] {
         Act::Boxed => &[BOX_IN + BOX_AIR],
         Act::Tiptoe => &TIPTOE_BEATS,
         Act::Pebble => &[PEBBLE_DOWN],
+        // (Its jaw; its tongue; the sand flying; its teeth; its voice.)
+        Act::Chatter => &CHATTERS,
+        Act::Honey => &HONEY_LICKS,
+        Act::Cache => &CACHE_SAND,
+        Act::Unearth => &UNEARTH_SAND,
+        Act::PickLeaf => &LEAF_BITES,
+        Act::ChinMark => &[CHIN_MINE],
+        Act::Droop => &[DROOP_SIGH],
+        Act::Scold => &[SCOLD_AT],
         // (A cat lands without a sound.)
         Act::MouseDive => &DIVED,
         _ => &[],
@@ -756,8 +770,9 @@ mod tests {
         assert_eq!(does(Act::Buddha), [Species::Fold]);
         assert_eq!(does(Act::Scrub).len(), 2);
         assert!(does(Act::Scrub).contains(&Species::SeaOtter));
-        // (Only in the water, at a sudden sound, at dusk, poked too far, or
-        // two of them together: the app's to start.)
+        // (Only in the water, at a sudden sound, at dusk, poked too far,
+        // with something of hers in the ground, or two of them together:
+        // the app's to start.)
         for act in [
             Act::Barrel,
             Act::Dabble,
@@ -768,6 +783,9 @@ mod tests {
             Act::Lick,
             Act::Licked,
             Act::Balk,
+            Act::Unearth,
+            Act::Droop,
+            Act::Scold,
         ] {
             assert!(does(act).is_empty(), "{act:?}");
         }
@@ -799,6 +817,11 @@ mod tests {
         assert_eq!(does(Act::Pebble), [Species::Penguin]);
         assert_eq!(does(Act::Tiptoe), [Species::Duck]);
         assert_eq!(does(Act::MouseDive), [Species::Fox]);
+        assert_eq!(does(Act::Chatter), does(Act::Pounce), "the cats");
+        assert_eq!(does(Act::Honey), [Species::BlackBear]);
+        assert_eq!(does(Act::Cache), [Species::Fox]);
+        assert_eq!(does(Act::PickLeaf), [Species::Koala]);
+        assert_eq!(does(Act::ChinMark), [Species::Rabbit]);
         let cats = does(Act::Pounce);
         assert!(cats.len() == 3 && cats.iter().all(|c| c.id() != "fox"));
         assert!(does(Act::Lookout).contains(&Species::BlackBear));

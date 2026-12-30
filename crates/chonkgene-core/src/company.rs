@@ -103,6 +103,11 @@ impl Species {
         )
     }
 
+    /// Asked to play by the Shiba, will not have it: the cats.
+    pub fn snubs(self) -> bool {
+        matches!(self, Species::Munchkin | Species::Fold | Species::SandCat)
+    }
+
     /// Has fur to be washed: all but the birds.
     pub fn has_fur(self) -> bool {
         !matches!(
@@ -219,6 +224,21 @@ pub fn cling_lids(t: f64, ago: Option<f64>) -> f32 {
 pub const WASH_FIRST: f64 = 100.0;
 pub const WASH_GAP: f64 = 330.0;
 pub const WASH_BACK: f32 = 0.5;
+
+/// The Shiba asks a cat to play: first this long after they are about (and
+/// up to as long again), then at least so long after the last time; turned
+/// down, the cat comes over and washes it after all this often.
+pub const INVITE_FIRST: f64 = 200.0;
+pub const INVITE_GAP: f64 = 420.0;
+pub const INVITE_MELTS: f32 = 0.35;
+/// The owl puts a stop to this many of the squabbles about it, and to none
+/// for so long after one, seconds.
+pub const REFEREES: f32 = 0.6;
+pub const REFEREE_GAP: f64 = 90.0;
+/// The fox digs up what she has buried after this long, and up to so much
+/// more; and forgets about it, unable to get to it, after this, seconds.
+pub const HOARD_KEEPS: (f64, f64) = (90.0, 90.0);
+pub const HOARD_FORGOT: f64 = 900.0;
 
 /// The most that ride at once: one on its back, the other on top of that
 /// one (side by side they do not fit).

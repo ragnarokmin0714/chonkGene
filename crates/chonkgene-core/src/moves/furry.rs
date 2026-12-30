@@ -235,6 +235,33 @@ pub fn balk(t: f32) -> Balk {
     }
 }
 
+/// The Shiba left out of it ([`crate::anim::Act::Droop`]): its head sinks,
+/// its ears down, a sigh at [`DROOP_SIGH`]; and up at you with those eyes
+/// from [`DROOP_LOOK`] on.
+pub const DROOP_SIGH: f32 = 1.5;
+pub const DROOP_LOOK: f32 = 2.7;
+pub const DROOP_SECS: f32 = 5.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Droop {
+    /// Its head hung, 0 … 1; its ears down, longer.
+    pub down: f32,
+    pub ears: f32,
+    /// The breath let out, 0 … 1.
+    pub sigh: f32,
+    /// Looking up at you, 0 … 1.
+    pub look: f32,
+}
+
+pub fn droop(t: f32) -> Droop {
+    Droop {
+        down: window(t, 0.1, DROOP_LOOK + 0.5, 0.7),
+        ears: window(t, 0.05, DROOP_SECS - 0.05, 0.6),
+        sigh: window(t, DROOP_SIGH, DROOP_SIGH + 1.0, 0.35),
+        look: window(t, DROOP_LOOK, DROOP_SECS - 0.2, 0.5),
+    }
+}
+
 /// The guinea pig's rumble ([`crate::anim::Act::Rumble`]): low, its hips
 /// going slowly from side to side, purring all through, from each of
 /// these.
@@ -311,6 +338,7 @@ pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
         // Screwed up with each pull; flat, it looks up at you.
         Act::Balk => Some(1.0 - 0.85 * balk(t).pull),
         Act::Rumble => Some(1.0 - rumble(t).shut),
+        Act::Droop => Some(1.0 - 0.6 * droop(t).down - 0.3 * droop(t).sigh),
         Act::Bellow => Some(1.0 - bellow(t).back * (0.4 + 0.6 * bellow(t).call)),
         _ => None,
     }
@@ -324,7 +352,11 @@ mod tests {
     fn they_are_smooth_and_end_as_they_began() {
         const DT: f32 = 1.0 / 60.0;
         type Parts = fn(f32) -> [f32; 4];
-        let moves: [(&str, f32, Parts); 10] = [
+        let moves: [(&str, f32, Parts); 11] = [
+            ("droop", DROOP_SECS, |t| {
+                let d = droop(t);
+                [d.down, d.ears, d.sigh, d.look]
+            }),
             ("tail", TAIL_CHASE_SECS, |t| {
                 let c = tail_chase(t);
                 [(c.turn / 360.0).fract(), c.bent, c.run, c.giddy]

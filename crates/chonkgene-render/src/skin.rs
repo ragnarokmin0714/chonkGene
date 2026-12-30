@@ -1753,6 +1753,53 @@ const HUG_TAIL_RISE: f32 = 0.24;
 const HUG_TAIL_ARM: (f32, f32) = (50.0, 42.0);
 const HUG_TAIL_HEAD: (f32, f32, f32) = (20.0, 34.0, 10.0);
 const HUG_TAIL_RUB: (f32, f32) = (8.0, 6.0);
+/// A cat at a butterfly (`Act::Chatter`): its head up to it and round
+/// (degrees), and after it as it flits up and down and to and fro; its jaw
+/// going (degrees; its chin down, world units); its head up so far with it
+/// on its nose (degrees).
+const CHATTER_LOOK: (f32, f32) = (15.0, 20.0);
+const CHATTER_AFTER: (f32, f32) = (6.0, 15.0);
+const CHATTER_JAW: (f32, f32) = (1.6, 0.03);
+const CHATTER_STILL: f32 = 5.0;
+/// The black bear's honey (`Act::Honey`): its head back with the pot over
+/// its nose, and bent and turned to its paw down in it (degrees); its paws
+/// round the pot in its lap (degrees: up, in; world units: up, out), the
+/// near one up over the rim and down in it (degrees: up, in; world units
+/// up); where both are on it over its nose, and where it licks the one at
+/// its mouth (of half its head's width; world units up from its nose, off
+/// its fur).
+const HONEY_HEAD: (f32, f32, f32) = (22.0, 15.0, 10.0);
+const HONEY_PAWS: (f32, f32) = (-4.0, 4.0);
+const HONEY_OUT: (f32, f32) = (0.0, 0.06);
+const HONEY_DIP: (f32, f32, f32) = (22.0, 20.0, 0.06);
+const HONEY_UP: (f32, f32, f32) = (0.6, -0.02, 0.1);
+const HONEY_LICK: (f32, f32, f32) = (0.1, -0.2, 0.02);
+/// The fox with a snack to hide (`Act::Cache`): the sand pushed back with
+/// her nose, as far down as this share of picking a thing up, and ahead
+/// with it (world units); looking round to you and the other way, and up
+/// from it (degrees).
+const CACHE_PUSH: (f32, f32) = (0.8, 0.12);
+const CACHE_LOOK: (f32, f32, f32) = (54.0, 16.0, 8.0);
+/// The koala's leaves (`Act::PickLeaf`): its head down to one it smells,
+/// back and away from it (degrees); its paw this far up with one (shares of
+/// at its mouth), at its nose, and less asleep; flung out (degrees; world
+/// units up); its head sunk and to one side, asleep (degrees).
+const LEAF_HEAD: (f32, f32, f32) = (7.0, 7.0, 34.0);
+const LEAF_UP: (f32, f32, f32) = (0.45, 0.9, 0.3);
+const LEAF_OUT: (f32, f32) = (62.0, 0.1);
+const LEAF_SLEEP: (f32, f32) = (20.0, 11.0);
+/// The rabbit's chin on a flowerpot (`Act::ChinMark`): its nose down to it
+/// (degrees; world units ahead); its chin up on the rim (degrees back;
+/// world units ahead, up) and along it (world units; degrees over, round);
+/// proud, its head up and its chest out, turned to you (degrees).
+const CHIN_SNIFF: (f32, f32) = (10.0, 0.05);
+const CHIN_ON: (f32, f32, f32) = (12.0, 0.12, 0.02);
+const CHIN_RUB: (f32, f32, f32) = (0.09, 13.0, 9.0);
+const CHIN_PROUD: (f32, f32, f32) = (9.0, 5.0, 40.0);
+/// The Shiba left out (`Act::Droop`): its head hung (degrees; world units),
+/// and up again to look at you (degrees), its ears back (degrees).
+const DROOP_HEAD: (f32, f32, f32) = (26.0, 5.0, 0.05);
+const DROOP_EARS: f32 = 42.0;
 /// Tipped back with her gourd (`Act::Drink`), her tails are kept up by this
 /// many times as much.
 const DRINK_TAILS: f32 = 1.3;
@@ -2781,6 +2828,27 @@ impl Walk {
         }
     }
 
+    /// Flopped back on its bottom, its hind legs out toward you, `k` of the
+    /// way (turned to `yaw`): how far that tips it, degrees.
+    fn flop_back(&self, j: &mut [Joint], yaw: f32, k: f32) -> f32 {
+        let pitch = -CHOMP_BACK * k;
+        j[0].rot.x += pitch;
+        let d = self.hips_at - ROOT_PIVOT;
+        let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
+        j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
+        j[0].shift.y += CHOMP_RISE * k;
+        for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+            if !front {
+                j[leg].rot.x += k * CHOMP_HIND.0;
+                j[leg].rot.z += side * k * CHOMP_HIND.1;
+            }
+        }
+        for tail in &self.tails {
+            j[tail.bones[0]].rot.x -= pitch;
+        }
+        pitch
+    }
+
     /// The leg on `side` with its paw on its face, its head being at
     /// `head`: `across` (shares of its head's half width, + to its left),
     /// `up` from its nose and `off` its fur (world units). The arm stands
@@ -3162,9 +3230,10 @@ impl Walk {
         }) || (self.reach_to > 0.5 && !self.floats);
         // Picking a thing up it stays side-on: the mouth out over the thing
         // it walked up to (turned toward you, the mouth drew back from it).
-        let picking = self
-            .gesture
-            .is_some_and(|g| g.act == chonkgene_core::anim::Act::Pick);
+        let picking = self.gesture.is_some_and(|g| {
+            use chonkgene_core::anim::Act;
+            matches!(g.act, Act::Pick | Act::Cache | Act::Unearth)
+        });
         // Rearing up, it does it at you; its exercises and 太極 too; and the
         // guinea pig rumbling, its hips out to either side of it.
         let rearing = self.gesture.is_some_and(|g| {
@@ -3185,9 +3254,10 @@ impl Walk {
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Push);
         // At the cup on its stool, side-on to it (its head comes round to
         // you by itself); its back to a trunk; pulled at, along the lead.
-        let tipping = self
-            .gesture
-            .is_some_and(|g| g.act == chonkgene_core::anim::Act::TipCup);
+        let tipping = self.gesture.is_some_and(|g| {
+            use chonkgene_core::anim::Act;
+            matches!(g.act, Act::TipCup | Act::ChinMark)
+        });
         let rubbing_back = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::BackRub);
@@ -4827,6 +4897,145 @@ impl Walk {
                         j[ear].rot.x -= e * (6.0 * bow + 12.0 * k.stroke);
                     }
                 }
+                // A cat at a butterfly: its head after it, its jaw going;
+                // with it on its nose, not a hair of it moves.
+                Act::Chatter => {
+                    let k = chonkgene_core::moves::chatter(g.t);
+                    let (ahead, up) = k.at;
+                    let after = e * k.look * (1.0 - k.on);
+                    let gone = 1.0 - 0.5 * k.off;
+                    j[b.head].rot.x -= after * (CHATTER_LOOK.0 + CHATTER_AFTER.0 * up * gone);
+                    j[b.head].rot.y +=
+                        facing * after * (CHATTER_LOOK.1 + CHATTER_AFTER.1 * ahead * gone);
+                    j[b.body].rot.x += e * 4.0 * k.jaw;
+                    let beat = (TAU * chonkgene_core::moves::CHATTER_HZ * g.t).sin();
+                    j[b.head].rot.x += e * CHATTER_JAW.0 * k.jaw * beat;
+                    if let Some(i) = b.chin {
+                        j[i].shift.y -= e * CHATTER_JAW.1 * k.jaw * (0.5 + 0.5 * beat);
+                    }
+                    j[b.head].rot.x -= e * CHATTER_STILL * k.on;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x += e * (7.0 * k.jaw - 8.0 * k.on) * self.ear_k;
+                    }
+                }
+                // The fox and her snack: digging as anyone; her nose down in
+                // it, letting go or taking it up; the sand pushed back over
+                // it with her nose; and did anybody see?
+                Act::Cache | Act::Unearth => {
+                    let k = chonkgene_core::moves::buried(g.act, g.t);
+                    let dig = e * k.dig;
+                    let nose = e * k.bow.max(CACHE_PUSH.0 * k.push);
+                    j[b.body].rot.x += 12.0 * dig + PICK_BODY * nose + 10.0 * e * k.sniff;
+                    j[b.head].rot.x += 14.0 * dig + PICK_HEAD * nose;
+                    j[b.head].rot.x +=
+                        e * k.sniff * (26.0 + 3.0 * (TAU * 6.0 * g.t).sin()) * (1.0 - k.bow);
+                    j[b.hips].rot.x -= 6.0 * dig;
+                    // (Chewing, her head up, and little nods with it.)
+                    j[b.head].rot.x += e * k.chew * (3.0 * (TAU * 2.2 * g.t).sin() - 5.0);
+                    j[0].shift.y -= self.pick_crouch * nose;
+                    let ahead = v3(0.0, 0.0, CACHE_PUSH.1 * k.push * e);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(ahead);
+                    let fold = (1.0 - self.pick_crouch / self.leg_len)
+                        .clamp(-1.0, 1.0)
+                        .acos()
+                        .to_degrees();
+                    let mut i = 0.0;
+                    for &(leg, _, front) in &self.legs {
+                        j[leg].rot.x += nose * if front { -PICK_LEGS - fold } else { fold };
+                        if front {
+                            let p = TAU * (DIG_HZ * g.t + 0.5 * i);
+                            j[leg].rot.x -= dig * (14.0 + 40.0 * p.cos());
+                            j[leg].shift.y += dig * 0.12 * p.sin().max(0.0);
+                            i += 1.0;
+                        }
+                    }
+                    // (Bent down to it, on all fours: long-legged, she would be
+                    // on her front paws alone.)
+                    self.plant(&mut j, (nose.max(dig), nose * (1.0 - dig)));
+                    // (To you, then the other way.)
+                    let round = CACHE_LOOK.0 * k.look.max(0.0) + CACHE_LOOK.1 * k.look.min(0.0);
+                    j[b.head].rot.y -= e * facing * round;
+                    j[b.head].rot.x -= e * CACHE_LOOK.2 * k.look.abs();
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x += e * 9.0 * k.look.abs() * self.ear_k;
+                    }
+                }
+                // The koala's leaves: one up at its nose, its head turned
+                // from it, and that one flung; the next eaten, slower and
+                // slower, till its head sinks over it.
+                Act::PickLeaf => {
+                    let k = chonkgene_core::moves::pick_leaf(g.t);
+                    j[b.body].rot.x -= e * MUG_LEAN;
+                    j[0].shift.y += e * MUG_RISE;
+                    let sniff = k.sniff * (TAU * 5.0 * g.t).sin();
+                    let munch = k.munch * (TAU * 1.5 * g.t).sin();
+                    let breath = k.sunk * (0.5 - 0.5 * (TAU * 0.4 * g.t).cos());
+                    j[b.head].rot.x += e
+                        * (LEAF_HEAD.0 * k.sniff + 2.5 * sniff + 3.0 * munch
+                            - LEAF_HEAD.1 * k.away
+                            + LEAF_SLEEP.0 * k.sunk
+                            - 3.0 * breath);
+                    j[b.head].rot.y -= e * facing * LEAF_HEAD.2 * k.away;
+                    j[b.head].rot.z += e * facing * (LEAF_SLEEP.1 * k.sunk - 5.0 * k.away);
+                    if let Some(i) = b.chin {
+                        j[i].shift.y -= e * CHOMP_MUNCH.1 * (1.0 + munch) * k.munch;
+                    }
+                    if let Some(i) = b.belly {
+                        j[i].swell += e * MUG_BELLY * breath;
+                    }
+                    // Flung: back, then out to that side.
+                    let fling = |from: f32, to: f32| {
+                        let u = (g.t - chonkgene_core::moves::LEAF_FLUNG - from) / (to - from);
+                        chonkgene_rig::math::smoothstep(0.0, 1.0, u)
+                    };
+                    let out = fling(-0.1, 0.12) * (1.0 - fling(0.5, 1.0));
+                    let raised =
+                        LEAF_UP.0 + (LEAF_UP.1 - LEAF_UP.0) * k.sniff + (1.0 - LEAF_UP.0) * k.mouth
+                            - LEAF_UP.2 * k.sunk;
+                    let there = k.there.max(out);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if !front || side * facing < 0.0 {
+                            continue;
+                        }
+                        let up = there * raised * (1.0 - out);
+                        j[leg].rot.x -= e * (there * MUG_PAWS.0 + MUG_PAWS.1 * up);
+                        j[leg].rot.z -= side * e * (MUG_IN * up - LEAF_OUT.0 * out);
+                        j[leg].shift.y += e * (0.05 * there + MUG_UP.0 * up + LEAF_OUT.1 * out);
+                        j[leg].shift.z += e * MUG_UP.1 * up;
+                    }
+                }
+                // The rabbit's chin on the rim of a pot, to and fro along
+                // it; then sat up tall beside what is its own.
+                Act::ChinMark => {
+                    let k = chonkgene_core::moves::chin_mark(g.t);
+                    let sniff = k.sniff * (TAU * 6.0 * g.t).sin();
+                    let on = e * k.on;
+                    j[b.head].rot.x += e * (CHIN_SNIFF.0 * k.sniff + 3.0 * sniff)
+                        - on * CHIN_ON.0
+                        - e * CHIN_PROUD.0 * k.proud;
+                    j[b.head].shift.z += e * CHIN_SNIFF.1 * k.sniff + on * CHIN_ON.1;
+                    j[b.head].shift.y += on * CHIN_ON.2;
+                    j[b.body].rot.x += on * 5.0 - e * CHIN_PROUD.1 * k.proud;
+                    j[b.head].shift.z += on * CHIN_RUB.0 * k.rub;
+                    j[b.head].rot.z += on * CHIN_RUB.1 * k.rub;
+                    j[b.head].rot.y += on * CHIN_RUB.2 * k.rub;
+                    j[b.head].rot.y -= e * facing * CHIN_PROUD.2 * k.proud;
+                    j[0].shift.y += e * 0.02 * k.proud * (TAU * 1.6 * g.t).sin().abs();
+                }
+                // The Shiba left out of it: its head down, its ears back;
+                // a sigh; then those eyes up at you.
+                Act::Droop => {
+                    let k = chonkgene_core::moves::droop(g.t);
+                    j[b.head].rot.x += e * (DROOP_HEAD.0 * k.down - DROOP_HEAD.1 * k.look);
+                    j[b.head].shift.y -= e * DROOP_HEAD.2 * k.down;
+                    j[b.head].rot.z += e * facing * 9.0 * k.look;
+                    j[b.body].rot.x += e * 5.0 * k.down;
+                    j[b.body].swell -= e * 0.03 * k.sigh;
+                    j[b.head].rot.x += e * 5.0 * k.sigh;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x -= e * DROOP_EARS * k.ears;
+                    }
+                }
                 // The head tipped right over to one side, listening.
                 Act::Tilt => {
                     let side = facing.signum();
@@ -5560,12 +5769,7 @@ impl Walk {
                 Act::Bamboo => {
                     let c = chonkgene_core::pastime::bamboo::chomping(g.t);
                     let k = e * c.slump;
-                    let pitch = -CHOMP_BACK * k;
-                    j[0].rot.x += pitch;
-                    let d = self.hips_at - ROOT_PIVOT;
-                    let tipped = d - M3::rot_x(pitch.to_radians()).apply(d);
-                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped);
-                    j[0].shift.y += CHOMP_RISE * k;
+                    let pitch = self.flop_back(&mut j, yaw, k);
                     let over = e * c.reach;
                     let up = e * c.raised;
                     let paws = k * (1.0 - 0.5 * c.reach);
@@ -5579,16 +5783,10 @@ impl Walk {
                             j[leg].rot.z += side * (out * CHOMP_REACH.1 - k * CHOMP_IN);
                             j[leg].shift.y += up * CHOMP_UP.0;
                             j[leg].shift.z += up * CHOMP_UP.1;
-                        } else {
-                            j[leg].rot.x += k * CHOMP_HIND.0;
-                            j[leg].rot.z += side * k * CHOMP_HIND.1;
                         }
                     }
                     if let Some(i) = b.belly {
                         j[i].swell += CHOMP_BELLY * k * (1.0 + 0.6 * c.burp);
-                    }
-                    for tail in &self.tails {
-                        j[tail.bones[0]].rot.x -= pitch;
                     }
                     j[b.body].rot.z -= facing * CHOMP_LEAN * over;
                     j[b.head].rot.x -= pitch * 0.8
@@ -5598,6 +5796,53 @@ impl Walk {
                     j[b.head].rot.y += facing * CHOMP_LOOK * over;
                     if let Some(i) = b.chin {
                         j[i].shift.y -= e * CHOMP_MUNCH.1 * c.munch;
+                    }
+                }
+                // The black bear's honey: back on its bottom like that, the
+                // pot in its lap between its paws; the near one down in it
+                // and up to its mouth; then all of it up over its nose,
+                // shaken for the last of it.
+                Act::Honey => {
+                    let c = chonkgene_core::moves::honey(g.t);
+                    let k = e * c.sat;
+                    let pitch = self.flop_back(&mut j, yaw, k);
+                    let shake = c.shake * (TAU * 5.0 * g.t).sin();
+                    if let Some(i) = b.belly {
+                        j[i].swell += CHOMP_BELLY * k;
+                    }
+                    j[b.head].rot.x -= pitch * 0.8
+                        + e * (HONEY_HEAD.0 * c.pot - HONEY_HEAD.1 * c.dip
+                            + 5.0 * c.lick * (TAU * 2.6 * g.t).sin());
+                    j[b.head].rot.y += e * facing * HONEY_HEAD.2 * c.dip;
+                    j[b.head].rot.x -= e * 1.6 * shake;
+                    let head = j[b.head];
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if !front {
+                            continue;
+                        }
+                        let near = side * facing > 0.0;
+                        let dip = if near { e * c.dip } else { 0.0 };
+                        j[leg].rot.x -= k * HONEY_PAWS.0 + dip * HONEY_DIP.0;
+                        j[leg].rot.z -= side * (k * HONEY_PAWS.1 + dip * HONEY_DIP.1);
+                        j[leg].shift.y += k * HONEY_OUT.0 + dip * HONEY_DIP.2;
+                        j[leg].shift.z += k * HONEY_OUT.1;
+                        // (Both at the pot's sides, up over its nose.)
+                        let (out, up, off) = HONEY_UP;
+                        let by = self.paw_on_face(head, side, side * out, up + 0.02 * shake, off);
+                        j[leg] = j[leg].toward(by, e * c.pot);
+                        if near {
+                            let on = self.paw_on_face(
+                                head,
+                                side,
+                                side * HONEY_LICK.0,
+                                HONEY_LICK.1,
+                                HONEY_LICK.2,
+                            );
+                            j[leg] = j[leg].toward(on, e * c.paw);
+                        }
+                    }
+                    if let Some(i) = b.chin {
+                        j[i].shift.y -= e * 0.02 * c.lick * (0.5 + 0.5 * (TAU * 2.6 * g.t).cos());
                     }
                 }
                 // Its 推手: up on its hind legs, its paws drawn in to its

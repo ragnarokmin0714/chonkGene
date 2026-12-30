@@ -737,6 +737,7 @@ impl Species {
                 (Act::Loaf, 14),
                 (Act::TipCup, 8),
                 (Act::Boxed, 12),
+                (Act::Chatter, 12),
             ],
             Species::Fold => &[
                 (Act::LookLeft, 13),
@@ -752,6 +753,7 @@ impl Species {
                 (Act::Loaf, 14),
                 (Act::TipCup, 10),
                 (Act::Boxed, 12),
+                (Act::Chatter, 12),
             ],
             // The red panda washes its face with its paws more than anyone,
             // glances about from its tree, cranes at things, and dozes off
@@ -784,6 +786,7 @@ impl Species {
                 (Act::Loaf, 14),
                 (Act::TipCup, 6),
                 (Act::Boxed, 10),
+                (Act::Chatter, 12),
             ],
             Species::Fox => &[
                 (Act::LookLeft, 12),
@@ -797,6 +800,7 @@ impl Species {
                 (Act::Shake, 10),
                 (Act::MouseDive, 10),
                 (Act::Comb, 16),
+                (Act::Cache, 10),
             ],
             Species::Chick => &[
                 (Act::LookLeft, 12),
@@ -916,6 +920,7 @@ impl Species {
                 (Act::Shake, 8),
                 (Act::Lookout, 12),
                 (Act::BackRub, 14),
+                (Act::Honey, 14),
             ],
             // The koala chews its eucalyptus very slowly, yawns, scratches
             // with a hind foot, and does little else.
@@ -928,6 +933,7 @@ impl Species {
                 (Act::Scratch, 10),
                 (Act::Shake, 2),
                 (Act::Bellow, 7),
+                (Act::PickLeaf, 14),
             ],
             // The rabbit's nose never stops; it washes its face with its
             // front paws, both at once and an ear after it, glances about
@@ -945,6 +951,7 @@ impl Species {
                 (Act::Lookout, 10),
                 (Act::Flop, 8),
                 (Act::Thump, 5),
+                (Act::ChinMark, 12),
             ],
             // The sea otter rubs its face with its paws more than anyone,
             // shakes the water off, glances about, chews its catch.

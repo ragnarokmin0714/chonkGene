@@ -2,13 +2,18 @@
 //! and `Act::Balk`), drawn with it only while it does it: a cat's stool and
 //! the cup it pushes off it, the tree's trunk the black bear rubs its back
 //! on, the lead the Shiba will not follow; a cat's box, the sea otter's
-//! stone in the air, the penguin chick's pebble.
+//! stone in the air, the penguin chick's pebble; and what they come upon
+//! ([`finds`]).
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::moves::{self, PEBBLE_DOWN, PEBBLE_UP, RUBS, TIP_BREAK, TIP_OVER};
 
 use super::pastime::{Stage, fill, lerp2, poly, rounded};
 use super::*;
+
+mod finds;
+
+pub use finds::{HOLE_AT, PLANTER};
 
 /// The stool: its middle this far ahead of the middle of its picture, half
 /// how wide, how high (pixels at 100%, as everything here).
@@ -80,7 +85,18 @@ const PEBBLE_LIGHT: [u8; 4] = [0xC9, 0xD8, 0xE8, 255];
 pub fn with_one(act: Act) -> bool {
     matches!(
         act,
-        Act::TipCup | Act::BackRub | Act::Balk | Act::Boxed | Act::Juggle | Act::Pebble
+        Act::TipCup
+            | Act::BackRub
+            | Act::Balk
+            | Act::Boxed
+            | Act::Juggle
+            | Act::Pebble
+            | Act::Chatter
+            | Act::Honey
+            | Act::Cache
+            | Act::Unearth
+            | Act::PickLeaf
+            | Act::ChinMark
     )
 }
 
@@ -96,7 +112,7 @@ pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
                 box_front(pm, &k, st);
             }
         }
-        _ => {}
+        _ => finds::behind(pm, act, t, st),
     }
 }
 
@@ -114,7 +130,7 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
         }
         Act::Juggle => stone(pm, t, st),
         Act::Pebble => pebble(pm, t, st),
-        _ => {}
+        _ => finds::front(pm, act, t, st),
     }
 }
 

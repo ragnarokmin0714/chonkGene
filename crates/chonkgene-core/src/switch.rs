@@ -177,6 +177,9 @@ pub enum Together {
     /// 互相理毛: one washing another's head, and now and then the other
     /// washing it back.
     Wash,
+    /// 邀玩: the Shiba asking a cat to play, and the cat not having it.
+    /// Off for a cat, it is not asked.
+    Invite,
 }
 
 impl Switch for Together {
@@ -194,6 +197,7 @@ impl Switch for Together {
         Together::Afraid,
         Together::Follow,
         Together::Wash,
+        Together::Invite,
     ];
 
     fn id(self) -> &'static str {
@@ -211,6 +215,7 @@ impl Switch for Together {
             Together::Afraid => "afraid",
             Together::Follow => "follow",
             Together::Wash => "wash",
+            Together::Invite => "invite",
         }
     }
 
@@ -269,6 +274,8 @@ pub enum Notice {
     /// 你叫牠過來: the Shiba's, its feet planted, not coming at first. Off,
     /// it comes.
     Balk,
+    /// 有人吵架: the owl's, a glare and one call, and they leave it.
+    Squabble,
 }
 
 impl Switch for Notice {
@@ -282,6 +289,7 @@ impl Switch for Notice {
         Notice::Bang,
         Notice::Dusk,
         Notice::Balk,
+        Notice::Squabble,
     ];
 
     fn id(self) -> &'static str {
@@ -295,6 +303,7 @@ impl Switch for Notice {
             Notice::Bang => "bang",
             Notice::Dusk => "dusk",
             Notice::Balk => "balk",
+            Notice::Squabble => "squabble",
         }
     }
 

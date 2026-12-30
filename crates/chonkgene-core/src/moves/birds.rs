@@ -73,6 +73,29 @@ const FLUFF_BREATH: f32 = 2.2;
 pub const ONE_LEG_SLIP: f32 = 5.0;
 pub const ONE_LEG_SECS: f32 = 10.0;
 
+/// The owl putting a stop to a squabble ([`crate::anim::Act::Scold`]):
+/// itself big, a glare, and one call at [`SCOLD_AT`].
+pub const SCOLD_AT: f32 = 1.0;
+pub const SCOLD_SECS: f32 = 3.6;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Scold {
+    /// Its feathers up, its wings a little out, 0 … 1.
+    pub big: f32,
+    /// Calling, leant into it, 0 … 1.
+    pub call: f32,
+    /// Its eyes narrow at them, 0 … 1.
+    pub glare: f32,
+}
+
+pub fn scold(t: f32) -> Scold {
+    Scold {
+        big: window(t, 0.1, SCOLD_SECS - 0.5, 0.35),
+        call: window(t, SCOLD_AT - 0.1, SCOLD_AT + 0.6, 0.12),
+        glare: window(t, 0.2, SCOLD_SECS - 0.2, 0.3),
+    }
+}
+
 /// How far its head is turned, 1 as far round as it goes one way, -1 the
 /// other.
 pub fn swivel(t: f32) -> f32 {
@@ -376,6 +399,7 @@ pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
             Some(1.0 - f.shut.max(f.shake.abs()))
         }
         Act::OneLeg => Some(1.0 - one_leg(t).shut),
+        Act::Scold => Some(1.0 - 0.45 * scold(t).glare),
         // (Shut a moment, pleased with itself.)
         Act::Pebble => Some(1.0 - 0.9 * window(t, PEBBLE_DOWN + 1.1, PEBBLE_DOWN + 2.0, 0.2)),
         _ => None,

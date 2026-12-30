@@ -69,7 +69,7 @@ pub(in crate::app) struct Wash {
 }
 
 impl Wash {
-    fn new(with: u64, side: f32, now: f64, back: bool) -> Self {
+    pub(super) fn new(with: u64, side: f32, now: f64, back: bool) -> Self {
         Self {
             with,
             side,

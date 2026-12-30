@@ -99,6 +99,15 @@ const ONE_OVER: (f32, f32) = (0.06, 3.0);
 const ONE_TIP: f32 = 17.0;
 const ONE_WINGS: f32 = 62.0;
 
+/// The owl telling two off: off its feet so far (world units), fuller by
+/// so much; leant at them, and into its call (degrees), its head down and up
+/// with it (degrees); its wings out, and with the call (degrees).
+const SCOLD_UP: f32 = 0.05;
+const SCOLD_FULL: f32 = 0.07;
+const SCOLD_LEAN: (f32, f32) = (4.0, 8.0);
+const SCOLD_HEAD: (f32, f32) = (6.0, 11.0);
+const SCOLD_WINGS: (f32, f32) = (30.0, 16.0);
+
 /// The penguin chick bent down to its pebble: back so far, for its head to
 /// stay in its picture (world units); letting it fall before you, down this
 /// share of that; pleased with itself, its flippers out
@@ -227,6 +236,24 @@ impl Waddle {
                 j[self.body].swell += HOOT_FULL * full;
                 j[self.head].swell += 1.0 / (1.0 + HOOT_FULL * full) - 1.0;
                 wings(j, 5.0 * bent + 9.0 * full, 0.0);
+            }
+            // At two that squabble: half as big as at a fright, leant at
+            // them, and one call thrown at them.
+            Act::Scold => {
+                let k = moves::scold(g.t);
+                let big = e * k.big;
+                j[self.body].shift.y += SCOLD_UP * big;
+                j[self.body].swell += SCOLD_FULL * big;
+                j[self.head].swell +=
+                    (1.0 + 0.4 * SCOLD_FULL * big) / (1.0 + SCOLD_FULL * big) - 1.0;
+                j[self.body].rot.x += e * (SCOLD_LEAN.0 * k.glare + SCOLD_LEAN.1 * k.call);
+                j[self.head].rot.x += e * (SCOLD_HEAD.0 * k.glare - SCOLD_HEAD.1 * k.call);
+                let quiver = 3.0 * k.call * (TAU * 9.0 * g.t).sin();
+                wings(
+                    j,
+                    SCOLD_WINGS.0 * big + e * (SCOLD_WINGS.1 * k.call + quiver),
+                    0.0,
+                );
             }
             Act::Bristle => {
                 let k = moves::bristle(g.t);

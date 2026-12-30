@@ -6636,6 +6636,7 @@ impl ApplicationHandler<UserEvent> for App {
                 p.in_skit = director.involves(p.save.id);
             }
             spree(director, pets, &mut ctx, settings);
+            play::referee::step(director, play, pets, &mut ctx, settings);
             hug_holds(pets, now);
             // Every step of a skit in the log (招喚術 could not be judged
             // from Roger's: who was called, and when it ended).
@@ -6732,10 +6733,13 @@ impl ApplicationHandler<UserEvent> for App {
                     | "autumn"
                     | "dusk"
                     | "wash"
+                    | "invite"
+                    | "referee"
             ) {
                 // Begun by themselves, only sooner (`play::ride`,
                 // `play::huddle`, `play::moves`, `play::cling`,
-                // `play::wash`, `play::panda`, `play::notice`): nothing to
+                // `play::wash`, `play::invite`, `play::referee`,
+                // `play::panda`, `play::notice`): nothing to
                 // put down.
                 diag!("CHONKGENE_STAGE={}: soon, by themselves", self.stage_test);
                 // (The bear is fed over and over.)

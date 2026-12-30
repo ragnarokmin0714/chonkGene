@@ -261,6 +261,11 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::HugTail => mark("抱尾巴"),
         Act::Pebble => mark("送你小石頭"),
         Act::Tiptoe => mark("踮腳拍翅膀"),
+        Act::Chatter => mark("對蝴蝶喀喀叫"),
+        Act::Honey => mark("抱蜂蜜罐"),
+        Act::Cache => mark("藏點心"),
+        Act::PickLeaf => mark("挑葉子"),
+        Act::ChinMark => mark("蹭下巴做記號"),
         _ => return None,
     })
 }
@@ -365,7 +370,7 @@ const FIRE_SECS: f32 = 7.0;
 const TIPSY_SECS: f32 = 7.0;
 const TIPSY_MOST: f32 = 0.8;
 /// A gesture is given at most this long.
-const ACT_MOST: f32 = 12.7;
+const ACT_MOST: f32 = 13.7;
 
 impl Playing {
     fn new(what: Try, species: Species, magic: Magic, spell: f32) -> Self {
@@ -598,7 +603,7 @@ impl Playing {
         // Down on the floor, in the snow or in the water, as on the desktop.
         let bumped = doing.map_or(0, |(act, at)| bumped(act, at));
         if let Some((act, _)) = doing.filter(|_| bumped > self.bumped) {
-            let (fx, sound) = bump(act);
+            let (fx, sound) = bump(act, bumped);
             self.fx.extend(fx.map(|fx| (fx, t)));
             self.due = Some(sound);
         }

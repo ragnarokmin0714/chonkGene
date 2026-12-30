@@ -38,13 +38,16 @@ mod cling;
 mod dabble;
 pub(super) mod fish;
 mod follow;
+mod hoard;
 pub(super) mod hold;
 mod huddle;
+mod invite;
 pub(super) mod moves;
 pub(super) mod notice;
 mod onsen;
 mod panda;
 mod paws;
+pub(super) mod referee;
 mod ride;
 mod wash;
 
@@ -699,6 +702,9 @@ impl Wade {
 /// Roger's seventeenth pass, item 3, they looked to stand above the water).
 pub(crate) const POND_DEEP: f32 = 0.30;
 
+/// Walking to a spot, it stops this near it, a share of its width.
+const WALKED_UP: f32 = 0.12;
+
 impl Fun {
     /// How far up its window goes while it is in a pond, pixels: its feet
     /// into the water rather than on the near edge, eased in and out with
@@ -928,6 +934,11 @@ pub(super) struct Fun {
     /// Washing another (see `wash.rs`); washed by one.
     wash: Option<wash::Wash>,
     washed: bool,
+    /// Asking a cat to play (see `invite.rs`); asked by one.
+    invite: Option<invite::Invite>,
+    asked: bool,
+    /// What the fox has in the ground, and where (see `hoard.rs`).
+    hoard: Option<hoard::Hoard>,
     /// Bothering the giant panda, or it bothered or frightened, and what
     /// that leaves behind (see `panda.rs`).
     wake: panda::Wake,
@@ -984,6 +995,7 @@ impl Fun {
             || self.cling.is_some()
             || self.follow.is_some()
             || self.wash.is_some()
+            || self.invite.is_some()
             || self.wake_on()
     }
 
@@ -995,6 +1007,7 @@ impl Fun {
             || self.cling.is_some()
             || self.follow.is_some()
             || self.wash.is_some()
+            || self.invite.is_some()
             || self.laden()
             || self.wake_on()
     }
@@ -1039,6 +1052,7 @@ impl Fun {
             || self.cling.is_some()
             || self.follow.is_some()
             || self.wash.is_some()
+            || self.invite.is_some()
             || self.wake_on()
             || self.dizzy(now)
             || now < self.hold_until
@@ -1119,6 +1133,10 @@ pub(super) struct Playground {
     follow_next: f64,
     /// When one may next wash another.
     wash_next: f64,
+    /// When the Shiba may next ask a cat to play.
+    invite_next: f64,
+    /// The squabble the owl has its eye on (see `referee.rs`).
+    referee: referee::Referee,
     /// The giant panda and one that bothers or frightens it just now; when
     /// the next pest may come, the 九尾 sneak up on it, and it may be
     /// frightened of her again.
@@ -1474,6 +1492,7 @@ impl Pet {
             && self.fun.cling.is_none()
             && self.fun.follow.is_none()
             && self.fun.wash.is_none()
+            && self.fun.invite.is_none()
             && !self.fun.wake_on()
             && !self.fun.dizzy(now)
             && !self.fun.laden()
@@ -1483,8 +1502,8 @@ impl Pet {
     /// Walk to screen x `x` (its feet) at `pace` (see [`Body::head_for`]):
     /// there, or as close as it gets, or still on its way.
     fn walk_to(&mut self, x: f32, pace: f32, terrain: &Terrain) -> Heading {
-        let near = 0.12 * self.body.size.0;
-        self.body.head_for(x, pace, near, terrain)
+        self.body
+            .head_for(x, pace, WALKED_UP * self.body.size.0, terrain)
     }
 
     fn stop(&mut self) {
@@ -2096,6 +2115,7 @@ pub(super) fn tick(
     ground.cling_step(pets, ctx);
     ground.follow_step(pets, ctx);
     ground.wash_step(pets, ctx);
+    ground.invite_step(pets, ctx);
     ground.panda_step(pets, ctx);
     water_fight(ground, pets, ctx);
     notice::about(ground, pets, now);
@@ -2189,6 +2209,7 @@ pub(super) fn tick(
         hold::step(p, now);
         fish::step(p, ctx, dt);
         moves::step(p, ctx);
+        hoard::step(p, ctx);
         notice::step(p, ctx);
         // Its pond drying up, the water on it goes too; gone, it is out.
         if let Some(pos) = p.fun.pond.now {
@@ -2817,6 +2838,9 @@ fn order(p: &mut Pet, ctx: &mut Ctx, cursor: Option<(i32, i32)>, notices: On<Not
         if p.walk_to(x, 1.6, ctx.terrain) != Heading::Going || p.mind.asleep() {
             p.fun.goto = None;
             p.stop();
+            if p.fun.digs_up() {
+                return;
+            }
             // There: sits by you.
             p.anim.posture = Posture::Sit;
             p.fun.hold_until = if p.fun.begs { 0.0 } else { now + 4.0 };

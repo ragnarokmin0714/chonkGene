@@ -173,10 +173,11 @@ impl Fun {
         })
     }
 
-    /// Carrying others, waited on by them, held on to or washed by one, or
-    /// with a row of them behind it: it does nothing hasty.
+    /// Carrying others, waited on by them, held on to or washed by one,
+    /// asked to play, or with a row of them behind it: it does nothing
+    /// hasty.
     pub fn laden(&self) -> bool {
-        self.riders > 0 || self.clung || self.led.is_some() || self.washed
+        self.riders > 0 || self.clung || self.led.is_some() || self.washed || self.asked
     }
 }
 

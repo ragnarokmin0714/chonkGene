@@ -715,6 +715,16 @@ impl MeshRenderer {
             // (Caught as it tips over.)
             self.wide = self.wide.max(chonkgene_core::moves::one_leg(into).start);
         }
+        if params.act == Act::Droop {
+            // (Those eyes.)
+            self.wide = self.wide.max(0.7 * chonkgene_core::moves::droop(into).look);
+        }
+        if params.act == Act::Chatter {
+            // (With it on its nose.)
+            self.wide = self
+                .wide
+                .max(0.25 * chonkgene_core::moves::chatter(into).on);
+        }
         if params.act == Act::Boxed {
             // (Ducked down in it, all eyes.)
             self.wide = (self.wide).max(0.45 * chonkgene_core::moves::boxed(into).duck);
@@ -1610,7 +1620,9 @@ impl MeshRenderer {
         // their seats. And the chick rolling in the sand; a cat side-on
         // to its cup, the bear down along its trunk, the Shiba flat, the
         // koala thrown back, the tit in a ball; those on their backs, the
-        // red panda round its tail, the penguin chick down to its pebble.
+        // red panda round its tail, the penguin chick down to its pebble;
+        // the bear with its honey, the koala and its leaf, the fox down in
+        // her hole.
         let pastime = matches!(
             params.act,
             Act::Lick
@@ -1628,6 +1640,12 @@ impl MeshRenderer {
                 | Act::HoldFeet
                 | Act::HugTail
                 | Act::Pebble
+                | Act::Chatter
+                | Act::Honey
+                | Act::PickLeaf
+                | Act::ChinMark
+                | Act::Cache
+                | Act::Unearth
                 | Act::Push
                 | Act::Cower
                 | Act::Repel
@@ -2629,6 +2647,49 @@ fn own_look(act: Act, t: f32) -> Option<Look> {
         Act::HugTail => (moves::hug_tail(t).shut > 0.5).then_some(Look::Happy),
         Act::Pebble => (moves::pebble(t).proud > 0.4).then_some(Look::Happy),
         Act::Tiptoe => (t > 3.3).then_some(Look::Happy),
+        // (Its mouth, as it goes, is drawn over its own.)
+        Act::Chatter => Some(Look::Open),
+        Act::Honey => {
+            let k = moves::honey(t);
+            if k.lick > 0.4 {
+                Some(Look::Pant)
+            } else if k.pot > 0.5 || t > 9.7 {
+                Some(Look::Happy)
+            } else {
+                Some(Look::Open)
+            }
+        }
+        Act::Cache => Some(Look::Open),
+        Act::Unearth => (t > moves::UNEARTH_UP + 0.3).then_some(Look::Happy),
+        Act::PickLeaf => {
+            let k = moves::pick_leaf(t);
+            // (Asleep it looks it; else that is not a smile.)
+            if k.sunk > 0.5 {
+                Some(Look::Asleep)
+            } else if k.away > 0.5 {
+                Some(Look::FedUp)
+            } else {
+                (k.munch < 0.5).then_some(Look::Open)
+            }
+        }
+        Act::ChinMark => {
+            let k = moves::chin_mark(t);
+            Some(if k.rub.abs() > 0.05 || k.proud > 0.5 {
+                Look::Happy
+            } else {
+                Look::Open
+            })
+        }
+        Act::Droop => {
+            let k = moves::droop(t);
+            // (Half shut it was cross, not sad.)
+            Some(if k.down > 0.5 {
+                Look::Asleep
+            } else {
+                Look::Open
+            })
+        }
+        Act::Scold => (moves::scold(t).glare > 0.5).then_some(Look::FedUp),
         _ => None,
     }
 }

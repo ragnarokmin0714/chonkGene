@@ -837,6 +837,13 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Juggle | Act::HoldFeet => (PoseId::BellyUp, eyes),
         Act::HugTail => (PoseId::Sit, Look::Happy),
         Act::Pebble | Act::Tiptoe => (PoseId::Stretch, eyes),
+        // Nor of a butterfly, a pot of honey, a snack in the ground, a leaf
+        // to choose, a chin on a pot, being left out, or telling two off.
+        Act::Chatter => (PoseId::LookRight, eyes),
+        Act::Honey => (PoseId::Sit, Look::Happy),
+        Act::Cache | Act::Unearth | Act::ChinMark => (PoseId::Stretch, eyes),
+        Act::PickLeaf | Act::Droop => (PoseId::Sit, eyes),
+        Act::Scold => (PoseId::Wave, eyes),
         Act::Dabble => (PoseId::Stretch, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;

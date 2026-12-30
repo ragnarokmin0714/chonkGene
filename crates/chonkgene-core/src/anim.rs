@@ -309,6 +309,29 @@ pub enum Act {
     /// Up on its toes, flapping; then its tail wags (the duckling; see
     /// [`crate::moves::tiptoe`]).
     Tiptoe,
+    /// Its jaw going at a butterfly it cannot get at, and that comes down
+    /// on its nose (the cats; see [`crate::moves::chatter`]).
+    Chatter,
+    /// Sat back with a pot of honey, a paw in it, and at last all of it
+    /// over its nose (the black bear; see [`crate::moves::honey`]).
+    Honey,
+    /// A snack of hers buried for later, and looking whether anybody saw
+    /// (the fox; see [`crate::moves::buried`]).
+    Cache,
+    /// And dug up again, and eaten (as [`Act::Cache`]).
+    Unearth,
+    /// Choosing its leaf: one smelt and flung away, and asleep over the
+    /// next (the koala; see [`crate::moves::pick_leaf`]).
+    PickLeaf,
+    /// Its chin rubbed along the rim of a flowerpot: 「這是我的」 (the
+    /// rabbit; see [`crate::moves::chin_mark`]).
+    ChinMark,
+    /// Left out of it, its ears down, a sigh (the Shiba, turned down by a
+    /// cat; see [`crate::moves::droop`]).
+    Droop,
+    /// A glare at two that squabble, and one call (the owl; see
+    /// [`crate::moves::scold`]).
+    Scold,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -684,6 +707,10 @@ impl Act {
                 | Act::Bellow
                 | Act::Nod
                 | Act::HugTail
+                | Act::Chatter
+                | Act::Honey
+                | Act::PickLeaf
+                | Act::Droop
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -919,6 +946,14 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::HugTail => Some(crate::moves::HUG_TAIL_SECS),
         Act::Pebble => Some(crate::moves::PEBBLE_SECS),
         Act::Tiptoe => Some(crate::moves::TIPTOE_SECS),
+        Act::Chatter => Some(crate::moves::CHATTER_SECS),
+        Act::Honey => Some(crate::moves::HONEY_SECS),
+        Act::Cache => Some(crate::moves::CACHE_SECS),
+        Act::Unearth => Some(crate::moves::UNEARTH_SECS),
+        Act::PickLeaf => Some(crate::moves::LEAF_SECS),
+        Act::ChinMark => Some(crate::moves::CHIN_SECS),
+        Act::Droop => Some(crate::moves::DROOP_SECS),
+        Act::Scold => Some(crate::moves::SCOLD_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }

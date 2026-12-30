@@ -7,7 +7,8 @@
 //! something to eat, the chick sand as it bathes in it; the penguin chick,
 //! its head thrown back, calls, and the Shiba sneezes and screams; a cat's
 //! cup breaks on the floor, a bang to those that mind one; the penguin
-//! chick says who its pebble is for.
+//! chick says who its pebble is for, the rabbit whose the pot is, and the
+//! fox, her snack in the ground (`hoard.rs`), hopes nobody saw.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::mind::Line;
@@ -21,7 +22,7 @@ use crate::app::{Ctx, Pet};
 use crate::diag::diag;
 
 /// `CHONKGENE_STAGE=moves`: each does its own move over and over.
-fn moves_test() -> bool {
+pub(super) fn moves_test() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("CHONKGENE_STAGE").is_ok_and(|v| v == "moves"))
 }
@@ -74,6 +75,14 @@ fn own(act: Act) -> bool {
             | Act::HugTail
             | Act::Pebble
             | Act::Tiptoe
+            | Act::Chatter
+            | Act::Honey
+            | Act::Cache
+            | Act::Unearth
+            | Act::PickLeaf
+            | Act::ChinMark
+            | Act::Droop
+            | Act::Scold
     )
 }
 
@@ -82,8 +91,9 @@ fn own(act: Act) -> bool {
 const ROOM: f32 = 70.0;
 const TURNS: f32 = 0.1;
 
-/// What coming down with a bump in `act` raises, and how it sounds.
-pub(crate) fn bump(act: Act) -> (Option<Fx>, Sound) {
+/// What coming down with a bump in `act`, its `nth` in it, raises, and how
+/// it sounds.
+pub(crate) fn bump(act: Act, nth: usize) -> (Option<Fx>, Sound) {
     match act {
         // (Her snow comes with its own: `props::snow`.)
         Act::MouseDive => (None, Sound::Snow),
@@ -104,6 +114,14 @@ pub(crate) fn bump(act: Act) -> (Option<Fx>, Sound) {
         Act::Boxed => (None, Sound::Land),
         Act::Tiptoe => (None, Sound::Flutter),
         Act::Pebble => (None, Sound::Knock),
+        Act::Chatter => (None, Sound::Chatter),
+        Act::Honey | Act::PickLeaf => (None, Sound::Eat),
+        // (Two scoops, then she eats it.)
+        Act::Unearth if nth > 2 => (None, Sound::Eat),
+        Act::Cache | Act::Unearth => (None, Sound::Sand),
+        Act::ChinMark => (None, Sound::Greet),
+        Act::Droop => (None, Sound::Sigh),
+        Act::Scold => (None, Sound::Grumpy),
         _ => (Some(Fx::Dust), Sound::Land),
     }
 }
@@ -168,7 +186,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
     if let Some((act, _)) = doing.filter(|&(_, at)| at < TURNS) {
         // Its cup, its lead or its tree on the side there is room.
         let side = match act {
-            Act::TipCup | Act::Balk | Act::Pebble => 1.0,
+            Act::TipCup | Act::Balk | Act::Pebble | Act::Cache | Act::ChinMark => 1.0,
             Act::BackRub => -1.0,
             _ => 0.0,
         };
@@ -181,7 +199,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
     roll_along(p, ctx, doing);
     let bumps = doing.map_or(0, |(act, at)| bumped(act, at));
     if let Some((act, _)) = doing.filter(|_| bumps > p.fun.moves.bumped) {
-        let (fx, sound) = bump(act);
+        let (fx, sound) = bump(act, bumps);
         if let Some(fx) = fx {
             p.fun.effect(fx, now);
         }
@@ -189,20 +207,25 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         let calls = sound.class() == Class::Call;
         p.fun.called |= calls;
         p.fun.banged |= fx == Some(Fx::Dust) || sound == Sound::Clink;
-        let what = if act == Act::TipCup {
-            "breaks a cup"
-        } else if act == Act::Pebble {
-            "brings you a pebble"
-        } else if act == Act::Tiptoe {
-            "beats its wings"
-        } else if calls {
-            "calls out"
-        } else {
-            "comes down with a bump"
+        let what = match act {
+            Act::TipCup => "breaks a cup",
+            Act::Pebble => "brings you a pebble",
+            Act::Tiptoe => "beats its wings",
+            Act::ChinMark => "marks a pot as its own",
+            Act::Droop => "sighs",
+            _ if sound == Sound::Eat => "eats",
+            _ if sound == Sound::Sand => "throws up sand",
+            _ if calls => "calls out",
+            _ => "comes down with a bump",
         };
         diag!("{}: {what}", p.save.name);
-        if act == Act::Pebble {
-            p.say(ctx, Line::Pebble);
+        let line = match act {
+            Act::Pebble => Some(Line::Pebble),
+            Act::ChinMark => Some(Line::Mine),
+            _ => None,
+        };
+        if let Some(line) = line {
+            p.say(ctx, line);
         }
         if ctx.sound_on {
             let pitch = if calls { p.pitch() } else { 1.2 };
