@@ -1,0 +1,39 @@
+name: Render tests on Windows
+
+# The render crate's tests draw every pet for real where there is a GPU.
+# The Linux runners have none and skip those; the Windows ones have a
+# software one (WARP), and one machine spent an hour and a half on them.
+# Here several take a share each: every test the crate has, whichever
+# file it is in, is run by one of them.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  part:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    runs-on: windows-2025
+    env:
+      PART: ${{ matrix.part }}
+      PARTS: 6
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: render
+      - name: Test this part of them
+        shell: bash
+        run: |
+          cargo test -p chonkgene-render --locked -- --list --format=terse > all.txt
+          mapfile -t names < <(tr -d '\r' < all.txt | sed -n 's/: test$//p' |
+            awk -v n="$PARTS" -v k="$PART" 'NR % n == k')
+          echo "${#names[@]} tests of $(grep -c ': test' all.txt)"
+          test "${#names[@]}" -gt 0
+          cargo test -p chonkgene-render --locked -- --exact "${names[@]}"
