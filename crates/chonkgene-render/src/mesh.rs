@@ -120,7 +120,10 @@ pub fn bake(
     let pieces: Vec<(Model, Piece)> = if tails.len() > 1 {
         let of = |p: &chonkgene_rig::Part| match tails.iter().position(|t| t.contains(&p.bone)) {
             Some(t) => Piece::Tail(t),
-            None if ["cord", "bell"].iter().any(|n| p.name.starts_with(n)) => Piece::Bell,
+            // (`bell`, `bell_cap`, `cord_drop`; not the `belly`.)
+            None if ["cord", "bell"].contains(&p.name.split('_').next().unwrap_or("")) => {
+                Piece::Bell
+            }
             None => Piece::Body,
         };
         [Piece::Body, Piece::Bell]

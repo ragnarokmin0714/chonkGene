@@ -7799,3 +7799,27 @@ fn culling_back_faces_leaves_every_pet_as_it_was() {
         }
     }
 }
+
+/// Baked in pieces (the fox's tails, the capybara's yuzu), the belly is
+/// still one skin with the body, where the model has it: its name starts
+/// as the bell's does, and it was baked apart with that.
+#[test]
+fn the_belly_is_one_skin_with_the_rest_of_it() {
+    let belly = chonkgene_rig::ZONES.iter().position(|z| *z == "belly");
+    for id in ["capybara", "fox", "fox-sheet"] {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
+        let whole = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
+        let off: Vec<f32> = (mesh.vertices.iter().zip(&mesh.zones))
+            .filter(|(_, z)| Some(usize::from(**z)) == belly)
+            .map(|(v, _)| whole.distance(v3(v.pos[0], v.pos[1], v.pos[2])).abs())
+            .collect();
+        let far = off.iter().filter(|d| **d > 0.02).count();
+        eprintln!("{id}: {far} of its belly's {} off it", off.len());
+        // (Some of it lies under the roots of her tails, skins apart.)
+        assert!(
+            off.len() > 200 && far * 10 < off.len(),
+            "{id}: {far} off it"
+        );
+    }
+}
