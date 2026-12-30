@@ -6810,6 +6810,19 @@ fn the_moves_after_those_take_them_where_they_should() {
     assert!(l.max(r) > 0.1 && l.min(r) < 0.06);
 }
 
+/// Down to a thing on the floor for it, on all fours: the long-legged fox
+/// of the design sheet was on her front paws alone, those cut off below.
+#[test]
+fn picking_a_thing_up_they_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("fox", Act::Pick),
+        ("fox-sheet", Act::Pick),
+        ("shiba", Act::Pick),
+        ("munchkin-sheet", Act::Pick),
+    ]);
+}
+
 /// Where the birds' own moves take their heads: the owl's face round
 /// behind it, with its body and neck doing a share each; the duckling's
 /// under the water, its tail above everything; the penguin chick's beak at

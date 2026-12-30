@@ -4876,6 +4876,7 @@ impl Walk {
                     for &(leg, _, front) in &self.legs {
                         j[leg].rot.x += if front { -PICK_LEGS - fold } else { fold } * e;
                     }
+                    self.plant(&mut j, (e, e));
                 }
                 // A cheek rubbed along the floor: head down and turned
                 // over, pushed one way and the other.
