@@ -2386,6 +2386,14 @@ fn idle_gestures_move_every_mesh_pet() {
                 Act::Bellow => 1.5,
                 Act::Fluff => 6.8,
                 Act::OneLeg => 4.8,
+                // (Down in its box, its yuzu on its nose, on their backs,
+                // round its tail, bent to its pebble, its wings up.)
+                Act::Boxed => 4.6,
+                Act::Nod => 5.8,
+                Act::Juggle | Act::HugTail => 3.0,
+                Act::HoldFeet => 3.4,
+                Act::Pebble => 1.4,
+                Act::Tiptoe => 1.6,
                 _ => 0.18,
             };
             for _ in 0..60 {
@@ -6457,6 +6465,257 @@ fn the_next_moves_take_them_where_they_should() {
     );
 }
 
+/// The pose this long into `act`, come to as it is in the app.
+fn posed(id: &str, act: chonkgene_core::anim::Act, t: f32) -> (Skeleton, Vec<skin::Joint>) {
+    use chonkgene_render::skin::Gesture;
+    let (model, sk) = mesh_model(id).unwrap();
+    let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+    walk.still();
+    walk.sit(act.seated());
+    let mut joints = Vec::new();
+    for k in 0..(60.0 * (1.0 + t)) as usize {
+        let at = k as f32 / 60.0 - 1.0;
+        let on = Gesture { act, e: 1.0, t: at };
+        walk.gesture((at >= 0.0).then_some(on));
+        joints = walk.step(1.0 / 60.0, false, 1.0);
+    }
+    (sk, joints)
+}
+
+/// Where a bone is then.
+fn bone_at(id: &str, act: chonkgene_core::anim::Act, t: f32, bone: &str) -> V3 {
+    let (sk, j) = posed(id, act, t);
+    let b = sk.bone(bone).unwrap();
+    sk.pose(&j)[b].apply(sk.pivots[b])
+}
+
+/// The tenth round: the capybara under its yuzu, on their backs the sea
+/// otter and the giant panda, the red panda round its tail, the penguin
+/// chick down to its pebble, the duckling up on its toes, in their shapes.
+#[test]
+fn nodding_off_and_round_its_tail_they_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("capybara", Act::Nod),
+        ("redpanda", Act::HugTail),
+        ("redpanda-sheet", Act::HugTail),
+    ]);
+}
+
+#[test]
+fn on_their_backs_they_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("seaotter", Act::Juggle),
+        ("panda", Act::HoldFeet),
+        ("panda-sheet", Act::HoldFeet),
+    ]);
+}
+
+#[test]
+fn with_a_pebble_and_up_on_its_toes_the_birds_stay_inside() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[("penguin", Act::Pebble), ("duck", Act::Tiptoe)]);
+}
+
+/// In its box a cat is: from under the rim down, none of it shows past the
+/// box's sides or under its foot, and up over the rim none of it is cut off
+/// by its picture.
+#[test]
+fn in_its_box_nothing_of_a_cat_sticks_out() {
+    use chonkgene_core::anim::{Act, Expression, PoseParams};
+    use chonkgene_core::moves::{BOX_SECS, boxed};
+    use chonkgene_render::props::things::{BOX, BOX_FOOT};
+    let cats = [
+        "munchkin",
+        "munchkin-sheet",
+        "fold",
+        "sandcat",
+        "sandcat-sheet",
+    ];
+    for (n, id) in cats.into_iter().enumerate() {
+        let Some(mut r) = model_renderer(mesh_model(id).unwrap().0, 0.33) else {
+            return;
+        };
+        let facing = if n % 2 == 0 { 1.0 } else { -1.0 };
+        let mut lowest = f32::MAX;
+        for k in 0..(15.0 * (1.0 + BOX_SECS)) as usize {
+            let clock = k as f32 / 15.0;
+            let t = clock - 1.0;
+            let p = PoseParams {
+                clock,
+                facing,
+                act: if t < 0.0 { Act::Rest } else { Act::Boxed },
+                ..Default::default()
+            };
+            r.render(&p, Expression::Neutral);
+            r.finish();
+            if t < 0.0 {
+                continue;
+            }
+            let pm = r.pixmap();
+            let (w, h) = (pm.width() as f32, pm.height() as f32);
+            let solid = |x: u32, y: u32| pm.pixel(x, y).is_some_and(|c| c.alpha() > 200);
+            let top = (0..pm.height()).find(|&y| (0..pm.width()).any(|x| solid(x, y)));
+            assert!(top.unwrap() >= 3, "{id}: at the top's edge, {t:.2} s");
+            let cut = (0..pm.height()).any(|y| solid(0, y) || solid(pm.width() - 1, y));
+            assert!(!cut, "{id}: cut off at a side, {t:.2} s");
+            let inside = boxed(t);
+            if !inside.inside || inside.hop > 0.0 {
+                continue;
+            }
+            let floor = h - 2.0;
+            let rim = floor - BOX_FOOT - BOX.1;
+            for y in rim as u32 + 1..pm.height() {
+                let out = (0..pm.width())
+                    .filter(|&x| solid(x, y) && (x as f32 + 0.5 - 0.5 * w).abs() > BOX.0)
+                    .count();
+                assert_eq!(out, 0, "{id}: out of its box, {t:.2} s, row {y} of {h}");
+            }
+            if inside.duck == 1.0 {
+                let up = rim - top.unwrap() as f32;
+                lowest = lowest.min(up);
+                let mouth = r.mouth().unwrap().1;
+                assert!(
+                    mouth > rim - 12.0,
+                    "{id}: its mouth at {mouth:.0}, the rim {rim:.0}"
+                );
+            }
+        }
+        eprintln!("{id}: ducked, {lowest:.0} px of it over the rim");
+        assert!((15.0..75.0).contains(&lowest), "{id}: {lowest:.0} px");
+    }
+}
+
+/// Baked in pieces (the fox's tails, the capybara's yuzu), the belly is
+/// still one skin with the body, where the model has it: its name starts
+/// as the bell's does, and it was baked apart with that.
+#[test]
+fn the_belly_is_one_skin_with_the_rest_of_it() {
+    let belly = chonkgene_rig::ZONES.iter().position(|z| *z == "belly");
+    for id in ["capybara", "fox", "fox-sheet"] {
+        let (model, sk) = mesh_model(id).unwrap();
+        let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
+        let whole = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
+        let off: Vec<f32> = (mesh.vertices.iter().zip(&mesh.zones))
+            .filter(|(_, z)| Some(usize::from(**z)) == belly)
+            .map(|(v, _)| whole.distance(v3(v.pos[0], v.pos[1], v.pos[2])).abs())
+            .collect();
+        let far = off.iter().filter(|d| **d > 0.02).count();
+        eprintln!("{id}: {far} of its belly's {} off it", off.len());
+        // (Some of it lies under the roots of her tails, skins apart.)
+        assert!(
+            off.len() > 200 && far * 10 < off.len(),
+            "{id}: {far} off it"
+        );
+    }
+}
+
+/// The capybara throws its yuzu: it is a skin of its own, at the coarsest
+/// a small pet is baked too (a strand of the head's went up with it), and
+/// round, its underside too.
+#[test]
+fn its_yuzu_comes_away_from_its_head() {
+    let (model, sk) = mesh_model("capybara").unwrap();
+    let yuzu = sk.bone("yuzu").unwrap() as u32;
+    for times in [1.0, 2.0] {
+        let mesh = bake(&model, &sk, 0, 0.33, times * model.bake_cell).unwrap();
+        let of = |i: u32| {
+            let v = &mesh.vertices[i as usize];
+            let on = v.bones.iter().zip(v.weights).filter(|(b, _)| **b == yuzu);
+            on.map(|(_, w)| w).sum::<f32>()
+        };
+        let mut lowest = f32::MAX;
+        for t in mesh.indices[..mesh.closed].as_chunks::<3>().0 {
+            let on = t.map(of);
+            let whole = on.iter().all(|w| *w == 1.0) || on.iter().all(|w| *w == 0.0);
+            assert!(whole, "{times}: a strand from it to its head, {on:?}");
+            if on[0] == 1.0 {
+                let low = t.map(|i| mesh.vertices[i as usize].pos[1]);
+                lowest = low.into_iter().fold(lowest, f32::min);
+            }
+        }
+        // (Its middle at 1.03, 0.18 to its underside.)
+        assert!(lowest < 0.88, "{times}: open below, down to {lowest:.2}");
+    }
+}
+
+/// Where each of those takes it: the yuzu down onto its nose and up over
+/// its head; the panda's hind feet up to its front paws, on its back; the
+/// red panda's tail round to its front; the penguin chick's beak down to
+/// its pebble; the duckling up.
+#[test]
+fn the_tenth_rounds_moves_take_them_where_they_should() {
+    use chonkgene_core::anim::{Act, Expression, PoseParams};
+    use chonkgene_core::moves::{PEBBLE_UP, YUZU_LANDS, YUZU_TOSS};
+    use chonkgene_render::props::things::PEBBLE_AT;
+    let yuzu = |t| bone_at("capybara", Act::Nod, t, "yuzu");
+    let (on, slid) = (yuzu(0.3), yuzu(6.3));
+    let up = yuzu(0.5 * (YUZU_TOSS + YUZU_LANDS));
+    let ahead = |v: V3| v.x.hypot(v.z);
+    eprintln!("the yuzu: {on:?}, slid {slid:?}, thrown {up:?}");
+    assert!(
+        slid.y < on.y - 0.3 && ahead(slid - on) > 0.4,
+        "down its nose"
+    );
+    assert!(up.y > on.y + 0.3, "up over its head");
+
+    for id in ["panda", "panda-sheet"] {
+        let apart = |t| {
+            let at = |bone| {
+                let (sk, j) = posed(id, Act::HoldFeet, t);
+                let b = sk.bone(bone).unwrap();
+                // (Its paw, at the end of its leg.)
+                let sole = v3(sk.pivots[b].x, chonkgene_rig::FLOOR + 0.1, sk.pivots[b].z);
+                sk.pose(&j)[b].apply(sole)
+            };
+            (at("leg_fl") - at("leg_bl")).length()
+        };
+        let (stood, held) = (apart(0.0), apart(3.0));
+        eprintln!("{id}: its paws {stood:.2} apart, holding its feet {held:.2}");
+        assert!(held < 0.45 && held < 0.5 * stood, "{id}: {held:.2} apart");
+    }
+
+    for id in ["redpanda", "redpanda-sheet"] {
+        let to_paws = |t| {
+            let at = |bone| bone_at(id, Act::HugTail, t, bone);
+            let paws = (at("leg_fl") + at("leg_fr")) * 0.5;
+            ahead(at("tail_tip") - paws)
+        };
+        let (sat, round) = (to_paws(0.0), to_paws(4.0));
+        eprintln!("{id}: its tail's tip {sat:.2} from its paws, then {round:.2}");
+        // (The tip's bone, not its end, which reaches them: the design
+        // sheet's tail is the longer.)
+        assert!(round < 0.5 * sat && round < 1.6, "{id}: {round:.2}");
+    }
+
+    let body = |t| bone_at("duck", Act::Tiptoe, t, "body").y;
+    assert!(body(1.6) > body(0.0) + 0.08, "up on its toes");
+
+    for facing in [1.0, -1.0] {
+        let Some(mut r) = model_renderer(mesh_model("penguin").unwrap().0, 0.33) else {
+            return;
+        };
+        for k in 0..=(30.0 * (1.0 + PEBBLE_UP)) as usize {
+            let clock = k as f32 / 30.0;
+            let act = if clock < 1.0 { Act::Rest } else { Act::Pebble };
+            let p = PoseParams {
+                clock,
+                facing,
+                act,
+                ..Default::default()
+            };
+            r.render(&p, Expression::Neutral);
+            r.finish();
+        }
+        let (w, h) = (r.pixmap().width() as f32, r.pixmap().height() as f32);
+        let mouth = r.mouth().unwrap();
+        let (x, y) = (facing * (mouth.0 - 0.5 * w), h - 2.0 - mouth.1);
+        eprintln!("the penguin chick's beak {x:.0} ahead, {y:.0} up");
+        assert!((x - PEBBLE_AT.0).abs() < 7.0 && y < 26.0, "{x:.0}, {y:.0}");
+    }
+}
+
 /// And the next: a push of a cat's paw reaches the cup; the bear is up on
 /// its hind legs, lower down its trunk with each rub; the Shiba, pulled at,
 /// leans back, and lies lower after; the guinea pig's hips go to either
@@ -6466,7 +6725,6 @@ fn the_moves_after_those_take_them_where_they_should() {
     use chonkgene_core::anim::{Act, Expression, PoseParams, Posture};
     use chonkgene_core::moves::{BELLOWS, RUBS, TIP_PUSHES};
     use chonkgene_render::props::things::cup_side;
-    use chonkgene_render::skin::Gesture;
     for id in [
         "munchkin",
         "munchkin-sheet",
@@ -6512,27 +6770,7 @@ fn the_moves_after_those_take_them_where_they_should() {
         }
     }
 
-    // The pose this long into it, coming to it as it does in the app.
-    let posed = |id: &str, act: Act, t: f32| {
-        let (model, sk) = mesh_model(id).unwrap();
-        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
-        walk.still();
-        walk.sit(act.seated());
-        let mut joints = Vec::new();
-        for k in 0..(60.0 * (1.0 + t)) as usize {
-            let at = k as f32 / 60.0 - 1.0;
-            let on = Gesture { act, e: 1.0, t: at };
-            walk.gesture((at >= 0.0).then_some(on));
-            joints = walk.step(1.0 / 60.0, false, 1.0);
-        }
-        (sk, joints)
-    };
-    // Where a bone is.
-    let at = |id: &str, act: Act, t: f32, bone: &str| {
-        let (sk, j) = posed(id, act, t);
-        let b = sk.bone(bone).unwrap();
-        sk.pose(&j)[b].apply(sk.pivots[b])
-    };
+    let at = bone_at;
     let head = |t| at("blackbear", Act::BackRub, t, "head").y;
     let (stood, up, down) = (head(0.0), head(RUBS[1]), head(RUBS[1] + 0.45));
     eprintln!("the bear's head {stood:.2}, up {up:.2}, down its trunk {down:.2}");
@@ -7191,6 +7429,9 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
     // seat goes further down through the floor, and is lifted back onto it:
     // the sea otter's 0.21, the fox's, tipped back with her gourd, 0.24.
     const SIDE_ON_LIFT: f32 = 0.25;
+    // The penguin chick, bent right over to the floor on its round belly,
+    // which its feet are hidden by: 0.306.
+    const BENT_LIFT: f32 = 0.32;
     let mut cut = Vec::new();
     for &(id, act) in cases {
         for facing in [1.0, -1.0] {
@@ -7282,9 +7523,14 @@ fn stay_inside_their_pictures(cases: &[(&str, chonkgene_core::anim::Act)]) {
             // line sitting plainly too, wide as they are: see
             // `Walk::lift`.)
             let most_lift = match id {
-                _ if matches!(act, Act::Lick | Act::Licked | Act::Comb | Act::Drink) => {
+                _ if matches!(
+                    act,
+                    Act::Lick | Act::Licked | Act::Comb | Act::Drink | Act::HugTail
+                ) =>
+                {
                     SIDE_ON_LIFT
                 }
+                "penguin" if act == Act::Pebble => BENT_LIFT,
                 "rabbit-cute" | "rabbit-hood" => CUTE_LIFT,
                 "panda" | "panda-sheet" => SAT_LIFT,
                 _ => MOST_LIFT,
@@ -7797,29 +8043,5 @@ fn culling_back_faces_leaves_every_pet_as_it_was() {
                 "{id}, {steps} steps: {off} pixels differ when culled"
             );
         }
-    }
-}
-
-/// Baked in pieces (the fox's tails, the capybara's yuzu), the belly is
-/// still one skin with the body, where the model has it: its name starts
-/// as the bell's does, and it was baked apart with that.
-#[test]
-fn the_belly_is_one_skin_with_the_rest_of_it() {
-    let belly = chonkgene_rig::ZONES.iter().position(|z| *z == "belly");
-    for id in ["capybara", "fox", "fox-sheet"] {
-        let (model, sk) = mesh_model(id).unwrap();
-        let mesh = bake(&model, &sk, 0, 0.33, model.bake_cell).unwrap();
-        let whole = Scene::posed(&model, 0, 0.33, &Pose::default(), Look::Open, Layer::All);
-        let off: Vec<f32> = (mesh.vertices.iter().zip(&mesh.zones))
-            .filter(|(_, z)| Some(usize::from(**z)) == belly)
-            .map(|(v, _)| whole.distance(v3(v.pos[0], v.pos[1], v.pos[2])).abs())
-            .collect();
-        let far = off.iter().filter(|d| **d > 0.02).count();
-        eprintln!("{id}: {far} of its belly's {} off it", off.len());
-        // (Some of it lies under the roots of her tails, skins apart.)
-        assert!(
-            off.len() > 200 && far * 10 < off.len(),
-            "{id}: {far} off it"
-        );
     }
 }

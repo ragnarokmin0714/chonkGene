@@ -254,6 +254,13 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::Bellow => mark("低吼"),
         Act::Fluff => mark("蓬成毛球"),
         Act::OneLeg => mark("單腳打盹"),
+        Act::Boxed => mark("鑽紙箱"),
+        Act::Nod => mark("頂柚子打瞌睡"),
+        Act::Juggle => mark("拋石頭"),
+        Act::HoldFeet => mark("抱腳搖搖"),
+        Act::HugTail => mark("抱尾巴"),
+        Act::Pebble => mark("送你小石頭"),
+        Act::Tiptoe => mark("踮腳拍翅膀"),
         _ => return None,
     })
 }
@@ -358,7 +365,7 @@ const FIRE_SECS: f32 = 7.0;
 const TIPSY_SECS: f32 = 7.0;
 const TIPSY_MOST: f32 = 0.8;
 /// A gesture is given at most this long.
-const ACT_MOST: f32 = 10.5;
+const ACT_MOST: f32 = 12.7;
 
 impl Playing {
     fn new(what: Try, species: Species, magic: Magic, spell: f32) -> Self {

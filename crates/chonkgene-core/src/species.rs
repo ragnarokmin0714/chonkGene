@@ -736,6 +736,7 @@ impl Species {
                 (Act::Lookout, 12),
                 (Act::Loaf, 14),
                 (Act::TipCup, 8),
+                (Act::Boxed, 12),
             ],
             Species::Fold => &[
                 (Act::LookLeft, 13),
@@ -750,6 +751,7 @@ impl Species {
                 (Act::Buddha, 12),
                 (Act::Loaf, 14),
                 (Act::TipCup, 10),
+                (Act::Boxed, 12),
             ],
             // The red panda washes its face with its paws more than anyone,
             // glances about from its tree, cranes at things, and dozes off
@@ -764,6 +766,7 @@ impl Species {
                 (Act::Sniff, 8),
                 (Act::Shake, 6),
                 (Act::Sway, 14),
+                (Act::HugTail, 16),
             ],
             // The sand cat digs (it naps in a hole in the sand) and keeps
             // watch, as much as it washes.
@@ -780,6 +783,7 @@ impl Species {
                 (Act::Pounce, 14),
                 (Act::Loaf, 14),
                 (Act::TipCup, 6),
+                (Act::Boxed, 10),
             ],
             Species::Fox => &[
                 (Act::LookLeft, 12),
@@ -817,6 +821,7 @@ impl Species {
                 (Act::Flap, 16),
                 (Act::Peck, 10),
                 (Act::Shake, 8),
+                (Act::Tiptoe, 18),
             ],
             Species::Owl => &[
                 (Act::LookLeft, 8),
@@ -846,6 +851,7 @@ impl Species {
                 (Act::Shake, 12),
                 (Act::Topple, 7),
                 (Act::Trumpet, 12),
+                (Act::Pebble, 12),
             ],
             // The tit never keeps still: glancing about, pecking, flapping.
             Species::LongTail => &[
@@ -882,6 +888,7 @@ impl Species {
                 (Act::Chew, 28),
                 (Act::Sniff, 8),
                 (Act::Shake, 4),
+                (Act::Nod, 18),
             ],
             // The panda chews (bamboo), yawns and stretches: lazy at heart.
             Species::Panda => &[
@@ -893,6 +900,7 @@ impl Species {
                 (Act::Scratch, 8),
                 (Act::Shake, 4),
                 (Act::Somersault, 8),
+                (Act::HoldFeet, 14),
             ],
             // The black bear sniffs the air and looks about, scratches,
             // digs and licks its paws.
@@ -951,6 +959,7 @@ impl Species {
                 (Act::Chew, 10),
                 (Act::Shake, 12),
                 (Act::Wave, 6),
+                (Act::Juggle, 16),
             ],
         }
     }

@@ -3,7 +3,8 @@
 //! on its feet; the penguin chick calling with its beak to the sky; the
 //! duckling bottom up in the pond; the owl hooting, making itself big at a
 //! fright, and dozing on one foot; the chick bathing in the sand; the tit
-//! fluffed up into a ball.
+//! fluffed up into a ball; the penguin chick with a pebble for you; the
+//! duckling up on its toes, flapping.
 
 use super::{ease, window};
 
@@ -293,6 +294,65 @@ pub fn one_leg(t: f32) -> OneLeg {
     }
 }
 
+/// The penguin chick and a pebble for you ([`crate::anim::Act::Pebble`]):
+/// it has it in its beak from [`PEBBLE_UP`], turns to you with it, puts it
+/// down before you at [`PEBBLE_DOWN`] and waits for what you say to it.
+pub const PEBBLE_UP: f32 = 1.45;
+pub const PEBBLE_TURNS: f32 = 2.3;
+pub const PEBBLE_DOWN: f32 = 4.0;
+pub const PEBBLE_SECS: f32 = 9.2;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pebble {
+    /// The pebble is there, 0 … 1.
+    pub there: f32,
+    /// Down to the floor for it, 0 … 1; and bowed to you, putting it down.
+    pub pick: f32,
+    pub bow: f32,
+    /// Its flippers out and quivering, 0 … 1; its head on one side.
+    pub proud: f32,
+    pub tilt: f32,
+}
+
+pub fn pebble(t: f32) -> Pebble {
+    Pebble {
+        there: window(t, 0.0, PEBBLE_SECS, 0.35),
+        pick: ease((t - 0.55) / 0.7) * (1.0 - ease((t - PEBBLE_UP - 0.12) / 0.6)),
+        bow: ease((t - PEBBLE_DOWN + 0.75) / 0.65) * (1.0 - ease((t - PEBBLE_DOWN - 0.2) / 0.55)),
+        proud: window(t, PEBBLE_DOWN + 1.0, PEBBLE_DOWN + 3.0, 0.3),
+        tilt: window(t, PEBBLE_DOWN + 2.9, PEBBLE_SECS - 0.5, 0.4),
+    }
+}
+
+/// The duckling up on its toes ([`crate::anim::Act::Tiptoe`]): it beats its
+/// wings, comes down, and its tail wags.
+pub const TIPTOE_SECS: f32 = 5.8;
+/// Its wings heard, over and over.
+pub const TIPTOE_BEATS: [f32; 3] = [0.6, 1.4, 2.2];
+/// It turns its side to you for that.
+pub const TIPTOE_TURNS: f32 = 2.9;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tiptoe {
+    /// Up on its toes, 0 … 1; its wings beating, from out (1) to up (-1).
+    pub up: f32,
+    pub out: f32,
+    pub beat: f32,
+    /// Its tail to one side (1) and the other (-1).
+    pub wag: f32,
+}
+
+pub fn tiptoe(t: f32) -> Tiptoe {
+    const TAU: f32 = std::f32::consts::TAU;
+    let out = window(t, 0.5, 2.95, 0.3);
+    Tiptoe {
+        up: window(t, 0.25, 3.15, 0.4),
+        out,
+        beat: out * (TAU * 5.2 * t).sin(),
+        wag: window(t, 3.45, TIPTOE_SECS - 0.1, 0.25) * (TAU * 3.6 * t).sin(),
+    }
+}
+
 /// How far open the eyes are at one of these, if not as they are (see
 /// [`super::eyes`]).
 pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
@@ -316,6 +376,8 @@ pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
             Some(1.0 - f.shut.max(f.shake.abs()))
         }
         Act::OneLeg => Some(1.0 - one_leg(t).shut),
+        // (Shut a moment, pleased with itself.)
+        Act::Pebble => Some(1.0 - 0.9 * window(t, PEBBLE_DOWN + 1.1, PEBBLE_DOWN + 2.0, 0.2)),
         _ => None,
     }
 }
@@ -331,7 +393,7 @@ mod tests {
     fn the_birds_moves_are_smooth_and_end_as_they_began() {
         const DT: f32 = 1.0 / 60.0;
         type Parts = fn(f32) -> [f32; 4];
-        let moves: [(&str, f32, Parts); 10] = [
+        let moves: [(&str, f32, Parts); 12] = [
             ("swivel", SWIVEL_SECS, |t| [swivel(t), 0.0, 0.0, 0.0]),
             ("gauge", GAUGE_SECS, |t| {
                 let g = gauge(t);
@@ -368,6 +430,15 @@ mod tests {
             ("one leg", ONE_LEG_SECS, |t| {
                 let o = one_leg(t);
                 [o.up, o.shut, o.tip, o.start]
+            }),
+            ("pebble", PEBBLE_SECS, |t| {
+                let p = pebble(t);
+                [p.there.min(p.pick + p.bow), p.pick, p.proud, p.tilt]
+            }),
+            ("tiptoe", TIPTOE_SECS, |t| {
+                // (Its wings go as fast as wings do: by themselves below.)
+                let d = tiptoe(t);
+                [d.up, d.out, 0.5 * d.wag, 0.0]
             }),
         ];
         for (name, secs, parts) in moves {
@@ -428,5 +499,26 @@ mod tests {
         assert!((0.3..0.95).contains(&dabble(goes_in).0));
         assert!((0.3..0.95).contains(&dabble(comes_up).0));
         assert_eq!(dabble(2.0), (1.0, 1.0));
+    }
+
+    #[test]
+    fn the_pebble_is_picked_up_then_put_down_before_you() {
+        assert!(pebble(PEBBLE_UP).pick > 0.99 && pebble(PEBBLE_UP).bow == 0.0);
+        let turning = pebble(PEBBLE_TURNS + 0.3);
+        assert!(turning.pick < 0.01 && turning.bow < 0.01 && turning.there == 1.0);
+        assert!(pebble(PEBBLE_DOWN).bow > 0.99 && pebble(PEBBLE_DOWN).proud == 0.0);
+        assert!(pebble(PEBBLE_DOWN + 2.0).proud == 1.0 && pebble(PEBBLE_DOWN + 2.0).bow == 0.0);
+    }
+
+    #[test]
+    fn the_duckling_flaps_up_on_its_toes_and_wags_back_down() {
+        let wide = |f: fn(f32) -> f32, a: f32, b: f32| {
+            (0..100)
+                .map(|k| f(a + (b - a) * k as f32 / 100.0).abs())
+                .fold(0.0, f32::max)
+        };
+        assert!(wide(|t| tiptoe(t).beat, 1.0, 2.5) > 0.98 && tiptoe(1.7).up == 1.0);
+        assert!(wide(|t| tiptoe(t).wag, 1.0, 3.4) < 1e-6);
+        assert!(wide(|t| tiptoe(t).wag, 3.6, 5.0) > 0.98 && tiptoe(4.0).up == 0.0);
     }
 }

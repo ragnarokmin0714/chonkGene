@@ -8,16 +8,21 @@
 //! stock-still; the Shiba after its tail, its sneeze and its scream, the
 //! cats' loaf, the fox combing her tails, one washing another, the guinea
 //! pig's rumble, the koala's bellow ([`furry`]); a cat and a cup, the black
-//! bear and a tree ([`things`]); and the birds' ([`birds`]). When each part of one comes, for the
-//! renderer that poses it and the app that rolls the window along.
+//! bear and a tree ([`things`]); a cat in a box, the capybara and its yuzu,
+//! the sea otter and its stone, the giant panda holding its feet, the red
+//! panda its tail ([`leisure`]); and the birds' ([`birds`]). When
+//! each part of one comes, for the renderer that poses it and the app that
+//! rolls the window along.
 
 use crate::anim::Act;
 
 mod birds;
 mod furry;
+mod leisure;
 mod things;
 pub use birds::*;
 pub use furry::*;
+pub use leisure::*;
 pub use things::*;
 
 /// A somersault ([`Act::Somersault`]): over from [`ROLL_AT`] to
@@ -518,7 +523,8 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
         Act::Freeze => Some(1.0),
         _ => birds::eyes(act, t)
             .or(furry::eyes(act, t))
-            .or(things::eyes(act, t)),
+            .or(things::eyes(act, t))
+            .or(leisure::eyes(act, t)),
     }
 }
 
@@ -546,6 +552,10 @@ pub fn bumps(act: Act) -> &'static [f32] {
         Act::BackRub => &RUBS,
         Act::Rumble => &RUMBLES,
         Act::Bellow => &BELLOWS,
+        // (Down on the card of its box; its wings; the pebble let go.)
+        Act::Boxed => &[BOX_IN + BOX_AIR],
+        Act::Tiptoe => &TIPTOE_BEATS,
+        Act::Pebble => &[PEBBLE_DOWN],
         // (A cat lands without a sound.)
         Act::MouseDive => &DIVED,
         _ => &[],
@@ -781,6 +791,13 @@ mod tests {
         assert_eq!(does(Act::Bellow), [Species::Koala]);
         assert_eq!(does(Act::Fluff), [Species::LongTail]);
         assert_eq!(does(Act::OneLeg), [Species::Owl]);
+        assert_eq!(does(Act::Boxed), does(Act::Pounce), "the cats");
+        assert_eq!(does(Act::Nod), [Species::Capybara]);
+        assert_eq!(does(Act::Juggle), [Species::SeaOtter]);
+        assert_eq!(does(Act::HoldFeet), [Species::Panda]);
+        assert_eq!(does(Act::HugTail), [Species::RedPanda]);
+        assert_eq!(does(Act::Pebble), [Species::Penguin]);
+        assert_eq!(does(Act::Tiptoe), [Species::Duck]);
         assert_eq!(does(Act::MouseDive), [Species::Fox]);
         let cats = does(Act::Pounce);
         assert!(cats.len() == 3 && cats.iter().all(|c| c.id() != "fox"));

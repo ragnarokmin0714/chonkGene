@@ -288,6 +288,27 @@ pub enum Act {
     /// Dozing on one foot, and nearly over (the owl; see
     /// [`crate::moves::one_leg`]).
     OneLeg,
+    /// Into a box, down in it, its chin on the rim, and out again (the
+    /// cats; see [`crate::moves::boxed`]).
+    Boxed,
+    /// Nodding off as it sits, its yuzu down its nose, tossed back up (the
+    /// capybara; see [`crate::moves::nod`]).
+    Nod,
+    /// On its back, its stone thrown from paw to paw (the sea otter; see
+    /// [`crate::moves::juggle`]).
+    Juggle,
+    /// On its back, its hind feet in its paws, rocking (the giant panda;
+    /// see [`crate::moves::hold_feet`]).
+    HoldFeet,
+    /// Its tail brought round into its arms (the red panda; see
+    /// [`crate::moves::hug_tail`]).
+    HugTail,
+    /// A pebble picked up and put down before you (the penguin chick; see
+    /// [`crate::moves::pebble`]).
+    Pebble,
+    /// Up on its toes, flapping; then its tail wags (the duckling; see
+    /// [`crate::moves::tiptoe`]).
+    Tiptoe,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -661,6 +682,8 @@ impl Act {
                 | Act::Licked
                 | Act::TipCup
                 | Act::Bellow
+                | Act::Nod
+                | Act::HugTail
                 | Act::Hug
                 | Act::Nuzzle
                 | Act::CheekRub
@@ -889,6 +912,13 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Bellow => Some(crate::moves::BELLOW_SECS),
         Act::Fluff => Some(crate::moves::FLUFF_SECS),
         Act::OneLeg => Some(crate::moves::ONE_LEG_SECS),
+        Act::Boxed => Some(crate::moves::BOX_SECS),
+        Act::Nod => Some(crate::moves::NOD_SECS),
+        Act::Juggle => Some(crate::moves::JUGGLE_SECS),
+        Act::HoldFeet => Some(crate::moves::FEET_SECS),
+        Act::HugTail => Some(crate::moves::HUG_TAIL_SECS),
+        Act::Pebble => Some(crate::moves::PEBBLE_SECS),
+        Act::Tiptoe => Some(crate::moves::TIPTOE_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }

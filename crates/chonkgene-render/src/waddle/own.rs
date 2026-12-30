@@ -99,16 +99,46 @@ const ONE_OVER: (f32, f32) = (0.06, 3.0);
 const ONE_TIP: f32 = 17.0;
 const ONE_WINGS: f32 = 62.0;
 
+/// The penguin chick bent down to its pebble: back so far, for its head to
+/// stay in its picture (world units); letting it fall before you, down this
+/// share of that; pleased with itself, its flippers out
+/// (degrees), quivering, its chest out and its head up (degrees); its head
+/// on one side (degrees).
+const PEBBLE_BACK: f32 = 0.42;
+const PEBBLE_BOW: f32 = 0.5;
+const PEBBLE_FLIPPERS: (f32, f32) = (44.0, 9.0);
+const PEBBLE_PROUD: (f32, f32) = (7.0, 9.0);
+const PEBBLE_TILT: f32 = 17.0;
+/// The duckling up on its toes: up so far (world units), its feet down to
+/// them (degrees), its chest out and its head up (degrees); its wings out,
+/// up and down from there (degrees); its tail from side to side, its bottom
+/// with it (degrees).
+const TIPTOE_UP: f32 = 0.13;
+const TIPTOE_FEET: f32 = 38.0;
+const TIPTOE_BACK: (f32, f32) = (12.0, 3.0);
+const TIPTOE_WINGS: (f32, f32) = (70.0, 50.0);
+const TIPTOE_WAG: (f32, f32) = (56.0, 9.0);
+
 impl Waddle {
-    /// Whether one of its own is done side-on, for what it does to show.
+    /// Whether one of its own is done side-on, for what it does to show
+    /// (the pebble picked up, before it is brought to you; the duckling's
+    /// tail).
     pub(super) fn side_on(g: Option<Gesture>) -> bool {
-        g.is_some_and(|g| matches!(g.act, Act::Dabble | Act::Trumpet | Act::Drowse))
+        g.is_some_and(|g| {
+            matches!(g.act, Act::Dabble | Act::Trumpet | Act::Drowse)
+                || g.act == Act::Pebble && g.t < moves::PEBBLE_TURNS
+                || g.act == Act::Tiptoe && g.t > moves::TIPTOE_TURNS
+        })
     }
 
     /// Whether one is done at you: the owl, its wings spread as wide as its
-    /// picture (turned aside, one was cut off).
+    /// picture (turned aside, one was cut off); the pebble put down before
+    /// you.
     pub(super) fn at_you(g: Option<Gesture>) -> bool {
-        g.is_some_and(|g| matches!(g.act, Act::Bristle | Act::Fluff | Act::OneLeg))
+        g.is_some_and(|g| {
+            matches!(g.act, Act::Bristle | Act::Fluff | Act::OneLeg)
+                || g.act == Act::Pebble && g.t >= moves::PEBBLE_TURNS
+        })
     }
 
     /// Its own moves, over its standing (or, the duckling's, its swimming)
@@ -263,6 +293,48 @@ impl Waddle {
                 j[self.body].swell += e * 0.02 * k.shut;
                 j[self.body].shift.y += e * 0.05 * k.start;
                 wings(j, e * ONE_WINGS * k.start, 0.0);
+            }
+            // The penguin chick down to its pebble and up with it; then down
+            // to you with it, and what do you say?
+            Act::Pebble => {
+                let k = moves::pebble(g.t);
+                let down = k.pick.max(PEBBLE_BOW * k.bow);
+                let back = v3(0.0, 0.0, -PEBBLE_BACK * k.pick);
+                j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(back) * e;
+                j[self.body].rot.x += e * (self.pick_body * down - PEBBLE_PROUD.0 * k.proud);
+                j[self.head].rot.x += e * (super::PICK_HEAD * down - PEBBLE_PROUD.1 * k.proud);
+                j[self.head].rot.z += e * facing * PEBBLE_TILT * k.tilt;
+                let quiver = PEBBLE_FLIPPERS.1 * k.proud * (TAU * 6.0 * g.t).sin();
+                // (Out behind it a little as it bends, for balance.)
+                wings(
+                    j,
+                    e * (PEBBLE_FLIPPERS.0 * k.proud + quiver + 14.0 * down),
+                    0.0,
+                );
+                j[self.body].shift.y += e * 0.02 * k.proud * (TAU * 3.0 * g.t).sin().abs();
+            }
+            // The duckling as tall as it goes, beating its wings; then its
+            // tail.
+            Act::Tiptoe => {
+                let k = moves::tiptoe(g.t);
+                j[0].shift.y += e * TIPTOE_UP * k.up;
+                for &leg in &self.legs {
+                    j[leg].rot.x += e * TIPTOE_FEET * k.up;
+                }
+                j[self.body].rot.x -= e * TIPTOE_BACK.0 * k.up;
+                j[self.head].rot.x -= e * TIPTOE_BACK.1 * k.up;
+                j[self.body].shift.y += e * 0.02 * k.beat;
+                wings(
+                    j,
+                    e * (TIPTOE_WINGS.0 * k.out + TIPTOE_WINGS.1 * k.beat),
+                    0.0,
+                );
+                if let Some(t) = self.tail {
+                    j[t].rot.y += e * TIPTOE_WAG.0 * k.wag;
+                    j[t].rot.x -= e * 10.0 * k.wag.abs();
+                }
+                j[self.body].rot.y += e * TIPTOE_WAG.1 * k.wag;
+                j[self.head].rot.y -= e * TIPTOE_WAG.1 * k.wag;
             }
             Act::DustBath => {
                 let k = moves::dust_bath(g.t);

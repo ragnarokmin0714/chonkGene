@@ -318,12 +318,14 @@ pub enum Line {
     Wheek,
     /// Called, it will not come, not yet (the Shiba).
     Balk,
+    /// A pebble put down before you (the penguin chick).
+    Pebble,
     /// Pressed together with the others for warmth.
     Huddle,
 }
 
 impl Line {
-    pub const ALL: [Line; 156] = [
+    pub const ALL: [Line; 157] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -479,6 +481,7 @@ impl Line {
         Line::Carry,
         Line::Wheek,
         Line::Balk,
+        Line::Pebble,
         Line::Huddle,
     ];
 
@@ -640,6 +643,7 @@ impl Line {
             Line::Carry => "carry",
             Line::Wheek => "wheek",
             Line::Balk => "balk",
+            Line::Pebble => "pebble",
             Line::Huddle => "huddle",
         }
     }
@@ -709,6 +713,7 @@ impl Line {
             Line::Carry => Some(Species::Capybara),
             Line::Wheek => Some(Species::GuineaPig),
             Line::Balk => Some(Species::Shiba),
+            Line::Pebble => Some(Species::Penguin),
             _ => None,
         }
     }

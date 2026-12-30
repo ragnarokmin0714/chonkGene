@@ -715,6 +715,10 @@ impl MeshRenderer {
             // (Caught as it tips over.)
             self.wide = self.wide.max(chonkgene_core::moves::one_leg(into).start);
         }
+        if params.act == Act::Boxed {
+            // (Ducked down in it, all eyes.)
+            self.wide = (self.wide).max(0.45 * chonkgene_core::moves::boxed(into).duck);
+        }
         // Catnip: rolled over, eyes glazed.
         if params.act == Act::Bliss {
             look = Look::Half;
@@ -1605,7 +1609,8 @@ impl MeshRenderer {
         // another, being washed, at a tail of her own or at her gourd:
         // their seats. And the chick rolling in the sand; a cat side-on
         // to its cup, the bear down along its trunk, the Shiba flat, the
-        // koala thrown back, the tit in a ball.
+        // koala thrown back, the tit in a ball; those on their backs, the
+        // red panda round its tail, the penguin chick down to its pebble.
         let pastime = matches!(
             params.act,
             Act::Lick
@@ -1619,6 +1624,10 @@ impl MeshRenderer {
                 | Act::Rumble
                 | Act::Bellow
                 | Act::Fluff
+                | Act::Juggle
+                | Act::HoldFeet
+                | Act::HugTail
+                | Act::Pebble
                 | Act::Push
                 | Act::Cower
                 | Act::Repel
@@ -2606,6 +2615,20 @@ fn own_look(act: Act, t: f32) -> Option<Look> {
             (f.shut > 0.5 || f.shake.abs() > 0.2).then_some(Look::Happy)
         }
         Act::OneLeg => (moves::one_leg(t).start > 0.4).then_some(Look::Open),
+        Act::Boxed => {
+            let b = moves::boxed(t);
+            if b.rest > 0.4 {
+                Some(Look::Happy)
+            } else {
+                (b.duck > 0.2).then_some(Look::Open)
+            }
+        }
+        Act::Nod => (t > moves::YUZU_LANDS + 0.2).then_some(Look::Happy),
+        Act::Juggle => (moves::juggle(t).hold > 0.5).then_some(Look::Happy),
+        Act::HoldFeet => (moves::hold_feet(t).shut > 0.5).then_some(Look::Happy),
+        Act::HugTail => (moves::hug_tail(t).shut > 0.5).then_some(Look::Happy),
+        Act::Pebble => (moves::pebble(t).proud > 0.4).then_some(Look::Happy),
+        Act::Tiptoe => (t > 3.3).then_some(Look::Happy),
         _ => None,
     }
 }

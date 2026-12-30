@@ -831,6 +831,12 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Rumble => (PoseId::Stretch, eyes),
         Act::Bellow => (PoseId::Yawn, Look::Yawn),
         Act::Fluff | Act::OneLeg => (PoseId::Sit, eyes),
+        // Nor of a box, a yuzu down a nose, a stone thrown, its own feet or
+        // tail held, a pebble brought, up on its toes.
+        Act::Boxed | Act::Nod => (PoseId::Sit, eyes),
+        Act::Juggle | Act::HoldFeet => (PoseId::BellyUp, eyes),
+        Act::HugTail => (PoseId::Sit, Look::Happy),
+        Act::Pebble | Act::Tiptoe => (PoseId::Stretch, eyes),
         Act::Dabble => (PoseId::Stretch, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;

@@ -116,17 +116,20 @@ pub fn bake(
     // A pet with several tails (the fox's nine): each is a skin of its own,
     // the rest of the pet another, so they slide past one another as they
     // move. One skin over all of them was drawn out between two plumes that
-    // parted, in smears. The bell on its cord is one more, baked finer.
-    let pieces: Vec<(Model, Piece)> = if tails.len() > 1 {
+    // parted, in smears. The bell on its cord is one more, baked finer. So
+    // is what only lies on a pet (the capybara's yuzu, which it throws).
+    let loose = skeleton.bone("yuzu");
+    let pieces: Vec<(Model, Piece)> = if tails.len() > 1 || loose.is_some() {
         let of = |p: &chonkgene_rig::Part| match tails.iter().position(|t| t.contains(&p.bone)) {
-            Some(t) => Piece::Tail(t),
+            _ if Some(p.bone) == loose => Piece::Loose,
+            Some(t) if tails.len() > 1 => Piece::Tail(t),
             // (`bell`, `bell_cap`, `cord_drop`; not the `belly`.)
             None if ["cord", "bell"].contains(&p.name.split('_').next().unwrap_or("")) => {
                 Piece::Bell
             }
-            None => Piece::Body,
+            _ => Piece::Body,
         };
-        [Piece::Body, Piece::Bell]
+        [Piece::Body, Piece::Bell, Piece::Loose]
             .into_iter()
             .chain((0..tails.len()).map(Piece::Tail))
             .map(|piece| (model_in.only(|p| of(p) == piece), piece))
@@ -167,12 +170,15 @@ pub fn bake(
                     let clear = match piece {
                         Piece::Body => 0.12,
                         Piece::Bell => 0.4 * cell,
+                        // It comes away from it whole.
+                        Piece::Loose => f32::MAX,
                         Piece::Tail(t) => {
                             BURIED + BURIED_OUT * (p - skeleton.pivots[tails[*t][0]]).length()
                         }
                     };
                     scenes.iter().enumerate().any(|(j, (other, of))| {
                         j != k
+                            && *of != Piece::Loose
                             && !(carried && of.is_tail() != piece.is_tail())
                             && other.distance(p) < -clear
                     })
@@ -216,7 +222,12 @@ pub fn bake(
             // the next now shows as they part: only so dark between them.
             let mut shade = occlusion(&scene, p, nrm);
             if several {
-                shade = shade.max(FLUFF_SHADE * occlusion(own, p, nrm));
+                let most = if loose.is_some() {
+                    LOOSE_SHADE
+                } else {
+                    FLUFF_SHADE
+                };
+                shade = shade.max(most * occlusion(own, p, nrm));
             }
             // (Nor on a lock of hair hanging by her cheek, which her seal's
             // strokes ran on over.)
@@ -377,16 +388,22 @@ const BURIED_OUT: f32 = 0.14;
 /// Nor is one piece shaded darker than this by the others pressing on it
 /// (as her human form's plumes, assets/species/fox/figure_blend.py).
 const FLUFF_SHADE: f32 = 0.7;
+/// The same under what only lies on it: its shadow stays on the head when
+/// the yuzu is off it, so a faint one.
+const LOOSE_SHADE: f32 = 0.88;
 
 /// A tail's grid cell against the rest of its pet's.
 const TAIL_CELL: f32 = 1.45;
 
-/// What a pet with several tails is baked in: skins of their own.
+/// What a pet with several tails, or with a thing lying on it, is baked in:
+/// skins of their own.
 #[derive(Clone, Copy, PartialEq)]
 enum Piece {
     Body,
     /// The cord round its neck and the bell on it.
     Bell,
+    /// What lies on it, held by nothing: the capybara's yuzu.
+    Loose,
     Tail(usize),
 }
 
@@ -396,7 +413,7 @@ impl Piece {
     /// a bell's slit and a cord's twist are small, so finer.
     fn cell(self) -> f32 {
         match self {
-            Piece::Body => 1.0,
+            Piece::Body | Piece::Loose => 1.0,
             Piece::Bell => 0.8,
             Piece::Tail(_) => TAIL_CELL,
         }

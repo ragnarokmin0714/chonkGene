@@ -6,9 +6,11 @@
 //! sea otter rolling over water, the duckling going head down for
 //! something to eat, the chick sand as it bathes in it; the penguin chick,
 //! its head thrown back, calls, and the Shiba sneezes and screams; a cat's
-//! cup breaks on the floor, a bang to those that mind one.
+//! cup breaks on the floor, a bang to those that mind one; the penguin
+//! chick says who its pebble is for.
 
 use chonkgene_core::anim::Act;
+use chonkgene_core::mind::Line;
 use chonkgene_core::moves::{along, bumped, sets_off};
 use chonkgene_core::sound::{Class, Sound};
 use chonkgene_core::species::Species;
@@ -65,6 +67,13 @@ fn own(act: Act) -> bool {
             | Act::Bellow
             | Act::Fluff
             | Act::OneLeg
+            | Act::Boxed
+            | Act::Nod
+            | Act::Juggle
+            | Act::HoldFeet
+            | Act::HugTail
+            | Act::Pebble
+            | Act::Tiptoe
     )
 }
 
@@ -91,6 +100,10 @@ pub(crate) fn bump(act: Act) -> (Option<Fx>, Sound) {
         Act::BackRub => (None, Sound::Sand),
         Act::Rumble => (None, Sound::Purr),
         Act::Bellow => (None, Sound::Bellow),
+        // (On card, not on the floor: no dust.)
+        Act::Boxed => (None, Sound::Land),
+        Act::Tiptoe => (None, Sound::Flutter),
+        Act::Pebble => (None, Sound::Knock),
         _ => (Some(Fx::Dust), Sound::Land),
     }
 }
@@ -155,7 +168,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
     if let Some((act, _)) = doing.filter(|&(_, at)| at < TURNS) {
         // Its cup, its lead or its tree on the side there is room.
         let side = match act {
-            Act::TipCup | Act::Balk => 1.0,
+            Act::TipCup | Act::Balk | Act::Pebble => 1.0,
             Act::BackRub => -1.0,
             _ => 0.0,
         };
@@ -178,12 +191,19 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         p.fun.banged |= fx == Some(Fx::Dust) || sound == Sound::Clink;
         let what = if act == Act::TipCup {
             "breaks a cup"
+        } else if act == Act::Pebble {
+            "brings you a pebble"
+        } else if act == Act::Tiptoe {
+            "beats its wings"
         } else if calls {
             "calls out"
         } else {
             "comes down with a bump"
         };
         diag!("{}: {what}", p.save.name);
+        if act == Act::Pebble {
+            p.say(ctx, Line::Pebble);
+        }
         if ctx.sound_on {
             let pitch = if calls { p.pitch() } else { 1.2 };
             ctx.sounds

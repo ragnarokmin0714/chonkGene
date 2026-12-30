@@ -1698,6 +1698,61 @@ const BELLOW_BACK: (f32, f32) = (24.0, 7.0);
 const BELLOW_FULL: f32 = 0.07;
 const BELLOW_SHAKE: f32 = 1.6;
 const BELLOW_LOOK: f32 = 40.0;
+/// A cat and its box (`Act::Boxed`): turned to you all but this much, for
+/// the box is drawn from its front; gathered so low (world units), its legs
+/// up under it in the air (degrees); down in it so far (one whose nose is
+/// over this height, as much further), further ducked, its
+/// head with it (world units), its chin on the rim (world units: down,
+/// forward; degrees, on one side); looking about (degrees).
+const BOX_YAW: f32 = 14.0;
+const BOX_CROUCH: f32 = 0.16;
+const BOX_LEGS: (f32, f32) = (52.0, 46.0);
+const BOX_DUCK: (f32, f32) = (0.34, 0.33);
+/// Off its floor so far (world units): near you, its bottom shows lower
+/// than its feet, under the box.
+const BOX_OFF: f32 = 0.1;
+const BOX_REST: (f32, f32, f32) = (0.24, 0.12, 8.0);
+const BOX_NOSE: f32 = 0.2;
+const BOX_LOOK: f32 = 30.0;
+/// The capybara nodding off (`Act::Nod`): its head this far down, and
+/// thrown up (degrees); its yuzu down its nose (world units: down, out;
+/// degrees), and thrown so high.
+const NOD_DOWN: (f32, f32) = (27.0, 5.0);
+const NOD_TOSS: f32 = 26.0;
+const NOD_SLID: (f32, f32, f32) = (0.2, 0.82, 52.0);
+const NOD_UP: f32 = 0.62;
+/// On its back for one of its own, turned so far that both its sides show.
+const BACK_YAW: f32 = 56.0;
+/// The sea otter with its stone (`Act::Juggle`): its front paws up over its
+/// chest and apart (degrees), out of its fur, and one thrown up so far
+/// (world units); closed on it (degrees).
+const JUGGLE_PAWS: (f32, f32) = (-14.0, 16.0);
+const JUGGLE_UP: (f32, f32) = (0.1, 0.22);
+const JUGGLE_HOLD: (f32, f32) = (22.0, -20.0);
+/// The giant panda with its hind feet in its front paws (`Act::HoldFeet`):
+/// its hind legs up and its front ones back to them (degrees), each moved
+/// to the other, and all out of its belly (world units); rocking so far, its
+/// toes wiggling (degrees).
+const FEET_LEGS: (f32, f32) = (4.0, 34.0);
+const FEET_TO: (f32, f32) = (0.26, 0.14);
+const FEET_OUT: (f32, f32) = (0.26, 0.1);
+const FEET_ROCK: f32 = 15.0;
+const FEET_TOES: f32 = 13.0;
+/// The red panda with its tail in its arms (`Act::HugTail`): its hips
+/// turned to it (degrees), the way the tail goes from its root to its tip
+/// (degrees round from straight behind it), and drawn out by a share of
+/// its length, for its own only comes to its flank; its near paw out over
+/// it (degrees: up, out), its head down to it and round (degrees), and
+/// rubbed along it.
+const HUG_TAIL_HIPS: f32 = 24.0;
+const HUG_TAIL_WAY: (f32, f32) = (74.0, 214.0);
+const HUG_TAIL_LONG: f32 = 0.85;
+/// Its root rises by so much for each unit along, less and less to its tip:
+/// near you, as thick as it is, it showed under the floor.
+const HUG_TAIL_RISE: f32 = 0.24;
+const HUG_TAIL_ARM: (f32, f32) = (50.0, 42.0);
+const HUG_TAIL_HEAD: (f32, f32, f32) = (20.0, 34.0, 10.0);
+const HUG_TAIL_RUB: (f32, f32) = (8.0, 6.0);
 /// Tipped back with her gourd (`Act::Drink`), her tails are kept up by this
 /// many times as much.
 const DRINK_TAILS: f32 = 1.3;
@@ -2541,6 +2596,8 @@ struct Bones {
     chin: Option<usize>,
     ears: [Option<usize>; 2],
     bell: Option<usize>,
+    /// The capybara's, on its head.
+    yuzu: Option<usize>,
 }
 
 impl Walk {
@@ -2624,6 +2681,7 @@ impl Walk {
                 butt: sk.bone("butt"),
                 chin: sk.bone("chin"),
                 ears: [sk.bone("ear_l"), sk.bone("ear_r")],
+                yuzu: sk.bone("yuzu"),
                 bell: sk.bone("bell"),
             },
             n: sk.names.len(),
@@ -3081,7 +3139,15 @@ impl Walk {
             .step(if self.floats { 1.0 } else { 0.0 }, 0.0, 1.0, 1.0, dt)
             .clamp(0.0, 1.0);
         self.reach = (self.reach_w.step(self.reach_to, 0.0, 1.2, 0.9, dt)).max(0.0);
-        let up = self.feel.mood == Mood::Laugh || lv.rub > 0.3 || cradled || self.floats;
+        // (On its back for one of its own: the stone, its feet.)
+        let on_back = self
+            .gesture
+            .map_or(0.0, |g| chonkgene_core::moves::on_back(g.act, g.t));
+        let up = self.feel.mood == Mood::Laugh
+            || lv.rub > 0.3
+            || cradled
+            || self.floats
+            || on_back > 0.0;
         // Lifted up high under its front legs it does not sit: it hangs.
         let lifted = self
             .gesture
@@ -3091,7 +3157,7 @@ impl Walk {
         let sits_up = many_tails && up;
         let hugging = self.gesture.is_some_and(|g| {
             use chonkgene_core::anim::Act;
-            matches!(g.act, Act::Lick | Act::Licked | Act::Comb)
+            matches!(g.act, Act::Lick | Act::Licked | Act::Comb | Act::HugTail)
                 || g.act == Act::Hug && !matches!(self.hug, Hug::ByYou(_))
         }) || (self.reach_to > 0.5 && !self.floats);
         // Picking a thing up it stays side-on: the mouth out over the thing
@@ -3128,6 +3194,11 @@ impl Walk {
         let balking = self
             .gesture
             .is_some_and(|g| g.act == chonkgene_core::anim::Act::Balk);
+        // In its box, and up into it and out of it.
+        let boxed = self
+            .gesture
+            .filter(|g| g.act == chonkgene_core::anim::Act::Boxed)
+            .map(|g| chonkgene_core::moves::boxed(g.t));
         // (Bowing to play as well: its bottom up behind it shows; and the
         // rabbit's hind foot as it thumps it.)
         let repelling = self.gesture.is_some_and(|g| {
@@ -3156,6 +3227,10 @@ impl Walk {
                     RUB_YAW
                 } else if balking {
                     BALK_YAW
+                } else if boxed.is_some() {
+                    BOX_YAW
+                } else if on_back > 0.0 && !self.floats {
+                    BACK_YAW
                 } else if repelling {
                     REPEL_YAW
                 } else if rearing {
@@ -3212,19 +3287,23 @@ impl Walk {
         // Flustered past 舒服 (her paws over her face, then hiding behind
         // her tails; see `Fluster`), she sits for it.
         let flustered = self.feel.fluster.is_some_and(|s| s >= JoyStage::Overjoyed);
-        let goal =
-            if (self.sitting || self.feel.mood == Mood::Sulk || sits_up || rubbing || flustered)
-                && !self.lying
-                && !lying_about
-                && !walking
-                && !lifted
-                && !butt_up
-                && !pushing
-            {
-                1.0
-            } else {
-                0.0
-            };
+        let goal = if (self.sitting
+            || self.feel.mood == Mood::Sulk
+            || sits_up
+            || rubbing
+            || flustered
+            || boxed.is_some_and(|k| k.sat > 0.0))
+            && !self.lying
+            && !lying_about
+            && !walking
+            && !lifted
+            && !butt_up
+            && !pushing
+        {
+            1.0
+        } else {
+            0.0
+        };
         let sit = self.sit.step(goal, 0.0, up_hz, 1.0, dt).clamp(0.0, 1.0);
         let goal = if self.lying && !walking { 1.0 } else { 0.0 };
         let lie = self
@@ -3774,10 +3853,10 @@ impl Walk {
         }
 
         // Some gestures are done sitting (see `Act::seated`); the rest
-        // standing.
+        // standing. (In its box it has done both.)
         if let Some(g) = self
             .gesture
-            .filter(|g| s < 0.5 && (sit < 0.5 || g.act.seated()))
+            .filter(|g| s < 0.5 && (sit < 0.5 || g.act.seated() || boxed.is_some()))
         {
             use chonkgene_core::anim::Act;
             let e = g.e;
@@ -4615,6 +4694,108 @@ impl Walk {
                     j[b.body].swell += e * BELLOW_FULL * k.draw;
                     j[b.body].shift.y += e * BELLOW_FULL * k.draw;
                     self.chin.v += e * k.call * (TAU * 9.0 * g.t).cos() * dt * 30.0;
+                }
+                // A cat up and into its box, down in it, its chin on the
+                // rim, and out of it (sat in it: see `boxed` above).
+                Act::Boxed => {
+                    let k = chonkgene_core::moves::boxed(g.t);
+                    let air = k.hop.min(1.0);
+                    j[0].shift.y += chonkgene_core::moves::BOX_HOP * k.hop;
+                    let tall = (self.nose_at.y - BOX_NOSE).max(0.0) * k.duck.max(k.rest);
+                    j[0].shift.y -= BOX_CROUCH * k.crouch + BOX_DUCK.0 * k.duck + tall;
+                    for &(leg, _, front) in &self.legs {
+                        j[leg].rot.x += air * if front { -BOX_LEGS.0 } else { BOX_LEGS.1 };
+                    }
+                    if k.inside {
+                        j[0].shift.y += BOX_OFF * (1.0 - air);
+                    } else if air <= 0.0 {
+                        self.plant(&mut j, (1.0, 1.0));
+                    }
+                    j[b.body].rot.x -= 10.0 * k.hop;
+                    j[b.head].rot.x += 12.0 * k.crouch - 8.0 * k.duck;
+                    j[b.head].rot.y += BOX_LOOK * k.look;
+                    j[b.head].rot.z += facing * BOX_REST.2 * k.rest;
+                    j[b.head].shift.y -= BOX_DUCK.1 * k.duck + BOX_REST.0 * k.rest;
+                    j[b.head].shift.z += BOX_REST.1 * k.rest;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x += 8.0 * (k.duck - k.crouch) * self.ear_k;
+                    }
+                }
+                // The capybara's head sinking, its yuzu down its nose; and
+                // tossed back up.
+                Act::Nod => {
+                    let k = chonkgene_core::moves::nod(g.t);
+                    j[b.head].rot.x += e * (NOD_DOWN.0 * k.down - NOD_TOSS * k.toss + 6.0 * k.bump);
+                    j[b.body].rot.x += e * NOD_DOWN.1 * k.down;
+                    j[b.head].shift.y -= e * 0.03 * k.bump;
+                    if let Some(yuzu) = b.yuzu {
+                        let up = NOD_UP * k.up - NOD_SLID.0 * k.slid;
+                        j[yuzu].shift = v3(0.0, up, NOD_SLID.1 * k.slid);
+                        j[yuzu].rot.x = NOD_SLID.2 * k.slid - 360.0 * k.spun;
+                    }
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x -= e * 10.0 * (k.toss + k.bump);
+                    }
+                }
+                // The sea otter on its back (its roll: in `react`), a paw up
+                // with its stone, the other to meet it; then both on it.
+                Act::Juggle => {
+                    let k = chonkgene_core::moves::juggle(g.t);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if !front {
+                            continue;
+                        }
+                        let throw = k.throw[usize::from(side < 0.0)];
+                        j[leg].rot.x += JUGGLE_PAWS.0 * k.ready + JUGGLE_HOLD.0 * k.hold;
+                        j[leg].rot.z += side * (JUGGLE_PAWS.1 * k.ready + JUGGLE_HOLD.1 * k.hold);
+                        // (On its back: down its own back is up.)
+                        j[leg].shift.y -= (JUGGLE_UP.0 + JUGGLE_UP.1 * throw) * k.ready;
+                    }
+                    // Its nose after the stone.
+                    j[b.head].rot.x -= 7.0 * k.up * k.ready;
+                    j[b.head].rot.y += 5.0 * (1.0 - 2.0 * k.over) * k.ready;
+                }
+                // The giant panda on its back, its hind feet up into its
+                // front paws, rocking (in `react`).
+                Act::HoldFeet => {
+                    let k = chonkgene_core::moves::hold_feet(g.t);
+                    let wiggle = k.toes * (TAU * 2.6 * g.t).sin();
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            j[leg].rot.x += FEET_LEGS.1 * k.held;
+                            // (On its back: down its own back is up.)
+                            j[leg].shift.y -= FEET_OUT.1 * k.held;
+                            j[leg].shift.z -= FEET_TO.1 * k.held;
+                            j[leg].rot.z += side * 6.0 * k.held;
+                        } else {
+                            j[leg].rot.x -= FEET_LEGS.0 * k.held + FEET_TOES * wiggle;
+                            j[leg].shift.y -= FEET_OUT.0 * k.held;
+                            j[leg].shift.z += FEET_TO.0 * k.held;
+                            j[leg].rot.z += side * 8.0 * k.held + side * FEET_TOES * wiggle;
+                        }
+                    }
+                    j[b.hips].rot.x -= 14.0 * k.held;
+                    j[b.head].rot.x += 8.0 * k.held;
+                }
+                // The red panda, its tail brought round its near side into its
+                // arms, its cheek rubbed on it.
+                Act::HugTail => {
+                    let k = chonkgene_core::moves::hug_tail(g.t);
+                    let to = -facing;
+                    j[b.hips].rot.y -= e * to * HUG_TAIL_HIPS * k.round;
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front {
+                            let near = if side * to > 0.0 { 1.0 } else { 0.6 };
+                            j[leg].rot.x -= e * near * HUG_TAIL_ARM.0 * k.arms;
+                            j[leg].rot.z += e * to * near * HUG_TAIL_ARM.1 * k.arms;
+                        }
+                    }
+                    let (down, round, tip) = HUG_TAIL_HEAD;
+                    j[b.head].rot.x += e * (down * k.bow + HUG_TAIL_RUB.1 * k.rub.abs());
+                    j[b.head].rot.y += e * to * (round * k.bow + HUG_TAIL_RUB.0 * k.rub);
+                    j[b.head].rot.z += e * to * (tip * k.bow - HUG_TAIL_RUB.1 * k.rub);
+                    j[b.body].rot.x += e * 6.0 * k.bow;
+                    self.bring_round(&mut j, yaw, to, e * k.round);
                 }
                 // The fox at a tail of hers brought round to her: her head
                 // bent to it, licking down along it (the tails: above).
@@ -6051,6 +6232,33 @@ impl Walk {
         turn
     }
 
+    /// Its tail brought round its side (`side`, +1 its left) along the floor
+    /// to its front, `e` of the way (0 … 1; the red panda's).
+    fn bring_round(&self, j: &mut [Joint], yaw: f32, side: f32, e: f32) {
+        for tail in &self.tails {
+            let last = tail.bones.len() - 1;
+            for (i, &bone) in tail.bones.iter().enumerate() {
+                let (from, to) = HUG_TAIL_WAY;
+                // (Most of the turn near its root: round its bottom.)
+                let u = i as f32 / last as f32;
+                let round = (from + (to - from) * u.powf(0.7)).to_radians();
+                let way = v3(side * round.sin(), HUG_TAIL_RISE * (1.0 - u), -round.cos());
+                let way = M3::rot_y(yaw.to_radians()).apply(way);
+                let rests = if i < last {
+                    self.pivots[tail.bones[i + 1]] - self.pivots[bone]
+                } else {
+                    self.pivots[bone] - self.pivots[tail.bones[i - 1]]
+                };
+                let want = aim(rests, self.turn_above(j, bone).transpose().apply(way));
+                j[bone].rot = j[bone].rot + (want - j[bone].rot) * e;
+                if i > 0 {
+                    let along = self.pivots[bone] - self.pivots[tail.bones[i - 1]];
+                    j[bone].shift = j[bone].shift + along * (HUG_TAIL_LONG * e);
+                }
+            }
+        }
+    }
+
     /// Tips the whole of it nose down by `pitch` degrees about the tops of
     /// its hind legs and lets it down by `sink`, its chest no lower than
     /// the floor: short-legged, it would go through it, so all of it comes
@@ -6101,6 +6309,7 @@ impl Walk {
         lie: f32,
         sw: &[f32; 5],
     ) {
+        use chonkgene_core::{anim::Act, moves};
         use std::f32::consts::TAU;
         // Turning a somersault, whatever is lowest rolls on the floor.
         self.ground = self
@@ -6120,6 +6329,7 @@ impl Walk {
                 .max(RUB_ROLL * lv.rub.min(1.0))
                 .max(UP_ROLL * self.cradle)
                 .max(FLOAT_ROLL * self.float)
+                .max(UP_ROLL * self.gesture.map_or(0.0, |g| moves::on_back(g.act, g.t)))
         };
         // The 折耳貓's chin scratched long enough: over it goes, melted.
         let chin = self.feel.chin_beats();
@@ -6137,7 +6347,9 @@ impl Walk {
             .max(SIDE_ROLL * topple.max(flop));
         let quick = if flop > 0.0 { FLOP_QUICK } else { 1.2 };
         let roll = self.roll.step(goal, 0.0, quick, 0.85, dt).max(0.0);
-        self.lift = if self.low {
+        // (Down in its box it is as low as it likes: the box is before it.)
+        let boxed = self.gesture.is_some_and(|g| g.act == Act::Boxed);
+        self.lift = if self.low && !boxed {
             lie.max(self.sit.x.clamp(0.0, 1.0))
                 .max((roll / 80.0).min(1.0))
         } else {
@@ -6150,7 +6362,11 @@ impl Walk {
             // Cradled: rocked slowly side to side in your hands; afloat,
             // rocked by the water.
             let rock = 11.0 * self.cradle * (TAU * 0.45 * t).sin()
-                + FLOAT_ROCK * self.float * (TAU * 0.3 * t).sin();
+                + FLOAT_ROCK * self.float * (TAU * 0.3 * t).sin()
+                + self
+                    .gesture
+                    .filter(|g| g.act == Act::HoldFeet)
+                    .map_or(0.0, |g| FEET_ROCK * moves::hold_feet(g.t).rock);
             // (The sea otter washing its fur: right over, and back up.)
             let barrel = self
                 .gesture

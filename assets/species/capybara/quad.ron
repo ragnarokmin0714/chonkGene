@@ -40,6 +40,7 @@
         "ear_l": (0.47, 0.62, 0.6),
         "ear_r": (-0.47, 0.62, 0.6),
         "head": (0, 0.0, 0.85),
+        "yuzu": (0, 1.03, 0.98),
         "leg_fl": (0.4, -0.74, 0.6),
         "leg_fr": (-0.4, -0.74, 0.6),
         "leg_bl": (0.46, -0.74, -0.72),
@@ -47,6 +48,7 @@
     },
     parents: {
         "head": "body",
+        "yuzu": "head",
         "ear_l": "head",
         "ear_r": "head",
         "hips": "body",
@@ -93,14 +95,15 @@
             rot: (-10, 0, -32), blend: 0.05, color: "ear", zone: "head"),
         (name: "ear_r", bone: "ear_r", shape: Ellipsoid((0.12, 0.13, 0.07)), at: (-0.5, 0.7, 0.6),
             rot: (-10, 0, 32), blend: 0.05, color: "ear", zone: "head"),
-        // The yuzu on its head, its stem and two leaves.
-        (name: "yuzu", bone: "head", shape: Ellipsoid((0.21, 0.18, 0.21)), at: (0, 1.03, 0.98),
+        // The yuzu on its head, its stem and two leaves. It rolls down
+        // its nose (`Act::Nod`): a skin of its own (`mesh::bake`).
+        (name: "yuzu", bone: "yuzu", shape: Ellipsoid((0.21, 0.18, 0.21)), at: (0, 1.03, 0.98),
             blend: 0.02, color: "yuzu", gloss: 0.5, fuzz: 0.0, zone: "head"),
-        (name: "stem", bone: "head", shape: Capsule(to: (0, 0.06, 0), r: 0.018), at: (0, 1.2, 0.98),
+        (name: "stem", bone: "yuzu", shape: Capsule(to: (0, 0.06, 0), r: 0.018), at: (0, 1.2, 0.98),
             blend: 0.01, color: "leaf", fuzz: 0.0, zone: "head"),
-        (name: "leaf_l", bone: "head", shape: Ellipsoid((0.1, 0.018, 0.05)), at: (0.09, 1.26, 0.99),
+        (name: "leaf_l", bone: "yuzu", shape: Ellipsoid((0.1, 0.018, 0.05)), at: (0.09, 1.26, 0.99),
             rot: (0, 20, 18), blend: 0.01, color: "leaf", gloss: 0.4, fuzz: 0.0, zone: "head"),
-        (name: "leaf_r", bone: "head", shape: Ellipsoid((0.1, 0.018, 0.05)), at: (-0.09, 1.26, 0.97),
+        (name: "leaf_r", bone: "yuzu", shape: Ellipsoid((0.1, 0.018, 0.05)), at: (-0.09, 1.26, 0.97),
             rot: (0, -30, -14), blend: 0.01, color: "leaf", gloss: 0.4, fuzz: 0.0, zone: "head"),
         // Short thick legs, the paws darker.
         (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.22, 0.03), r: 0.17), at: (0.4, -0.74, 0.6),

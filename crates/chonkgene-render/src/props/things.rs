@@ -1,10 +1,11 @@
 //! What a pet does a move of its own with (`chonkgene_core::moves::things`
 //! and `Act::Balk`), drawn with it only while it does it: a cat's stool and
 //! the cup it pushes off it, the tree's trunk the black bear rubs its back
-//! on, the lead the Shiba will not follow.
+//! on, the lead the Shiba will not follow; a cat's box, the sea otter's
+//! stone in the air, the penguin chick's pebble.
 
 use chonkgene_core::anim::Act;
-use chonkgene_core::moves::{self, RUBS, TIP_BREAK, TIP_OVER};
+use chonkgene_core::moves::{self, PEBBLE_DOWN, PEBBLE_UP, RUBS, TIP_BREAK, TIP_OVER};
 
 use super::pastime::{Stage, fill, lerp2, poly, rounded};
 use super::*;
@@ -45,15 +46,57 @@ const RED: [u8; 4] = [0xE2, 0x4B, 0x4B, 255];
 const RED_DARK: [u8; 4] = [0xA8, 0x2E, 0x34, 255];
 const BRASS: [u8; 4] = [0xF2, 0xC2, 0x4B, 255];
 
+/// The box: half how wide, how high its front is; how far up from the foot
+/// of its front the foot of its back shows, looking down on it, and how
+/// much narrower; how long its flaps are.
+pub const BOX: (f32, f32) = (63.0, 42.0);
+/// Its foot, this far under the line the cat stands on: over all of it.
+pub const BOX_FOOT: f32 = -1.8;
+const BOX_DEEP: (f32, f32) = (19.0, 0.95);
+const FLAP: f32 = 17.0;
+const CARD: [u8; 4] = [0xD9, 0xAE, 0x78, 255];
+const CARD_LIGHT: [u8; 4] = [0xEA, 0xC8, 0x98, 255];
+const CARD_DARK: [u8; 4] = [0xB8, 0x89, 0x55, 255];
+const CARD_IN: [u8; 4] = [0x9C, 0x72, 0x46, 255];
+const CARD_EDGE: [u8; 4] = [0x7E, 0x59, 0x35, 255];
+const TAPE: [u8; 4] = [0xF3, 0xE3, 0xBC, 255];
+
+/// The sea otter's stone goes this high over its paws, and lies this far
+/// over the middle of one.
+const STONE: (f32, f32) = (42.0, 6.5);
+
+/// The pebble: where the penguin chick finds it, ahead of the middle of its
+/// picture, and where it puts it down, both up from the floor; how big.
+pub const PEBBLE_AT: (f32, f32) = (46.0, 5.0);
+const PEBBLE_TO: (f32, f32) = (4.0, 4.5);
+const PEBBLE: (f32, f32) = (6.6, 4.9);
+/// Let go, it is this long on its way down, seconds.
+const PEBBLE_FALLS: f32 = 0.2;
+const PEBBLE_GREY: [u8; 4] = [0x9F, 0xB2, 0xC8, 255];
+const PEBBLE_DARK: [u8; 4] = [0x5C, 0x6D, 0x86, 255];
+const PEBBLE_LIGHT: [u8; 4] = [0xC9, 0xD8, 0xE8, 255];
+
 /// Whether it does this one with a thing drawn here.
 pub fn with_one(act: Act) -> bool {
-    matches!(act, Act::TipCup | Act::BackRub | Act::Balk)
+    matches!(
+        act,
+        Act::TipCup | Act::BackRub | Act::Balk | Act::Boxed | Act::Juggle | Act::Pebble
+    )
 }
 
 /// Behind the pet, `t` seconds into `act`.
 pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
-    if act == Act::BackRub {
-        trunk(pm, t, st);
+    match act {
+        Act::BackRub => trunk(pm, t, st),
+        Act::Boxed => {
+            let k = moves::boxed(t);
+            box_back(pm, &k, st);
+            // (Before it is in it, and after, it stands before the box.)
+            if !k.inside {
+                box_front(pm, &k, st);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -63,6 +106,14 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
         Act::TipCup => cup_and_stool(pm, t, st),
         Act::BackRub => bark(pm, t, st),
         Act::Balk => lead(pm, t, st),
+        Act::Boxed => {
+            let k = moves::boxed(t);
+            if k.inside {
+                box_front(pm, &k, st);
+            }
+        }
+        Act::Juggle => stone(pm, t, st),
+        Act::Pebble => pebble(pm, t, st),
         _ => {}
     }
 }
@@ -408,6 +459,232 @@ fn bark(pm: &mut Pixmap, t: f32, st: &Stage) {
             a,
             none,
         );
+    }
+}
+
+/// How the box stands: rocked as it comes down in it, as a turn about the
+/// middle of its foot; growing up out of the floor as it comes.
+fn box_stands(k: &moves::Boxed, st: &Stage) -> Transform {
+    let (x, floor) = at(st, 0.0, BOX_FOOT);
+    let grown = 0.7 + 0.3 * k.there;
+    Transform::from_rotate_at(st.side() * 2.4 * k.rock, x, floor)
+        .pre_translate(x, floor)
+        .pre_scale(grown, grown)
+        .pre_translate(-x, -floor)
+}
+
+/// The far side of the box and the inside of it, its far flap up, its side
+/// ones out.
+fn box_back(pm: &mut Pixmap, k: &moves::Boxed, st: &Stage) {
+    if k.there <= 0.0 {
+        return;
+    }
+    let (s, a, ts) = (st.s, k.there, box_stands(k, st));
+    let col = |c: [u8; 4]| with_alpha(c, a);
+    let line = 1.3 * s;
+    let (x, floor) = at(st, 0.0, BOX_FOOT);
+    shadow(pm, x, floor - 0.3 * BOX_DEEP.0 * s, 2.5 * BOX.0 * s * a, s);
+    let (half, far) = (BOX.0 * s, BOX.0 * BOX_DEEP.1 * s);
+    let rim = floor - BOX.1 * s;
+    let back = rim - BOX_DEEP.0 * s;
+    let flap = FLAP * s;
+    // Its far flap, stood up and leaning away.
+    let up = poly(&[
+        (x - far, back),
+        (x - 0.93 * far, back - 0.62 * flap),
+        (x + 0.93 * far, back - 0.62 * flap),
+        (x + far, back),
+    ]);
+    edged(pm, up, CARD, line, a, ts);
+    // The dark of the inside: its far wall, lighter at its rim.
+    let inside = poly(&[
+        (x - half, rim),
+        (x - far, back),
+        (x + far, back),
+        (x + half, rim),
+        (x + half, floor - 6.0 * s),
+        (x - half, floor - 6.0 * s),
+    ]);
+    fill(pm, inside, col(CARD_IN), ts);
+    let lit = poly(&[
+        (x - far, back),
+        (x + far, back),
+        (x + 0.97 * far, back + 7.0 * s),
+        (x - 0.97 * far, back + 7.0 * s),
+    ]);
+    fill(pm, lit, col(CARD_DARK), ts);
+    // Its side flaps, folded out and hanging a little.
+    for way in [-1.0, 1.0] {
+        let out = poly(&[
+            (x + way * half, rim),
+            (x + way * far, back),
+            (x + way * (far + 0.86 * flap), back + 0.34 * flap),
+            (x + way * (half + 0.98 * flap), rim + 0.5 * flap),
+        ]);
+        edged(
+            pm,
+            out,
+            if way < 0.0 { CARD_LIGHT } else { CARD },
+            line,
+            a,
+            ts,
+        );
+    }
+}
+
+/// The near side of it, over the cat: its front with its tape and a paw
+/// on it, its near flap folded down over it.
+fn box_front(pm: &mut Pixmap, k: &moves::Boxed, st: &Stage) {
+    if k.there <= 0.0 {
+        return;
+    }
+    let (s, a, ts) = (st.s, k.there, box_stands(k, st));
+    let col = |c: [u8; 4]| with_alpha(c, a);
+    let line = 1.3 * s;
+    let (x, floor) = at(st, 0.0, BOX_FOOT);
+    let half = BOX.0 * s;
+    let rim = floor - BOX.1 * s;
+    let wall = rounded(x - half, rim, 2.0 * half, floor - rim, 1.6 * s);
+    edged(pm, wall, CARD, line, a, ts);
+    let foot = rounded(x - half, floor - 4.5 * s, 2.0 * half, 4.5 * s, 1.6 * s);
+    fill(pm, foot, with_alpha(CARD_DARK, 0.6 * a), ts);
+    // Its near flap down over it, in its own shade, and the tape on both.
+    let flap = 0.72 * FLAP * s;
+    let shade = poly(&[
+        (x - 0.98 * half, rim),
+        (x + 0.98 * half, rim),
+        (x + 0.96 * half, rim + flap + 2.6 * s),
+        (x - 0.96 * half, rim + flap + 2.6 * s),
+    ]);
+    fill(pm, shade, with_alpha(CARD_DARK, 0.75 * a), ts);
+    let down = poly(&[
+        (x - half, rim),
+        (x + half, rim),
+        (x + 0.97 * half, rim + flap),
+        (x - 0.97 * half, rim + flap),
+    ]);
+    edged(pm, down, CARD_LIGHT, line, a, ts);
+    let tape = |y: f32, high: f32| rounded(x - 7.0 * s, y, 14.0 * s, high, 0.6 * s);
+    fill(pm, tape(rim, flap), with_alpha(TAPE, 0.85 * a), ts);
+    let under = rim + flap + 2.6 * s;
+    fill(
+        pm,
+        tape(under, floor - under),
+        with_alpha(TAPE, 0.55 * a),
+        ts,
+    );
+    // A paw printed on it, to one side.
+    let (px, py) = (x + st.side() * 0.6 * half, 0.5 * (under + floor) + 1.6 * s);
+    let ink = with_alpha(CARD_EDGE, 0.8 * a);
+    oval(pm, px, py + 1.4 * s, 4.4 * s, 3.5 * s, ink, ts);
+    for (dx, dy) in [(-5.2, -1.7), (-1.9, -4.9), (1.9, -4.9), (5.2, -1.7)] {
+        oval(pm, px + dx * s, py + dy * s, 1.6 * s, 2.0 * s, ink, ts);
+    }
+    // Its cut edge along the rim.
+    let mut top = PathBuilder::new();
+    top.move_to(x - half, rim);
+    top.line_to(x + half, rim);
+    stroke_path(pm, top, col(CARD_EDGE), line, ts);
+}
+
+/// `shape` filled with `c`, `line` pixels of the card's edge round it.
+fn edged(pm: &mut Pixmap, shape: PathBuilder, c: [u8; 4], line: f32, a: f32, ts: Transform) {
+    let Some(path) = shape.finish() else {
+        return;
+    };
+    let stroke = Stroke {
+        width: 2.0 * line,
+        line_join: tiny_skia::LineJoin::Round,
+        ..Stroke::default()
+    };
+    // (Its edge first, whole, and its own colour over the inner half.)
+    pm.stroke_path(&path, &paint(with_alpha(CARD_EDGE, a)), &stroke, ts, None);
+    pm.fill_path(&path, &paint(with_alpha(c, a)), FillRule::Winding, ts, None);
+}
+
+/// The sea otter's stone: up from one paw and down into the other, turning
+/// over; held on its chest between them after.
+fn stone(pm: &mut Pixmap, t: f32, st: &Stage) {
+    let k = moves::juggle(t);
+    let Some([left, right]) = st.each_paw.filter(|_| k.there > 0.0) else {
+        return;
+    };
+    let s = st.s;
+    let from = lerp2(left, right, k.over);
+    let on = lerp2(from, lerp2(left, right, 0.5), k.hold);
+    let up = STONE.1 * (1.0 - 0.6 * k.hold) + STONE.0 * k.up;
+    // (Once over with each throw: flat again as it is caught.)
+    let turn = PI * k.turned + 0.3 * st.side() * k.hold;
+    otter_stone(pm, (on.0, on.1 - up * s), 1.4 * s * k.there, turn);
+}
+
+/// The pebble the penguin chick brings you: on the floor, in its beak, on
+/// the floor before you, glinting.
+fn pebble(pm: &mut Pixmap, t: f32, st: &Stage) {
+    let k = moves::pebble(t);
+    if k.there <= 0.0 {
+        return;
+    }
+    let (s, a, none) = (st.s, k.there, Transform::identity());
+    // (Let go before you it falls, and hops once.)
+    let u = ((t - PEBBLE_DOWN) / PEBBLE_FALLS).max(0.0);
+    let falls = if u < 1.0 {
+        1.0 - u * u
+    } else {
+        0.6 * (u - 1.0).min(1.0) * (2.0 - u).max(0.0)
+    };
+    let held = smooth(PEBBLE_UP - 0.04, PEBBLE_UP + 0.08, t) * falls;
+    let lies = if t < 0.5 * (PEBBLE_UP + PEBBLE_DOWN) {
+        at(st, PEBBLE_AT.0, PEBBLE_AT.1)
+    } else {
+        at(st, PEBBLE_TO.0, PEBBLE_TO.1)
+    };
+    let (x, y) = lerp2(lies, st.mouth, held);
+    let (rx, ry) = (PEBBLE.0 * s, PEBBLE.1 * s);
+    if held < 0.5 {
+        oval(
+            pm,
+            x,
+            y + ry,
+            1.1 * rx,
+            0.3 * ry,
+            [30, 40, 60, (60.0 * a) as u8],
+            none,
+        );
+    }
+    let ts = Transform::from_rotate_at(-12.0 * st.side(), x, y);
+    let col = |c: [u8; 4]| with_alpha(c, a);
+    oval(pm, x, y, rx + 0.9 * s, ry + 0.9 * s, col(PEBBLE_DARK), ts);
+    oval(pm, x, y, rx, ry, col(PEBBLE_GREY), ts);
+    oval(
+        pm,
+        x - 0.1 * rx,
+        y - 0.22 * ry,
+        0.78 * rx,
+        0.62 * ry,
+        col(PEBBLE_LIGHT),
+        ts,
+    );
+    oval(
+        pm,
+        x - 0.36 * rx,
+        y - 0.42 * ry,
+        0.24 * rx,
+        0.17 * ry,
+        [255, 255, 255, (230.0 * a) as u8],
+        ts,
+    );
+    // Glinting, now and then, put down.
+    for (at, dx, dy, r) in [
+        (0.35, 9.0, -8.0, 5.0),
+        (0.85, -10.0, -6.0, 4.0),
+        (2.3, 8.0, -9.0, 4.6),
+    ] {
+        let u = (t - PEBBLE_DOWN - at) / 0.6;
+        if (0.0..1.0).contains(&u) {
+            let r = r * s * (PI * u).sin();
+            star(pm, x + dx * s, y + dy * s, r, [255, 250, 214, 255]);
+        }
     }
 }
 
