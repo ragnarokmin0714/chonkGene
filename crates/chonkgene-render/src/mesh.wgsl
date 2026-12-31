@@ -361,7 +361,10 @@ fn shade(i: Out) -> vec3<f32> {
     // Light thrown back up from the floor, warm but for a cool pet's.
     let up = select(vec3<f32>(1.0, 0.85, 0.75), vec3<f32>(0.85, 0.92, 1.0), u.gaze.w > 0.0);
     col += alb * up * (0.10 * clamp01(-n.y));
-    let fres = pow(clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0), 2.5);
+    // (Seen at all with its normal well away from you, it is skin in a fold,
+    // an armpit with the arm brought forward: no edge, no light on it.)
+    let fold = ss(0.0, 0.3, -dot(n, v));
+    let fres = pow(clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0), 2.5) * (1.0 - fold);
     col += mix(vec3<f32>(1.0, 0.96, 0.92), alb, 0.3) * (fres * 0.28 * (0.5 + 0.5 * ao));
     let hv = normalize(l + v);
     col += vec3<f32>(i.shade.y * 0.55 * pow(max(dot(n, hv), 0.0), 40.0));

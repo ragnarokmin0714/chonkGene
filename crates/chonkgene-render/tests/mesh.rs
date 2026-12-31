@@ -2155,6 +2155,15 @@ fn the_seventh_pastimes_pose_each_pet_its_own_way() {
             assert!(bent.1.y < chest.1.y - 0.2, "bent down to it");
             let apart = (top.0[0].x - top.0[1].x).abs();
             assert!(apart > 1.2, "its paws {apart:.2} apart");
+            // Over its head's middle and out past it, not before its face.
+            for k in 0..2 {
+                let d = top.0[k] - top.1;
+                assert!(d.y > 0.2 && d.x.abs() > 0.6, "paw {k}, off its head: {d:?}");
+                assert!(
+                    top.0[k].z < top.2.z - 0.3,
+                    "paw {k} before its face: {top:?}"
+                );
+            }
             let up = |p: &[V3; 2]| {
                 let (l, r) = if p[0].x > p[1].x {
                     (p[0], p[1])
@@ -2200,6 +2209,99 @@ fn the_seventh_pastimes_pose_each_pet_its_own_way() {
         assert!(pulls.2.z < bites.2.z - 0.1, "leaning back to pull");
         for k in 0..2 {
             assert!(looks.0[k].y > sits.0[k].y + 0.2, "paw {k} up with it");
+        }
+    }
+}
+
+/// The black bear's arm at its barbell is a real one from its shoulder to
+/// its paw (Roger, 2026-12-31: 「是萎縮了嗎？」; it was its belly's skin drawn
+/// out thin): starting in its chest, ending at its paw, thicker than half
+/// its paw all along. On all fours it is out of sight inside its chest,
+/// as thin or fat as the bear is.
+#[test]
+fn the_black_bear_lifts_with_real_arms() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::pastime::{LIFT_SECS, lifting};
+    use chonkgene_rig::sdf::Shape;
+    for id in ["blackbear", "blackbear-sheet"] {
+        for facing in [1.0f32, -1.0] {
+            let mut p = Posed::new(id, facing);
+            let of = |t: f32| lifting(t, facing > 0.0);
+            let hangs = p.at(Act::Lift, LIFT_SECS, |t| t > 1.7 && of(t).up > 0.99);
+            let top = p.at(Act::Lift, LIFT_SECS, |t| of(t).raise > 1.99);
+            for (what, j) in [("hangs", &hangs), ("up", &top)] {
+                let pose = p.sk.pose(j);
+                for (k, name) in ["upper_fl", "upper_fr"].into_iter().enumerate() {
+                    let part = &p.model.parts[p.model.part(name).unwrap()];
+                    let Shape::Cone { r1, r2, h, .. } = part.shape else {
+                        panic!("{name}: a cone");
+                    };
+                    let at = |y: f32| pose[part.bone].apply(part.at + v3(0.0, y, 0.0));
+                    let (root, end) = (at(0.0), at(h));
+                    let k_up = (end - root).length() / h;
+                    let paw = p.paws(j)[k];
+                    let (thick, thin) = (r1 * k_up, r2 * k_up);
+                    eprintln!(
+                        "{id} {facing} {what} {name}: {:.2} long, {thick:.2} to {thin:.2} thick, {:.2} off its paw",
+                        k_up * h,
+                        (end - paw).length()
+                    );
+                    assert!((end - paw).length() < 0.25, "it ends at its paw");
+                    if what == "up" {
+                        assert!(thin > 0.5 * 0.24, "thin at the wrist: {thin:.2}");
+                        assert!(thick > 0.24, "thin at the shoulder: {thick:.2}");
+                    }
+                    // Its root in its chest, where its skin hides the end.
+                    let chest = &p.model.parts[p.model.part("chest").unwrap()];
+                    let Shape::Ellipsoid(r) = chest.shape else {
+                        panic!("chest: an ellipsoid");
+                    };
+                    let d = part.at + j[part.bone].shift - chest.at;
+                    let deep = d.div_elem(r).length();
+                    assert!(deep < 0.8, "{what}: its root {deep:.2} out in its chest");
+                }
+            }
+            // Down on all fours again, walking: where they were made.
+            p.walk.gesture(None);
+            for _ in 0..240 {
+                p.walk.step(1.0 / 60.0, true, facing);
+            }
+            let j = p.walk.step(1.0 / 60.0, true, facing);
+            for name in ["upper_fl", "upper_fr"] {
+                let part = &p.model.parts[p.model.part(name).unwrap()];
+                let a = &j[part.bone];
+                assert!(
+                    a.shift.length() + a.rot.length() + a.swell.abs() < 1e-6,
+                    "{name} still out: {a:?}"
+                );
+            }
+        }
+        // Made, they are well inside the rest of it.
+        let (model, _) = mesh_model(id).unwrap();
+        let arm = |p: &chonkgene_rig::Part| p.name.starts_with("upper_f");
+        let (arms, rest) = (model.only(arm), model.only(|p| !arm(p)));
+        for chonk in [0.0, 0.33, 1.0] {
+            let scene = |m| Scene::posed(m, 0, chonk, &Pose::default(), Look::Open, Layer::All);
+            let (arms, rest) = (scene(&arms), scene(&rest));
+            let mut least = f32::MAX;
+            for pv in arms.parts() {
+                let Shape::Cone { r1, h, .. } = pv.shape else {
+                    panic!("a cone");
+                };
+                for k in 0..=20 {
+                    let y = -r1 + (h + 2.0 * r1) * k as f32 / 20.0;
+                    for a in 0..16 {
+                        let (s, c) = (std::f32::consts::TAU * a as f32 / 16.0).sin_cos();
+                        let p = pv.part.at + v3(r1 * c, y, r1 * s);
+                        // (Only what is of the arm.)
+                        if arms.distance(p) < 0.02 {
+                            least = least.min(-rest.distance(p));
+                        }
+                    }
+                }
+            }
+            eprintln!("{id} {chonk}: its arms {least:.3} deep");
+            assert!(least > 0.03, "{id} {chonk}: {least:.3} deep");
         }
     }
 }

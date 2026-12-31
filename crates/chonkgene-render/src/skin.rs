@@ -1500,13 +1500,28 @@ const PAPER_ODD: (f32, f32) = (18.0, 1.0);
 const PAPER_UP: f32 = 7.0;
 const PAPER_SHAKE: f32 = 5.0;
 
-/// The black bear's barbell (`Act::Lift`): up as in the red panda's
-/// exercises, its arms going up from higher and wider still, to hold the
-/// bar behind its head; for the bar on the floor, bent forward this far and
-/// down on its knees this much (world units), its arms this far forward
-/// (degrees); shaking with the strain; over to a side to show an arm, its
-/// chin up for its moon; its head up after the butterfly.
-const LIFT_SHOULDER: (f32, f32) = (0.5, 0.22);
+/// An upper arm's bone ([`UpperArm`]) is named so, and which front leg's.
+pub(crate) const UPPER_ARM: &str = "upper_f";
+/// How long its part is made, up from its bone's pivot (world units).
+const UPPER_LONG: f32 = 0.55;
+/// Out, it starts this far from its front leg's joint, up on its hind legs
+/// (world units: up, out, back): deep in its shoulder, so it grows out of
+/// it; nearer the front, its round end showed on the chest.
+const UPPER_FROM: (f32, f32, f32) = (0.1, -0.05, 0.5);
+/// It ends this far down that leg: at its paw.
+const UPPER_TO: V3 = v3(0.0, -0.32, 0.02);
+
+/// The black bear's barbell (`Act::Lift`): up on its hind legs, its arms
+/// going up from its shoulders at the sides of its head, not before its
+/// face (world units with them right up: up, out, back), hanging down its
+/// sides with nothing in them (out, down); up they are that much bigger,
+/// more showing its muscles; for the bar on the floor, bent forward this
+/// far and down on its knees this much (world units), its arms this far
+/// forward (degrees); shaking with the strain; over to a side to show an
+/// arm, its chin up for its moon; its head up after the butterfly.
+const LIFT_SHOULDER: (f32, f32, f32) = (0.7, 0.35, 0.3);
+const LIFT_HANG: (f32, f32) = (0.15, 0.25);
+const LIFT_ARM: (f32, f32) = (0.14, 0.1);
 const LIFT_BEND: f32 = 42.0;
 const LIFT_SINK: f32 = 0.08;
 const LIFT_FORWARD: (f32, f32) = (20.0, 6.0);
@@ -2433,8 +2448,54 @@ enum TailStyle {
     Ripple,
 }
 
+/// An upper arm: a four-legged pet's front leg shows little more than its
+/// paw under its belly, and held up over its head, all between that and its
+/// body was its belly's skin drawn out, thinner and thinner. So the black
+/// bear has a pair of real ones, skins of their own, inside its chest till
+/// it needs them.
+struct UpperArm {
+    bone: usize,
+    leg: usize,
+    /// Where its bone turns, in its chest, and where its leg's does.
+    at: V3,
+    joint: V3,
+}
+
+impl UpperArm {
+    /// `out` (0 … 1) of its chest, from its shoulder to its paw as its leg
+    /// is now, as much thicker as longer.
+    fn reach(&self, leg: Joint, out: f32) -> Joint {
+        let side = self.joint.x.signum();
+        let (up, aside, back) = UPPER_FROM;
+        let from = self.joint
+            + M3::rot_x(REAR_PITCH.to_radians()).apply(v3(side * aside, up, -back))
+            + v3(side * REAR_SHOULDER.1, 0.0, REAR_SHOULDER.0);
+        let to = self.joint + leg.shift + M3::euler(leg.rot).apply(UPPER_TO) * (1.0 + leg.swell);
+        let root = self.at.lerp(from, out);
+        let along = (self.at + v3(0.0, UPPER_LONG, 0.0)).lerp(to, out) - root;
+        let long = along.length().max(1e-3);
+        let dir = along * (1.0 / long);
+        // Turned from straight up, as it is made, the short way.
+        let axis = v3(dir.z, 0.0, -dir.x);
+        let sin = axis.length();
+        Joint {
+            rot: if sin > 1e-4 {
+                rodrigues(axis * (1.0 / sin), sin, dir.y)
+            } else {
+                V3::ZERO
+            },
+            shift: root - self.at,
+            swell: long / UPPER_LONG - 1.0,
+        }
+    }
+}
+
 /// A four-legged walk, worked out frame by frame.
 pub struct Walk {
+    /// Its upper arms, if it has them, and how far out each is (0 … 1, its
+    /// left and right one; set anew by what it is doing every frame).
+    upper_arms: Vec<UpperArm>,
+    arms_out: [f32; 2],
     phase: f32,
     /// 0 standing … 1 full pace.
     pub speed: f32,
@@ -2731,6 +2792,19 @@ impl Walk {
                 yuzu: sk.bone("yuzu"),
                 bell: sk.bone("bell"),
             },
+            upper_arms: [("upper_fl", "leg_fl"), ("upper_fr", "leg_fr")]
+                .into_iter()
+                .filter_map(|(a, b)| {
+                    let (bone, leg) = (sk.bone(a)?, sk.bone(b)?);
+                    Some(UpperArm {
+                        bone,
+                        leg,
+                        at: sk.pivots[bone],
+                        joint: sk.pivots[leg],
+                    })
+                })
+                .collect(),
+            arms_out: [0.0; 2],
             n: sk.names.len(),
             busy: false,
             feel: Feel::default(),
@@ -6024,11 +6098,16 @@ impl Walk {
                             j[leg].rot.x += k * (back - fwd);
                             j[leg].rot.z += side * k * up;
                             let high = 0.5 - 0.5 * up.to_radians().cos();
-                            let (rise, out) = (
-                                REAR_SHOULDER.0 + LIFT_SHOULDER.0 * high,
-                                REAR_SHOULDER.1 + LIFT_SHOULDER.1 * high,
-                            );
-                            j[leg].shift = j[leg].shift + v3(side * out, 0.0, rise) * k;
+                            let (rise, out, behind) = LIFT_SHOULDER;
+                            let empty = 1.0 - w.held;
+                            let low = (1.0 - high) * (1.0 - w.crouch);
+                            let at = v3(side * out, rise, -behind) * high
+                                + v3(side * LIFT_HANG.0, -LIFT_HANG.1, 0.0) * (low * empty);
+                            let at = M3::rot_x(back.to_radians()).apply(at)
+                                + v3(side * REAR_SHOULDER.1, 0.0, REAR_SHOULDER.0);
+                            j[leg].shift = j[leg].shift + at * k;
+                            self.arms_out[usize::from(side < 0.0)] = k * (1.0 - w.crouch);
+                            j[leg].swell += k * high * (LIFT_ARM.0 + LIFT_ARM.1 * w.flex);
                         } else {
                             j[leg].rot.x += back * k;
                         }
@@ -6151,6 +6230,13 @@ impl Walk {
         self.fidgets(&mut j, &f, &lv, sit, lie, dt);
         self.lively(&mut j, &f, s, sit, facing, dt);
         self.up_the_wall(&mut j, yaw, facing);
+        // (Last: after whatever its arms do in the end.)
+        for (arm, out) in self.upper_arms.iter().zip(self.arms_out) {
+            if out > 0.0 {
+                j[arm.bone] = arm.reach(j[arm.leg], out);
+            }
+        }
+        self.arms_out = [0.0; 2];
         self.busy = s > 0.0
             || self.aloft_on.moves()
             || self.gesture.is_some()

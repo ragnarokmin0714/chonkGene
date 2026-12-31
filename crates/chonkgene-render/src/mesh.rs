@@ -118,10 +118,15 @@ pub fn bake(
     // move. One skin over all of them was drawn out between two plumes that
     // parted, in smears. The bell on its cord is one more, baked finer. So
     // is what only lies on a pet (the capybara's yuzu, which it throws).
-    let loose = skeleton.bone("yuzu");
-    let pieces: Vec<(Model, Piece)> = if tails.len() > 1 || loose.is_some() {
+    // And what comes out of a pet from inside it (the black bear's arms).
+    let loose: Vec<usize> = (0..skeleton.names.len())
+        .filter(|&b| {
+            skeleton.names[b] == "yuzu" || skeleton.names[b].starts_with(crate::skin::UPPER_ARM)
+        })
+        .collect();
+    let pieces: Vec<(Model, Piece)> = if tails.len() > 1 || !loose.is_empty() {
         let of = |p: &chonkgene_rig::Part| match tails.iter().position(|t| t.contains(&p.bone)) {
-            _ if Some(p.bone) == loose => Piece::Loose,
+            _ if loose.contains(&p.bone) => Piece::Loose,
             Some(t) if tails.len() > 1 => Piece::Tail(t),
             // (`bell`, `bell_cap`, `cord_drop`; not the `belly`.)
             None if ["cord", "bell"].contains(&p.name.split('_').next().unwrap_or("")) => {
@@ -222,7 +227,7 @@ pub fn bake(
             // the next now shows as they part: only so dark between them.
             let mut shade = occlusion(&scene, p, nrm);
             if several {
-                let most = if loose.is_some() {
+                let most = if !loose.is_empty() {
                     LOOSE_SHADE
                 } else {
                     FLUFF_SHADE
@@ -402,7 +407,8 @@ enum Piece {
     Body,
     /// The cord round its neck and the bell on it.
     Bell,
-    /// What lies on it, held by nothing: the capybara's yuzu.
+    /// What lies on it, held by nothing (the capybara's yuzu), or comes out
+    /// of it from inside (the black bear's arms).
     Loose,
     Tail(usize),
 }

@@ -40,6 +40,8 @@
         "ear_l": (0.42, 0.66, 0.94),
         "ear_r": (-0.42, 0.66, 0.94),
         "head": (0, -0.04, 0.84),
+        "upper_fl": (0.28, -0.6, 0.3),
+        "upper_fr": (-0.28, -0.6, 0.3),
         "leg_fl": (0.36, -0.62, 0.52),
         "leg_fr": (-0.36, -0.62, 0.52),
         "leg_bl": (0.4, -0.62, -0.62),
@@ -50,6 +52,8 @@
         "ear_l": "head",
         "ear_r": "head",
         "hips": "body",
+        "upper_fl": "body",
+        "upper_fr": "body",
         "leg_fl": "body",
         "leg_fr": "body",
         "leg_bl": "hips",
@@ -99,6 +103,12 @@
             rot: (-10, 0, -22), blend: 0.08, color: "fur", zone: "head"),
         (name: "ear_r", bone: "ear_r", shape: Ellipsoid((0.21, 0.2, 0.1)), at: (-0.46, 0.8, 0.98),
             rot: (-10, 0, 22), blend: 0.08, color: "fur", zone: "head"),
+        // Its arms, inside its chest till it is up on its hind legs with
+        // them out (skin.rs `UpperArm`).
+        (name: "upper_fl", bone: "upper_fl", shape: Cone(r1: 0.165, r2: 0.13, h: 0.55, flat: 1), at: (0.28, -0.6, 0.3),
+            blend: 0.02, color: "fur", zone: "paw"),
+        (name: "upper_fr", bone: "upper_fr", shape: Cone(r1: 0.165, r2: 0.13, h: 0.55, flat: 1), at: (-0.28, -0.6, 0.3),
+            blend: 0.02, color: "fur", zone: "paw"),
         // Thick legs on big paws.
         (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.34, 0.02), r: 0.21), at: (0.36, -0.62, 0.52),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
