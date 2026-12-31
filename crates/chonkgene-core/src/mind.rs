@@ -341,12 +341,22 @@ pub enum Line {
     /// to the others (the fox and the little ones).
     Herd,
     Herded,
+    /// On a cushion just soft enough (the cats).
+    Biscuits,
+    /// Up out of its hay (the guinea pig).
+    Hay,
+    /// Over its watermelon (the capybara).
+    Melon,
+    /// Never asleep, whatever it looked like (the owl).
+    FaceDown,
+    /// A pond! (the duckling, off to it as fast as it can go).
+    PondRush,
     /// Pressed together with the others for warmth.
     Huddle,
 }
 
 impl Line {
-    pub const ALL: [Line; 168] = [
+    pub const ALL: [Line; 173] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -514,6 +524,11 @@ impl Line {
         Line::Lost,
         Line::Herd,
         Line::Herded,
+        Line::Biscuits,
+        Line::Hay,
+        Line::Melon,
+        Line::FaceDown,
+        Line::PondRush,
         Line::Huddle,
     ];
 
@@ -687,6 +702,11 @@ impl Line {
             Line::Lost => "lost",
             Line::Herd => "herd",
             Line::Herded => "herded",
+            Line::Biscuits => "biscuits",
+            Line::Hay => "hay",
+            Line::Melon => "melon",
+            Line::FaceDown => "face_down",
+            Line::PondRush => "pond_rush",
             Line::Huddle => "huddle",
         }
     }
@@ -696,6 +716,10 @@ impl Line {
         match self {
             Line::Trap => Some(Species::Munchkin),
             Line::Buried => Some(Species::Shiba),
+            Line::Hay => Some(Species::GuineaPig),
+            Line::Melon => Some(Species::Capybara),
+            Line::FaceDown => Some(Species::Owl),
+            Line::PondRush => Some(Species::Duck),
             Line::SandNap => Some(Species::SandCat),
             Line::FishCaught | Line::FishGone => Some(Species::BlackBear),
             Line::HoldPaws => Some(Species::SeaOtter),
@@ -772,7 +796,7 @@ impl Line {
             Line::Follow | Line::Lost | Line::Herded => species.follows(),
             Line::Herd => species.herds(),
             Line::Wash => species.washes(),
-            Line::Snub | Line::Bonk => species.snubs(),
+            Line::Snub | Line::Bonk | Line::Biscuits => species.snubs(),
             Line::Washed => species.has_fur(),
             Line::Led => species.leads(),
             Line::Pushed => !species.repels() && species.sent() != crate::company::Sent::Nowhere,
@@ -989,6 +1013,17 @@ impl Mind {
     pub fn with_sleep_hours(mut self, hours: (f32, f32)) -> Self {
         self.sleep_hours = hours;
         self
+    }
+
+    /// About to drop off where it is: its sleeping hours, or you long gone,
+    /// and nobody has touched it for a while.
+    pub fn drowsy(&self, w: &World) -> bool {
+        let sleepy = in_hours(w.hour, self.sleep_hours);
+        self.sleep.is_none()
+            && !self.acting()
+            && !self.grumpy()
+            && w.now - self.last_touch > QUIET_BEFORE_SLEEP
+            && (sleepy || w.user_idle > USER_AWAY)
     }
 
     pub fn asleep(&self) -> bool {
@@ -1616,7 +1651,6 @@ impl Mind {
         }
 
         let sleepy = in_hours(w.hour, self.sleep_hours);
-        let left_alone = w.now - self.last_touch > QUIET_BEFORE_SLEEP;
         if let Some(sleep) = &mut self.sleep {
             let slept = w.now - sleep.since;
             // Slept off her drink: up again, and nothing happened.
@@ -1642,12 +1676,7 @@ impl Mind {
                     Line::SleepTalk
                 });
             }
-        } else if !self.acting()
-            && !self.grumpy()
-            && left_alone
-            && (sleepy || w.user_idle > USER_AWAY)
-            && rng.f32() < 0.004
-        {
+        } else if self.drowsy(w) && rng.f32() < 0.004 {
             self.fall_asleep(w.now, false, rng);
             return Out::default().with(Expression::Neutral);
         }

@@ -140,6 +140,21 @@ const PEBBLE_BOW: f32 = 0.5;
 const PEBBLE_FLIPPERS: (f32, f32) = (44.0, 9.0);
 const PEBBLE_PROUD: (f32, f32) = (7.0, 9.0);
 const PEBBLE_TILT: f32 = 17.0;
+/// The owl on its face: its body and its head sinking first (degrees); over
+/// onto its belly (degrees), up so its belly is on the floor and back so it
+/// falls about its middle (world units); its head up out of the floor, and
+/// round with its cheek on it (degrees), so much of that by its body; its
+/// wings loose, and to push itself up (degrees); its feet out behind, one
+/// kicking (degrees).
+const FACE_NOD: (f32, f32) = (9.0, 26.0);
+const FACE_OVER: f32 = 80.0;
+const FACE_LIE: (f32, f32) = (0.71, 0.8);
+const FACE_HEAD: (f32, f32) = (22.0, 40.0);
+const FACE_ROLL: f32 = 0.35;
+const FACE_WINGS: (f32, f32) = (30.0, 40.0);
+const FACE_FEET: (f32, f32) = (66.0, 26.0);
+/// Up again, it looks to you, and less far the other way (degrees).
+const FACE_LOOK: (f32, f32) = (46.0, 16.0);
 /// The duckling up on its toes: up so far (world units), its feet down to
 /// them (degrees), its chest out and its head up (degrees); its wings out,
 /// up and down from there (degrees); its tail from side to side, its bottom
@@ -156,8 +171,10 @@ impl Waddle {
     /// tail).
     pub(super) fn side_on(g: Option<Gesture>) -> bool {
         g.is_some_and(|g| {
-            matches!(g.act, Act::Dabble | Act::Trumpet | Act::Drowse)
-                || g.act == Act::Pebble && g.t < moves::PEBBLE_TURNS
+            matches!(
+                g.act,
+                Act::Dabble | Act::Trumpet | Act::Drowse | Act::FaceDown
+            ) || g.act == Act::Pebble && g.t < moves::PEBBLE_TURNS
                 || g.act == Act::Tiptoe && g.t > moves::TIPTOE_TURNS
         })
     }
@@ -385,6 +402,39 @@ impl Waddle {
                 j[self.body].swell += e * 0.02 * k.shut;
                 j[self.body].shift.y += e * 0.05 * k.start;
                 wings(j, e * ONE_WINGS * k.start, 0.0);
+            }
+            // The owl's head too heavy for it: it goes over with it, flat on
+            // its belly, its cheek on the floor, its feet out behind it; up
+            // on its wings again, and looks about: who, me?
+            Act::FaceDown => {
+                let k = moves::face_down(g.t);
+                let (over, stood) = (e * k.over, 1.0 - k.over.clamp(0.0, 1.0));
+                j[self.body].rot.x += e * FACE_NOD.0 * k.nod * stood;
+                j[self.head].rot.x += e * FACE_NOD.1 * k.nod * stood;
+                j[0].rot.x += FACE_OVER * over;
+                let back = v3(0.0, FACE_LIE.0, 0.0)
+                    + M3::rot_y(yaw.to_radians()).apply(v3(0.0, 0.0, -FACE_LIE.1));
+                j[0].shift = j[0].shift + back * over;
+                j[self.head].rot.x -= FACE_HEAD.0 * over * (1.0 - 0.8 * k.laid);
+                j[self.body].swell += e * 0.025 * k.breath;
+                let look = FACE_LOOK.0 * k.look.max(0.0) + FACE_LOOK.1 * k.look.min(0.0);
+                // (Laid on one side, too, its body going round with its head:
+                // the skin under its beak was drawn out in streaks.)
+                let (neck, laid) = (self.neck.min(0.6), FACE_HEAD.1 * k.laid);
+                let (head, body) = (
+                    neck * look + (1.0 - FACE_ROLL) * laid,
+                    (1.0 - neck) * look + FACE_ROLL * laid,
+                );
+                j[self.head].rot.y -= facing * e * head;
+                j[self.body].rot.y -= facing * e * body;
+                for (n, &leg) in self.legs.iter().enumerate() {
+                    let kick = if n == 0 { k.twitch } else { 0.0 };
+                    let kick = kick * (TAU * 5.0 * g.t).sin();
+                    j[leg].rot.x += over * (FACE_FEET.0 + FACE_FEET.1 * kick);
+                }
+                // (Folded as it sleeps: the lower one was through the floor.)
+                let loose = FACE_WINGS.0 * over * (1.0 - k.laid);
+                wings(j, loose + e * FACE_WINGS.1 * k.push, 0.0);
             }
             // The penguin chick down to its pebble and up with it; then down
             // to you with it, and what do you say?

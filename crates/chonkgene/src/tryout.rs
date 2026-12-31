@@ -267,6 +267,10 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::PickLeaf => mark("挑葉子"),
         Act::ChinMark => mark("蹭下巴做記號"),
         Act::ShowToy => mark("炫耀玩具"),
+        Act::Biscuits => mark("踩踩軟墊"),
+        Act::Hay => mark("鑽乾草堆"),
+        Act::Melon => mark("啃西瓜"),
+        Act::FaceDown => mark("趴著昏睡"),
         _ => return None,
     })
 }

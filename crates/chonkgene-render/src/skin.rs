@@ -1643,6 +1643,28 @@ const BREAD_FRONT: f32 = 78.0;
 const BREAD_FULL: (f32, f32) = (0.05, 0.025);
 const BREAD_IN: f32 = 0.05;
 
+/// A cat at a cushion (`Act::Biscuits`): so far up on it (world units); a
+/// front paw up off it (degrees, world units) and pressed down into it
+/// (world units); its weight over it and forward (degrees), its head down
+/// at it (degrees).
+const TREAD_UP: f32 = 0.13;
+const TREAD_PAW: (f32, f32, f32) = (24.0, 0.13, 0.03);
+const TREAD_ROCK: (f32, f32) = (4.0, 3.0);
+const TREAD_HEAD: f32 = 10.0;
+/// The guinea pig in its hay (`Act::Hay`): up on it so far, less as it goes
+/// down, and sprung up out of it (world units); under it, its head down
+/// (world units); its head down to it, down in it and up out of it, and to
+/// either side (degrees).
+const HAY_ON: f32 = 0.52;
+const HAY_POP: f32 = 0.12;
+const HAY_DOWN: (f32, f32) = (0.13, 0.08);
+const HAY_HEAD: (f32, f32, f32) = (12.0, 12.0, 14.0);
+const HAY_LOOK: f32 = 26.0;
+/// The capybara at its melon (`Act::Melon`): low so much of as for a snack;
+/// its chest and its head down to it (degrees).
+const MELON_LOW: f32 = 0.45;
+const MELON_BOW: (f32, f32) = (7.0, 27.0);
+
 /// A sneeze (`Act::Sneeze`): its head drawn up and thrown down this far,
 /// its chest its share (degrees), its front sinking with it (world units);
 /// its ears flung after it, and its head shaken (degrees).
@@ -3247,6 +3269,8 @@ impl Walk {
                 g.act,
                 chonkgene_core::anim::Act::Eat
                     | chonkgene_core::anim::Act::Munch
+                    | chonkgene_core::anim::Act::Melon
+                    | chonkgene_core::anim::Act::Hay
                     | chonkgene_core::anim::Act::Drink
             )
         });
@@ -4666,24 +4690,74 @@ impl Walk {
                 Act::Loaf => {
                     let k = chonkgene_core::moves::loaf(g.t);
                     let down = e * k.down;
-                    j[0].shift.y -= (LIE_DROP * self.leg_len + self.lie_more) * down;
-                    // (Folded as far as they must be for its body to be down
-                    // this low: half down, half folded, its paws would be
-                    // under the floor.)
-                    let fold = |full: f32| {
-                        let short = 1.0 - full.to_radians().cos();
-                        full.signum() * (1.0 - down * short).acos().to_degrees()
-                    };
-                    for &(leg, _, front) in &self.legs {
-                        j[leg].rot.x += fold(if front { BREAD_FRONT } else { SIT_HIND });
-                        if !front {
-                            j[leg].shift.y += self.lie_more * down;
+                    self.loaf(&mut j, down, k.breath);
+                    j[b.body].rot.z += e * 3.0 * k.settle;
+                    j[b.head].rot.x += 5.0 * k.shut * down;
+                }
+                // On a cushion: treading it, its front paws in turn, its
+                // weight going over from one to the other; right round on
+                // it, its feet pattering; and down on it, a loaf.
+                Act::Biscuits => {
+                    let k = chonkgene_core::moves::biscuits(g.t);
+                    self.hover = e * TREAD_UP * k.there;
+                    j[0].rot.y += facing * 360.0 * k.round;
+                    let mut paw = 0;
+                    for (n, &(leg, offset, front)) in self.legs.iter().enumerate() {
+                        let p = TAU * (2.6 * g.t + offset + 0.5 * n as f32);
+                        j[leg].rot.x += k.turning * 11.0 * p.sin();
+                        j[leg].shift.y += k.turning * 0.05 * p.cos().max(0.0);
+                        if front && paw < 2 {
+                            let (up, into) = (e * k.lift[paw], e * k.press[paw]);
+                            j[leg].rot.x -= TREAD_PAW.0 * up;
+                            j[leg].shift.y += TREAD_PAW.1 * up - TREAD_PAW.2 * into;
+                            paw += 1;
                         }
                     }
-                    j[b.body].swell += BREAD_FULL.0 * down + BREAD_FULL.1 * k.breath;
-                    j[b.body].rot.z += e * 3.0 * k.settle;
-                    j[b.head].shift = j[b.head].shift + v3(0.0, -BREAD_IN * down, -BREAD_IN * down);
-                    j[b.head].rot.x += 5.0 * k.shut * down;
+                    let over = e * (k.press[0] - k.press[1]);
+                    j[b.body].rot.z += TREAD_ROCK.0 * over;
+                    j[b.body].rot.x += e * TREAD_ROCK.1 * k.at_it;
+                    j[b.head].rot.x += e * (TREAD_HEAD * k.at_it + 3.0 * over.abs());
+                    j[b.head].rot.z -= 0.6 * TREAD_ROCK.0 * over;
+                    self.loaf(&mut j, e * k.down, k.breath);
+                    j[b.head].rot.x += 7.0 * k.shut * e * k.down;
+                }
+                // The guinea pig: down under its hay, up through the top of
+                // it, looking about, its jaw never still; full, its belly
+                // shows it.
+                Act::Hay => {
+                    let k = chonkgene_core::moves::hay(g.t);
+                    self.loaf(&mut j, e * k.under, 0.0);
+                    let on = HAY_ON * k.left * k.there * (1.0 - k.under);
+                    j[0].shift.y += e * (on + HAY_POP * k.pop + HAY_DOWN.0 * k.under);
+                    j[b.head].shift.y -= e * HAY_DOWN.1 * k.under;
+                    let jaw = k.eats * (TAU * 5.0 * g.t).sin();
+                    j[b.head].rot.x += e
+                        * (HAY_HEAD.0 * k.sniff + HAY_HEAD.1 * k.under - HAY_HEAD.2 * k.pop
+                            + 2.5 * jaw);
+                    j[b.head].rot.y += e * HAY_LOOK * k.look;
+                    j[b.body].rot.z += e * 3.0 * k.rustle * k.under * (TAU * 6.0 * g.t).sin();
+                    if let Some(i) = b.chin {
+                        j[i].shift.y -= e * CHOMP_MUNCH.1 * (1.0 + jaw) * k.eats;
+                    }
+                    if let Some(i) = b.belly {
+                        j[i].swell += e * CHOMP_BELLY * k.full;
+                    }
+                }
+                // The capybara down to its melon, its whole face in it; and
+                // up, chewing, in no hurry at all.
+                Act::Melon => {
+                    let k = chonkgene_core::moves::melon(g.t);
+                    let jaw = k.chew * (TAU * 1.7 * g.t).sin();
+                    j[0].shift.y -= MELON_LOW * EAT_CROUCH * self.leg_len * e;
+                    self.plant(&mut j, (1.0, 1.0));
+                    j[b.body].rot.x += e * MELON_BOW.0 * k.dip;
+                    j[b.head].rot.x +=
+                        e * (MELON_BOW.1 * k.dip.max(0.5 * k.sniff) + 2.5 * jaw - 4.0 * k.shut);
+                    // (Its jaw goes round, not up and down.)
+                    j[b.head].rot.z += e * 2.0 * k.chew * (TAU * 1.7 * g.t).cos();
+                    if let Some(i) = b.chin {
+                        j[i].shift.y -= e * CHOMP_MUNCH.1 * (1.0 + jaw) * k.chew;
+                    }
                 }
                 // Its head up for it, in two goes, and flung down; then
                 // shaken.
@@ -6686,6 +6760,28 @@ impl Walk {
         let drop = sink + ahead * pitch.to_radians().sin().max(0.0);
         let up = (drop - self.belly_up).max(0.0) - sink;
         j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(tipped) + v3(0.0, up, 0.0);
+    }
+
+    /// Down in a loaf, `down` of the way, its front paws folded back under
+    /// its chest and its hind ones under it, its head drawn in to its
+    /// shoulders; plumper with a `breath`.
+    fn loaf(&self, j: &mut [Joint], down: f32, breath: f32) {
+        let b = &self.bones;
+        j[0].shift.y -= (LIE_DROP * self.leg_len + self.lie_more) * down;
+        // (Folded as far as they must be for its body to be down this low:
+        // half down, half folded, its paws would be under the floor.)
+        let fold = |full: f32| {
+            let short = 1.0 - full.to_radians().cos();
+            full.signum() * (1.0 - down * short).acos().to_degrees()
+        };
+        for &(leg, _, front) in &self.legs {
+            j[leg].rot.x += fold(if front { BREAD_FRONT } else { SIT_HIND });
+            if !front {
+                j[leg].shift.y += self.lie_more * down;
+            }
+        }
+        j[b.body].swell += BREAD_FULL.0 * down + BREAD_FULL.1 * breath;
+        j[b.head].shift = j[b.head].shift + v3(0.0, -BREAD_IN * down, -BREAD_IN * down);
     }
 
     /// Moves each leg's top, swung as it is, so its sole comes to the

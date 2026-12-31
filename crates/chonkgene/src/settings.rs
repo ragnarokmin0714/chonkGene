@@ -1612,6 +1612,7 @@ impl Chipped for Together {
             Together::Wash => tr("互相理毛"),
             Together::Invite => tr("邀貓玩"),
             Together::Herd => tr("帶小的回來"),
+            Together::Heap => tr("挨著睡"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -4051,6 +4052,7 @@ mod tests {
         assert!(!has(Species::Fox, Together::Invite));
         assert!(has(Species::Fox, Together::Herd) && has(Species::Chick, Together::Herd));
         assert!(!has(Species::Shiba, Together::Herd));
+        assert!(Species::ALL.iter().all(|&s| has(s, Together::Heap)));
         assert!(has(Species::Chick, Together::Follow) && !has(Species::Koala, Together::Follow));
         assert_eq!(
             pet_notices(Species::Shiba),

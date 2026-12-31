@@ -12,7 +12,7 @@ use std::f32::consts::{PI, TAU};
 use chonkgene_core::anim::{Act, Hug};
 use chonkgene_core::chin::ChinScratch;
 
-use chonkgene_rig::math::{M3, V3, v3};
+use chonkgene_rig::math::{M3, V3, smoothstep, v3};
 use chonkgene_rig::{FLOOR, Model};
 
 use chonkgene_core::Zone;
@@ -194,6 +194,16 @@ const DIP_UP: V3 = v3(1.18, 0.66, 0.1);
 const DIP_SHOULDER: f32 = 0.12;
 const DIP_BEND: (f32, f32) = (13.0, 9.0);
 const DIP_HOP: f32 = 0.42;
+/// A chick or a duckling in a hurry helps itself along with its wings: from
+/// the first of these paces, all of it at the second; held out this far
+/// and beating this much either way, degrees, so many times a second, the
+/// bird leaning into it, its neck stretched out.
+const FLUTTER_PACES: (f32, f32) = (1.5, 2.3);
+const FLUTTER: (f32, f32) = (42.0, 30.0);
+const FLUTTER_HZ: f32 = 5.5;
+const FLUTTER_LEAN: f32 = 10.0;
+const FLUTTER_NECK: f32 = 0.07;
+
 /// A small songbird (the long-tailed tit) hops along the ground on both
 /// feet at once, as they do, where the round ones waddle (PLAN §8): its
 /// feet are down for this much of each hop; how high it goes, world units;
@@ -739,6 +749,11 @@ pub struct Waddle {
     owl: bool,
     /// The long-tailed tit: it hops (see [`TIT_DUTY`]).
     hops: bool,
+    /// The chick and the duckling: running, their wings beat (see
+    /// [`FLUTTER_PACES`]); how much, and where they are in a beat.
+    flutters: bool,
+    flutter: Spring,
+    flutter_ph: f32,
     /// Several tails (the fox's human form: nine), or one long one over
     /// several bones (the long-tailed tit's): they flow as the
     /// four-legged fox's do (see [`Tail::wave`]); the body's turn speed
@@ -874,6 +889,9 @@ impl Waddle {
             breath: 0.0,
             owl: model.species == "owl",
             hops: model.species == "longtail",
+            flutters: matches!(model.species.as_str(), "chick" | "duck"),
+            flutter: Spring::default(),
+            flutter_ph: 0.0,
             // A bird's one short tail wags its own way (`tail`).
             tails: Some(Tail::chains(sk))
                 .filter(|t| t.len() > 1 || t.iter().any(|c| c.bones.len() > 1))
@@ -1268,7 +1286,17 @@ impl Waddle {
         // Wings: out a little, more with each step, puffed up sitting.
         // Asleep, the wings fold in close.
         let beat = 12.0 * waddles * s * (0.5 + 0.5 * (2.0 * TAU * ph + 1.0).sin());
-        let flap = (5.0 + beat + TIT_WINGS * up + 8.0 * sit) * (1.0 - 0.8 * lie);
+        let mut flap = (5.0 + beat + TIT_WINGS * up + 8.0 * sit) * (1.0 - 0.8 * lie);
+        // In a hurry, a little one's beat as it runs.
+        if self.flutters {
+            let hurry = smoothstep(FLUTTER_PACES.0, FLUTTER_PACES.1, self.tempo) * s;
+            let k = self.flutter.step(hurry, 0.0, 2.5, 1.0, dt).clamp(0.0, 1.0);
+            self.flutter_ph = (self.flutter_ph + dt * FLUTTER_HZ).fract();
+            flap += k * (FLUTTER.0 + FLUTTER.1 * (TAU * self.flutter_ph).sin());
+            j[self.body].rot.x += k * FLUTTER_LEAN;
+            j[self.head].rot.x -= k * FLUTTER_LEAN;
+            j[self.head].shift.z += k * FLUTTER_NECK;
+        }
         for (side, wing) in self.wings.iter().enumerate() {
             if let Some(w) = *wing {
                 let sign = if side == 0 { 1.0 } else { -1.0 };

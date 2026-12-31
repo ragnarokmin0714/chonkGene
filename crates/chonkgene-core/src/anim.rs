@@ -347,6 +347,17 @@ pub enum Act {
     /// Its head against your cursor, purring (the cats; see
     /// [`crate::moves::bonk`]).
     Bonk,
+    /// Treading a cushion soft, and down on it (the cats; see
+    /// [`crate::moves::biscuits`]).
+    Biscuits,
+    /// In and out of a heap of hay, eating it (the guinea pig; see
+    /// [`crate::moves::hay`]).
+    Hay,
+    /// A slice of watermelon (the capybara; see [`crate::moves::melon`]).
+    Melon,
+    /// Asleep flat on its face, as owlets sleep (the owl; see
+    /// [`crate::moves::face_down`]).
+    FaceDown,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -973,6 +984,10 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Dry => Some(crate::moves::DRY_SECS),
         Act::ShowToy => Some(crate::moves::TOY_SECS),
         Act::Bonk => Some(crate::moves::BONK_SECS),
+        Act::Biscuits => Some(crate::moves::BISCUIT_SECS),
+        Act::Hay => Some(crate::moves::HAY_SECS),
+        Act::Melon => Some(crate::moves::MELON_SECS),
+        Act::FaceDown => Some(crate::moves::FACE_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }

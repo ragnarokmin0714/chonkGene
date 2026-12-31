@@ -1655,6 +1655,10 @@ impl MeshRenderer {
                 | Act::ShowToy
                 | Act::Bonk
                 | Act::Dry
+                | Act::Biscuits
+                | Act::Hay
+                | Act::Melon
+                | Act::FaceDown
                 | Act::Push
                 | Act::Cower
                 | Act::Repel
@@ -2709,6 +2713,32 @@ fn own_look(act: Act, t: f32) -> Option<Look> {
         // (Its mouth is full.)
         Act::ShowToy => Some(if moves::show_toy(t).shown > 0.5 {
             Look::Happy
+        } else {
+            Look::Open
+        }),
+        Act::Biscuits => Some(if moves::biscuits(t).shut > 0.5 {
+            Look::Happy
+        } else {
+            Look::Open
+        }),
+        Act::Hay => Some(if moves::hay(t).full > 0.5 {
+            Look::Happy
+        } else {
+            Look::Open
+        }),
+        Act::Melon => {
+            let k = moves::melon(t);
+            Some(if k.dip > 0.4 {
+                Look::Pant
+            } else if k.shut > 0.5 {
+                Look::Happy
+            } else {
+                Look::Open
+            })
+        }
+        // (Asleep it looks it; up again, it never was.)
+        Act::FaceDown => Some(if moves::face_down(t).shut > 0.5 {
+            Look::Asleep
         } else {
             Look::Open
         }),

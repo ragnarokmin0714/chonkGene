@@ -5656,6 +5656,7 @@ impl Pet {
                 || self.fun.bathing()
                 || self.fun.in_company()
                 || self.fun.on_sand
+                || play::heap::heap_test() && self.mind.asleep()
                 || matches!(
                     self.anim.doing(),
                     Some(Act::Hug | Act::Drink)
@@ -5700,6 +5701,7 @@ impl Pet {
             || self.fun.hopping_in()
             || self.fun.ride_moves()
             || self.fun.snug_moves()
+            || self.fun.nestle_moves()
             || self.fun.rolls()
             || self.fun.drifts()
             || self.fun.cling_moves()
@@ -6736,6 +6738,7 @@ impl ApplicationHandler<UserEvent> for App {
                     | "invite"
                     | "referee"
                     | "herd"
+                    | "heap"
             ) {
                 // Begun by themselves, only sooner (`play::ride`,
                 // `play::huddle`, `play::moves`, `play::cling`,

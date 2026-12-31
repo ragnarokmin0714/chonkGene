@@ -39,6 +39,7 @@ mod cling;
 mod dabble;
 pub(super) mod fish;
 mod follow;
+pub(super) mod heap;
 mod herd;
 mod hoard;
 pub(super) mod hold;
@@ -944,6 +945,8 @@ pub(super) struct Fun {
     stray: herd::Stray,
     herd: Option<herd::Herd>,
     herded: bool,
+    /// Sleepy, going to lie down against one asleep (see `heap.rs`).
+    nestle: Option<heap::Nestle>,
     /// A cat and your cursor (see `bonk.rs`).
     bonk: bonk::Bonk,
     /// The duckling has shaken itself dry since then (see `dabble.rs`);
@@ -1072,6 +1075,7 @@ impl Fun {
             || self.wake_on()
             || self.dizzy(now)
             || self.bonk.going()
+            || self.nestling()
             || now < self.hold_until
             || now < self.lounge_until
     }
@@ -1154,6 +1158,8 @@ pub(super) struct Playground {
     invite_next: f64,
     /// When the fox may next bring a little one back.
     herd_next: f64,
+    /// When the next sleepy one may go and lie down by another.
+    heap_next: f64,
     /// The squabble the owl has its eye on (see `referee.rs`).
     referee: referee::Referee,
     /// The giant panda and one that bothers or frightens it just now; when
@@ -1513,6 +1519,7 @@ impl Pet {
             && self.fun.wash.is_none()
             && self.fun.invite.is_none()
             && self.fun.herd.is_none()
+            && !self.fun.nestling()
             && !self.fun.wake_on()
             && !self.fun.dizzy(now)
             && !self.fun.laden()
@@ -2137,6 +2144,7 @@ pub(super) fn tick(
     ground.wash_step(pets, ctx);
     ground.invite_step(pets, ctx);
     ground.herd_step(pets, ctx);
+    ground.heap_step(pets, ctx);
     ground.panda_step(pets, ctx);
     water_fight(ground, pets, ctx);
     notice::about(ground, pets, now);
@@ -3524,7 +3532,11 @@ pub(super) fn start_scene(
             .map(|o| (o.1, o.3))
             .collect();
         let half = 0.5 * thing.size().0 * s;
-        match free_spot(fx, side, w, half, (a.x, a.x + a.w), &others) {
+        let place = |w: f32| free_spot(fx, side, w, half, (a.x, a.x + a.w), &others);
+        // (The duckling's own a way off, if there is room: it runs to it.)
+        let runs = scene == Scene::Pond && p.species == Species::Duck;
+        let off = POND_OFF.iter().filter(|_| runs).find_map(|k| place(k * w));
+        match off.or_else(|| place(w)) {
             Some(x) => beside = x,
             None => {
                 diag!("{}: no room for its {scene:?}", p.save.name);
@@ -3613,6 +3625,8 @@ pub(super) fn start_scene(
         // (It has its own words for it once it hangs there.)
         Scene::Dangle => {}
         Scene::Bamboo => p.say(ctx, Line::Bamboo),
+        // (Off to it at once, with a call.)
+        Scene::Pond if rushes(p, spot) => {}
         _ if p.species.scenes().contains(&scene) => p.say(ctx, Line::Scene),
         Scene::Pond => p.say(ctx, Line::SceneWater),
         Scene::Sunbeam => p.say(ctx, Line::SceneSun),
@@ -4032,11 +4046,29 @@ fn scene(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
             } else {
                 at.pos.0
             };
-            let heading = p.walk_to(to, 1.3, ctx.terrain);
+            // (The duckling to a pond: as fast as its legs will go.)
+            let pond = run.scene == Scene::Pond;
+            if pond && run.count == 0 && rushes(p, to) {
+                run.count = 1;
+                diag!("{}: off to the water", p.save.name);
+                p.say(ctx, Line::PondRush);
+            }
+            let rushed = pond && run.count == 1;
+            let pace = if rushed { POND_RUSH } else { 1.3 };
+            let heading = p.walk_to(to, pace, ctx.terrain);
             if heading == Heading::Blocked {
                 return end(ground, p, &run);
             }
             if heading == Heading::There {
+                if rushed {
+                    // In with a splash.
+                    run.count = 0;
+                    p.fun.effect(Fx::Splash, now);
+                    if ctx.sound_on {
+                        ctx.sounds
+                            .play(p.save.id, p.species, Sound::Splash, now, ctx.volume, 1.1);
+                    }
+                }
                 if run.scene == Scene::Bone
                     && let Some(id) = run.prop
                 {
@@ -4280,6 +4312,13 @@ fn float_about(p: &mut Pet, ctx: &mut Ctx, run: &Run, pond: Prop) {
     }
 }
 
+/// The duckling, a way off from its place in a pond: off to it as fast as
+/// its legs will go.
+fn rushes(p: &Pet, to: f32) -> bool {
+    let far = (to - p.body.feet().0).abs() > POND_RUSH_FAR * p.fun.scale;
+    p.species == Species::Duck && far
+}
+
 /// `CHONKGENE_STAGE=otter`: it rolls over every time.
 fn otter_test() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -4305,6 +4344,13 @@ const SWIM_ZOOM_PACE: f32 = 2.4;
 
 /// Water thrown in a water fight flies this long, seconds.
 const SPRAY_SECS: f64 = 0.6;
+/// The duckling runs to a pond further off than this, pixels at 100%, this
+/// fast against a walk.
+const POND_RUSH_FAR: f32 = 120.0;
+const POND_RUSH: f32 = 3.0;
+/// Its own comes out this many times as far from it as another's, the
+/// furthest there is room for.
+const POND_OFF: [f32; 4] = [3.4, 2.8, 2.2, 1.6];
 /// A pet that went into a pond to join in stays this long, and goes in
 /// again only this long after.
 const BATH_SECS: f64 = 18.0;
@@ -4339,10 +4385,17 @@ impl Playground {
                 }
                 let (fx, fy) = p.body.feet();
                 let s = p.fun.scale;
-                if (fy - py).abs() > 30.0 * s || (fx - px).abs() > 700.0 * s {
+                // (The duckling sees water from further off, and does not
+                // think it over.)
+                let (near, eager) = if p.species == Species::Duck {
+                    (1400.0, 2.0)
+                } else {
+                    (700.0, 0.25)
+                };
+                if (fy - py).abs() > 30.0 * s || (fx - px).abs() > near * s {
                     continue;
                 }
-                if self.roll() >= 0.25 * dt && !paws::paws_test() {
+                if self.roll() >= eager * dt && !paws::paws_test() {
                     continue;
                 }
                 // Places along the water, apart, some further in.

@@ -183,6 +183,9 @@ pub enum Together {
     /// 帶小的回來: the 九尾 fetching a little one that has strayed, a nudge
     /// at a time. Off for a little one, she leaves it where it is.
     Herd,
+    /// 挨著睡: one that is sleepy goes and lies down against one asleep.
+    /// Off for one, it sleeps where it is, and nobody lies down by it.
+    Heap,
 }
 
 impl Switch for Together {
@@ -202,6 +205,7 @@ impl Switch for Together {
         Together::Wash,
         Together::Invite,
         Together::Herd,
+        Together::Heap,
     ];
 
     fn id(self) -> &'static str {
@@ -221,6 +225,7 @@ impl Switch for Together {
             Together::Wash => "wash",
             Together::Invite => "invite",
             Together::Herd => "herd",
+            Together::Heap => "heap",
         }
     }
 

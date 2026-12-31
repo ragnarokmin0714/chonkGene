@@ -849,6 +849,9 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Peep | Act::Dry => (PoseId::Stretch, eyes),
         Act::ShowToy => (PoseId::Stretch, eyes),
         Act::Bonk => (PoseId::LookRight, Look::Happy),
+        // Nor of one at its cushion, its hay or its melon, or on its face.
+        Act::Biscuits | Act::Hay | Act::Melon => (PoseId::Sit, eyes),
+        Act::FaceDown => (PoseId::Stretch, eyes),
         Act::Dabble => (PoseId::Stretch, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;

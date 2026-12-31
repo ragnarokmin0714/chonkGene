@@ -10,11 +10,13 @@
 //! chick says who its pebble is for, the rabbit whose the pot is, and the
 //! fox, her snack in the ground (`hoard.rs`), hopes nobody saw; a little
 //! one on its own calls (`herd.rs`), the Shiba squeaks its toy, a cat
-//! purrs against your cursor (`bonk.rs`).
+//! purrs against your cursor (`bonk.rs`) and into a cushion, the guinea
+//! pig throws hay about, and the owl, that fell asleep on its face, never
+//! did.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::mind::Line;
-use chonkgene_core::moves::{along, bumped, sets_off};
+use chonkgene_core::moves::{FACE_UP, HAY_UP, along, bumped, sets_off};
 use chonkgene_core::sound::{Class, Sound};
 use chonkgene_core::species::Species;
 use chonkgene_render::props::Fx;
@@ -89,6 +91,10 @@ fn own(act: Act) -> bool {
             | Act::Dry
             | Act::ShowToy
             | Act::Bonk
+            | Act::Biscuits
+            | Act::Hay
+            | Act::Melon
+            | Act::FaceDown
     )
 }
 
@@ -131,7 +137,9 @@ pub(crate) fn bump(act: Act, nth: usize) -> (Option<Fx>, Sound) {
         Act::Peep => (None, Sound::Voice),
         Act::Dry => (None, Sound::Flutter),
         Act::ShowToy => (None, Sound::Squeak),
-        Act::Bonk => (None, Sound::Purr),
+        Act::Bonk | Act::Biscuits => (None, Sound::Purr),
+        Act::Hay => (None, Sound::Sand),
+        Act::Melon => (None, Sound::Eat),
         _ => (Some(Fx::Dust), Sound::Land),
     }
 }
@@ -200,6 +208,12 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Act::BackRub => -1.0,
             _ => 0.0,
         };
+        // A word as it comes up again.
+        p.fun.line_at = match act {
+            Act::Hay => Some((now + f64::from(HAY_UP[0]) + 0.6, Line::Hay)),
+            Act::FaceDown => Some((now + f64::from(FACE_UP.1), Line::FaceDown)),
+            _ => p.fun.line_at,
+        };
         if side != 0.0 {
             let reach = p.body.reach(ctx.terrain);
             let far = ROOM * p.fun.scale;
@@ -225,7 +239,9 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Act::Droop => "sighs",
             Act::Dry => "shakes the water off",
             Act::ShowToy => "squeaks its toy",
-            Act::Bonk => "purrs",
+            Act::Bonk | Act::Biscuits => "purrs",
+            Act::Hay => "is in its hay",
+            Act::FaceDown => "is asleep on its face",
             _ if sound == Sound::Eat => "eats",
             _ if sound == Sound::Sand => "throws up sand",
             _ if calls => "calls out",
@@ -236,6 +252,8 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Act::Pebble => Some(Line::Pebble),
             Act::ChinMark => Some(Line::Mine),
             Act::ShowToy if bumps == 1 => Some(Line::Toy),
+            Act::Biscuits if bumps == 2 => Some(Line::Biscuits),
+            Act::Melon if bumps == 2 => Some(Line::Melon),
             _ => None,
         };
         if let Some(line) = line {

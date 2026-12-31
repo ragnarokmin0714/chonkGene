@@ -2528,6 +2528,11 @@ fn idle_gestures_move_every_mesh_pet() {
                 Act::Unearth => 3.4,
                 Act::PickLeaf | Act::Droop => 1.6,
                 Act::Scold => 1.2,
+                // (Its paws in the cushion, up out of its hay, its nose in
+                // its melon, flat on its face.)
+                Act::Biscuits | Act::Melon => 1.7,
+                Act::Hay => 3.4,
+                Act::FaceDown => 5.0,
                 _ => 0.18,
             };
             for _ in 0..60 {
@@ -7183,6 +7188,99 @@ fn the_twelfth_rounds_moves_take_their_heads_where_they_should() {
         assert!(one.0 * other.0 < 0.0 && (one.0 - other.0).abs() > 60.0);
         assert!(one.1 < quiet.1 - 12.0, "{id}: its beak up");
     }
+}
+
+/// The thirteenth round: a cat's cushion, the guinea pig's hay, the
+/// capybara's melon, the owl asleep on its face.
+#[test]
+fn on_their_cushion_the_cats_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("munchkin", Act::Biscuits),
+        ("munchkin-sheet", Act::Biscuits),
+        ("fold", Act::Biscuits),
+        ("sandcat", Act::Biscuits),
+        ("sandcat-sheet", Act::Biscuits),
+    ]);
+}
+
+#[test]
+fn in_its_hay_and_over_its_melon_they_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("guineapig", Act::Hay),
+        ("capybara", Act::Melon),
+        ("capybara-bare", Act::Melon),
+    ]);
+}
+
+#[test]
+fn on_its_face_the_owl_stays_inside_its_picture() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("owl", Act::FaceDown),
+        ("owl-monocle", Act::FaceDown),
+        ("owl-scholar", Act::FaceDown),
+    ]);
+}
+
+/// The owl's face comes down to the floor and up again; the guinea pig is
+/// under its hay, then up over it; the capybara's nose comes down to its
+/// melon; a cat's forepaws go down in turn.
+#[test]
+fn the_thirteenth_rounds_moves_take_them_where_they_should() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::moves::{FACE_SECS, HAY_UP, MELON_BITES};
+    let owl = |t| bone_at("owl", Act::FaceDown, t, "head").y;
+    let (stood, laid, up) = (owl(0.0), owl(5.0), owl(FACE_SECS));
+    eprintln!("the owl's head {stood:.2}, laid {laid:.2}, up again {up:.2}");
+    assert!(laid < stood - 0.3 && (up - stood).abs() < 0.05);
+    let pig = |t| bone_at("guineapig", Act::Hay, t, "head").y;
+    let (under, over) = (pig(HAY_UP[0] - 0.4), pig(HAY_UP[0] + 0.6));
+    eprintln!("the guinea pig's head {under:.2} under, {over:.2} over");
+    assert!(over > under + 0.4);
+    let nose = |t| bone_at("capybara", Act::Melon, t, "head").y;
+    let (bite, chews) = (nose(MELON_BITES[1]), nose(MELON_BITES[1] + 1.1));
+    eprintln!("the capybara's head {bite:.2} at a bite, {chews:.2} chewing");
+    assert!(bite < chews - 0.05);
+    let bends = |t: f32| {
+        let (sk, j) = posed("munchkin", Act::Biscuits, t);
+        ["leg_fl", "leg_fr"].map(|b| j[sk.bone(b).unwrap()].shift.y)
+    };
+    let both: Vec<[f32; 2]> = (0..24).map(|k| bends(1.4 + 0.1 * k as f32)).collect();
+    for k in 0..2 {
+        let one = both.iter().any(|p| p[k] > p[1 - k] + 0.03);
+        assert!(one, "paw {k} never up by itself: {both:.2?}");
+    }
+}
+
+/// In a hurry, a little one's wings beat as it runs; at a walk, and those
+/// that do not (the penguin chick), they stay by its sides.
+#[test]
+fn a_chick_and_a_duckling_beat_their_wings_as_they_run() {
+    let out = |id: &str, pace: f32| {
+        let (model, sk) = mesh_model(id).unwrap();
+        let wing = sk.bone("wing_l").unwrap();
+        let mut walk = Mover::new(&sk, 1.0, &model).unwrap();
+        walk.still();
+        walk.set_pace(pace);
+        let (mut least, mut most) = (f32::MAX, f32::MIN);
+        for k in 0..120 {
+            let j = walk.step(1.0 / 60.0, true, 1.0);
+            if k > 60 {
+                least = least.min(j[wing].rot.z);
+                most = most.max(j[wing].rot.z);
+            }
+        }
+        (least, most)
+    };
+    for id in ["duck", "chick"] {
+        let (walks, runs) = (out(id, 1.0), out(id, 3.0));
+        eprintln!("{id}: its wing {walks:.0?} at a walk, {runs:.0?} running");
+        assert!(walks.1 < 25.0, "{id}: beats it at a walk");
+        assert!(runs.1 > 60.0 && runs.1 - runs.0 > 40.0, "{id}: {runs:.0?}");
+    }
+    assert!(out("penguin", 3.0).1 < 25.0);
 }
 
 /// Where the birds' own moves take their heads: the owl's face round

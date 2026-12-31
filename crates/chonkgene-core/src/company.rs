@@ -263,6 +263,59 @@ pub const HERD_BACK: f32 = 150.0;
 /// Out of the hot spring, the Shiba is off like a shot this often.
 pub const BATH_ZOOMIES: f32 = 0.7;
 
+/// One that is sleepy goes and lies down against one asleep no further off
+/// than this, pixels at 100%, so many together at most; they lie so far
+/// into each other, a share of the narrower one's width.
+pub const HEAP_NEAR: f32 = 1100.0;
+pub const HEAP_MOST: usize = 6;
+pub const HEAP_CLOSE: f32 = 0.12;
+/// Those asleep this near each other, in shares of what is between their
+/// middles side by side, are in one heap.
+const HEAP_ONE: f32 = 1.3;
+
+/// Where one so `wide`, at `x`, lies down against those `asleep` (the
+/// middle of each and how wide it is): at the end of the heap nearest it,
+/// or the other if there is no room for it there between `lo` and `hi`.
+/// The place, and which of them it is against.
+pub fn heap_place(
+    asleep: &[(f32, f32)],
+    x: f32,
+    wide: f32,
+    (lo, hi): (f32, f32),
+) -> Option<(f32, usize)> {
+    let mut row: Vec<usize> = (0..asleep.len()).collect();
+    row.sort_by(|&a, &b| asleep[a].0.total_cmp(&asleep[b].0));
+    let nearest = (0..row.len()).min_by(|&a, &b| {
+        let off = |k: usize| (asleep[row[k]].0 - x).abs();
+        off(a).total_cmp(&off(b))
+    })?;
+    let together = |a: usize, b: usize| {
+        let (a, b) = (asleep[row[a]], asleep[row[b]]);
+        (b.0 - a.0).abs() < HEAP_ONE * 0.5 * (a.1 + b.1)
+    };
+    let (mut first, mut last) = (nearest, nearest);
+    while first > 0 && together(first - 1, first) {
+        first -= 1;
+    }
+    while last + 1 < row.len() && together(last, last + 1) {
+        last += 1;
+    }
+    if last - first + 1 >= HEAP_MOST {
+        return None;
+    }
+    let beside = |k: usize, side: f32| {
+        let (at, w) = asleep[row[k]];
+        (at + side * SNUG * 0.5 * (w + wide), row[k])
+    };
+    let (left, right) = (beside(first, -1.0), beside(last, 1.0));
+    let ends = if (left.0 - x).abs() <= (right.0 - x).abs() {
+        [left, right]
+    } else {
+        [right, left]
+    };
+    (ends.into_iter()).find(|&(at, _)| at - 0.5 * wide >= lo && at + 0.5 * wide <= hi)
+}
+
 /// The most that ride at once: one on its back, the other on top of that
 /// one (side by side they do not fit).
 pub const RIDE_MOST: usize = 2;
@@ -437,6 +490,28 @@ pub fn huddle_depth(k: usize, n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sleepy_one_lies_down_at_the_near_end_of_the_heap() {
+        let all = (0.0, 2000.0);
+        let place = |asleep: &[(f32, f32)], x, reach| {
+            heap_place(asleep, x, 100.0, reach).map(|(at, k)| (at.round(), k))
+        };
+        let step = (SNUG * 100.0).round();
+        assert_eq!(place(&[], 500.0, all), None);
+        let one = [(500.0, 100.0)];
+        assert_eq!(place(&one, 200.0, all), Some((500.0 - step, 0)));
+        assert_eq!(place(&one, 900.0, all), Some((500.0 + step, 0)));
+        // (Two in a heap, in no order; a third further off is not in it.)
+        let two = [(590.0, 100.0), (500.0, 100.0), (1200.0, 100.0)];
+        assert_eq!(place(&two, 300.0, all), Some((500.0 - step, 1)));
+        assert_eq!(place(&two, 800.0, all), Some((590.0 + step, 0)));
+        // No room at the near end: round to the other; at neither: not.
+        assert_eq!(place(&one, 200.0, (440.0, 2000.0)), Some((500.0 + step, 0)));
+        assert_eq!(place(&one, 200.0, (440.0, 600.0)), None);
+        let full: Vec<(f32, f32)> = (0..HEAP_MOST).map(|k| (90.0 * k as f32, 100.0)).collect();
+        assert_eq!(place(&full, 900.0, (-500.0, 2000.0)), None);
+    }
 
     #[test]
     fn whoever_washes_can_be_washed_back() {

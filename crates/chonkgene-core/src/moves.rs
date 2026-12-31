@@ -20,11 +20,13 @@
 use crate::anim::Act;
 
 mod birds;
+mod cosy;
 mod finds;
 mod furry;
 mod leisure;
 mod things;
 pub use birds::*;
+pub use cosy::*;
 pub use finds::*;
 pub use furry::*;
 pub use leisure::*;
@@ -530,7 +532,8 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
             .or(furry::eyes(act, t))
             .or(things::eyes(act, t))
             .or(leisure::eyes(act, t))
-            .or(finds::eyes(act, t)),
+            .or(finds::eyes(act, t))
+            .or(cosy::eyes(act, t)),
     }
 }
 
@@ -576,6 +579,11 @@ pub fn bumps(act: Act) -> &'static [f32] {
         Act::Dry => &DRY_SHAKES,
         Act::ShowToy => &SQUEAKS,
         Act::Bonk => &BONKS,
+        // (Its purr; the hay; its teeth in it; the floor.)
+        Act::Biscuits => &BISCUIT_PURRS,
+        Act::Hay => &HAY_RUSTLES,
+        Act::Melon => &MELON_BITES,
+        Act::FaceDown => &[FACE_DOWN],
         // (A cat lands without a sound.)
         Act::MouseDive => &DIVED,
         _ => &[],
@@ -834,6 +842,10 @@ mod tests {
         assert_eq!(does(Act::PickLeaf), [Species::Koala]);
         assert_eq!(does(Act::ChinMark), [Species::Rabbit]);
         assert_eq!(does(Act::ShowToy), [Species::Shiba]);
+        assert_eq!(does(Act::Biscuits), does(Act::Pounce), "the cats");
+        assert_eq!(does(Act::Hay), [Species::GuineaPig]);
+        assert_eq!(does(Act::Melon), [Species::Capybara]);
+        assert_eq!(does(Act::FaceDown), [Species::Owl]);
         let cats = does(Act::Pounce);
         assert!(cats.len() == 3 && cats.iter().all(|c| c.id() != "fox"));
         assert!(does(Act::Lookout).contains(&Species::BlackBear));

@@ -739,6 +739,7 @@ impl Species {
                 (Act::TipCup, 8),
                 (Act::Boxed, 12),
                 (Act::Chatter, 12),
+                (Act::Biscuits, 14),
             ],
             Species::Fold => &[
                 (Act::LookLeft, 13),
@@ -755,6 +756,7 @@ impl Species {
                 (Act::TipCup, 10),
                 (Act::Boxed, 12),
                 (Act::Chatter, 12),
+                (Act::Biscuits, 14),
             ],
             // The red panda washes its face with its paws more than anyone,
             // glances about from its tree, cranes at things, and dozes off
@@ -788,6 +790,7 @@ impl Species {
                 (Act::TipCup, 6),
                 (Act::Boxed, 10),
                 (Act::Chatter, 12),
+                (Act::Biscuits, 10),
             ],
             Species::Fox => &[
                 (Act::LookLeft, 12),
@@ -840,6 +843,7 @@ impl Species {
                 (Act::Swivel, 16),
                 (Act::Gauge, 14),
                 (Act::OneLeg, 14),
+                (Act::FaceDown, 14),
             ],
             // The penguin chick preens its down and shakes it out (tufts
             // come loose), flaps its flippers, waves one at you, calls at
@@ -883,6 +887,7 @@ impl Species {
                 (Act::Groom, 14),
                 (Act::Shake, 6),
                 (Act::Rumble, 12),
+                (Act::Hay, 16),
             ],
             // The capybara chews slowly, yawns, and does very little.
             Species::Capybara => &[
@@ -894,6 +899,7 @@ impl Species {
                 (Act::Sniff, 8),
                 (Act::Shake, 4),
                 (Act::Nod, 18),
+                (Act::Melon, 16),
             ],
             // The panda chews (bamboo), yawns and stretches: lazy at heart.
             Species::Panda => &[

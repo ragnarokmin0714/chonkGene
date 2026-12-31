@@ -12,6 +12,7 @@ use chonkgene_core::moves::{self, PEBBLE_DOWN, PEBBLE_UP, RUBS, TIP_BREAK, TIP_O
 use super::pastime::{Stage, fill, lerp2, poly, rounded};
 use super::*;
 
+mod cosy;
 mod finds;
 mod toys;
 
@@ -106,6 +107,9 @@ pub fn with_one(act: Act) -> bool {
             | Act::ChinMark
             | Act::ShowToy
             | Act::Dry
+            | Act::Biscuits
+            | Act::Hay
+            | Act::Melon
     )
 }
 
@@ -113,6 +117,7 @@ pub fn with_one(act: Act) -> bool {
 pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::BackRub => trunk(pm, t, st),
+        Act::Biscuits => cosy::cushion(pm, t, st),
         Act::Boxed => {
             let k = moves::boxed(t);
             box_back(pm, &k, st);
@@ -141,6 +146,8 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
         Act::Pebble => pebble(pm, t, st),
         Act::ShowToy => toys::bone(pm, t, st),
         Act::Dry => toys::drops(pm, t, st),
+        Act::Hay => cosy::hay(pm, t, st),
+        Act::Melon => cosy::melon(pm, t, st),
         _ => finds::front(pm, act, t, st),
     }
 }
