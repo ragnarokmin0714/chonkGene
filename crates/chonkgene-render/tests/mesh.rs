@@ -2533,6 +2533,14 @@ fn idle_gestures_move_every_mesh_pet() {
                 Act::Biscuits | Act::Melon => 1.7,
                 Act::Hay => 3.4,
                 Act::FaceDown => 5.0,
+                // (On its belly, a frond in its paw, at its water, showing its
+                // feather, at the fly, at nothing, on its way round.)
+                Act::Slide | Act::Kelp => 2.5,
+                Act::Sip => 1.2,
+                Act::Feather => 5.6,
+                Act::Snap => 1.8,
+                Act::Stare => 3.0,
+                Act::Circle => 0.8,
                 _ => 0.18,
             };
             for _ in 0..60 {
@@ -7252,6 +7260,79 @@ fn the_thirteenth_rounds_moves_take_them_where_they_should() {
         let one = both.iter().any(|p| p[k] > p[1 - k] + 0.03);
         assert!(one, "paw {k} never up by itself: {both:.2?}");
     }
+}
+
+/// The fourteenth round: the penguin chick on its belly, the sea otter in
+/// its kelp, the chick at its water, the tit's feather, the duckling's fly,
+/// the cats at nothing, the Shiba round and round.
+#[test]
+fn on_its_belly_and_in_its_kelp_they_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[("penguin", Act::Slide), ("seaotter", Act::Kelp)]);
+}
+
+#[test]
+fn at_their_water_feather_and_fly_they_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("chick", Act::Sip),
+        ("longtail", Act::Feather),
+        ("duck", Act::Snap),
+    ]);
+}
+
+#[test]
+fn staring_and_circling_they_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("munchkin", Act::Stare),
+        ("munchkin-sheet", Act::Stare),
+        ("fold", Act::Stare),
+        ("sandcat", Act::Stare),
+        ("sandcat-sheet", Act::Stare),
+        ("shiba", Act::Circle),
+    ]);
+}
+
+/// The penguin chick's head comes down as it slides and is up again after;
+/// the chick's goes down to its water, then up past where it was; the tit
+/// is off the floor for its feather; a cat's head turns to nothing, then to
+/// you; the Shiba has gone twice round, and stands as it stood.
+#[test]
+fn the_fourteenth_rounds_moves_take_them_where_they_should() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::moves::{CIRCLE_SECS, FEATHER_CAUGHT, SIPS, SLIDE_SECS, STARE_OFF};
+    let slides = |t| bone_at("penguin", Act::Slide, t, "head").y;
+    let (stood, on, up) = (slides(0.0), slides(2.6), slides(SLIDE_SECS));
+    eprintln!("the penguin's head {stood:.2}, on its belly {on:.2}, up again {up:.2}");
+    assert!(on < stood - 0.25 && (up - stood).abs() < 0.05);
+    let tips = |t: f32| {
+        let (sk, j) = posed("chick", Act::Sip, t);
+        ["head", "body"]
+            .map(|b| j[sk.bone(b).unwrap()].rot.x)
+            .iter()
+            .sum::<f32>()
+    };
+    let (rest, dips, drinks) = (tips(0.0), tips(SIPS[1]), tips(SIPS[1] + 0.85));
+    eprintln!("the chick tips {rest:.0}, {dips:.0} at its water, {drinks:.0} drinking");
+    assert!(dips > rest + 30.0 && drinks < rest - 25.0);
+    let hops = |t| bone_at("longtail", Act::Feather, t, "body").y;
+    let most = (0..20)
+        .map(|k| hops(FEATHER_CAUGHT - 0.5 + 0.05 * k as f32))
+        .fold(f32::MIN, f32::max);
+    assert!(most > hops(0.0) + 0.15, "{most:.2}");
+    let looks = |t: f32| {
+        let (sk, j) = posed("fold", Act::Stare, t);
+        j[sk.bone("head").unwrap()].rot
+    };
+    let (at_it, at_you) = (looks(2.0), looks(STARE_OFF + 0.9));
+    eprintln!("the cat's head {at_it:.0?} at nothing, {at_you:.0?} at you");
+    assert!(at_it.y.abs() > 12.0 && at_it.x < at_you.x - 10.0);
+    assert!((at_it.y - at_you.y).abs() > 30.0);
+    let round = |t: f32| posed("shiba", Act::Circle, t).1[0].rot.y;
+    let gone = (round(CIRCLE_SECS) - round(0.0)).abs();
+    eprintln!("the Shiba goes {gone:.0}° round");
+    assert!((gone - 720.0).abs() < 1.0);
 }
 
 /// In a hurry, a little one's wings beat as it runs; at a walk, and those

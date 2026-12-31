@@ -1658,6 +1658,7 @@ impl Chipped for Notice {
             Notice::Squabble => tr("看到會勸架"),
             Notice::Alone => tr("落單會叫"),
             Notice::Bonk => tr("用頭蹭游標"),
+            Notice::Stare => tr("引別隻一起看"),
         }
     }
     fn off(s: &mut Settings) -> &mut Off {
@@ -1805,7 +1806,9 @@ fn pet_notices(species: Species) -> &'static [Notice] {
         Species::Shiba => &[Notice::Welcome, Notice::Call, Notice::Balk],
         Species::Rabbit => &[Notice::Welcome, Notice::Alarm],
         Species::Chick | Species::Duck | Species::Penguin => &[Notice::Welcome, Notice::Alone],
-        Species::Munchkin | Species::Fold | Species::SandCat => &[Notice::Welcome, Notice::Bonk],
+        Species::Munchkin | Species::Fold | Species::SandCat => {
+            &[Notice::Welcome, Notice::Bonk, Notice::Stare]
+        }
         Species::Owl => &[
             Notice::Welcome,
             Notice::Bang,
@@ -4036,7 +4039,10 @@ mod tests {
             [Notice::Welcome, Notice::Autumn]
         );
         assert_eq!(pet_notices(Species::Koala), [Notice::Welcome]);
-        assert_eq!(pet_notices(Species::Fold), [Notice::Welcome, Notice::Bonk]);
+        assert_eq!(
+            pet_notices(Species::Fold),
+            [Notice::Welcome, Notice::Bonk, Notice::Stare]
+        );
         assert_eq!(pet_notices(Species::Duck), [Notice::Welcome, Notice::Alone]);
         assert_eq!(
             pet_notices(Species::Owl),

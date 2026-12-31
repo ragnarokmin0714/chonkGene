@@ -358,6 +358,25 @@ pub enum Act {
     /// Asleep flat on its face, as owlets sleep (the owl; see
     /// [`crate::moves::face_down`]).
     FaceDown,
+    /// A run, and along the floor on its belly (the penguin chick; see
+    /// [`crate::moves::slide`]).
+    Slide,
+    /// On its back, rolled up in kelp to sleep (the sea otter; see
+    /// [`crate::moves::kelp`]).
+    Kelp,
+    /// Drinking, its beak at the sky to let it down (the chick; see
+    /// [`crate::moves::sip`]).
+    Sip,
+    /// A feather caught as it comes down, for its nest (the long-tailed
+    /// tit; see [`crate::moves::feather`]).
+    Feather,
+    /// Snapping at a fly (the duckling; see [`crate::moves::snap`]).
+    Snap,
+    /// Staring hard at nothing (the cats; see [`crate::moves::stare`]).
+    Stare,
+    /// Round and round before it lies down (the Shiba; see
+    /// [`crate::moves::circle`]).
+    Circle,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -988,6 +1007,13 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::Hay => Some(crate::moves::HAY_SECS),
         Act::Melon => Some(crate::moves::MELON_SECS),
         Act::FaceDown => Some(crate::moves::FACE_SECS),
+        Act::Slide => Some(crate::moves::SLIDE_SECS),
+        Act::Kelp => Some(crate::moves::KELP_SECS),
+        Act::Sip => Some(crate::moves::SIP_SECS),
+        Act::Feather => Some(crate::moves::FEATHER_SECS),
+        Act::Snap => Some(crate::moves::SNAP_SECS),
+        Act::Stare => Some(crate::moves::STARE_SECS),
+        Act::Circle => Some(crate::moves::CIRCLE_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }

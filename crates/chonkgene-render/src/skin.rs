@@ -1665,6 +1665,29 @@ const HAY_LOOK: f32 = 26.0;
 const MELON_LOW: f32 = 0.45;
 const MELON_BOW: (f32, f32) = (7.0, 27.0);
 
+/// The sea otter in its kelp (`Act::Kelp`): a paw drawing a frond over it,
+/// out of its fur and across (world units; degrees), both folded on its
+/// chest (degrees); its head back, asleep (degrees); its belly with a
+/// breath.
+const KELP_DRAWS: (f32, f32, f32) = (0.16, 20.0, 16.0);
+const KELP_FOLD: (f32, f32) = (22.0, -20.0);
+const KELP_HEAD: f32 = 7.0;
+const KELP_BREATH: f32 = 0.03;
+/// A cat at nothing (`Act::Stare`): its head up at it and round to it
+/// (degrees), up on its toes (world units), its head over to a side, a paw
+/// off the floor (degrees, world units); then round to you (degrees).
+const STARE_LOOK: (f32, f32) = (19.0, 30.0);
+const STARE_TALL: f32 = 0.035;
+const STARE_TILT: f32 = 15.0;
+const STARE_PAW: (f32, f32) = (26.0, 0.09);
+const STARE_YOU: f32 = 16.0;
+/// The Shiba round and round (`Act::Circle`): its nose down (degrees: its
+/// chest, its head), bent round the way it goes (degrees); its legs at it,
+/// and scratching at the floor (degrees).
+const CIRCLE_NOSE: (f32, f32) = (6.0, 26.0);
+const CIRCLE_BENT: f32 = 20.0;
+const CIRCLE_LEGS: (f32, f32) = (17.0, 30.0);
+
 /// A sneeze (`Act::Sneeze`): its head drawn up and thrown down this far,
 /// its chest its share (degrees), its front sinking with it (world units);
 /// its ears flung after it, and its head shaken (degrees).
@@ -4993,6 +5016,26 @@ impl Walk {
                     j[b.head].rot.x -= 7.0 * k.up * k.ready;
                     j[b.head].rot.y += 5.0 * (1.0 - 2.0 * k.over) * k.ready;
                 }
+                // The sea otter on its back, drawing one frond after another
+                // over it, then asleep, its paws on its chest.
+                Act::Kelp => {
+                    let k = chonkgene_core::moves::kelp(g.t);
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if !front {
+                            continue;
+                        }
+                        let draws = k.draws[usize::from(side < 0.0)];
+                        // (On its back: down its own back is up.)
+                        j[leg].shift.y -= KELP_DRAWS.0 * draws + 0.05 * k.folded;
+                        j[leg].rot.z -= side * KELP_DRAWS.1 * draws;
+                        j[leg].rot.x += KELP_DRAWS.2 * draws + KELP_FOLD.0 * k.folded;
+                        j[leg].rot.z += side * KELP_FOLD.1 * k.folded;
+                    }
+                    let awake = (1.0 - k.shut) * (k.draws[0] - k.draws[1]);
+                    j[b.head].rot.x += 9.0 * k.draws[0].max(k.draws[1]) - KELP_HEAD * k.shut;
+                    j[b.head].rot.y += 6.0 * awake;
+                    j[b.body].swell += KELP_BREATH * k.breath;
+                }
                 // The giant panda on its back, its hind feet up into its
                 // front paws, rocking (in `react`).
                 Act::HoldFeet => {
@@ -5084,6 +5127,50 @@ impl Walk {
                     j[b.head].rot.x -= e * CHATTER_STILL * k.on;
                     for ear in b.ears.into_iter().flatten() {
                         j[ear].rot.x += e * (7.0 * k.jaw - 8.0 * k.on) * self.ear_k;
+                    }
+                }
+                // A cat sure that there is something there, stiff all over;
+                // then it was looking at you all along.
+                Act::Stare => {
+                    let k = chonkgene_core::moves::stare(g.t);
+                    let look = e * k.look;
+                    j[b.head].rot.x -= STARE_LOOK.0 * look;
+                    j[b.head].rot.y += facing * (STARE_LOOK.1 * look - e * STARE_YOU * k.you);
+                    j[b.head].rot.z += e * STARE_TILT * k.tilt;
+                    j[b.body].shift.y += STARE_TALL * look;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x += 8.0 * look * self.ear_k;
+                    }
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        if front && side * facing < 0.0 {
+                            j[leg].rot.x -= e * STARE_PAW.0 * k.paw;
+                            j[leg].shift.y += e * STARE_PAW.1 * k.paw;
+                        }
+                    }
+                }
+                // The Shiba round and round, its nose to the floor, till it is
+                // right; and a scratch at it.
+                Act::Circle => {
+                    let k = chonkgene_core::moves::circle(g.t);
+                    j[0].rot.y += facing * k.turn;
+                    let bent = e * facing * CIRCLE_BENT * k.walk;
+                    j[b.body].rot.y += 0.4 * bent;
+                    j[b.hips].rot.y -= 0.8 * bent;
+                    j[b.head].rot.y += bent;
+                    j[b.body].rot.x += e * CIRCLE_NOSE.0 * k.nose;
+                    let sniffs = 2.5 * k.walk * (TAU * 3.0 * g.t).sin();
+                    j[b.head].rot.x += e * (CIRCLE_NOSE.1 * k.nose + sniffs);
+                    let mut n = 0.0;
+                    for &(leg, offset, front) in &self.legs {
+                        let p = TAU * (2.4 * g.t + offset + 0.5 * n);
+                        j[leg].rot.x += e * k.walk * CIRCLE_LEGS.0 * p.sin();
+                        j[leg].shift.y += e * k.walk * 0.06 * p.cos().max(0.0);
+                        if front {
+                            let dig = (TAU * 3.0 * g.t + PI * n).sin();
+                            j[leg].rot.x -= e * k.scratch * CIRCLE_LEGS.1 * (0.5 + 0.5 * dig);
+                            j[leg].shift.y += e * k.scratch * 0.07 * dig.max(0.0);
+                        }
+                        n += 1.0;
                     }
                 }
                 // The fox and her snack: digging as anyone; her nose down in

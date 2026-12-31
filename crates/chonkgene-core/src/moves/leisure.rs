@@ -129,7 +129,7 @@ pub fn nod(t: f32) -> Nod {
 }
 
 /// On its back, seconds in, until this long before the end of it: the sea
-/// otter with its stone, the panda with its feet in its paws.
+/// otter with its stone or in its kelp, the panda with its feet in its paws.
 const ON_BACK: (f32, f32) = (0.15, 1.15);
 
 /// How far over on its back `act` has a pet, `t` seconds in, 0 or 1 (its
@@ -139,6 +139,7 @@ pub fn on_back(act: crate::anim::Act, t: f32) -> f32 {
     let secs = match act {
         Act::Juggle => JUGGLE_SECS,
         Act::HoldFeet => FEET_SECS,
+        Act::Kelp => super::KELP_SECS,
         _ => return 0.0,
     };
     f32::from((ON_BACK.0..secs - ON_BACK.1).contains(&t))

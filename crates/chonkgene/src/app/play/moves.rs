@@ -12,11 +12,15 @@
 //! one on its own calls (`herd.rs`), the Shiba squeaks its toy, a cat
 //! purrs against your cursor (`bonk.rs`) and into a cushion, the guinea
 //! pig throws hay about, and the owl, that fell asleep on its face, never
-//! did.
+//! did. The Shiba goes round and round before it lies down to sleep; and
+//! what a cat stares at, those about look at too (`notice.rs`).
 
-use chonkgene_core::anim::Act;
+use chonkgene_core::anim::{Act, Expression};
 use chonkgene_core::mind::Line;
-use chonkgene_core::moves::{FACE_UP, HAY_UP, along, bumped, sets_off};
+use chonkgene_core::moves::{
+    FACE_UP, FEATHER_CAUGHT, FLY_SITS, HAY_UP, KELPS, SLIDE_STOP, STARE_OFF, along, bumped,
+    sets_off,
+};
 use chonkgene_core::sound::{Class, Sound};
 use chonkgene_core::species::Species;
 use chonkgene_render::props::Fx;
@@ -95,6 +99,13 @@ fn own(act: Act) -> bool {
             | Act::Hay
             | Act::Melon
             | Act::FaceDown
+            | Act::Slide
+            | Act::Kelp
+            | Act::Sip
+            | Act::Feather
+            | Act::Snap
+            | Act::Stare
+            | Act::Circle
     )
 }
 
@@ -102,6 +113,11 @@ fn own(act: Act) -> bool {
 /// turns to where there is some this early in it, seconds.
 const ROOM: f32 = 70.0;
 const TURNS: f32 = 0.1;
+
+/// A cat has stared this long, seconds, when the others look too.
+const STARED: f32 = 1.2;
+/// Sleepy, the Shiba goes round and round after this long, seconds.
+const BEDTIME: (f64, f64) = (1.0, 5.0);
 
 /// What coming down with a bump in `act`, its `nth` in it, raises, and how
 /// it sounds.
@@ -139,7 +155,13 @@ pub(crate) fn bump(act: Act, nth: usize) -> (Option<Fx>, Sound) {
         Act::ShowToy => (None, Sound::Squeak),
         Act::Bonk | Act::Biscuits => (None, Sound::Purr),
         Act::Hay => (None, Sound::Sand),
-        Act::Melon => (None, Sound::Eat),
+        Act::Melon | Act::Sip => (None, Sound::Eat),
+        // (On its belly: a soft one, and away.)
+        Act::Slide => (None, Sound::Snow),
+        Act::Feather => (None, Sound::Flutter),
+        // (Its bill, shut on nothing.)
+        Act::Snap => (None, Sound::Knock),
+        Act::Circle => (None, Sound::Sand),
         _ => (Some(Fx::Dust), Sound::Land),
     }
 }
@@ -154,6 +176,11 @@ pub(in crate::app) struct Moves {
     pub(super) ahead: f32,
     /// How often it has come down in it.
     bumped: usize,
+    /// Staring at nothing, and the others know.
+    stared: bool,
+    /// Sleepy: round and round from then; it has begun.
+    bed_at: Option<f64>,
+    beds: bool,
     /// The next one in a trial run.
     trial_at: f64,
     trial: usize,
@@ -176,11 +203,12 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
     if moves_test() && now >= p.fun.moves.trial_at && p.free_to_play(now) {
         let habits = p.species.habits().iter();
         // (Called, not by itself.)
-        let balks = (p.species == Species::Shiba).then_some(Act::Balk);
+        let shiba = p.species == Species::Shiba;
+        let called = [Act::Balk, Act::Circle].into_iter().filter(|_| shiba);
         let mine: Vec<Act> = habits
             .map(|&(a, _)| a)
             .filter(|&a| own(a))
-            .chain(balks)
+            .chain(called)
             .collect();
         if let Some(&act) = mine.get(p.fun.moves.trial % mine.len().max(1))
             && if act == Act::Balk {
@@ -212,6 +240,11 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         p.fun.line_at = match act {
             Act::Hay => Some((now + f64::from(HAY_UP[0]) + 0.6, Line::Hay)),
             Act::FaceDown => Some((now + f64::from(FACE_UP.1), Line::FaceDown)),
+            Act::Slide => Some((now + f64::from(SLIDE_STOP) + 1.2, Line::Slide)),
+            Act::Kelp => Some((now + f64::from(KELPS[2]) + 0.9, Line::Kelp)),
+            Act::Feather => Some((now + f64::from(FEATHER_CAUGHT) + 1.0, Line::Feather)),
+            Act::Snap => Some((now + f64::from(FLY_SITS) + 0.6, Line::Fly)),
+            Act::Stare => Some((now + f64::from(STARE_OFF) + 0.6, Line::Stare)),
             _ => p.fun.line_at,
         };
         if side != 0.0 {
@@ -220,6 +253,10 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             p.body.facing = side * way_to_go(p.body.feet().0, side * p.body.facing, reach, far);
         }
     }
+    let stares = doing.is_some_and(|(act, at)| act == Act::Stare && at > STARED);
+    p.fun.stares |= stares && !p.fun.moves.stared;
+    p.fun.moves.stared = stares;
+    bedtime(p, ctx, doing.map(|(act, _)| act));
     roll_along(p, ctx, doing);
     let bumps = doing.map_or(0, |(act, at)| bumped(act, at));
     if let Some((act, _)) = doing.filter(|_| bumps > p.fun.moves.bumped) {
@@ -242,6 +279,11 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Act::Bonk | Act::Biscuits => "purrs",
             Act::Hay => "is in its hay",
             Act::FaceDown => "is asleep on its face",
+            Act::Slide => "is off on its belly",
+            Act::Sip => "drinks",
+            Act::Feather => "has the feather",
+            Act::Snap => "snaps at the fly",
+            Act::Circle => "scratches the floor right",
             _ if sound == Sound::Eat => "eats",
             _ if sound == Sound::Sand => "throws up sand",
             _ if calls => "calls out",
@@ -254,6 +296,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Act::ShowToy if bumps == 1 => Some(Line::Toy),
             Act::Biscuits if bumps == 2 => Some(Line::Biscuits),
             Act::Melon if bumps == 2 => Some(Line::Melon),
+            Act::Sip if bumps == 3 => Some(Line::Sip),
             _ => None,
         };
         if let Some(line) = line {
@@ -266,6 +309,45 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         }
     }
     p.fun.moves.bumped = bumps;
+}
+
+/// The Shiba, sleepy and left alone: round and round till the place is
+/// right, and down.
+fn bedtime(p: &mut Pet, ctx: &mut Ctx, doing: Option<Act>) {
+    if p.species != Species::Shiba || p.fun.nestling() {
+        return;
+    }
+    let now = ctx.world.now;
+    let sleepy = p.mind.drowsy(&ctx.world)
+        && p.free_to_play(now)
+        && p.fun.noticed.is_none()
+        && !p.fun.busy(now)
+        && !p.playing
+        && p.leave_at.is_none()
+        && p.fun.pond.now.is_none()
+        && p.anim.expression == Expression::Neutral;
+    if !sleepy {
+        (p.fun.moves.bed_at, p.fun.moves.beds) = (None, false);
+        return;
+    }
+    if p.fun.moves.beds {
+        if doing != Some(Act::Circle) {
+            p.fun.moves.beds = false;
+            let out = p.mind.put_to_sleep(&ctx.world, &mut p.rng);
+            p.apply(ctx, out);
+        }
+        return;
+    }
+    let (soon, by) = BEDTIME;
+    let at = *(p.fun.moves.bed_at).get_or_insert_with(|| now + soon + by * p.rng.f64());
+    if now >= at && doing.is_none() {
+        p.stop();
+        if p.anim.facing == p.body.facing && p.try_gesture(Act::Circle) {
+            p.fun.moves.beds = true;
+            p.fun.moves.bed_at = None;
+            diag!("{}: sleepy, round and round", p.save.name);
+        }
+    }
 }
 
 /// A somersault or a pounce takes it along the floor, the way there is

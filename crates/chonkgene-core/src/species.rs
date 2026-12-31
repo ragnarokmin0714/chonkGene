@@ -740,6 +740,7 @@ impl Species {
                 (Act::Boxed, 12),
                 (Act::Chatter, 12),
                 (Act::Biscuits, 14),
+                (Act::Stare, 12),
             ],
             Species::Fold => &[
                 (Act::LookLeft, 13),
@@ -757,6 +758,7 @@ impl Species {
                 (Act::Boxed, 12),
                 (Act::Chatter, 12),
                 (Act::Biscuits, 14),
+                (Act::Stare, 12),
             ],
             // The red panda washes its face with its paws more than anyone,
             // glances about from its tree, cranes at things, and dozes off
@@ -791,6 +793,7 @@ impl Species {
                 (Act::Boxed, 10),
                 (Act::Chatter, 12),
                 (Act::Biscuits, 10),
+                (Act::Stare, 10),
             ],
             Species::Fox => &[
                 (Act::LookLeft, 12),
@@ -818,6 +821,7 @@ impl Species {
                 (Act::Shake, 6),
                 (Act::Drowse, 10),
                 (Act::DustBath, 12),
+                (Act::Sip, 14),
             ],
             Species::Duck => &[
                 (Act::LookLeft, 12),
@@ -830,6 +834,7 @@ impl Species {
                 (Act::Peck, 10),
                 (Act::Shake, 8),
                 (Act::Tiptoe, 18),
+                (Act::Snap, 14),
             ],
             Species::Owl => &[
                 (Act::LookLeft, 8),
@@ -861,6 +866,7 @@ impl Species {
                 (Act::Topple, 7),
                 (Act::Trumpet, 12),
                 (Act::Pebble, 12),
+                (Act::Slide, 14),
             ],
             // The tit never keeps still: glancing about, pecking, flapping.
             Species::LongTail => &[
@@ -874,6 +880,7 @@ impl Species {
                 (Act::Flap, 14),
                 (Act::Shake, 8),
                 (Act::Fluff, 14),
+                (Act::Feather, 14),
             ],
             // The guinea pig never stops chewing, sniffs and glances about
             // (it startles easily), washes its face with its paws.
@@ -974,6 +981,7 @@ impl Species {
                 (Act::Shake, 12),
                 (Act::Wave, 6),
                 (Act::Juggle, 16),
+                (Act::Kelp, 12),
             ],
         }
     }

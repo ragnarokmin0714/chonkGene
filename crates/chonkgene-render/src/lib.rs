@@ -852,6 +852,10 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // Nor of one at its cushion, its hay or its melon, or on its face.
         Act::Biscuits | Act::Hay | Act::Melon => (PoseId::Sit, eyes),
         Act::FaceDown => (PoseId::Stretch, eyes),
+        // Nor of one with a way of its own.
+        Act::Slide => (PoseId::Melt, eyes),
+        Act::Kelp => (PoseId::BellyUp, eyes),
+        Act::Sip | Act::Feather | Act::Snap | Act::Stare | Act::Circle => (PoseId::Stretch, eyes),
         Act::Dabble => (PoseId::Stretch, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;

@@ -349,6 +349,18 @@ pub enum Line {
     Melon,
     /// Never asleep, whatever it looked like (the owl).
     FaceDown,
+    /// On its belly, all the way (the penguin chick).
+    Slide,
+    /// Rolled up, good night (the sea otter).
+    Kelp,
+    /// A good drink of water (the chick).
+    Sip,
+    /// The very feather for its nest (the long-tailed tit).
+    Feather,
+    /// A fly on its bill, of all places (the duckling).
+    Fly,
+    /// There was nothing there (the cats).
+    Stare,
     /// A pond! (the duckling, off to it as fast as it can go).
     PondRush,
     /// Pressed together with the others for warmth.
@@ -356,7 +368,7 @@ pub enum Line {
 }
 
 impl Line {
-    pub const ALL: [Line; 173] = [
+    pub const ALL: [Line; 179] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -528,6 +540,12 @@ impl Line {
         Line::Hay,
         Line::Melon,
         Line::FaceDown,
+        Line::Slide,
+        Line::Kelp,
+        Line::Sip,
+        Line::Feather,
+        Line::Fly,
+        Line::Stare,
         Line::PondRush,
         Line::Huddle,
     ];
@@ -706,6 +724,12 @@ impl Line {
             Line::Hay => "hay",
             Line::Melon => "melon",
             Line::FaceDown => "face_down",
+            Line::Slide => "slide",
+            Line::Kelp => "kelp",
+            Line::Sip => "sip",
+            Line::Feather => "feather",
+            Line::Fly => "fly",
+            Line::Stare => "stare",
             Line::PondRush => "pond_rush",
             Line::Huddle => "huddle",
         }
@@ -719,6 +743,11 @@ impl Line {
             Line::Hay => Some(Species::GuineaPig),
             Line::Melon => Some(Species::Capybara),
             Line::FaceDown => Some(Species::Owl),
+            Line::Slide => Some(Species::Penguin),
+            Line::Kelp => Some(Species::SeaOtter),
+            Line::Sip => Some(Species::Chick),
+            Line::Feather => Some(Species::LongTail),
+            Line::Fly => Some(Species::Duck),
             Line::PondRush => Some(Species::Duck),
             Line::SandNap => Some(Species::SandCat),
             Line::FishCaught | Line::FishGone => Some(Species::BlackBear),
@@ -796,7 +825,7 @@ impl Line {
             Line::Follow | Line::Lost | Line::Herded => species.follows(),
             Line::Herd => species.herds(),
             Line::Wash => species.washes(),
-            Line::Snub | Line::Bonk | Line::Biscuits => species.snubs(),
+            Line::Snub | Line::Bonk | Line::Biscuits | Line::Stare => species.snubs(),
             Line::Washed => species.has_fur(),
             Line::Led => species.leads(),
             Line::Pushed => !species.repels() && species.sent() != crate::company::Sent::Nowhere,

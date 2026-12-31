@@ -326,6 +326,13 @@ pub struct MeshRenderer {
     hug_floor: Option<(f32, f32, f32)>,
 }
 
+/// How far its head turns for a glance to its left, facing so (1 to the
+/// right of the screen, which is its left), degrees: less where it faces
+/// that way already, or it would show you the back of its head.
+fn glance(facing: f32) -> f32 {
+    35.0 - 19.0 * facing.clamp(0.0, 1.0)
+}
+
 impl MeshRenderer {
     /// Start baking `model` (a four-legged one, see [`crate::skin::quad`])
     /// on its own thread and get ready to draw it; none if it has no legs
@@ -909,8 +916,8 @@ impl MeshRenderer {
         let feel = self.feel(params, expression);
         self.walk.feel(feel);
         self.walk.look(match params.act {
-            Act::LookLeft => 35.0,
-            Act::LookRight => -35.0,
+            Act::LookLeft => glance(params.facing),
+            Act::LookRight => -glance(-params.facing),
             _ => 0.0,
         });
         self.walk.gesture(self.gesture.and_then(|(act, since)| {
@@ -1659,6 +1666,13 @@ impl MeshRenderer {
                 | Act::Hay
                 | Act::Melon
                 | Act::FaceDown
+                | Act::Slide
+                | Act::Kelp
+                | Act::Sip
+                | Act::Feather
+                | Act::Snap
+                | Act::Stare
+                | Act::Circle
                 | Act::Push
                 | Act::Cower
                 | Act::Repel
@@ -2736,6 +2750,32 @@ fn own_look(act: Act, t: f32) -> Option<Look> {
                 Look::Open
             })
         }
+        Act::Slide => {
+            let k = moves::slide(t);
+            Some(if k.over > 0.5 || k.proud > 0.4 {
+                Look::Happy
+            } else {
+                Look::Open
+            })
+        }
+        Act::Kelp => Some(if moves::kelp(t).shut > 0.5 {
+            Look::Asleep
+        } else {
+            Look::Open
+        }),
+        Act::Sip => (moves::sip(t).up > 0.5).then_some(Look::Happy),
+        Act::Feather => Some(if moves::feather(t).shows.abs() > 0.1 {
+            Look::Happy
+        } else {
+            Look::Open
+        }),
+        // (Its bill open for it, and shut on nothing.)
+        Act::Snap => {
+            let k = moves::snap(t);
+            let gapes = k.snap > 0.15 && k.snap < 0.9;
+            Some(if gapes { Look::Yawn } else { Look::Open })
+        }
+        Act::Stare | Act::Circle => Some(Look::Open),
         // (Asleep it looks it; up again, it never was.)
         Act::FaceDown => Some(if moves::face_down(t).shut > 0.5 {
             Look::Asleep

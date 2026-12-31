@@ -871,6 +871,8 @@ pub(super) struct Fun {
     /// It has just called out (its voice, not a sigh or a purr), for
     /// those about to hear.
     pub called: bool,
+    /// Staring at nothing, for the others to look too (`notice.rs`).
+    pub stares: bool,
     /// It has just come down with a bang, likewise; and it (the guinea
     /// pig) stands stock-still at one again only from then on.
     pub banged: bool,

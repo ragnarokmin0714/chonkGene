@@ -271,6 +271,13 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::Hay => mark("鑽乾草堆"),
         Act::Melon => mark("啃西瓜"),
         Act::FaceDown => mark("趴著昏睡"),
+        Act::Slide => mark("肚子滑行"),
+        Act::Kelp => mark("捲海帶睡覺"),
+        Act::Sip => mark("仰頭喝水"),
+        Act::Feather => mark("接羽毛"),
+        Act::Snap => mark("咬蒼蠅"),
+        Act::Stare => mark("盯著空氣"),
+        Act::Circle => mark("轉圈找位子"),
         _ => return None,
     })
 }

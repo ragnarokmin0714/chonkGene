@@ -165,6 +165,45 @@ const TIPTOE_BACK: (f32, f32) = (12.0, 3.0);
 const TIPTOE_WINGS: (f32, f32) = (70.0, 50.0);
 const TIPTOE_WAG: (f32, f32) = (56.0, 9.0);
 
+/// The penguin chick off on its belly: leaning into its run, its feet going
+/// (degrees); its chin up as it slides (degrees), its head drawn in (world
+/// units: down its neck, and back), its flippers back and
+/// steering, its feet out behind (degrees); its middle rocking (degrees);
+/// up again, its chest out, its flippers up and quivering (degrees).
+const SLIDE_RUN: (f32, f32) = (13.0, 34.0);
+const SLIDE_CHIN: f32 = 44.0;
+const SLIDE_NECK: (f32, f32) = (0.16, 0.1);
+const SLIDE_WINGS: (f32, f32, f32) = (13.0, 9.0, 24.0);
+const SLIDE_FEET: f32 = 76.0;
+const SLIDE_ROCK: f32 = 3.0;
+/// Its round belly on the floor, not in it: laid down on it, and half way
+/// over, on its lower edge (world units).
+const SLIDE_OVER: (f32, f32) = (0.07, 0.45);
+const SLIDE_PROUD: (f32, f32, f32) = (9.0, 48.0, 9.0);
+/// The chick down to its dish, a share of how it picks a thing up, and up
+/// on its round belly there, not into the floor (world units); its beak up
+/// at the sky, its body its share (degrees), its neck out (world units);
+/// its throat (world units).
+const SIP_DOWN: f32 = 1.0;
+const SIP_BELLY: f32 = 0.17;
+const SIP_UP: (f32, f32, f32) = (20.0, 17.0, 0.06);
+const SIP_GULP: f32 = 0.035;
+/// The tit's head up at its feather, and after it to either side (degrees);
+/// off the floor for it (world units); its head from side to side with it,
+/// tipped, its breast out (degrees); its wings flicked (degrees).
+const FEATHER_LOOK: (f32, f32) = (24.0, 20.0);
+const FEATHER_HOP: f32 = 0.3;
+const FEATHER_SHOWS: (f32, f32, f32) = (24.0, 9.0, 5.0);
+const FEATHER_FLICK: f32 = 46.0;
+/// The duckling's bill after the fly, up and to either side (degrees); and
+/// at it: its neck out and up (degrees, world units), its wings; its bill
+/// down to look at it there (degrees); and shaken off (degrees).
+const SNAP_LOOK: (f32, f32, f32) = (12.0, 9.0, 20.0);
+const SNAP_AT: (f32, f32, f32) = (14.0, 13.0, 0.1);
+const SNAP_WINGS: f32 = 34.0;
+const SNAP_STILL: f32 = 7.0;
+const SNAP_SHAKE: f32 = 26.0;
+
 impl Waddle {
     /// Whether one of its own is done side-on, for what it does to show
     /// (the pebble picked up, before it is brought to you; the duckling's
@@ -173,7 +212,7 @@ impl Waddle {
         g.is_some_and(|g| {
             matches!(
                 g.act,
-                Act::Dabble | Act::Trumpet | Act::Drowse | Act::FaceDown
+                Act::Dabble | Act::Trumpet | Act::Drowse | Act::FaceDown | Act::Slide | Act::Sip
             ) || g.act == Act::Pebble && g.t < moves::PEBBLE_TURNS
                 || g.act == Act::Tiptoe && g.t > moves::TIPTOE_TURNS
         })
@@ -435,6 +474,79 @@ impl Waddle {
                 // (Folded as it sleeps: the lower one was through the floor.)
                 let loose = FACE_WINGS.0 * over * (1.0 - k.laid);
                 wings(j, loose + e * FACE_WINGS.1 * k.push, 0.0);
+            }
+            // The penguin chick off at a run and down on its belly, all the
+            // way along the floor; then up, and did you see that?
+            Act::Slide => {
+                let k = moves::slide(g.t);
+                let over = e * k.over;
+                let back = v3(0.0, 0.0, -super::TOPPLE_BACK);
+                j[0].rot.x += super::TOPPLE_TIP * over;
+                j[0].shift.y += (0.5 + SLIDE_OVER.0) * over + SLIDE_OVER.1 * over * (1.0 - over);
+                j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(back) * over;
+                j[0].rot.z += SLIDE_ROCK * over * k.glide * (TAU * 1.7 * g.t).sin();
+                j[self.head].rot.x -= SLIDE_CHIN * over + e * SLIDE_PROUD.0 * k.proud;
+                j[self.head].shift.y -= SLIDE_NECK.0 * over;
+                j[self.head].shift.z -= SLIDE_NECK.1 * over;
+                j[self.body].rot.x += e * (SLIDE_RUN.0 * k.run - SLIDE_PROUD.0 * k.proud);
+                for (n, &leg) in self.legs.iter().enumerate() {
+                    let step = (TAU * 4.4 * g.t + PI * n as f32).sin();
+                    let runs = e * k.run * step;
+                    j[leg].rot.x += SLIDE_RUN.1 * runs + SLIDE_FEET * over;
+                    j[leg].shift.y += 0.05 * runs.max(0.0);
+                }
+                let steers = SLIDE_WINGS.1 * k.glide * (TAU * 1.7 * g.t + 0.6).sin();
+                let quiver = SLIDE_PROUD.2 * k.proud * (TAU * 6.0 * g.t).sin();
+                let run = 26.0 * k.run;
+                let out = over * (SLIDE_WINGS.0 + steers) + e * (SLIDE_PROUD.1 * k.proud + quiver);
+                wings(j, out + e * run, SLIDE_WINGS.2 * over);
+            }
+            // The chick down to its dish, and its beak up to the sky.
+            Act::Sip => {
+                let k = moves::sip(g.t);
+                let down = e * SIP_DOWN * k.dip;
+                // (Bent right down, on its round belly.)
+                j[0].shift.y += SIP_BELLY * down * down;
+                j[self.body].rot.x += self.pick_body * down - e * SIP_UP.1 * k.up;
+                j[self.head].rot.x += super::PICK_HEAD * down - e * SIP_UP.0 * k.up;
+                j[self.head].shift.y += e * (SIP_UP.2 * k.up - SIP_GULP * k.gulp);
+                j[self.head].rot.y += e * 22.0 * k.shake;
+                j[self.head].rot.z += e * 9.0 * k.shake;
+                wings(j, e * (12.0 * k.dip + 7.0 * k.gulp), 0.0);
+                if let Some(t) = self.tail {
+                    j[t].rot.x -= e * 16.0 * k.dip;
+                }
+            }
+            // The tit after its feather, up off the floor for it, and showing
+            // it to everybody.
+            Act::Feather => {
+                let k = moves::feather(g.t);
+                let up = e * k.look * (1.0 - 0.7 * k.down);
+                j[self.head].rot.x -= FEATHER_LOOK.0 * up;
+                // (Which side of it is to its left goes by the way it faces.)
+                j[self.head].rot.y += e * FEATHER_LOOK.1 * k.look * k.side;
+                j[0].shift.y += e * FEATHER_HOP * k.hop;
+                j[self.body].rot.x -= e * (8.0 * k.hop + FEATHER_SHOWS.2 * k.shows.abs());
+                j[self.head].rot.y += e * FEATHER_SHOWS.0 * k.shows;
+                j[self.head].rot.z += e * FEATHER_SHOWS.1 * k.shows;
+                wings(j, e * FEATHER_FLICK * k.flick.max(1.3 * k.hop), 0.0);
+            }
+            // The duckling's bill after the fly, and at it; stock-still with
+            // it on its bill; and shaken off.
+            Act::Snap => {
+                let k = moves::snap(g.t);
+                let after = e * k.look * (1.0 - k.on) * (1.0 - k.off);
+                let (ahead, up) = k.at;
+                j[self.head].rot.x -= after * (SNAP_LOOK.0 + SNAP_LOOK.1 * up);
+                j[self.head].rot.y += facing * after * SNAP_LOOK.2 * ahead;
+                j[self.head].rot.x -= e * SNAP_AT.0 * k.snap;
+                j[self.body].rot.x += e * SNAP_AT.1 * k.snap;
+                j[self.head].shift.z += e * SNAP_AT.2 * k.snap;
+                j[self.body].shift.y += e * 0.05 * k.snap;
+                j[self.head].rot.x += e * SNAP_STILL * k.still;
+                j[self.head].rot.y += e * SNAP_SHAKE * k.shake;
+                j[self.head].rot.z += e * 10.0 * k.shake;
+                wings(j, e * (SNAP_WINGS * k.snap + 22.0 * k.shake.abs()), 0.0);
             }
             // The penguin chick down to its pebble and up with it; then down
             // to you with it, and what do you say?

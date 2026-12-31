@@ -290,6 +290,8 @@ pub enum Notice {
     Alone,
     /// 游標停在旁邊: a cat's, its head against it.
     Bonk,
+    /// 盯著空氣: a cat's, staring at nothing, and those about look too.
+    Stare,
 }
 
 impl Switch for Notice {
@@ -306,6 +308,7 @@ impl Switch for Notice {
         Notice::Squabble,
         Notice::Alone,
         Notice::Bonk,
+        Notice::Stare,
     ];
 
     fn id(self) -> &'static str {
@@ -322,6 +325,7 @@ impl Switch for Notice {
             Notice::Squabble => "squabble",
             Notice::Alone => "alone",
             Notice::Bonk => "bonk",
+            Notice::Stare => "stare",
         }
     }
 

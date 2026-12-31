@@ -24,12 +24,14 @@ mod cosy;
 mod finds;
 mod furry;
 mod leisure;
+mod quirks;
 mod things;
 pub use birds::*;
 pub use cosy::*;
 pub use finds::*;
 pub use furry::*;
 pub use leisure::*;
+pub use quirks::*;
 pub use things::*;
 
 /// A somersault ([`Act::Somersault`]): over from [`ROLL_AT`] to
@@ -168,10 +170,14 @@ pub fn leap(act: Act) -> Option<&'static Leap> {
 }
 
 /// How far along the floor `t` seconds into `act`, 0 … 1, and how far that
-/// is in all (pixels at 100%): a somersault and a pounce take it along.
+/// is in all (pixels at 100%): a somersault, a pounce and a slide take it
+/// along.
 pub fn along(act: Act, t: f32) -> Option<(f32, f32)> {
     if act == Act::Somersault {
         return Some((rolled(t), ROLL_WAY));
+    }
+    if act == Act::Slide {
+        return Some((quirks::slid(t), SLIDE_WAY));
     }
     let l = leap(act)?;
     Some((((t - l.off) / l.air()).clamp(0.0, 1.0), l.way))
@@ -179,6 +185,9 @@ pub fn along(act: Act, t: f32) -> Option<(f32, f32)> {
 
 /// When it sets off along the floor in `act`, seconds in.
 pub fn sets_off(act: Act) -> f32 {
+    if act == Act::Slide {
+        return quirks::SLIDE_SETS_OFF;
+    }
     leap(act).map_or(ROLL_AT, |l| l.off)
 }
 
@@ -533,7 +542,8 @@ pub fn eyes(act: Act, t: f32) -> Option<f32> {
             .or(things::eyes(act, t))
             .or(leisure::eyes(act, t))
             .or(finds::eyes(act, t))
-            .or(cosy::eyes(act, t)),
+            .or(cosy::eyes(act, t))
+            .or(quirks::eyes(act, t)),
     }
 }
 
@@ -584,6 +594,13 @@ pub fn bumps(act: Act) -> &'static [f32] {
         Act::Hay => &HAY_RUSTLES,
         Act::Melon => &MELON_BITES,
         Act::FaceDown => &[FACE_DOWN],
+        // (Its belly on the floor; its beak in the water, on the feather,
+        // on nothing; the floor it scratches.)
+        Act::Slide => &[SLIDE_DIVE + 0.25],
+        Act::Sip => &SIPS,
+        Act::Feather => &[FEATHER_CAUGHT],
+        Act::Snap => &SNAPS,
+        Act::Circle => &CIRCLE_SCRATCHES,
         // (A cat lands without a sound.)
         Act::MouseDive => &DIVED,
         _ => &[],
@@ -846,6 +863,14 @@ mod tests {
         assert_eq!(does(Act::Hay), [Species::GuineaPig]);
         assert_eq!(does(Act::Melon), [Species::Capybara]);
         assert_eq!(does(Act::FaceDown), [Species::Owl]);
+        assert_eq!(does(Act::Slide), [Species::Penguin]);
+        assert_eq!(does(Act::Kelp), [Species::SeaOtter]);
+        assert_eq!(does(Act::Sip), [Species::Chick]);
+        assert_eq!(does(Act::Feather), [Species::LongTail]);
+        assert_eq!(does(Act::Snap), [Species::Duck]);
+        assert_eq!(does(Act::Stare), does(Act::Pounce), "the cats");
+        // (Only before it goes to sleep.)
+        assert_eq!(does(Act::Circle), []);
         let cats = does(Act::Pounce);
         assert!(cats.len() == 3 && cats.iter().all(|c| c.id() != "fox"));
         assert!(does(Act::Lookout).contains(&Species::BlackBear));

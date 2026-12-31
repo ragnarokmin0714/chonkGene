@@ -4,11 +4,12 @@
 //! that late at night they are all in one heap. Where each lies is in
 //! `chonkgene_core::company`.
 
-use chonkgene_core::anim::Expression;
+use chonkgene_core::anim::{Act, Expression};
 use chonkgene_core::company::{HEAP_CLOSE, HEAP_NEAR, come_over, heap_place};
 use chonkgene_core::mind::Line;
 use chonkgene_core::motion::{Heading, Motion};
 use chonkgene_core::skit::side_by_side;
+use chonkgene_core::species::Species;
 use chonkgene_core::switch::Together;
 use chonkgene_render::props::Fx;
 
@@ -44,6 +45,8 @@ pub(in crate::app) struct Nestle {
     since: f64,
     /// Laid down, since then.
     laid: Option<f64>,
+    /// The Shiba: round and round first.
+    circled: bool,
     wriggles: bool,
 }
 
@@ -159,6 +162,7 @@ impl Playground {
             side,
             since: now,
             laid: None,
+            circled: false,
             wriggles: false,
         });
         self.heap_next = now + NEXT;
@@ -194,6 +198,13 @@ fn nestle(
         p.stop();
         p.body.facing = -n.side;
         if p.anim.facing != p.body.facing {
+            return Some(n);
+        }
+        if p.species == Species::Shiba && !n.circled {
+            n.circled = p.try_gesture(Act::Circle);
+            return Some(n);
+        }
+        if p.anim.doing() == Some(Act::Circle) {
             return Some(n);
         }
         p.say(ctx, Line::Huddle);

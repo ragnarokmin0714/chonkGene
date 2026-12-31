@@ -4,7 +4,8 @@
 //! that it is autumn: it asks for more; the Shiba, somebody calling out:
 //! its head goes over to one side; the rabbit, one struck by the 九尾: it
 //! thumps a foot, and those about look up; the guinea pig, a bang: it
-//! stands stock-still till it is sure; and the owl: it makes itself big.
+//! stands stock-still till it is sure; and the owl: it makes itself big;
+//! anybody, a cat staring at nothing at all: it looks there too.
 //! The owl, too, that it is getting dark: it hoots, and another owl
 //! answers. (A little one, that nobody is near it: `herd.rs`; a cat, your
 //! cursor left lying: `bonk.rs`.)
@@ -45,6 +46,11 @@ const THUMPS: f64 = 0.7;
 const THUMPS_AGAIN: f64 = 30.0;
 const LOOK_UP: usize = 4;
 const LOOKS: (f64, f64) = (1.5, 0.22);
+/// A cat stares at nothing: it is this far off, pixels at 100%, and those
+/// about look there too, one after another, this soon and so far apart,
+/// seconds.
+const NOTHING: f32 = 160.0;
+const STARES: (f64, f64) = (0.3, 0.45);
 /// Somebody comes down with a bang, or is struck: the guinea pig stands
 /// stock-still almost at once (and the owl's feathers go up), at another
 /// only so long after.
@@ -160,15 +166,29 @@ pub(super) fn about(ground: &mut Playground, pets: &mut [Pet], now: f64) {
         })
     };
     let (mut caller, mut banger, mut hoots) = (None, None, false);
+    let mut stares = None;
     for p in pets.iter_mut() {
         let it = Some((p.save.id, p.center_x()));
         if std::mem::take(&mut p.fun.called) {
             caller = it;
             hoots = p.anim.doing() == Some(Act::Hoot);
         }
+        if std::mem::take(&mut p.fun.stares) && on(p, Notice::Stare) {
+            let there = p.center_x() + p.body.facing.signum() * NOTHING * p.fun.scale;
+            stares = Some((p.save.id, p.center_x(), there));
+        }
         let struck = p.struck.as_ref().is_some_and(|s| now - s.since < 0.3);
         if std::mem::take(&mut p.fun.banged) || struck {
             banger = it;
+        }
+    }
+    if let Some((id, x, there)) = stares {
+        let who = nearest(pets, x, |p| {
+            p.save.id != id && free(p) && on(p, Notice::Stare)
+        });
+        for (nth, i) in who.into_iter().enumerate() {
+            let at = now + STARES.0 + STARES.1 * nth as f64;
+            pets[i].fun.noticed = noticed(at, Notice::Stare, there);
         }
     }
     if let Some((id, x)) = banger {
@@ -223,17 +243,23 @@ pub(super) fn about(ground: &mut Playground, pets: &mut [Pet], now: f64) {
     pets[k].fun.hears_again = now + THUMPS_AGAIN;
     pets[k].fun.noticed = noticed(now + THUMPS, Notice::Alarm, x);
     // (Not the one who struck: she knows what it was.)
-    let mut near: Vec<usize> = (0..pets.len())
-        .filter(|&i| i != k && pets[i].species != Species::Fox)
-        .filter(|&i| free(&pets[i]) && on(&pets[i], Notice::Alarm))
-        .collect();
-    let far = |i: usize| (pets[i].center_x() - x).abs();
-    near.sort_by(|&a, &b| far(a).total_cmp(&far(b)));
-    near.truncate(LOOK_UP);
-    for (nth, i) in near.into_iter().enumerate() {
+    let id = pets[k].save.id;
+    let who = nearest(pets, x, |p| {
+        p.save.id != id && p.species != Species::Fox && free(p) && on(p, Notice::Alarm)
+    });
+    for (nth, i) in who.into_iter().enumerate() {
         let at = now + THUMPS + LOOKS.0 + LOOKS.1 * nth as f64;
         pets[i].fun.noticed = noticed(at, Notice::Alarm, x);
     }
+}
+
+/// Those of `pets` that `look`, nearest to `x` first, not too many of them.
+fn nearest(pets: &[Pet], x: f32, look: impl Fn(&Pet) -> bool) -> Vec<usize> {
+    let mut near: Vec<usize> = (0..pets.len()).filter(|&i| look(&pets[i])).collect();
+    let far = |i: usize| (pets[i].center_x() - x).abs();
+    near.sort_by(|&a, &b| far(a).total_cmp(&far(b)));
+    near.truncate(LOOK_UP);
+    near
 }
 
 /// `CHONKGENE_STAGE=calls`: the Shiba hears every one, the guinea pig
@@ -268,6 +294,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             | Notice::Call
             | Notice::Alarm
             | Notice::Bang
+            | Notice::Stare
             | Notice::Dusk => return,
         };
         p.say(ctx, line);
@@ -288,8 +315,8 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         Notice::Bang => Act::Freeze,
         Notice::Dusk => Act::Hoot,
         // (To its own left is to the right of the screen.)
-        Notice::Alarm if side > 0.0 => Act::LookLeft,
-        Notice::Alarm => Act::LookRight,
+        Notice::Alarm | Notice::Stare if side > 0.0 => Act::LookLeft,
+        Notice::Alarm | Notice::Stare => Act::LookRight,
         _ if n.woke => Act::Stretch,
         _ if p.species == Species::GuineaPig => Act::Popcorn,
         _ => greeting(p.species),

@@ -14,6 +14,7 @@ use super::*;
 
 mod cosy;
 mod finds;
+mod quirks;
 mod toys;
 
 pub use finds::{HOLE_AT, PLANTER};
@@ -110,6 +111,11 @@ pub fn with_one(act: Act) -> bool {
             | Act::Biscuits
             | Act::Hay
             | Act::Melon
+            | Act::Slide
+            | Act::Kelp
+            | Act::Sip
+            | Act::Feather
+            | Act::Snap
     )
 }
 
@@ -118,6 +124,7 @@ pub fn behind(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
     match act {
         Act::BackRub => trunk(pm, t, st),
         Act::Biscuits => cosy::cushion(pm, t, st),
+        Act::Slide => quirks::ice(pm, t, st),
         Act::Boxed => {
             let k = moves::boxed(t);
             box_back(pm, &k, st);
@@ -148,6 +155,11 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
         Act::Dry => toys::drops(pm, t, st),
         Act::Hay => cosy::hay(pm, t, st),
         Act::Melon => cosy::melon(pm, t, st),
+        Act::Slide => quirks::powder(pm, t, st),
+        Act::Kelp => quirks::kelp(pm, t, st),
+        Act::Sip => quirks::dish(pm, t, st),
+        Act::Feather => quirks::feather(pm, t, st),
+        Act::Snap => quirks::fly(pm, t, st),
         _ => finds::front(pm, act, t, st),
     }
 }
