@@ -2306,6 +2306,28 @@ fn the_black_bear_lifts_with_real_arms() {
     }
 }
 
+/// The fox of the design sheet is built as on her 三視圖: hips and
+/// shoulders nearly as wide as her head, on legs with some flesh on them
+/// (Roger, 2026-12-31: 「九尾是不是瘦過頭了」).
+#[test]
+fn the_design_sheet_fox_is_not_skin_and_bone() {
+    let (model, _) = mesh_model("fox-sheet").unwrap();
+    let of = |name: &str| &model.parts[model.part(name).unwrap()];
+    let half = |name: &str| match of(name).shape {
+        chonkgene_rig::sdf::Shape::Ellipsoid(r) => r.x + of(name).at.x.abs(),
+        _ => panic!("{name}: an ellipsoid"),
+    };
+    let head = half("head");
+    for name in ["chest", "rump", "shoulder_fl", "thigh_bl"] {
+        let wide = half(name) / head;
+        eprintln!("{name}: {wide:.2} of her head");
+        assert!(
+            (0.75..1.05).contains(&wide),
+            "{name}: {wide:.2} of her head"
+        );
+    }
+}
+
 #[test]
 fn a_planted_bird_foot_stays_put_while_the_body_waddles_over_it() {
     // The birds, and the fox's human form on her two feet.

@@ -2804,6 +2804,18 @@ On `feat/species-moves`. Two between pets, five on their own. Beats in `chonkgen
 - Tests: `after_a_butterfly_…`, `with_honey_and_a_leaf_…`, `hiding_a_snack_…`, `at_a_flowerpot_…` (inside their pictures), `they_get_to_what_they_came_upon`, `the_eleventh_rounds_moves_take_their_heads_where_they_should`, `a_squabble_may_be_stopped_till_they_make_up` and the timelines in core. Watched in the app under Xvfb in each of the three stages. Picture: `inbox/finds-2026-12-30.png`.
 - **Not yet**: Roger's look, and his ear for the chattering.
 
+### The bear's arms at its barbell, and a fuller fox (Roger, 2026-12-31)
+
+「黑熊舉重的時候 手臂怪怪的」 and 「九尾是不是瘦過頭了」, both true. On `feat/species-moves`; other pets and forms as they were.
+
+- **The bear had no arms to lift.** Its front leg shows little more than its paw under its belly: up over its head, all between that and its body was its belly's skin drawn out, thinner and thinner, before its cheeks, the bar no higher than them. Both its forms now have a pair of real upper arms (`upper_fl`, `upper_fr`; `UpperArm` in `skin.rs`), skins of their own, out of sight inside its chest till it stands at its barbell: from deep in its shoulder to its paw, thickest at the shoulder. Its arms go up at the sides of its head, the bar over it (`LIFT_SHOULDER`), and hang down its sides with nothing in them (`LIFT_HANG`). Its other moves are as they were.
+- **Tried and changed**: first a ball of a shoulder under the skin, turning part of the way with the arm: the root came out thicker, but the arm still tapered down to it (Roger, the same day: 「比例還是怪怪的 是萎縮了嗎？」). An arm rooted nearer the front showed its round end on the chest like a sausage; its arms hanging further out made a cape of its belly's skin.
+- **Skin in a fold has no edge light** (`mesh.wgsl`): facing away from you it was lit as an outline is, a pale smear under the bear's paws. All pets' meshes.
+- **The fox of the design sheet was too thin**, from the making over of 2026-12-23 (「a slim body」 taken too far): laid over his 三視圖, her hips were a third too narrow and her legs sticks out of her belly. Rounder chest and rump, shoulders and thighs that show from the side, thicker legs further apart, bigger paws; head, tails, height and length as they were. Her chubby and human forms are unchanged.
+- **Looked into, nothing to do**: made to sleep on her side she would hang in the air on her lower tails, but she never does (`SleepPose::weights`; the try-out page goes by them too).
+- Tests: `the_black_bear_lifts_with_real_arms`, `the_design_sheet_fox_is_not_skin_and_bone`, and the bear's paws over and beside its head in `the_seventh_pastimes_…`. Picture, before and after: `inbox/bear-arms-fox-fuller-2026-12-31.png`.
+- **Not yet**: Roger's look.
+
 ### The first run of a packaged build (2026-12-24)
 
 Before the first public test version, a build packed as `release.yml` packs it was unpacked in an empty folder and started under Xvfb in each language. The two starters moved in, and settings, pets and log were written beside the program. What it showed in the settings window, all fixed:

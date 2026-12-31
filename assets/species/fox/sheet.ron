@@ -36,6 +36,12 @@
 // plumes along centre lines drawn off the picture (gen_tails.py `SHEET`).
 // So the measures of the fluffier head and body above are of the passes
 // before.
+// Fuller since 2026-12-31 (「九尾是不是瘦過頭了」): that pass had her length
+// and height right but took "slim" too far: her hips a third narrower than
+// in the 三視圖 from the front and behind, her legs plain sticks out of her
+// belly. Now a rounder chest and rump, shoulders and thighs that show from
+// the side, legs a third thicker and set further apart on bigger paws, her
+// outline laid over the picture's from all three sides.
 // The tails come from gen_tails.py: python3 gen_tails.py sheet | python3
 // ../splice.py sheet.ron.
 (
@@ -92,10 +98,10 @@
         "ear_l": (0.46, 1.22, 0.6),
         "ear_r": (-0.46, 1.22, 0.6),
         "head": (0, 0.36, 0.48),
-        "leg_fl": (0.25, -0.3, 0.42),
-        "leg_fr": (-0.25, -0.3, 0.42),
-        "leg_bl": (0.26, -0.28, -0.5),
-        "leg_br": (-0.26, -0.28, -0.5),
+        "leg_fl": (0.31, -0.3, 0.42),
+        "leg_fr": (-0.31, -0.3, 0.42),
+        "leg_bl": (0.32, -0.28, -0.5),
+        "leg_br": (-0.32, -0.28, -0.5),
         "tail1": (0, 0.26, -0.82),
         "tail1_b": (-0.453, 0.007, -1.003),
         "tail1_c": (-0.868, -0.27, -1.236),
@@ -204,12 +210,13 @@
         (name: "chin", parent: "head", at: (0, 0.44, 1.05), radius: 0.4, share: 0.8),
     ],
     parts: [
-        // A slim, straight-backed body on longer legs, as long as in the side view.
-        (name: "chest", bone: "body", shape: Ellipsoid((0.5, 0.49, 0.54)), at: (0, -0.04, 0.36),
+        // A straight-backed body as long as in the side view, its chest and rump
+        // about as wide as in the front and back ones.
+        (name: "chest", bone: "body", shape: Ellipsoid((0.57, 0.55, 0.56)), at: (0, -0.09, 0.36),
             color: "fur", chonk: 1.0, zone: "bottom"),
-        (name: "rump", bone: "hips", shape: Ellipsoid((0.5, 0.47, 0.5)), at: (0, -0.04, -0.42),
+        (name: "rump", bone: "hips", shape: Ellipsoid((0.59, 0.54, 0.54)), at: (0, -0.08, -0.42),
             blend: 0.35, color: "fur", chonk: 1.0, zone: "bottom"),
-        (name: "belly", bone: "body", shape: Ellipsoid((0.46, 0.38, 0.66)), at: (0, -0.1, -0.05),
+        (name: "belly", bone: "body", shape: Ellipsoid((0.54, 0.47, 0.68)), at: (0, -0.15, -0.05),
             blend: 0.3, color: "fur", chonk: 1.0, zone: "belly",
             marks: [
                 (at: (0, -0.18, 0.05), radii: (0.32, 0.2, 0.5), color: "light", soft: 0.35),
@@ -372,67 +379,71 @@
         (name: "bell_cap", bone: "bell", shape: Ellipsoid((0.058, 0.04, 0.058)), at: (0, 0.032, 1.005),
             blend: 0.02, color: "bell", gloss: 0.9, fuzz: 0.0, zone: "belly"),
         // Long straight front legs, close together, small paws.
-        (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.64, 0.02), r: 0.14), at: (0.25, -0.31, 0.42),
+        (name: "shoulder_fl", bone: "leg_fl", shape: Ellipsoid((0.23, 0.34, 0.27)), at: (0.32, -0.26, 0.42),
+            blend: 0.15, color: "fur", chonk: 1.0, zone: "bottom"),
+        (name: "leg_fl", bone: "leg_fl", shape: Capsule(to: (0, -0.64, 0.02), r: 0.19), at: (0.31, -0.31, 0.42),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw",
             marks: [
                 (at: (0, -0.64, 0.03), radii: (0.2, 0.18, 0.2), color: "sock", soft: 0.3),
             ]),
-        (name: "paw_fl", bone: "leg_fl", shape: Ellipsoid((0.17, 0.115, 0.2)), at: (0.25, -0.99, 0.48),
+        (name: "paw_fl", bone: "leg_fl", shape: Ellipsoid((0.2, 0.125, 0.22)), at: (0.31, -0.985, 0.48),
             blend: 0.08, color: "sock", zone: "paw"),
-        (name: "toe_fl1", bone: "leg_fl", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (0.15, -1.018, 0.58),
+        (name: "toe_fl1", bone: "leg_fl", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (0.198, -1.018, 0.6),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "toe_fl2", bone: "leg_fl", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (0.25, -1.018, 0.61),
+        (name: "toe_fl2", bone: "leg_fl", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (0.31, -1.018, 0.63),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "toe_fl3", bone: "leg_fl", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (0.35, -1.018, 0.58),
+        (name: "toe_fl3", bone: "leg_fl", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (0.422, -1.018, 0.6),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "leg_fr", bone: "leg_fr", shape: Capsule(to: (0, -0.64, 0.02), r: 0.14), at: (-0.25, -0.31, 0.42),
+        (name: "shoulder_fr", bone: "leg_fr", shape: Ellipsoid((0.23, 0.34, 0.27)), at: (-0.32, -0.26, 0.42),
+            blend: 0.15, color: "fur", chonk: 1.0, zone: "bottom"),
+        (name: "leg_fr", bone: "leg_fr", shape: Capsule(to: (0, -0.64, 0.02), r: 0.19), at: (-0.31, -0.31, 0.42),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw",
             marks: [
                 (at: (0, -0.64, 0.03), radii: (0.2, 0.18, 0.2), color: "sock", soft: 0.3),
             ]),
-        (name: "paw_fr", bone: "leg_fr", shape: Ellipsoid((0.17, 0.115, 0.2)), at: (-0.25, -0.99, 0.48),
+        (name: "paw_fr", bone: "leg_fr", shape: Ellipsoid((0.2, 0.125, 0.22)), at: (-0.31, -0.985, 0.48),
             blend: 0.08, color: "sock", zone: "paw"),
-        (name: "toe_fr1", bone: "leg_fr", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (-0.35, -1.018, 0.58),
+        (name: "toe_fr1", bone: "leg_fr", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (-0.422, -1.018, 0.6),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "toe_fr2", bone: "leg_fr", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (-0.25, -1.018, 0.61),
+        (name: "toe_fr2", bone: "leg_fr", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (-0.31, -1.018, 0.63),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "toe_fr3", bone: "leg_fr", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (-0.15, -1.018, 0.58),
+        (name: "toe_fr3", bone: "leg_fr", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (-0.198, -1.018, 0.6),
             blend: 0.012, color: "sock", zone: "paw"),
         // Hind legs with a fox's hock: the thigh, the shank back to it, down to
         // the paw.
-        (name: "thigh_bl", bone: "leg_bl", shape: Ellipsoid((0.2, 0.33, 0.3)), at: (0.27, -0.24, -0.46),
+        (name: "thigh_bl", bone: "leg_bl", shape: Ellipsoid((0.25, 0.38, 0.36)), at: (0.34, -0.26, -0.45),
             blend: 0.15, color: "fur", chonk: 1.0, zone: "bottom"),
-        (name: "thigh_br", bone: "leg_br", shape: Ellipsoid((0.2, 0.33, 0.3)), at: (-0.27, -0.24, -0.46),
+        (name: "thigh_br", bone: "leg_br", shape: Ellipsoid((0.25, 0.38, 0.36)), at: (-0.34, -0.26, -0.45),
             blend: 0.15, color: "fur", chonk: 1.0, zone: "bottom"),
-        (name: "leg_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.24, -0.16), r: 0.15), at: (0.26, -0.42, -0.5),
+        (name: "leg_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.24, -0.16), r: 0.2), at: (0.32, -0.42, -0.5),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
-        (name: "shank_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.3, 0.06), r: 0.125), at: (0.26, -0.66, -0.66),
+        (name: "shank_bl", bone: "leg_bl", shape: Capsule(to: (0, -0.3, 0.06), r: 0.165), at: (0.32, -0.66, -0.66),
             blend: 0.08, color: "fur", zone: "paw",
             marks: [
                 (at: (0, -0.3, 0.06), radii: (0.2, 0.2, 0.2), color: "sock", soft: 0.3),
             ]),
-        (name: "paw_bl", bone: "leg_bl", shape: Ellipsoid((0.17, 0.115, 0.2)), at: (0.26, -0.99, -0.54),
+        (name: "paw_bl", bone: "leg_bl", shape: Ellipsoid((0.2, 0.125, 0.22)), at: (0.32, -0.985, -0.54),
             blend: 0.08, color: "sock", zone: "paw"),
-        (name: "toe_bl1", bone: "leg_bl", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (0.16, -1.018, -0.44),
+        (name: "toe_bl1", bone: "leg_bl", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (0.208, -1.018, -0.42),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "toe_bl2", bone: "leg_bl", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (0.26, -1.018, -0.41),
+        (name: "toe_bl2", bone: "leg_bl", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (0.32, -1.018, -0.39),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "toe_bl3", bone: "leg_bl", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (0.36, -1.018, -0.44),
+        (name: "toe_bl3", bone: "leg_bl", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (0.432, -1.018, -0.42),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "leg_br", bone: "leg_br", shape: Capsule(to: (0, -0.24, -0.16), r: 0.15), at: (-0.26, -0.42, -0.5),
+        (name: "leg_br", bone: "leg_br", shape: Capsule(to: (0, -0.24, -0.16), r: 0.2), at: (-0.32, -0.42, -0.5),
             blend: 0.12, color: "fur", chonk: 0.3, zone: "paw"),
-        (name: "shank_br", bone: "leg_br", shape: Capsule(to: (0, -0.3, 0.06), r: 0.125), at: (-0.26, -0.66, -0.66),
+        (name: "shank_br", bone: "leg_br", shape: Capsule(to: (0, -0.3, 0.06), r: 0.165), at: (-0.32, -0.66, -0.66),
             blend: 0.08, color: "fur", zone: "paw",
             marks: [
                 (at: (0, -0.3, 0.06), radii: (0.2, 0.2, 0.2), color: "sock", soft: 0.3),
             ]),
-        (name: "paw_br", bone: "leg_br", shape: Ellipsoid((0.17, 0.115, 0.2)), at: (-0.26, -0.99, -0.54),
+        (name: "paw_br", bone: "leg_br", shape: Ellipsoid((0.2, 0.125, 0.22)), at: (-0.32, -0.985, -0.54),
             blend: 0.08, color: "sock", zone: "paw"),
-        (name: "toe_br1", bone: "leg_br", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (-0.36, -1.018, -0.44),
+        (name: "toe_br1", bone: "leg_br", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (-0.432, -1.018, -0.42),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "toe_br2", bone: "leg_br", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (-0.26, -1.018, -0.41),
+        (name: "toe_br2", bone: "leg_br", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (-0.32, -1.018, -0.39),
             blend: 0.012, color: "sock", zone: "paw"),
-        (name: "toe_br3", bone: "leg_br", shape: Ellipsoid((0.064, 0.08, 0.09)), at: (-0.16, -1.018, -0.44),
+        (name: "toe_br3", bone: "leg_br", shape: Ellipsoid((0.072, 0.08, 0.09)), at: (-0.208, -1.018, -0.42),
             blend: 0.012, color: "sock", zone: "paw"),
         (name: "tail1", bone: "tail1", shape: Cone(r1: 0.110, r2: 0.145, h: 0.184, flat: 1.2), at: (0, 0.26, -0.82),
             rot: (-144.786, 0, 56.014), blend: 0.1, color: "fur", fuzz: 0.45, zone: "bottom"),
