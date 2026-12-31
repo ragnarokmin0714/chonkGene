@@ -77,10 +77,13 @@ pub enum Sound {
     /// A cat's jaw going at what it cannot get at (`Act::Chatter`): little
     /// high bits of its voice, one right after another.
     Chatter,
+    /// A rubber toy between its teeth (the Shiba's `Act::ShowToy`): 「啾」,
+    /// and the air going back into it.
+    Squeak,
 }
 
 impl Sound {
-    pub const ALL: [Sound; 27] = [
+    pub const ALL: [Sound; 28] = [
         Sound::Voice,
         Sound::Poke,
         Sound::Laugh,
@@ -108,6 +111,7 @@ impl Sound {
         Sound::Clink,
         Sound::Bellow,
         Sound::Chatter,
+        Sound::Squeak,
     ];
 
     pub fn class(self) -> Class {
@@ -130,7 +134,8 @@ impl Sound {
             | Sound::Thud
             | Sound::Thump
             | Sound::Snow
-            | Sound::Clink => Class::Knock,
+            | Sound::Clink
+            | Sound::Squeak => Class::Knock,
             Sound::Sigh
             | Sound::Snore
             | Sound::Eat
@@ -1597,6 +1602,29 @@ pub fn synth(species: Species, sound: Sound, take: u32) -> Vec<i16> {
                 b.tone(at, 0.09, hz, 0.99 * hz, 0.8 * gain);
             }
             0.55
+        }
+        Sound::Squeak => {
+            // A little reed in a rubber toy: thin and nasal (its overtones
+            // near as loud as itself), up as it is bitten; let go, the air
+            // goes back in with a smaller, lower one.
+            let up = [1.0, 1.07, 0.95][take as usize % 3];
+            for (at, secs, from, to, gain) in [
+                (0.0, 0.2, 1080.0, 1560.0, 0.5),
+                (0.16, 0.13, 1240.0, 930.0, 0.2),
+            ] {
+                for (n, g) in [(1.0, 1.0), (2.0, 0.8), (3.0, 0.5), (4.0, 0.22)] {
+                    b.tone(at, secs, up * n * from, up * n * to, g * gain);
+                }
+                b.noise(
+                    at,
+                    0.6 * secs,
+                    3200.0,
+                    1.2,
+                    &|t| (1.0 - t).powi(2),
+                    0.3 * gain,
+                );
+            }
+            0.3
         }
         Sound::Bellow => call(&mut b, kind, 0.0, 0.6, 1.9, 1.0),
         Sound::Chatter => {

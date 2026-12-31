@@ -266,6 +266,7 @@ fn act_label(act: Act) -> Option<&'static str> {
         Act::Cache => mark("藏點心"),
         Act::PickLeaf => mark("挑葉子"),
         Act::ChinMark => mark("蹭下巴做記號"),
+        Act::ShowToy => mark("炫耀玩具"),
         _ => return None,
     })
 }

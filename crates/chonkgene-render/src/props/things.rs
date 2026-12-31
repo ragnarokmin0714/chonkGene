@@ -2,8 +2,9 @@
 //! and `Act::Balk`), drawn with it only while it does it: a cat's stool and
 //! the cup it pushes off it, the tree's trunk the black bear rubs its back
 //! on, the lead the Shiba will not follow; a cat's box, the sea otter's
-//! stone in the air, the penguin chick's pebble; and what they come upon
-//! ([`finds`]).
+//! stone in the air, the penguin chick's pebble; what they come upon
+//! ([`finds`]); and the Shiba's toy, and the water off the duckling
+//! ([`toys`]).
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::moves::{self, PEBBLE_DOWN, PEBBLE_UP, RUBS, TIP_BREAK, TIP_OVER};
@@ -12,8 +13,10 @@ use super::pastime::{Stage, fill, lerp2, poly, rounded};
 use super::*;
 
 mod finds;
+mod toys;
 
 pub use finds::{HOLE_AT, PLANTER};
+pub use toys::TOY_AT;
 
 /// The stool: its middle this far ahead of the middle of its picture, half
 /// how wide, how high (pixels at 100%, as everything here).
@@ -81,6 +84,10 @@ const PEBBLE_GREY: [u8; 4] = [0x9F, 0xB2, 0xC8, 255];
 const PEBBLE_DARK: [u8; 4] = [0x5C, 0x6D, 0x86, 255];
 const PEBBLE_LIGHT: [u8; 4] = [0xC9, 0xD8, 0xE8, 255];
 
+/// At your cursor (`Act::Bonk`) a cat's brow comes this far ahead of the
+/// middle of its picture.
+pub const BONK_BROW: f32 = 107.0;
+
 /// Whether it does this one with a thing drawn here.
 pub fn with_one(act: Act) -> bool {
     matches!(
@@ -97,6 +104,8 @@ pub fn with_one(act: Act) -> bool {
             | Act::Unearth
             | Act::PickLeaf
             | Act::ChinMark
+            | Act::ShowToy
+            | Act::Dry
     )
 }
 
@@ -130,6 +139,8 @@ pub fn front(pm: &mut Pixmap, act: Act, t: f32, st: &Stage) {
         }
         Act::Juggle => stone(pm, t, st),
         Act::Pebble => pebble(pm, t, st),
+        Act::ShowToy => toys::bone(pm, t, st),
+        Act::Dry => toys::drops(pm, t, st),
         _ => finds::front(pm, act, t, st),
     }
 }

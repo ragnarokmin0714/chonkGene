@@ -1,7 +1,8 @@
 //! The duckling head down in the pond after something to eat (PLAN §8,
 //! "New species"; its beats in `chonkgene_core::moves::dabble`): as real
 //! ones do it, tail up and feet paddling, and up again shaking the water
-//! off. Now and then while it paddles about, where it happens to be.
+//! off. Now and then while it paddles about, where it happens to be. And
+//! out of the pond again, it shakes itself dry.
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::species::Species;
@@ -80,6 +81,24 @@ pub(super) fn step(p: &mut Pet, ctx: &Ctx) -> bool {
     let secs = chonkgene_core::moves::DABBLE_SECS;
     p.fun.dabble_at = now + f64::from(secs) + gap(p, NEXT);
     when == Due::Now
+}
+
+/// Out of the pond this long ago it shakes itself; later than that it is
+/// dry, seconds.
+const WET: std::ops::Range<f64> = 0.3..6.0;
+
+/// The duckling out of the pond, on its feet: once for each time.
+pub(super) fn dry(p: &mut Pet, ctx: &Ctx) {
+    let now = ctx.world.now;
+    let Some(out) = p.fun.pond.left_at.filter(|_| p.species == Species::Duck) else {
+        return;
+    };
+    let wet = out > p.fun.dried && WET.contains(&(now - out)) && p.fun.pond.now.is_none();
+    let free = p.free_to_play(now) && !p.fun.busy(now) && p.anim.doing().is_none();
+    if wet && free && p.leave_at.is_none() && p.try_gesture(Act::Dry) {
+        p.fun.dried = now;
+        diag!("{}: out of the pond, shakes itself dry", p.save.name);
+    }
 }
 
 #[cfg(test)]

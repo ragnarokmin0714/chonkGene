@@ -33,11 +33,13 @@ use chonkgene_render::cursor::Hand;
 use super::{Ctx, Pet};
 use bury::Bury;
 
+mod bonk;
 pub(super) mod bury;
 mod cling;
 mod dabble;
 pub(super) mod fish;
 mod follow;
+mod herd;
 mod hoard;
 pub(super) mod hold;
 mod huddle;
@@ -937,6 +939,17 @@ pub(super) struct Fun {
     /// Asking a cat to play (see `invite.rs`); asked by one.
     invite: Option<invite::Invite>,
     asked: bool,
+    /// A little one that has lost the others, the fox bringing one back,
+    /// and it being brought (see `herd.rs`).
+    stray: herd::Stray,
+    herd: Option<herd::Herd>,
+    herded: bool,
+    /// A cat and your cursor (see `bonk.rs`).
+    bonk: bonk::Bonk,
+    /// The duckling has shaken itself dry since then (see `dabble.rs`);
+    /// the Shiba is off like a shot at this, out of the hot spring.
+    dried: f64,
+    zooms_at: Option<f64>,
     /// What the fox has in the ground, and where (see `hoard.rs`).
     hoard: Option<hoard::Hoard>,
     /// Bothering the giant panda, or it bothered or frightened, and what
@@ -996,6 +1009,7 @@ impl Fun {
             || self.follow.is_some()
             || self.wash.is_some()
             || self.invite.is_some()
+            || self.herd.is_some()
             || self.wake_on()
     }
 
@@ -1008,6 +1022,7 @@ impl Fun {
             || self.follow.is_some()
             || self.wash.is_some()
             || self.invite.is_some()
+            || self.herd.is_some()
             || self.laden()
             || self.wake_on()
     }
@@ -1053,8 +1068,10 @@ impl Fun {
             || self.follow.is_some()
             || self.wash.is_some()
             || self.invite.is_some()
+            || self.herd.is_some()
             || self.wake_on()
             || self.dizzy(now)
+            || self.bonk.going()
             || now < self.hold_until
             || now < self.lounge_until
     }
@@ -1135,6 +1152,8 @@ pub(super) struct Playground {
     wash_next: f64,
     /// When the Shiba may next ask a cat to play.
     invite_next: f64,
+    /// When the fox may next bring a little one back.
+    herd_next: f64,
     /// The squabble the owl has its eye on (see `referee.rs`).
     referee: referee::Referee,
     /// The giant panda and one that bothers or frightens it just now; when
@@ -1493,6 +1512,7 @@ impl Pet {
             && self.fun.follow.is_none()
             && self.fun.wash.is_none()
             && self.fun.invite.is_none()
+            && self.fun.herd.is_none()
             && !self.fun.wake_on()
             && !self.fun.dizzy(now)
             && !self.fun.laden()
@@ -2116,6 +2136,7 @@ pub(super) fn tick(
     ground.follow_step(pets, ctx);
     ground.wash_step(pets, ctx);
     ground.invite_step(pets, ctx);
+    ground.herd_step(pets, ctx);
     ground.panda_step(pets, ctx);
     water_fight(ground, pets, ctx);
     notice::about(ground, pets, now);
@@ -2210,6 +2231,9 @@ pub(super) fn tick(
         fish::step(p, ctx, dt);
         moves::step(p, ctx);
         hoard::step(p, ctx);
+        dabble::dry(p, ctx);
+        onsen::off_like_a_shot(p, ctx);
+        bonk::step(p, ctx, cursor, notices.has(Notice::Bonk));
         notice::step(p, ctx);
         // Its pond drying up, the water on it goes too; gone, it is out.
         if let Some(pos) = p.fun.pond.now {

@@ -8,7 +8,9 @@
 //! its head thrown back, calls, and the Shiba sneezes and screams; a cat's
 //! cup breaks on the floor, a bang to those that mind one; the penguin
 //! chick says who its pebble is for, the rabbit whose the pot is, and the
-//! fox, her snack in the ground (`hoard.rs`), hopes nobody saw.
+//! fox, her snack in the ground (`hoard.rs`), hopes nobody saw; a little
+//! one on its own calls (`herd.rs`), the Shiba squeaks its toy, a cat
+//! purrs against your cursor (`bonk.rs`).
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::mind::Line;
@@ -83,6 +85,10 @@ fn own(act: Act) -> bool {
             | Act::ChinMark
             | Act::Droop
             | Act::Scold
+            | Act::Peep
+            | Act::Dry
+            | Act::ShowToy
+            | Act::Bonk
     )
 }
 
@@ -122,6 +128,10 @@ pub(crate) fn bump(act: Act, nth: usize) -> (Option<Fx>, Sound) {
         Act::ChinMark => (None, Sound::Greet),
         Act::Droop => (None, Sound::Sigh),
         Act::Scold => (None, Sound::Grumpy),
+        Act::Peep => (None, Sound::Voice),
+        Act::Dry => (None, Sound::Flutter),
+        Act::ShowToy => (None, Sound::Squeak),
+        Act::Bonk => (None, Sound::Purr),
         _ => (Some(Fx::Dust), Sound::Land),
     }
 }
@@ -213,6 +223,9 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
             Act::Tiptoe => "beats its wings",
             Act::ChinMark => "marks a pot as its own",
             Act::Droop => "sighs",
+            Act::Dry => "shakes the water off",
+            Act::ShowToy => "squeaks its toy",
+            Act::Bonk => "purrs",
             _ if sound == Sound::Eat => "eats",
             _ if sound == Sound::Sand => "throws up sand",
             _ if calls => "calls out",
@@ -222,6 +235,7 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         let line = match act {
             Act::Pebble => Some(Line::Pebble),
             Act::ChinMark => Some(Line::Mine),
+            Act::ShowToy if bumps == 1 => Some(Line::Toy),
             _ => None,
         };
         if let Some(line) = line {

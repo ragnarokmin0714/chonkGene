@@ -7,7 +7,8 @@
 //! rolling over in the water, the red panda's head swaying, the guinea pig
 //! stock-still; the Shiba after its tail, its sneeze and its scream, the
 //! cats' loaf, the fox combing her tails, one washing another, the guinea
-//! pig's rumble, the koala's bellow ([`furry`]); a cat and a cup, the black
+//! pig's rumble, the koala's bellow, the Shiba's toy, a cat's head against
+//! your cursor ([`furry`]); a cat and a cup, the black
 //! bear and a tree ([`things`]); a cat in a box, the capybara and its yuzu,
 //! the sea otter and its stone, the giant panda holding its feet, the red
 //! panda its tail ([`leisure`]); a cat and a butterfly, the black bear's
@@ -570,6 +571,11 @@ pub fn bumps(act: Act) -> &'static [f32] {
         Act::ChinMark => &[CHIN_MINE],
         Act::Droop => &[DROOP_SIGH],
         Act::Scold => &[SCOLD_AT],
+        // (Its calls; the water off it; the toy squeezed; its purr.)
+        Act::Peep => &PEEPS,
+        Act::Dry => &DRY_SHAKES,
+        Act::ShowToy => &SQUEAKS,
+        Act::Bonk => &BONKS,
         // (A cat lands without a sound.)
         Act::MouseDive => &DIVED,
         _ => &[],
@@ -771,8 +777,9 @@ mod tests {
         assert_eq!(does(Act::Scrub).len(), 2);
         assert!(does(Act::Scrub).contains(&Species::SeaOtter));
         // (Only in the water, at a sudden sound, at dusk, poked too far,
-        // with something of hers in the ground, or two of them together:
-        // the app's to start.)
+        // with something of hers in the ground, out of the water, with
+        // nobody or your cursor near, or two of them together: the app's
+        // to start.)
         for act in [
             Act::Barrel,
             Act::Dabble,
@@ -786,6 +793,10 @@ mod tests {
             Act::Unearth,
             Act::Droop,
             Act::Scold,
+            Act::Peep,
+            Act::Dry,
+            Act::Bonk,
+            Act::Shoo,
         ] {
             assert!(does(act).is_empty(), "{act:?}");
         }
@@ -822,6 +833,7 @@ mod tests {
         assert_eq!(does(Act::Cache), [Species::Fox]);
         assert_eq!(does(Act::PickLeaf), [Species::Koala]);
         assert_eq!(does(Act::ChinMark), [Species::Rabbit]);
+        assert_eq!(does(Act::ShowToy), [Species::Shiba]);
         let cats = does(Act::Pounce);
         assert!(cats.len() == 3 && cats.iter().all(|c| c.id() != "fox"));
         assert!(does(Act::Lookout).contains(&Species::BlackBear));

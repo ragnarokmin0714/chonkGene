@@ -4,7 +4,8 @@
 //! duckling bottom up in the pond; the owl hooting, making itself big at a
 //! fright, and dozing on one foot; the chick bathing in the sand; the tit
 //! fluffed up into a ball; the penguin chick with a pebble for you; the
-//! duckling up on its toes, flapping.
+//! duckling up on its toes, flapping, and shaking itself dry; a little one
+//! that has lost the others, calling.
 
 use super::{ease, window};
 
@@ -77,6 +78,66 @@ pub const ONE_LEG_SECS: f32 = 10.0;
 /// itself big, a glare, and one call at [`SCOLD_AT`].
 pub const SCOLD_AT: f32 = 1.0;
 pub const SCOLD_SECS: f32 = 3.6;
+
+/// A little one with nobody near, calling for the others
+/// ([`crate::anim::Act::Peep`]): twice to one side, twice to the other.
+pub const PEEPS: [f32; 4] = [0.75, 1.3, 2.65, 3.2];
+pub const PEEP_SECS: f32 = 4.6;
+const PEEP_CALL: f32 = 0.38;
+
+/// Out of the pond ([`crate::anim::Act::Dry`]): shaken from its head down
+/// till [`DRY_SHAKEN`], its tail after it, and a feather or two put right.
+pub const DRY_SHAKEN: f32 = 1.75;
+pub const DRY_SECS: f32 = 5.2;
+/// The water flying, heard.
+pub(super) const DRY_SHAKES: [f32; 2] = [0.3, 1.0];
+const DRY_WAG: (f32, f32) = (1.8, 2.9);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Peep {
+    /// Stretched up tall to look for them, 0 … 1.
+    pub up: f32,
+    /// Toward one side (1) and the other (-1).
+    pub look: f32,
+    /// In a call, its beak up, 0 … 1.
+    pub call: f32,
+    /// Shrunk a little after it: nobody answers, 0 … 1.
+    pub small: f32,
+}
+
+pub fn peep(t: f32) -> Peep {
+    let call = |&at: &f32| window(t, at, at + PEEP_CALL, 0.11);
+    Peep {
+        up: window(t, 0.1, 3.8, 0.35),
+        look: window(t, 0.2, 1.95, 0.4) - window(t, 2.05, 3.85, 0.4),
+        call: PEEPS.iter().map(call).fold(0.0, f32::max),
+        small: window(t, 3.7, PEEP_SECS - 0.05, 0.35),
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Dry {
+    /// Shaking, its head first, 0 … 1; its body after it.
+    pub head: f32,
+    pub body: f32,
+    /// Its wings held off it for that, 0 … 1.
+    pub out: f32,
+    /// Its tail, one way (1) and the other (-1).
+    pub wag: f32,
+    /// Its beak in the feathers of its breast, 0 … 1.
+    pub preen: f32,
+}
+
+pub fn dry(t: f32) -> Dry {
+    let (from, to) = DRY_WAG;
+    Dry {
+        head: window(t, 0.15, 1.1, 0.18),
+        body: window(t, 0.35, DRY_SHAKEN, 0.22),
+        out: window(t, 0.2, DRY_SHAKEN + 0.1, 0.25),
+        wag: window(t, from, to, 0.2) * (std::f32::consts::TAU * 3.4 * (t - from)).sin(),
+        preen: window(t, 3.0, DRY_SECS - 0.1, 0.35),
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Scold {
@@ -399,6 +460,12 @@ pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
             Some(1.0 - f.shut.max(f.shake.abs()))
         }
         Act::OneLeg => Some(1.0 - one_leg(t).shut),
+        // (All eyes for the others; screwed up only calling.)
+        Act::Peep => Some(1.0 - 0.8 * peep(t).call),
+        Act::Dry => {
+            let d = dry(t);
+            Some(1.0 - d.head.max(d.body).max(0.7 * d.preen))
+        }
         Act::Scold => Some(1.0 - 0.45 * scold(t).glare),
         // (Shut a moment, pleased with itself.)
         Act::Pebble => Some(1.0 - 0.9 * window(t, PEBBLE_DOWN + 1.1, PEBBLE_DOWN + 2.0, 0.2)),
@@ -417,7 +484,7 @@ mod tests {
     fn the_birds_moves_are_smooth_and_end_as_they_began() {
         const DT: f32 = 1.0 / 60.0;
         type Parts = fn(f32) -> [f32; 4];
-        let moves: [(&str, f32, Parts); 12] = [
+        let moves: [(&str, f32, Parts); 14] = [
             ("swivel", SWIVEL_SECS, |t| [swivel(t), 0.0, 0.0, 0.0]),
             ("gauge", GAUGE_SECS, |t| {
                 let g = gauge(t);
@@ -458,6 +525,14 @@ mod tests {
             ("pebble", PEBBLE_SECS, |t| {
                 let p = pebble(t);
                 [p.there.min(p.pick + p.bow), p.pick, p.proud, p.tilt]
+            }),
+            ("peep", PEEP_SECS, |t| {
+                let p = peep(t);
+                [p.up, p.look, p.call, p.small]
+            }),
+            ("dry", DRY_SECS, |t| {
+                let d = dry(t);
+                [d.head, d.body, 0.5 * d.wag, d.preen]
             }),
             ("tiptoe", TIPTOE_SECS, |t| {
                 // (Its wings go as fast as wings do: by themselves below.)
@@ -532,6 +607,27 @@ mod tests {
         assert!(turning.pick < 0.01 && turning.bow < 0.01 && turning.there == 1.0);
         assert!(pebble(PEBBLE_DOWN).bow > 0.99 && pebble(PEBBLE_DOWN).proud == 0.0);
         assert!(pebble(PEBBLE_DOWN + 2.0).proud == 1.0 && pebble(PEBBLE_DOWN + 2.0).bow == 0.0);
+    }
+
+    #[test]
+    fn a_lost_one_calls_to_both_sides() {
+        for (at, side) in PEEPS.into_iter().zip([1.0, 1.0, -1.0, -1.0]) {
+            let p = peep(at + 0.5 * PEEP_CALL);
+            assert!(
+                p.call > 0.99 && p.up > 0.99 && p.look * side > 0.99,
+                "{at}: {p:?}"
+            );
+            assert!(peep(at - 0.02).call < 0.01, "a breath before each");
+        }
+        assert!(peep(PEEP_SECS - 0.45).small > 0.95 && peep(PEEP_SECS - 0.45).up == 0.0);
+    }
+
+    #[test]
+    fn it_shakes_itself_dry_from_its_head_down() {
+        assert!(dry(0.35).head > 0.9 && dry(0.35).body < 0.05);
+        assert!(dry(1.3).body == 1.0 && dry(1.3).head == 0.0);
+        let after = dry(DRY_SECS - 1.0);
+        assert!(after.body == 0.0 && after.wag == 0.0 && after.preen == 1.0);
     }
 
     #[test]

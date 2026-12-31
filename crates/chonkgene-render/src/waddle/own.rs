@@ -2,7 +2,7 @@
 //! owl's head turned far round and judging a distance, and the owl making
 //! itself big; the chick nodding off on its feet and bathing in the sand,
 //! the penguin chick calling to the sky, the duckling bottom up in the
-//! pond.
+//! pond and shaking itself dry, a little one calling for the others.
 
 use std::f32::consts::{PI, TAU};
 
@@ -108,6 +108,28 @@ const SCOLD_LEAN: (f32, f32) = (4.0, 8.0);
 const SCOLD_HEAD: (f32, f32) = (6.0, 11.0);
 const SCOLD_WINGS: (f32, f32) = (30.0, 16.0);
 
+/// A little one calling for the others: up tall (world units), its beak up
+/// for that and with each call (degrees), toward one side (degrees; its
+/// body its share), its wings out, and with a call (degrees); shrunk after
+/// it (world units; its head down, degrees).
+const PEEP_UP: f32 = 0.05;
+const PEEP_HEAD: (f32, f32) = (6.0, 22.0);
+const PEEP_LOOK: (f32, f32) = (44.0, 0.4);
+const PEEP_WINGS: (f32, f32) = (10.0, 24.0);
+const PEEP_SMALL: (f32, f32) = (0.03, 12.0);
+
+/// The duckling shaking itself dry: its head round and over, its body over
+/// and round (degrees), so often a second; its feathers up so far, its
+/// wings out (degrees); its tail (degrees; its body with it); its beak in
+/// its breast (degrees down, aside).
+const DRY_HEAD: (f32, f32) = (36.0, 20.0);
+const DRY_BODY: (f32, f32) = (15.0, 16.0);
+const DRY_HZ: f32 = 5.2;
+const DRY_FULL: f32 = 0.05;
+const DRY_WINGS: f32 = 26.0;
+const DRY_WAG: (f32, f32) = (30.0, 6.0);
+const DRY_PREEN: (f32, f32) = (30.0, 24.0);
+
 /// The penguin chick bent down to its pebble: back so far, for its head to
 /// stay in its picture (world units); letting it fall before you, down this
 /// share of that; pleased with itself, its flippers out
@@ -145,8 +167,10 @@ impl Waddle {
     /// you.
     pub(super) fn at_you(g: Option<Gesture>) -> bool {
         g.is_some_and(|g| {
-            matches!(g.act, Act::Bristle | Act::Fluff | Act::OneLeg)
-                || g.act == Act::Pebble && g.t >= moves::PEBBLE_TURNS
+            matches!(
+                g.act,
+                Act::Bristle | Act::Fluff | Act::OneLeg | Act::Peep | Act::Dry
+            ) || g.act == Act::Pebble && g.t >= moves::PEBBLE_TURNS
         })
     }
 
@@ -254,6 +278,47 @@ impl Waddle {
                     SCOLD_WINGS.0 * big + e * (SCOLD_WINGS.1 * k.call + quiver),
                     0.0,
                 );
+            }
+            // Nobody near it: up tall, two calls to this side, two to that;
+            // nobody answers, and it is smaller than before.
+            Act::Peep => {
+                let k = moves::peep(g.t);
+                j[self.body].shift.y += e * (PEEP_UP * k.up - PEEP_SMALL.0 * k.small);
+                j[self.head].rot.x +=
+                    e * (PEEP_SMALL.1 * k.small - PEEP_HEAD.0 * k.up - PEEP_HEAD.1 * k.call);
+                let round = e * facing * PEEP_LOOK.0 * k.look;
+                j[self.head].rot.y += (1.0 - PEEP_LOOK.1) * round;
+                j[self.body].rot.y += PEEP_LOOK.1 * round;
+                j[self.body].swell += e * 0.04 * k.call;
+                j[self.head].swell += 1.0 / (1.0 + e * 0.04 * k.call) - 1.0;
+                let quiver = 5.0 * k.call * (TAU * 9.0 * g.t).sin();
+                wings(
+                    j,
+                    e * (PEEP_WINGS.0 * k.up + PEEP_WINGS.1 * k.call + quiver),
+                    0.0,
+                );
+            }
+            // Wet through: a shake that goes from its head down it, its tail
+            // after that, and a feather put right.
+            Act::Dry => {
+                let k = moves::dry(g.t);
+                let w = TAU * DRY_HZ * g.t;
+                j[self.head].rot.y += e * DRY_HEAD.0 * k.head * w.sin();
+                j[self.head].rot.z += e * DRY_HEAD.1 * k.head * (w + 0.7).sin();
+                j[self.body].rot.z += e * DRY_BODY.0 * k.body * (w - 0.9).sin();
+                j[self.body].rot.y += e * DRY_BODY.1 * k.body * (w - 0.4).sin();
+                j[self.body].swell += e * DRY_FULL * k.body;
+                j[self.head].swell += 1.0 / (1.0 + e * DRY_FULL * k.body) - 1.0;
+                let flap = 9.0 * k.body * (1.7 * w).sin();
+                wings(j, e * (DRY_WINGS * k.out + flap), 0.0);
+                if let Some(t) = self.tail {
+                    j[t].rot.y += e * DRY_WAG.0 * k.wag;
+                    j[t].rot.x -= e * 10.0 * k.wag.abs();
+                }
+                j[self.body].rot.y += e * DRY_WAG.1 * k.wag;
+                let nib = (TAU * 5.0 * g.t).sin() * f32::from((TAU * 0.9 * g.t).sin() > 0.0);
+                j[self.head].rot.x += e * k.preen * (DRY_PREEN.0 + 4.0 * nib);
+                j[self.head].rot.y -= e * facing * DRY_PREEN.1 * k.preen;
             }
             Act::Bristle => {
                 let k = moves::bristle(g.t);

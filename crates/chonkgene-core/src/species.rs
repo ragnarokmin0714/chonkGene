@@ -720,6 +720,7 @@ impl Species {
                 (Act::PlayBow, 10),
                 (Act::TailChase, 10),
                 (Act::Sneeze, 9),
+                (Act::ShowToy, 14),
             ],
             // (The 曼赤肯 sits up on its haunches like a kangaroo, to see
             // over what its short legs do not.)

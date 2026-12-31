@@ -180,6 +180,9 @@ pub enum Together {
     /// 邀玩: the Shiba asking a cat to play, and the cat not having it.
     /// Off for a cat, it is not asked.
     Invite,
+    /// 帶小的回來: the 九尾 fetching a little one that has strayed, a nudge
+    /// at a time. Off for a little one, she leaves it where it is.
+    Herd,
 }
 
 impl Switch for Together {
@@ -198,6 +201,7 @@ impl Switch for Together {
         Together::Follow,
         Together::Wash,
         Together::Invite,
+        Together::Herd,
     ];
 
     fn id(self) -> &'static str {
@@ -216,6 +220,7 @@ impl Switch for Together {
             Together::Follow => "follow",
             Together::Wash => "wash",
             Together::Invite => "invite",
+            Together::Herd => "herd",
         }
     }
 
@@ -276,6 +281,10 @@ pub enum Notice {
     Balk,
     /// 有人吵架: the owl's, a glare and one call, and they leave it.
     Squabble,
+    /// 落單了: a little one's, calling when nobody is near it.
+    Alone,
+    /// 游標停在旁邊: a cat's, its head against it.
+    Bonk,
 }
 
 impl Switch for Notice {
@@ -290,6 +299,8 @@ impl Switch for Notice {
         Notice::Dusk,
         Notice::Balk,
         Notice::Squabble,
+        Notice::Alone,
+        Notice::Bonk,
     ];
 
     fn id(self) -> &'static str {
@@ -304,6 +315,8 @@ impl Switch for Notice {
             Notice::Dusk => "dusk",
             Notice::Balk => "balk",
             Notice::Squabble => "squabble",
+            Notice::Alone => "alone",
+            Notice::Bonk => "bonk",
         }
     }
 

@@ -331,12 +331,22 @@ pub enum Line {
     Hidden,
     /// Its chin on a thing: that is its own now (the rabbit).
     Mine,
+    /// A squeaky toy in its mouth: look! (the Shiba).
+    Toy,
+    /// Its head against your cursor (the cats).
+    Bonk,
+    /// Nobody near it: where are they all? (the little ones).
+    Lost,
+    /// One of those has strayed again; and what it has to say, nudged back
+    /// to the others (the fox and the little ones).
+    Herd,
+    Herded,
     /// Pressed together with the others for warmth.
     Huddle,
 }
 
 impl Line {
-    pub const ALL: [Line; 163] = [
+    pub const ALL: [Line; 168] = [
         Line::Hello,
         Line::WelcomeBack,
         Line::PokeSmall,
@@ -499,6 +509,11 @@ impl Line {
         Line::Scold,
         Line::Hidden,
         Line::Mine,
+        Line::Toy,
+        Line::Bonk,
+        Line::Lost,
+        Line::Herd,
+        Line::Herded,
         Line::Huddle,
     ];
 
@@ -667,6 +682,11 @@ impl Line {
             Line::Scold => "scold",
             Line::Hidden => "hidden",
             Line::Mine => "mine",
+            Line::Toy => "toy",
+            Line::Bonk => "bonk",
+            Line::Lost => "lost",
+            Line::Herd => "herd",
+            Line::Herded => "herded",
             Line::Huddle => "huddle",
         }
     }
@@ -735,7 +755,7 @@ impl Line {
             Line::Bamboo | Line::BambooMore => Some(Species::Panda),
             Line::Carry => Some(Species::Capybara),
             Line::Wheek => Some(Species::GuineaPig),
-            Line::Balk | Line::Invite | Line::LeftOut => Some(Species::Shiba),
+            Line::Balk | Line::Invite | Line::LeftOut | Line::Toy => Some(Species::Shiba),
             Line::Scold => Some(Species::Owl),
             Line::Hidden => Some(Species::Fox),
             Line::Mine => Some(Species::Rabbit),
@@ -749,9 +769,10 @@ impl Line {
         match self {
             Line::Ride => species.rides(),
             Line::Clung => species.a_trunk(),
-            Line::Follow => species.follows(),
+            Line::Follow | Line::Lost | Line::Herded => species.follows(),
+            Line::Herd => species.herds(),
             Line::Wash => species.washes(),
-            Line::Snub => species.snubs(),
+            Line::Snub | Line::Bonk => species.snubs(),
             Line::Washed => species.has_fur(),
             Line::Led => species.leads(),
             Line::Pushed => !species.repels() && species.sent() != crate::company::Sent::Nowhere,

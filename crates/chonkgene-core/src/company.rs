@@ -83,6 +83,11 @@ impl Species {
         matches!(self, Species::Chick | Species::Duck | Species::Penguin)
     }
 
+    /// Brings back one of those that has strayed.
+    pub fn herds(self) -> bool {
+        self == Species::Fox
+    }
+
     /// Is taken for one: anybody else that gets about (the koala hardly
     /// does).
     pub fn leads(self) -> bool {
@@ -239,6 +244,24 @@ pub const REFEREE_GAP: f64 = 90.0;
 /// more; and forgets about it, unable to get to it, after this, seconds.
 pub const HOARD_KEEPS: (f64, f64) = (90.0, 90.0);
 pub const HOARD_FORGOT: f64 = 900.0;
+
+/// A little one ([`Species::follows`]) has lost the others with none of
+/// them this near it, pixels at 100%, for this long, seconds; it calls,
+/// and again only so long after (and up to as much again).
+pub const LOST_FAR: f32 = 420.0;
+pub const LOST_AFTER: f64 = 14.0;
+pub const CALLS_AGAIN: f64 = 70.0;
+/// The 九尾 fetches one that is lost: at once when she hears it call, else
+/// this long after it was lost; and not again for so long after (and up to
+/// as much again).
+pub const HERD_AFTER: f64 = 30.0;
+pub const HERD_GAP: f64 = 150.0;
+/// She drives it this far with one nudge, pixels at 100%, and it is back
+/// this near the others.
+pub const HERD_LEG: f32 = 230.0;
+pub const HERD_BACK: f32 = 150.0;
+/// Out of the hot spring, the Shiba is off like a shot this often.
+pub const BATH_ZOOMIES: f32 = 0.7;
 
 /// The most that ride at once: one on its back, the other on top of that
 /// one (side by side they do not fit).

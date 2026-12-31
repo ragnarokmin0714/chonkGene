@@ -2522,6 +2522,8 @@ fn idle_gestures_move_every_mesh_pet() {
                 // at the hole and at the leaf, its chin on the rim, sighing,
                 // its turn to them.)
                 Act::Chatter | Act::Cache | Act::ChinMark => 3.0,
+                // (Down for its toy.)
+                Act::ShowToy => 0.6,
                 Act::Honey => 8.2,
                 Act::Unearth => 3.4,
                 Act::PickLeaf | Act::Droop => 1.6,
@@ -7079,6 +7081,108 @@ fn the_eleventh_rounds_moves_take_their_heads_where_they_should() {
     }
     let low = |t| bone_at("shiba", Act::Droop, t, "head").y;
     assert!(low(1.6) < low(0.0) - 0.05, "the Shiba's head hangs");
+}
+
+/// The twelfth round: the Shiba and its toy, a cat's head on your cursor, a
+/// little one calling for the others, the duckling shaking itself dry, the
+/// fox sending one back.
+#[test]
+fn with_its_toy_the_shiba_stays_inside_its_picture() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[("shiba", Act::ShowToy), ("fox", Act::Shoo)]);
+}
+
+#[test]
+fn at_your_cursor_the_cats_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("munchkin", Act::Bonk),
+        ("munchkin-sheet", Act::Bonk),
+        ("fold", Act::Bonk),
+        ("sandcat", Act::Bonk),
+        ("sandcat-sheet", Act::Bonk),
+    ]);
+}
+
+#[test]
+fn calling_and_shaking_dry_the_little_ones_stay_inside_their_pictures() {
+    use chonkgene_core::anim::Act;
+    stay_inside_their_pictures(&[
+        ("chick", Act::Peep),
+        ("duck", Act::Peep),
+        ("penguin", Act::Peep),
+        ("duck", Act::Dry),
+        ("fox-sheet", Act::Shoo),
+    ]);
+}
+
+/// The Shiba's mouth comes down to its toy where it lies; a cat's brow
+/// comes as far ahead as the app stands it from your cursor.
+#[test]
+fn they_get_to_their_toy_and_to_your_cursor() {
+    use chonkgene_core::anim::{Act, Expression, PoseParams};
+    use chonkgene_core::moves::{BONKS, TOY_UP};
+    use chonkgene_render::props::things::{BONK_BROW, TOY_AT};
+    for facing in [1.0, -1.0] {
+        let Some((x, y)) = mouth_at("shiba", Act::ShowToy, TOY_UP, facing) else {
+            return;
+        };
+        eprintln!("the Shiba {facing}: its mouth {x:.0} ahead, {y:.0} up");
+        assert!((x - TOY_AT.0).abs() < 7.0 && (y - TOY_AT.1).abs() < 8.0);
+        for id in [
+            "munchkin",
+            "munchkin-sheet",
+            "fold",
+            "sandcat",
+            "sandcat-sheet",
+        ] {
+            let mut r = model_renderer(mesh_model(id).unwrap().0, 0.33).unwrap();
+            let mut far = 0.0f32;
+            for k in 0..=(30.0 * (1.0 + BONKS[0] + 0.1)) as usize {
+                let clock = k as f32 / 30.0;
+                let p = PoseParams {
+                    clock,
+                    facing,
+                    act: if clock < 1.0 { Act::Rest } else { Act::Bonk },
+                    ..Default::default()
+                };
+                r.render(&p, Expression::Neutral);
+                r.finish();
+                let pm = r.pixmap();
+                let (w, h) = (pm.width(), pm.height());
+                // (How far ahead it reaches at the height of its brow.)
+                far = (0..w)
+                    .filter(|&x| {
+                        (h * 3 / 10..h * 7 / 10)
+                            .any(|y| pm.pixel(x, y).is_some_and(|c| c.alpha() > 128))
+                    })
+                    .map(|x| facing * (x as f32 + 0.5 - 0.5 * w as f32))
+                    .fold(f32::MIN, f32::max);
+            }
+            eprintln!("{id} {facing}: its brow {far:.0} ahead");
+            assert!((far - BONK_BROW).abs() < 12.0, "{id}: {far:.0}");
+        }
+    }
+}
+
+/// A little one looks for them to one side, then to the other, its beak up
+/// with each call; the duckling's head goes first as it shakes.
+#[test]
+fn the_twelfth_rounds_moves_take_their_heads_where_they_should() {
+    use chonkgene_core::anim::Act;
+    use chonkgene_core::moves::PEEPS;
+    for id in ["chick", "duck", "penguin"] {
+        let turn = |t: f32| {
+            let (sk, j) = posed(id, Act::Peep, t);
+            let (head, body) = (sk.bone("head").unwrap(), sk.bone("body").unwrap());
+            (j[head].rot.y + j[body].rot.y, j[head].rot.x)
+        };
+        let (one, other) = (turn(PEEPS[0] + 0.19), turn(PEEPS[2] + 0.19));
+        let quiet = turn(PEEPS[0] - 0.05);
+        eprintln!("{id}: {one:.0?} then {other:.0?}, {quiet:.0?} before");
+        assert!(one.0 * other.0 < 0.0 && (one.0 - other.0).abs() > 60.0);
+        assert!(one.1 < quiet.1 - 12.0, "{id}: its beak up");
+    }
 }
 
 /// Where the birds' own moves take their heads: the owl's face round

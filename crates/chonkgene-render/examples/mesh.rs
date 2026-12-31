@@ -478,7 +478,7 @@ fn gesture(act: Act) -> (f32, Script) {
     )
 }
 
-const GESTURES: [(&str, Act); 101] = [
+const GESTURES: [(&str, Act); 106] = [
     ("stretch", Act::Stretch),
     ("yawn", Act::Yawn),
     ("wave", Act::Wave),
@@ -580,6 +580,11 @@ const GESTURES: [(&str, Act); 101] = [
     ("comb", Act::Comb),
     ("lick", Act::Lick),
     ("licked", Act::Licked),
+    ("peep", Act::Peep),
+    ("dry", Act::Dry),
+    ("toy", Act::ShowToy),
+    ("bonk", Act::Bonk),
+    ("shoo", Act::Shoo),
 ];
 
 fn main() {

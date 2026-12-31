@@ -257,6 +257,8 @@ const UP: Place = arm(0.75, 0.75, 0.06).pole(1.0, 0.0, 0.0);
 const CHEER: Place = arm(0.78, 0.62, 0.25).pole(1.0, -0.2, -0.3);
 /// Out to the side.
 const OUT: Place = arm(0.95, -0.15, 0.1).pole(0.0, -1.0, -0.3);
+/// Low before her, at a little one's back.
+const SHOO: Place = arm(0.22, -0.42, 0.82).pole(0.8, -0.6, 0.0);
 /// Held out to you.
 const OFFER: Place = arm(-0.05, -0.12, 1.0).pole(0.5, -1.0, 0.0);
 /// Folded across her chest (the left hand by the right elbow).
@@ -1261,6 +1263,14 @@ impl Waddle {
                 let u = (t / gesture_secs(Act::Nudge).unwrap_or(0.8)).clamp(0.0, 1.0);
                 j[self.legs[n]].rot.x -= 40.0 * bump(u);
                 both(&mut layer, OUT.plus(v3(-0.3, -0.35, 0.0)), 0.5 * e);
+            }
+            // Off with you: bent down to it, both hands at its back.
+            Act::Shoo => {
+                let u = (t / gesture_secs(Act::Shoo).unwrap_or(0.8)).clamp(0.0, 1.0);
+                let push = bump(u);
+                both(&mut layer, SHOO.plus(v3(0.0, 0.0, 0.3 * push)), e);
+                j[self.body].rot.x += e * (15.0 + 9.0 * push);
+                j[self.head].rot.x += e * 9.0;
             }
             Act::Dance => {
                 let d = dance_at(t);

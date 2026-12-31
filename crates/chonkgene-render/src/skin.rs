@@ -1815,6 +1815,26 @@ const CHIN_PROUD: (f32, f32, f32) = (9.0, 5.0, 40.0);
 /// and up again to look at you (degrees), its ears back (degrees).
 const DROOP_HEAD: (f32, f32, f32) = (26.0, 5.0, 0.05);
 const DROOP_EARS: f32 = 42.0;
+/// The Shiba and its toy (`Act::ShowToy`): its head held high with it
+/// (degrees), a front paw picked up as it trots on the spot, a hind one
+/// (degrees; how high, world units), and it off the floor with each step
+/// (world units); shaking it, its head round and over (degrees; its body
+/// the other way, this share); held out to you, down in front (degrees)
+/// with its front legs laid out so (degrees).
+const TOY_HEAD: f32 = 13.0;
+const TOY_STEP: (f32, f32, f32) = (34.0, 16.0, 0.07);
+const TOY_BOB: f32 = 0.035;
+const TOY_SHAKE: (f32, f32, f32) = (26.0, 15.0, 0.3);
+const TOY_BOW: (f32, f32) = (26.0, 54.0);
+/// Down for it, its head this share as far as to pick a thing up.
+const TOY_DOWN: f32 = 0.66;
+/// A cat's head against your cursor (`Act::Bonk`): stretched out to it
+/// (world units ahead, up; its body with it, degrees), its brow brought
+/// down on it at each bump (degrees; world units ahead), and its cheek
+/// along it (degrees over, round).
+const BONK_TO: (f32, f32, f32) = (0.1, 0.05, 4.0);
+const BONK_BUMP: (f32, f32) = (17.0, 0.1);
+const BONK_RUB: (f32, f32) = (17.0, 13.0);
 /// Tipped back with her gourd (`Act::Drink`), her tails are kept up by this
 /// many times as much.
 const DRINK_TAILS: f32 = 1.3;
@@ -3306,7 +3326,7 @@ impl Walk {
         // it walked up to (turned toward you, the mouth drew back from it).
         let picking = self.gesture.is_some_and(|g| {
             use chonkgene_core::anim::Act;
-            matches!(g.act, Act::Pick | Act::Cache | Act::Unearth)
+            matches!(g.act, Act::Pick | Act::Cache | Act::Unearth | Act::Shoo)
         });
         // Rearing up, it does it at you; its exercises and 太極 too; and the
         // guinea pig rumbling, its hips out to either side of it.
@@ -3330,7 +3350,7 @@ impl Walk {
         // you by itself); its back to a trunk; pulled at, along the lead.
         let tipping = self.gesture.is_some_and(|g| {
             use chonkgene_core::anim::Act;
-            matches!(g.act, Act::TipCup | Act::ChinMark)
+            matches!(g.act, Act::TipCup | Act::ChinMark | Act::Bonk)
         });
         let rubbing_back = self
             .gesture
@@ -5110,6 +5130,68 @@ impl Walk {
                         j[ear].rot.x -= e * DROOP_EARS * k.ears;
                     }
                 }
+                // The Shiba's toy: down for it; its head high, its feet
+                // going; shaken; and held out to you, its bottom up.
+                Act::ShowToy => {
+                    let k = chonkgene_core::moves::show_toy(g.t);
+                    let down = e * k.down;
+                    let shown = e * k.shown;
+                    j[b.body].rot.x += PICK_BODY * down;
+                    j[b.head].rot.x += TOY_DOWN * PICK_HEAD * down - e * TOY_HEAD * k.proud;
+                    j[b.head].rot.x += e * 4.0 * k.squeeze;
+                    let pitch = TOY_BOW.0 * shown;
+                    self.tip(&mut j, yaw, pitch, 0.0);
+                    j[b.head].rot.x -= 0.9 * pitch;
+                    let trot = e * k.trot;
+                    let step = TAU * 1.9 * g.t;
+                    j[0].shift.y += trot * TOY_BOB * step.sin().abs() - self.pick_crouch * down;
+                    j[b.body].rot.z += trot * 3.5 * step.sin();
+                    let fold = (1.0 - self.pick_crouch / self.leg_len)
+                        .clamp(-1.0, 1.0)
+                        .acos()
+                        .to_degrees();
+                    for (&(leg, _, front), side) in self.legs.iter().zip(self.leg_side) {
+                        // (A front paw and the hind one across from it.)
+                        let across = if front { side } else { -side };
+                        let up = trot * (across * step.sin()).max(0.0);
+                        let (fore, hind, high) = TOY_STEP;
+                        if front {
+                            j[leg].rot.x -= fore * up + (PICK_LEGS + fold) * down;
+                            j[leg].rot.x -= pitch + TOY_BOW.1 * shown;
+                        } else {
+                            j[leg].rot.x += hind * up + fold * down - pitch;
+                        }
+                        j[leg].shift.y += high * up;
+                    }
+                    let on = down.max(shown);
+                    self.plant(&mut j, (on, on));
+                    let (round, over, body) = TOY_SHAKE;
+                    j[b.head].rot.y += e * round * k.shake;
+                    j[b.head].rot.z += e * over * k.shake;
+                    j[b.body].rot.y -= e * body * round * k.shake;
+                    j[b.hips].rot.y += e * body * round * k.shake;
+                    self.butt_x.v += (trot + shown) * 1.8 * (2.0 * step).cos() * dt * 30.0;
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x -= e * 14.0 * k.shake.abs() * self.ear_k;
+                    }
+                }
+                // A cat's brow against your cursor, and its cheek along it.
+                Act::Bonk => {
+                    let k = chonkgene_core::moves::bonk(g.t);
+                    let to = e * k.to;
+                    let bump = e * k.bump;
+                    j[b.head].shift.z += BONK_TO.0 * to + BONK_BUMP.1 * bump;
+                    j[b.head].shift.y += BONK_TO.1 * to;
+                    j[b.body].rot.x -= BONK_TO.2 * to;
+                    j[b.head].rot.x += BONK_BUMP.0 * bump - 5.0 * to;
+                    j[b.head].rot.z += e * facing * BONK_RUB.0 * k.rub;
+                    j[b.head].rot.y += e * facing * BONK_RUB.1 * k.rub;
+                    let ahead = v3(0.0, 0.0, 0.5 * BONK_BUMP.1 * bump);
+                    j[0].shift = j[0].shift + M3::rot_y(yaw.to_radians()).apply(ahead);
+                    for ear in b.ears.into_iter().flatten() {
+                        j[ear].rot.x -= (9.0 * to + 9.0 * bump) * self.ear_k;
+                    }
+                }
                 // The head tipped right over to one side, listening.
                 Act::Tilt => {
                     let side = facing.signum();
@@ -5129,7 +5211,7 @@ impl Walk {
                 }
                 // Nose down to the ball, then a quick bump up and forward
                 // that sends it rolling.
-                Act::Nudge => {
+                Act::Nudge | Act::Shoo => {
                     let u = (g.t / 0.8).clamp(0.0, 1.0);
                     let down = (u / 0.45).min(1.0);
                     let bump = ((u - 0.45) / 0.2).clamp(0.0, 1.0)

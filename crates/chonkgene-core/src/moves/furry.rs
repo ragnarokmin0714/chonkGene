@@ -1,7 +1,8 @@
 //! The furry ones' own: a dog after its own tail, its sneezes and the
 //! Shiba's scream, and it refusing to come; a cat sat like a loaf of
-//! bread; the fox combing her tails; one washing another; the guinea pig's
-//! rumble and the koala's bellow.
+//! bread, and its head against your cursor; the fox combing her tails; one
+//! washing another; the guinea pig's rumble and the koala's bellow; the
+//! Shiba and a toy of its own.
 
 use super::{ease, window};
 
@@ -262,6 +263,77 @@ pub fn droop(t: f32) -> Droop {
     }
 }
 
+/// The Shiba and its toy ([`crate::anim::Act::ShowToy`]): down for it, up
+/// with it at [`TOY_UP`]; trotting on the spot with its head high, the toy
+/// squeezed at each of [`SQUEAKS`]; shaken from [`TOY_SHAKEN`] on; held out
+/// to you from [`TOY_SHOWN`], and put down again.
+pub const TOY_UP: f32 = 0.6;
+pub const SQUEAKS: [f32; 6] = [1.5, 1.85, 3.0, 5.75, 6.05, 6.35];
+pub const TOY_SHAKEN: f32 = 3.7;
+pub const TOY_SHOWN: f32 = 5.2;
+const TOY_DOWN: f32 = 7.2;
+pub const TOY_SECS: f32 = 8.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ShowToy {
+    /// The toy is there, 0 … 1; in its mouth, not on the floor.
+    pub there: f32,
+    pub held: bool,
+    /// Its nose down at the floor for it, 0 … 1.
+    pub down: f32,
+    /// Its head held high with it, 0 … 1; its feet going on the spot.
+    pub proud: f32,
+    pub trot: f32,
+    /// Squeezed between its teeth, 0 … 1.
+    pub squeeze: f32,
+    /// Shaken from side to side, -1 … 1.
+    pub shake: f32,
+    /// Held out to you, 0 … 1: down in front, up behind.
+    pub shown: f32,
+}
+
+pub fn show_toy(t: f32) -> ShowToy {
+    let bite = |&at: &f32| window(t, at - 0.02, at + 0.24, 0.1);
+    let shakes = window(t, TOY_SHAKEN, TOY_SHOWN - 0.25, 0.2);
+    ShowToy {
+        there: window(t, 0.05, TOY_SECS - 0.05, 0.3),
+        held: (TOY_UP..TOY_DOWN).contains(&t),
+        down: window(t, 0.1, 1.0, 0.4).max(window(t, TOY_DOWN - 0.4, TOY_SECS - 0.1, 0.38)),
+        proud: window(t, 0.75, TOY_SHOWN + 0.1, 0.4),
+        trot: window(t, 1.0, TOY_SHAKEN + 0.1, 0.3),
+        squeeze: SQUEAKS.iter().map(bite).fold(0.0, f32::max),
+        shake: shakes * (std::f32::consts::TAU * 2.7 * (t - TOY_SHAKEN)).sin(),
+        shown: window(t, TOY_SHOWN, TOY_DOWN - 0.1, 0.4),
+    }
+}
+
+/// A cat's head against your cursor ([`crate::anim::Act::Bonk`]): it comes
+/// up against it at each of these, and its cheek goes along it after the
+/// first, purring.
+pub const BONKS: [f32; 2] = [0.55, 3.0];
+pub const BONK_SECS: f32 = 4.4;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Bonk {
+    /// Its head stretched out to it, 0 … 1; and the bump itself.
+    pub to: f32,
+    pub bump: f32,
+    /// Its cheek along it, one way (1) and the other (-1).
+    pub rub: f32,
+    /// How far shut its eyes are, 0 … 1.
+    pub shut: f32,
+}
+
+pub fn bonk(t: f32) -> Bonk {
+    let bump = |&at: &f32| window(t, at - 0.2, at + 0.3, 0.2);
+    Bonk {
+        to: window(t, 0.05, BONK_SECS - 0.1, 0.45),
+        bump: BONKS.iter().map(bump).fold(0.0, f32::max),
+        rub: window(t, 0.9, 2.75, 0.3) * (std::f32::consts::TAU * 0.8 * (t - 0.9)).sin(),
+        shut: window(t, BONKS[0] - 0.25, BONK_SECS - 0.35, 0.25),
+    }
+}
+
 /// The guinea pig's rumble ([`crate::anim::Act::Rumble`]): low, its hips
 /// going slowly from side to side, purring all through, from each of
 /// these.
@@ -338,6 +410,9 @@ pub(super) fn eyes(act: crate::anim::Act, t: f32) -> Option<f32> {
         // Screwed up with each pull; flat, it looks up at you.
         Act::Balk => Some(1.0 - 0.85 * balk(t).pull),
         Act::Rumble => Some(1.0 - rumble(t).shut),
+        Act::Bonk => Some(1.0 - bonk(t).shut),
+        // Shaking it, they are screwed up; else it watches you see it.
+        Act::ShowToy => Some(1.0 - show_toy(t).shake.abs().sqrt()),
         Act::Droop => Some(1.0 - 0.6 * droop(t).down - 0.3 * droop(t).sigh),
         Act::Bellow => Some(1.0 - bellow(t).back * (0.4 + 0.6 * bellow(t).call)),
         _ => None,
@@ -352,7 +427,7 @@ mod tests {
     fn they_are_smooth_and_end_as_they_began() {
         const DT: f32 = 1.0 / 60.0;
         type Parts = fn(f32) -> [f32; 4];
-        let moves: [(&str, f32, Parts); 11] = [
+        let moves: [(&str, f32, Parts); 14] = [
             ("droop", DROOP_SECS, |t| {
                 let d = droop(t);
                 [d.down, d.ears, d.sigh, d.look]
@@ -387,6 +462,18 @@ mod tests {
             ("balk", BALK_SECS, |t| {
                 let b = balk(t);
                 [b.plant, b.pull, b.flat, 0.0]
+            }),
+            ("toy", TOY_SECS, |t| {
+                let k = show_toy(t);
+                [k.down, k.proud, k.trot, k.shown]
+            }),
+            ("the toy itself", TOY_SECS, |t| {
+                let k = show_toy(t);
+                [k.there, 0.5 * k.shake, 0.6 * k.squeeze, 0.0]
+            }),
+            ("bonk", BONK_SECS, |t| {
+                let k = bonk(t);
+                [k.to, k.bump, k.rub, k.shut]
             }),
             ("rumble", RUMBLE_SECS, |t| {
                 let r = rumble(t);
@@ -490,6 +577,29 @@ mod tests {
         }
         assert!(bellow(6.15).look == 1.0 && bellow(7.05).look < -0.95);
         assert!(bellow(6.15).back < 0.01);
+    }
+
+    #[test]
+    fn the_shiba_takes_its_toy_up_squeezes_it_and_shows_it_you() {
+        let up = show_toy(TOY_UP);
+        assert!(up.held && up.down > 0.95 && !show_toy(TOY_UP - 0.05).held);
+        for at in SQUEAKS {
+            let k = show_toy(at + 0.11);
+            assert!(k.squeeze > 0.95 && k.held && k.there == 1.0, "{at}");
+            assert!(k.shake == 0.0, "{at}: not while it shakes it");
+        }
+        assert!(show_toy(2.4).proud == 1.0 && show_toy(2.4).trot == 1.0);
+        assert!(show_toy(6.2).shown == 1.0 && show_toy(6.2).proud == 0.0);
+        assert!(!show_toy(TOY_DOWN).held && show_toy(TOY_DOWN).down > 0.95);
+    }
+
+    #[test]
+    fn the_cat_bumps_twice_with_its_eyes_shut() {
+        for at in BONKS {
+            let k = bonk(at + 0.05);
+            assert!(k.bump > 0.95 && k.shut > 0.95 && k.to > 0.95, "{at}: {k:?}");
+        }
+        assert!(bonk(1.8).bump == 0.0 && bonk(BONK_SECS - 0.3).shut < 0.01);
     }
 
     #[test]

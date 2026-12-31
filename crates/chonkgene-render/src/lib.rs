@@ -785,7 +785,7 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         // (meshes brace and heave).
         Act::Push => (PoseId::Stretch, Look::Pout),
         Act::Tilt => (PoseId::LookLeft, eyes),
-        Act::Sniff | Act::Rub | Act::Nudge | Act::Pick => (PoseId::Stretch, eyes),
+        Act::Sniff | Act::Rub | Act::Nudge | Act::Shoo | Act::Pick => (PoseId::Stretch, eyes),
         Act::Bliss => (PoseId::BellyUp, Look::Happy),
         // Cracking a shell on its belly, on its back (the sea otter).
         Act::Crack => (PoseId::BellyUp, Look::Happy),
@@ -844,6 +844,11 @@ pub fn key_for(expression: Expression, params: &PoseParams) -> Key {
         Act::Cache | Act::Unearth | Act::ChinMark => (PoseId::Stretch, eyes),
         Act::PickLeaf | Act::Droop => (PoseId::Sit, eyes),
         Act::Scold => (PoseId::Wave, eyes),
+        // Nor of one calling for the others, wet through, with its toy, or
+        // its head on your cursor.
+        Act::Peep | Act::Dry => (PoseId::Stretch, eyes),
+        Act::ShowToy => (PoseId::Stretch, eyes),
+        Act::Bonk => (PoseId::LookRight, Look::Happy),
         Act::Dabble => (PoseId::Stretch, eyes),
         Act::Swish => (PoseId::LookLeft, Look::Happy),
         // Its cheeks just squeezed: rubbing its face on your hand, pleased;

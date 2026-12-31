@@ -725,6 +725,11 @@ impl MeshRenderer {
                 .wide
                 .max(0.25 * chonkgene_core::moves::chatter(into).on);
         }
+        if params.act == Act::Peep {
+            // (Where are they all?)
+            let k = chonkgene_core::moves::peep(into);
+            self.wide = self.wide.max(0.55 * k.up.max(k.small));
+        }
         if params.act == Act::Boxed {
             // (Ducked down in it, all eyes.)
             self.wide = (self.wide).max(0.45 * chonkgene_core::moves::boxed(into).duck);
@@ -1622,7 +1627,8 @@ impl MeshRenderer {
         // koala thrown back, the tit in a ball; those on their backs, the
         // red panda round its tail, the penguin chick down to its pebble;
         // the bear with its honey, the koala and its leaf, the fox down in
-        // her hole.
+        // her hole; the Shiba down to its toy, and bowing with it; the
+        // duckling shaking itself dry.
         let pastime = matches!(
             params.act,
             Act::Lick
@@ -1646,6 +1652,9 @@ impl MeshRenderer {
                 | Act::ChinMark
                 | Act::Cache
                 | Act::Unearth
+                | Act::ShowToy
+                | Act::Bonk
+                | Act::Dry
                 | Act::Push
                 | Act::Cower
                 | Act::Repel
@@ -2690,6 +2699,24 @@ fn own_look(act: Act, t: f32) -> Option<Look> {
             })
         }
         Act::Scold => (moves::scold(t).glare > 0.5).then_some(Look::FedUp),
+        // (At the top of its voice, its eyes shut with it.)
+        Act::Peep => Some(if moves::peep(t).call > 0.35 {
+            Look::Yawn
+        } else {
+            Look::Open
+        }),
+        Act::Dry => (moves::dry(t).body < 0.5 && t > moves::DRY_SHAKEN).then_some(Look::Happy),
+        // (Its mouth is full.)
+        Act::ShowToy => Some(if moves::show_toy(t).shown > 0.5 {
+            Look::Happy
+        } else {
+            Look::Open
+        }),
+        Act::Bonk => Some(if moves::bonk(t).shut > 0.5 {
+            Look::Happy
+        } else {
+            Look::Open
+        }),
         _ => None,
     }
 }

@@ -145,6 +145,9 @@ pub enum Act {
     CheekRub,
     /// Nose down to a ball and a bump that sends it rolling.
     Nudge,
+    /// The same to a little one that has strayed (the fox; her human form
+    /// with both hands, not a foot).
+    Shoo,
     /// Nose down to something lying on the floor, taking it in the mouth
     /// (a bird: the beak), and back up with it (Roger's twenty-sixth pass,
     /// item 2: things jumped into the mouth from the floor).
@@ -332,6 +335,18 @@ pub enum Act {
     /// A glare at two that squabble, and one call (the owl; see
     /// [`crate::moves::scold`]).
     Scold,
+    /// Nobody near it: calling for the others, to one side and the other (a
+    /// little one; see [`crate::moves::peep`]).
+    Peep,
+    /// Out of the pond, shaking itself dry (the duckling; see
+    /// [`crate::moves::dry`]).
+    Dry,
+    /// A squeaky toy in its mouth, for you to see (the Shiba; see
+    /// [`crate::moves::show_toy`]).
+    ShowToy,
+    /// Its head against your cursor, purring (the cats; see
+    /// [`crate::moves::bonk`]).
+    Bonk,
     /// Chewing what it has in its mouth, its head up, not bowed to a snack
     /// on the floor (the black bear's fish, stood in the pond).
     Munch,
@@ -893,7 +908,7 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::ButtUp => Some(2.2),
         Act::Nuzzle => Some(2.0),
         Act::CheekRub => Some(2.2),
-        Act::Nudge => Some(0.8),
+        Act::Nudge | Act::Shoo => Some(0.8),
         Act::Pick => Some(PICK_SECS),
         Act::Dance => Some(DANCE_SECS),
         Act::Hug => Some(HUG_SECS),
@@ -954,6 +969,10 @@ pub fn gesture_secs(act: Act) -> Option<f32> {
         Act::ChinMark => Some(crate::moves::CHIN_SECS),
         Act::Droop => Some(crate::moves::DROOP_SECS),
         Act::Scold => Some(crate::moves::SCOLD_SECS),
+        Act::Peep => Some(crate::moves::PEEP_SECS),
+        Act::Dry => Some(crate::moves::DRY_SECS),
+        Act::ShowToy => Some(crate::moves::TOY_SECS),
+        Act::Bonk => Some(crate::moves::BONK_SECS),
         Act::Drink => Some(DRINK_SECS),
         _ => crate::pastime::secs(act),
     }

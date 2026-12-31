@@ -721,3 +721,9 @@
 藏點心 → Hide a snack
 挑葉子 → Pick a leaf
 蹭下巴做記號 → Chin-mark a pot
+離開十分鐘以上再回來，牠們會歡迎你；天竺鼠聽到別隻有點心，會叫著要；熊貓被叫時先喊累、躺一下才做；黑熊秋天（九到十一月）會來討吃，一天能吃六份點心；柴犬聽到別隻在叫會歪頭，叫牠過來有時會賴著不走；有誰被九尾狐的法術打到，侏儒兔會跺腳示警，旁邊的都轉頭看；聽到巨響，天竺鼠會先定住不動，貓頭鷹會炸毛張開翅膀；黃昏（五點到八點），貓頭鷹會咕咕叫；看到別隻吵架，牠有時會瞪一眼、叫一聲，要牠們停；小雞、小鴨和小企鵝身邊沒有別隻時，會大聲叫；游標停在貓的頭旁邊，牠會走過來用頭蹭。 → Back after ten minutes, they welcome you; a guinea pig wheeks when it hears a snack; asked for something, the panda lies down first; in autumn (September to November) the bear begs, and eats six snacks a day; the Shiba tilts its head when another pet calls, and may refuse to budge when you call it over; when the fox's spell strikes someone, the rabbit thumps a foot and those nearby look up; at a bang, the guinea pig freezes and the owl puffs up, wings spread; at dusk (5 to 8 pm), the owl hoots, and when others squabble it may glare, call once and make them stop; a chick, duckling or penguin chick with nobody near calls out loud; leave the cursor by a cat's head, and it comes over and rubs against it.
+兩隻以上時，偶爾會為了小事吵起來，最後一定和好。點吵架中的任何一隻可以勸架，貓頭鷹有時也會。小雞、小鴨或小企鵝走遠了，九尾狐會去把牠帶回來。 → With two or more, they squabble over little things now and then, and always make up. Click either one to break it up; sometimes the owl does. When a chick, duckling or penguin chick has strayed, the fox goes and brings it back.
+帶小的回來 → Fetch strays
+落單會叫 → Lonely calls
+用頭蹭游標 → Nuzzle cursor
+炫耀玩具 → Show off a toy

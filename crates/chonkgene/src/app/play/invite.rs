@@ -172,7 +172,7 @@ fn ask(p: &mut Pet, cat: &mut Pet, mut v: Invite, ctx: &mut Ctx) -> Option<Invit
 }
 
 /// Two of them at once.
-fn two(pets: &mut [Pet], k: usize, j: usize) -> (&mut Pet, &mut Pet) {
+pub(super) fn two(pets: &mut [Pet], k: usize, j: usize) -> (&mut Pet, &mut Pet) {
     if k < j {
         let (a, b) = pets.split_at_mut(j);
         (&mut a[k], &mut b[0])

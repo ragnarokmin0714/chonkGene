@@ -6,7 +6,8 @@
 //! thumps a foot, and those about look up; the guinea pig, a bang: it
 //! stands stock-still till it is sure; and the owl: it makes itself big.
 //! The owl, too, that it is getting dark: it hoots, and another owl
-//! answers.
+//! answers. (A little one, that nobody is near it: `herd.rs`; a cat, your
+//! cursor left lying: `bonk.rs`.)
 
 use chonkgene_core::anim::Act;
 use chonkgene_core::company;
@@ -256,11 +257,13 @@ pub(super) fn step(p: &mut Pet, ctx: &mut Ctx) {
         let line = match n.what {
             Notice::Welcome => Line::WelcomeBack,
             Notice::Snack => Line::Wheek,
-            // (Not noticed so, see `play::order`, `autumn`; or without a
-            // word.)
+            // (Not noticed so, see `play::order`, `autumn`, `herd.rs`,
+            // `bonk.rs`; or without a word.)
             Notice::Lazy
             | Notice::Balk
             | Notice::Squabble
+            | Notice::Alone
+            | Notice::Bonk
             | Notice::Autumn
             | Notice::Call
             | Notice::Alarm

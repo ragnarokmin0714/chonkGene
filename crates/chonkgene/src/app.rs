@@ -6735,10 +6735,11 @@ impl ApplicationHandler<UserEvent> for App {
                     | "wash"
                     | "invite"
                     | "referee"
+                    | "herd"
             ) {
                 // Begun by themselves, only sooner (`play::ride`,
                 // `play::huddle`, `play::moves`, `play::cling`,
-                // `play::wash`, `play::invite`, `play::referee`,
+                // `play::wash`, `play::invite`, `play::herd`, `play::referee`,
                 // `play::panda`, `play::notice`): nothing to
                 // put down.
                 diag!("CHONKGENE_STAGE={}: soon, by themselves", self.stage_test);

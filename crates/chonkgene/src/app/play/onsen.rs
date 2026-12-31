@@ -9,6 +9,7 @@
 use std::f32::consts::TAU;
 
 use chonkgene_core::anim::{Act, EAT_SECS, Expression, Posture};
+use chonkgene_core::company::BATH_ZOOMIES;
 use chonkgene_core::mind::Line;
 use chonkgene_core::motion::{Heading, Motion};
 use chonkgene_core::onsen::{
@@ -16,7 +17,7 @@ use chonkgene_core::onsen::{
 };
 use chonkgene_core::play::{Prop, Scene, Thing};
 use chonkgene_core::sound::Sound;
-use chonkgene_core::species::{Form, Species};
+use chonkgene_core::species::{Form, Grumpiness, Species};
 use chonkgene_render::props::Fx;
 use chonkgene_render::props::onsen as pool;
 use chonkgene_render::props::pastime::Frame;
@@ -521,6 +522,11 @@ pub(super) fn bathe(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
                     }
                     cheer(p, ctx);
                     diag!("{}: out of the hot spring", p.save.name);
+                    let zooms = p.rng.f32() < BATH_ZOOMIES;
+                    if p.species == Species::Shiba && b.wet() && zooms {
+                        // (The shake first.)
+                        p.fun.zooms_at = Some(now + SHAKEN);
+                    }
                     return;
                 }
                 b.step = Step::In;
@@ -546,6 +552,33 @@ pub(super) fn bathe(ground: &mut Playground, p: &mut Pet, ctx: &mut Ctx) {
         }
     }
     p.fun.bath = Some(b);
+}
+
+/// Out of the hot spring the Shiba is off like a shot this long after it
+/// is out; anything else come up by so much later, it is not, seconds.
+const SHAKEN: f64 = 1.5;
+const TOO_LATE: f64 = 4.0;
+
+/// The Shiba just out of the hot spring, warm through: to and fro as fast
+/// as it can go, as dogs do after a bath.
+pub(super) fn off_like_a_shot(p: &mut Pet, ctx: &mut Ctx) {
+    let now = ctx.world.now;
+    let Some(at) = p.fun.zooms_at.filter(|&at| now >= at) else {
+        return;
+    };
+    if now > at + TOO_LATE || p.mind.asleep() || p.press.is_some() {
+        p.fun.zooms_at = None;
+        return;
+    }
+    if !p.free_to_play(now) || p.fun.busy(now) || p.anim.doing().is_some() {
+        return;
+    }
+    p.fun.zooms_at = None;
+    p.act = Some((Grumpiness::Zoomies, now + crate::app::ACT_SECS));
+    p.body.motion = Motion::Walk;
+    p.body.pace = 4.0;
+    p.say(ctx, Line::OnsenMerry);
+    diag!("{}: off like a shot after its bath", p.save.name);
 }
 
 /// How deep it sits by its picture just now, pixels (see
